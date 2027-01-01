@@ -1,0 +1,58 @@
+module CheckedVector
+
+export
+    main,
+    extend,
+    pair
+
+type Bits = Vec<Bool>
+
+fn extend(xs: Bits, bit: Bool) -> Bits
+    proves
+    {
+        Bits_len(result) == Bits_len(xs) + 1
+    }
+{
+    Bits_push(xs, bit)
+}
+
+fn pair(xs: Bits, bit: Bool) -> Bits
+    proves
+    {
+        Bits_len(result) == Bits_len(xs) + 2
+    }
+{
+    let once = Bits_push(xs, bit);
+    if bit
+    {
+        Bits_push(once, false)
+    }
+    else
+    {
+        Bits_push(once, true)
+    }
+}
+
+fn fresh() -> Bits
+    proves
+    {
+        Bits_len(result) == 0
+    }
+{
+    Bits_empty()
+}
+
+fn main() -> Int
+{
+    let one = extend(fresh(), true);
+    let three = pair(one, false);
+    if Bits_len(three) == 3 && Bits_get(three, 0) && !Bits_get(three, 1)
+        && Bits_get(three, 2)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -2,6 +2,8 @@ module InterfaceCollections
 
 import TypeData (
     Ty,
+    World,
+    Globals,
     Args,
     named,
     transient,
@@ -245,7 +247,7 @@ fn expand(s: Context, n: Node, p: Text, kind: Text, t: Ty, k: Ty, v: Ty) ->
         {
             if kind == "Vec"
             {
-                vector(s, p, t, v)
+                vector(registerVector(s, n, v), p, t, v)
             }
             else
             {
@@ -260,6 +262,16 @@ fn expand(s: Context, n: Node, p: Text, kind: Text, t: Ty, k: Ty, v: Ty) ->
             }
         }
     }
+}
+
+fn registerVector(s: Context, n: Node, v: Ty) -> Context
+{
+    let w = Context_world(s);
+    // Keep an element type under a compiler-only key. This key is
+    // outside the identifier grammar and has no runtime link.
+    let key = cat("@vector:", Node_value(n));
+    let keys = Globals_put(World_globals(w), key, v);
+    with_Context_world(s, with_World_globals(w, keys))
 }
 
 fn collection(s: Context, n: Node) -> Context
