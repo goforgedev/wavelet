@@ -45,11 +45,11 @@ Their generator inspects the parsed verdict tree, preserves discard and
 rejects wider adapters. A false copy that returns zero from seven onward
 shrinks to seven. Set `WVL_CASE=7` to replay that example.
 
-Java, Go, Python and Rust also support one list of Int32 or one flat record
+Java, Go, .NET, Python and Rust also support one list of Int32 or one flat record
 of up to 32 Int32 fields in a single comparison law with a matching
 external function. The original declaration determines the widths.
 The checked LawModel determines which field or length is compared.
-Python and Rust draw lists up to 32 elements. The JVM and Go use
+Python and Rust draw lists up to 32 elements. The JVM, .NET and Go use
 their Hegel list generators. Each record has one draw per field.
 Unsupported shapes fail during generation.
 
@@ -73,6 +73,20 @@ Unsupported shapes fail during generation.
   and `func first(p Point) int32`. The implementation gets a separate slice.
   Select `WVL_LAW=lawCase1` and set `WVL_REPLAY='[[0,1]]'` for the point.
   The outer array represents the argument list.
+
+* In [.NET](../tests/property/clr/direct/structured.sh), put the static
+  methods on the class named by the binding file. Use
+  `static int size(int[] xs)` or a public positional
+  `record Point(int x, int y)` and `static int first(Point point)`.
+  The checker passes a clone of each array and constructs a record by
+  parameter name. Use `WVL_LAW=lawCase1` with `WVL_CASE='[0,1]'` or the
+  reported Hegel blob in `WVL_REPLAY`.
+
+```sh
+lawspec hegel tests/property/direct/point.lawspec --target clr \
+    --bindings tests/property/clr/direct/Adapter.cs -o clr-point
+bash clr-point/test.sh
+```
 
 The [native gate](../tests/property/direct/structured.sh) changes the
 projection to read y and the length implementation to truncate at two.

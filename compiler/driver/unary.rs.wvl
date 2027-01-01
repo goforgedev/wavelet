@@ -296,7 +296,7 @@ fn choice(m: Mode, c: Text, t: Text, f: Text) -> Text
     }
     else
     {
-        if Mode_target(m) == "java"
+        if Mode_target(m) == "java" || Mode_target(m) == "clr"
         {
             join(join("(", c, " ? "), t, join(" : ", f, ")"))
         }
@@ -511,9 +511,16 @@ fn projected(m: Mode, member: Text, value: Node) -> Text
                 }
                 else
                 {
-                    if Mode_target(m) == "java"
+                    if Mode_target(m) == "java" || Mode_target(m) == "clr"
                     {
-                        "x.length"
+                        if Mode_target(m) == "clr"
+                        {
+                            "x.Length"
+                        }
+                        else
+                        {
+                            "x.length"
+                        }
                     }
                     else
                     {

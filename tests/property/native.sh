@@ -11,3 +11,4 @@ done
 for engine in java go; do
     bash "tests/property/$engine/native/structured.sh" "$wvl"
 done
+bash tests/property/clr/direct/structured.sh "$wvl"

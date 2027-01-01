@@ -4,6 +4,7 @@ export
     main,
     manifest,
     direct,
+    structured,
     script,
     readme
 
@@ -258,14 +259,17 @@ fn direct() -> Text
 |le(key);\n"
     );
     let s12 = text_concat(s11, "\n");
-    let s13 = text_concat(
-        s12,
-        "    static object Draw(TestCase tc, string kind, string label)\n"
-    );
+    let s13 = text_concat(s12, structuredDraw());
     let s14 = text_concat(s13, "    {\n");
     let s15 = text_concat(s14, "        return kind switch {\n");
-    let s16 = text_concat(
+    let domains = text_concat(
         s15,
+        "            \"List_Int32\" => tc.Draw(Generators.Arrays(Generators.Int\
+|egers()), label),\n            _ when kind.StartsWith(\"Int32Fields/\") =>\
+| Fields(tc, kind),\n"
+    );
+    let s16 = text_concat(
+        domains,
         "            \"Int8\" => (long)tc.Draw(Generators.Integers().Min(-128).\
 |Max(127), label),\n"
     );
@@ -353,20 +357,7 @@ fn direct() -> Text
     let s42 = text_concat(s41, "        string key = law[0];\n");
     let s43 = text_concat(s42, "        int passed = 1;\n");
     let s44 = text_concat(s43, "        if (exact != null) {\n");
-    let s45 = text_concat(
-        s44,
-        "            if (law.Length != 2 || law[1] != \"Int32\")\n"
-    );
-    let s46 = text_concat(
-        s45,
-        "                throw new ArgumentException(\"WVL_CASE requires one\
-| Int32 argument\");\n"
-    );
-    let s47 = text_concat(
-        s46,
-        "            Check(key, [(long)int.Parse(exact, CultureInfo.InvariantCu\
-|lture)], null);\n"
-    );
+    let s47 = text_concat(s44, structuredReplay());
     let s48 = text_concat(s47, "        } else if (law.Length == 1) {\n");
     let s49 = text_concat(
         s48,
@@ -602,4 +593,197 @@ fn readme() -> Text
         "A counterexample exits 1. Runtime or checker errors exit 3."
     );
     s13
+}
+
+fn structuredDraw() -> Text
+{
+    let part0 = "";
+    let part1 = text_concat(
+        part0,
+        "    static int[] Fields(TestCase tc, string kind)\n"
+    );
+    let part2 = text_concat(part1, "    {\n");
+    let part3 = text_concat(
+        part2,
+        "        var xs = new int[int.Parse(kind.Split('/')[1],\
+| CultureInfo.InvariantCulture)];\n"
+    );
+    let part4 = text_concat(
+        part3,
+        "        for (int i = 0; i < xs.Length; i++)\n"
+    );
+    let part5 = text_concat(
+        part4,
+        "            xs[i] = tc.Draw(Generators.Integers(), \"field\" + i);\n"
+    );
+    let part6 = text_concat(part5, "        return xs;\n");
+    let part7 = text_concat(part6, "    }\n");
+    let part8 = text_concat(part7, "\n");
+    let part9 = text_concat(
+        part8,
+        "    static object Draw(TestCase tc, string kind, string label)\n"
+    );
+    part9
+}
+
+fn structuredReplay() -> Text
+{
+    let part0 = "";
+    let part1 = text_concat(part0, "            if (law.Length != 2)\n");
+    let part2 = text_concat(
+        part1,
+        "                throw new ArgumentException(\"WVL_CASE requires one\
+| Int32 argument or one Int32 array\");\n"
+    );
+    let part3 = text_concat(part2, "            if (law[1] == \"Int32\") {\n");
+    let part4 = text_concat(
+        part3,
+        "                Check(key, [(long)int.Parse(exact, CultureInfo.Invaria\
+|ntCulture)], null);\n"
+    );
+    let part5 = text_concat(
+        part4,
+        "            } else if (law[1] == \"List_Int32\" || law[1].StartsWith(\\
+|"Int32Fields/\")) {\n"
+    );
+    let part6 = text_concat(
+        part5,
+        "                var xs = JsonSerializer.Deserialize<int[]>(exact)\n"
+    );
+    let part7 = text_concat(
+        part6,
+        "                    ?? throw new ArgumentException(\"expected an Int32\
+| array\");\n"
+    );
+    let part8 = text_concat(part7, "                Check(key, [xs], null);\n");
+    let part9 = text_concat(
+        part8,
+        "            } else throw new ArgumentException(\"unsupported WVL_CASE\
+| domain\");\n"
+    );
+    part9
+}
+
+fn structured() -> Text
+{
+    let part0 = "";
+    let part1 = text_concat(part0, "using System;\n");
+    let part2 = text_concat(part1, "\n");
+    let part3 = text_concat(part2, "internal static class NativeLaw\n");
+    let part4 = text_concat(part3, "{\n");
+    let part5 = text_concat(
+        part4,
+        "    internal const string Seed = \"@SEED@\";\n"
+    );
+    let part6 = text_concat(
+        part5,
+        "    internal const string Count = \"@COUNT@\";\n"
+    );
+    let part7 = text_concat(
+        part6,
+        "    internal static readonly string[][] Laws = [[\"lawCase1\",\
+| \"@DOMAIN@\"]];\n"
+    );
+    let part8 = text_concat(part7, "\n");
+    let layout = text_concat(part8, shapeCheck());
+    let part9 = text_concat(layout, "    static int linked(int[] x)\n");
+    let part10 = text_concat(part9, "    {\n");
+    let part11 = text_concat(
+        part10,
+        "        Func<@KIND@, int> call = global::@@CLASS@.@@METHOD@;\n"
+    );
+    let part12 = text_concat(
+        part11,
+        "        RequireShape(call);\n        return call(@VALUE@);\n"
+    );
+    let part13 = text_concat(part12, "    }\n");
+    let part14 = text_concat(part13, "\n");
+    let part15 = text_concat(
+        part14,
+        "    internal static long Check(string key, object[] args)\n"
+    );
+    let part16 = text_concat(part15, "    {\n");
+    let part17 = text_concat(
+        part16,
+        "        if (key != \"lawCase1\" || args.Length != 1 || args[0] is not\
+| int[] x)\n"
+    );
+    let part18 = text_concat(
+        part17,
+        "            throw new ArgumentException(\"expected one structured\
+| input\");\n"
+    );
+    let part19 = text_concat(
+        part18,
+        "        if (@WIDTH@ > 0 && x.Length != @WIDTH@)\n"
+    );
+    let part20 = text_concat(
+        part19,
+        "            throw new ArgumentException(\"record width\");\n"
+    );
+    let part21 = text_concat(part20, "        return @EXPRESSION@;\n");
+    let part22 = text_concat(part21, "    }\n");
+    let part23 = text_concat(part22, "}\n");
+    part23
+}
+
+fn shapeCheck() -> Text
+{
+    let part0 = "";
+    let part1 = text_concat(
+        part0,
+        "    static void RequireShape<T>(Func<T, int> call)\n"
+    );
+    let part2 = text_concat(part1, "    {\n");
+    let part3 = text_concat(
+        part2,
+        "        if (call.Method.GetParameters()[0].ParameterType !=\
+| typeof(T))\n"
+    );
+    let part4 = text_concat(
+        part3,
+        "            throw new ArgumentException(\"wrong binding\
+| parameter\");\n"
+    );
+    let part5 = text_concat(
+        part4,
+        "        if (typeof(T) == typeof(int[])) return;\n"
+    );
+    let part6 = text_concat(
+        part5,
+        "        var constructors = typeof(T).GetConstructors();\n"
+    );
+    let part7 = text_concat(part6, "        if (constructors.Length != 1)\n");
+    let part8 = text_concat(
+        part7,
+        "            throw new ArgumentException(\"expected a positional\
+| record\");\n"
+    );
+    let part9 = text_concat(
+        part8,
+        "        var args = constructors[0].GetParameters();\n"
+    );
+    let part10 = text_concat(part9, "        if (args.Length != @WIDTH@)\n");
+    let part11 = text_concat(
+        part10,
+        "            throw new ArgumentException(\"constructor width\");\n"
+    );
+    let part12 = text_concat(part11, "        foreach (var arg in args)\n");
+    let part13 = text_concat(
+        part12,
+        "            if (arg.ParameterType != typeof(int) ||\n"
+    );
+    let part14 = text_concat(
+        part13,
+        "                typeof(T).GetProperty(arg.Name!)?.PropertyType !=\
+| typeof(int))\n"
+    );
+    let part15 = text_concat(
+        part14,
+        "                throw new ArgumentException(\"expected Int32 record\
+| fields\");\n"
+    );
+    let part16 = text_concat(part15, "    }\n");
+    let part17 = text_concat(part16, "\n");
+    part17
 }

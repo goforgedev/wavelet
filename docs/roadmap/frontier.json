@@ -886,7 +886,7 @@
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
-    "evidence": "Clamped take and drop callers now replay against the exact local copy declaration. Signed arithmetic translation and arbitrary families remain open."
+    "evidence": "The kernel rechecks imported pair records, clamped take/drop, guarded byte reads and bounded-threshold byte classifiers from compiler sources. The source translations still require trust. Arbitrary families remain open."
   },
   {
     "group": "Wavelet",
@@ -1389,17 +1389,30 @@
   },
   {
     "group": "Wavelet",
+    "key": "clrCollections",
+    "title": "Direct CLR lists and positional records",
+    "note": "Draw structured values in the CLR and call C# without a compiler process. Check wrong field widths and exact replay.",
+    "needs": [
+      "nativeCollections"
+    ],
+    "done": true,
+    "evidence": "tests/property/clr/direct/structured.sh tests Hegel 0.4.11 on .NET 10. Reproduces [0,0] and [0,1] by blob and explicit input. Scalar checks also pass.",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
     "key": "nativeRecords",
     "title": "Native structured domains",
     "needs": [
       "nativeDynamic",
       "nativeUnary",
       "nativeProducts",
-      "nativeCollections"
+      "nativeCollections",
+      "clrCollections"
     ],
     "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
     "done": false,
-    "evidence": "Java, Go, Python and Rust execute a flat product or list law with an Int32 result. Native Hegel draws, shrinks and replays, including invalid typed inputs. Nested domains, opaque handles, additional engines and health controls remain.",
+    "evidence": "Java, Go, .NET, Python and Rust execute a flat product or list law with an Int32 result. Native Hegel draws, shrinks and replays, including invalid typed inputs. Nested domains, opaque handles, additional engines and health controls remain.",
     "stage": 0
   },
   {

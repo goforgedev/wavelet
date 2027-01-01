@@ -64,7 +64,7 @@ swap("  }else job=M['LawCommand.prepare'](opts,entry?read():decoder.decode(raw))
   }`)
 swap('if(!bad&&verb==="hegel")return hegelTransport(opts,job,invoke);',`if(!bad&&verb==="hegel"){
     let unit='';
-    if((target==='python'||target==='rust'||(!units&&!entry&&['java','go'].includes(target)))&&opts[10].length){
+    if((target==='python'||target==='rust'||(!units&&!entry&&['java','go','clr'].includes(target)))&&opts[10].length){
       if(units||entry)throw Error('direct unary bindings require a standalone LawSpec unit');
       const [,source,error]=M['LawCommand.suiteInput'](file,decoder.decode(raw));
       if(error)throw Error(error);
@@ -164,9 +164,10 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
 
 function dispatchHegel(job) {
   const {target,unit,code,laws,bindings,seed,count,emit,put}=job
-  if(target==='clr')return nativeClr(job)
+  if(target==='clr'&&(!unit||laws.length!==1||laws[0].types.length!==1||
+      /^(Bool|Text|U?Int(8|16|32|64))$/.test(laws[0].types[0])))return nativeClr(job)
   if(target==='python'||target==='rust')return unaryHegel(job)
-  if(!['java','go'].includes(target)||!unit||laws.length!==1||laws[0].types.length!==1)
+  if(!['java','go','clr'].includes(target)||!unit||laws.length!==1||laws[0].types.length!==1)
     return nativeHegel(job)
   const type=laws[0].types[0]
   if(/^(Bool|Text|U?Int(8|16|32|64))$/.test(type))return nativeHegel(job)
@@ -184,6 +185,26 @@ function dispatchHegel(job) {
   const source=require('node:fs').readFileSync(bindings[0])
   const args=fields.map((_,i)=>'x['+i+']').join(', ')
   put('laws.json',JSON.stringify({laws,fields,count:Number(count),seed:Number(seed)},null,2)+'\n')
+  if(target==='clr'){
+    if(!/^[A-Za-z_][A-Za-z_0-9]*\.cs$/.test(file))throw Error('invalid C# binding filename')
+    if(count<=0||count>2147483647n)throw Error('invalid C# trial count')
+    const value=list?'(int[])x.Clone()':'new global::@'+type+'('+
+      fields.map((f,i)=>'@'+f+': x['+i+']').join(', ')+')'
+    put('Bindings.cs',source)
+    put('NativeLaw.cs',emit('clr','ClrHegel.structured')
+      .replace('@SEED@',seed).replace('@COUNT@',count)
+      .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+      .replace('@KIND@',list?'int[]':'global::@'+type)
+      .replace('@CLASS@',file.slice(0,-3)).replace('@METHOD@',name)
+      .replace('@VALUE@',value).replaceAll('@WIDTH@',String(fields.length))
+      .replace('@EXPRESSION@',expression))
+    put('HegelTest.csproj',emit('clr','ClrHegel.manifest'))
+    put('Program.cs',emit('clr','ClrHegel.direct'))
+    put('test.sh',emit('clr','ClrHegel.script'),0o755)
+    put('README.md','# Direct .NET property\n\nRun `bash test.sh` with .NET 10.\n'+
+      'Select WVL_LAW=lawCase1 with WVL_REPLAY set to a Hegel blob or WVL_CASE to a JSON array.\n')
+    return
+  }
   if(target==='go'){
     if(!/^[A-Za-z][A-Za-z_0-9]*\.go$/.test(file)||file.endsWith('_test.go'))
       throw Error('invalid Go binding filename')
