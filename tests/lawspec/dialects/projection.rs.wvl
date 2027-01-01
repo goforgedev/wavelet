@@ -24,15 +24,36 @@ fn fixture() -> Text
     )
 }
 
+fn rejects(input: Text, source: Text) -> Bool
+{
+    projectSpec(input, source, "canonical") == ""
+        && projectSpec(input, source, "rs") == ""
+}
+
+fn malformed() -> Bool
+{
+    rejects("spec x:\n  handle Sample\n  nonsense\n", "py")
+        && rejects("spec name with spaces:\n  handle Sample\n", "py")
+        && rejects("spec x:\n  import a.b as chosen trailing\n", "py")
+        && rejects(
+        "spec x:\n  def f(x: Bool) -> Bool:\n    x\n  illegal\n",
+        "py"
+    ) && rejects("mod sample {\n  handle Token\n", "rs")
+        && rejects("spec x:\n  handle Sample\n", "ml")
+        && rejects("spec x:\n  handle Sample\n", "bad")
+        && rejects("module Legacy\nfn valid(x: Bool) -> Bool { x }", "rs")
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n\n";
-    if projectSpec(src, "canonical", "py") == py && exact(src, "py")
-        && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
-        && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
+    if malformed() && projectSpec(src, "canonical", "py") == py
+        && exact(src, "py") && exact(src, "rs") && exact(src, "lisp")
+        && exact(src, "ex") && exact(src, "ml") && exact(src, "logo")
+        && exact(src, "law")
     {
         42
     }

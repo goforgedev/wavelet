@@ -834,8 +834,9 @@ fn topLevel(d: Draft, t: Tokens, i: Int) -> Draft
     let x = raw(t, i);
     let p = Draft_previous(d);
     let a = following(t, i);
-    let decl = mainBlock(x) || x == "handle" || x == "import" || a == "of"
-        || a == "::";
+    let modifier = !Draft_wrap(d) && x == "async" && startsWord(a) && a != "of";
+    let decl = modifier || mainBlock(x) || x == "handle" || x == "import"
+        || a == "of" || a == "::";
     let index = Level_opened(Draft_active(d));
     if x == "unit"
     {
@@ -845,6 +846,7 @@ fn topLevel(d: Draft, t: Tokens, i: Int) -> Draft
     {
         if i == ahead(t, index + 1) || p == "." || p == "of" || p == "as"
             || p == "handle" || p == "import"
+            || (!Draft_wrap(d) && p == "async")
         {
             written(d, x, 0)
         }

@@ -1004,6 +1004,159 @@ fn translate(f: Flow, key: Text, x: Text, signature: Bool) -> Text
     }
 }
 
+// The canonical formatter is intentionally lenient about open declarations.
+// A bare member in a projected unit must still occupy one declaration. In
+// particular, a misspelled header must not append tokens to the previous one.
+fn identifier(x: Text) -> Bool
+{
+    let code = if x == ""
+    {
+        0
+    }
+    else
+    {
+        char_code(text_at(x, 0))
+    };
+    code == 95 || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+}
+
+fn pathEnd(t: Tokens, i: Int) -> Int
+{
+    if !identifier(raw(t, i))
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, i + 1) == "."
+        {
+            pathEnd(t, i + 2)
+        }
+        else
+        {
+            i + 1
+        }
+    }
+}
+
+fn pathName(x: Text) -> Bool
+{
+    let t = tokens(x, "law");
+    pathEnd(t, 0) == Tokens_size(t)
+}
+
+fn selectedEnd(t: Tokens, i: Int) -> Int
+{
+    let title = raw(t, i + 1);
+    if raw(t, i) == "law" && starts(title, "\"|") && ends(title, "|")
+    {
+        i + 2
+    }
+    else
+    {
+        pathEnd(t, i)
+    }
+}
+
+fn names(t: Tokens, i: Int, end: Int) -> Bool
+{
+    let after = selectedEnd(t, i);
+    i < end && after > i
+        && (after == end || (raw(t, after) == "," && names(t, after + 1, end)))
+}
+
+fn selection(t: Tokens, i: Int) -> Bool
+{
+    let end = Tokens_size(t) - 1;
+    raw(t, end) == ")" && (end == i || names(t, i, end))
+}
+
+fn imported(t: Tokens) -> Bool
+{
+    let i = pathEnd(t, 1);
+    let a = if raw(t, i) == "as" && identifier(raw(t, i + 1))
+    {
+        i + 2
+    }
+    else
+    {
+        i
+    };
+    i > 1 && (a == Tokens_size(t) || (raw(t, a) == "(" && selection(t, a + 1)))
+}
+
+fn adapter(t: Tokens, i: Int) -> Bool
+{
+    let a = raw(t, i + 1);
+    let n = Tokens_size(t) - i;
+    identifier(raw(t, i))
+        && (
+        (a == "::" && n >= 3)
+            || (a == "of" && raw(t, i + 2) == "type" && n >= 4)
+    )
+}
+
+fn member(t: Tokens) -> Bool
+{
+    let x = raw(t, 0);
+    if x == "handle"
+    {
+        identifier(raw(t, 1)) && Tokens_size(t) == 2
+    }
+    else
+    {
+        if x == "import"
+        {
+            imported(t)
+        }
+        else
+        {
+            if x == "export"
+            {
+                names(t, 1, Tokens_size(t))
+            }
+            else
+            {
+                adapter(t, 0) || (x == "async" && adapter(t, 1))
+            }
+        }
+    }
+}
+
+fn payload(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let context = top(Page_scope(p));
+    let y = translate(f, context, x, false);
+    let invalid = if context == "unit"
+    {
+        !member(
+            tokens(
+                if Flow_read(f)
+                {
+                    y
+                }
+                else
+                {
+                    x
+                },
+                "law"
+            )
+        )
+    }
+    else
+    {
+        false
+    };
+    if invalid
+    {
+        fail(p)
+    }
+    else
+    {
+        add(p, n, y)
+    }
+}
+
 fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
 {
     let a = header(key, source(f));
@@ -1023,13 +1176,20 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     };
     let h = join(Header_prefix(b), rendered, Header_suffix(b));
     let next = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
-    if extra == ""
+    if key == "unit" && !pathName(body)
     {
-        next
+        fail(p)
     }
     else
     {
-        add(next, n + 2, translate(f, key, extra, false))
+        if extra == ""
+        {
+            next
+        }
+        else
+        {
+            add(next, n + 2, translate(f, key, extra, false))
+        }
     }
 }
 
@@ -1074,7 +1234,7 @@ fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
         }
         else
         {
-            add(p, at, translate(f, k, x, false))
+            payload(p, f, at, x)
         }
     }
 }
