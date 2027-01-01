@@ -88,6 +88,16 @@ struct Projection
     depth: Int
 }
 
+struct Selection
+{
+    operation: Node,
+    offset: Int,
+    depth: Int,
+    width: Int,
+    receiver: Int,
+    change: Int
+}
+
 fn noRecords() -> Records
 {
     Records(
@@ -1088,6 +1098,218 @@ fn ordinaryRoot(env: Plan, item: Node, s: State) -> State
     bind_root(env, size(s), lower_expr(env, operand_at(item, 0), s), item)
 }
 
+// An accessor on a computed product must evaluate even the fields
+// outside its range. An immutable update must also evaluate its entire
+// receiver before the replacement. Materialize them at a strict root.
+fn fieldOffset(env: Plan, call: Node, sig: Ty) -> Int
+{
+    let r = Plan_records(env);
+    let path = Ty_name(Args_get(Ty_args(sig), 0));
+    let k = Node_value(call);
+    let member = if arity(call) == 1
+    {
+        k
+    }
+    else
+    {
+        if text_len(k) > 5 && text_slice(k, 0, 5) == "with_"
+        {
+            text_slice(k, 5, text_len(k))
+        }
+        else
+        {
+            ""
+        }
+    };
+    let field = text_concat(path, text_concat(".", member));
+    if Layouts_has(World_layouts(Plan_world(env)), path)
+        && FlagsByName_has(Records_offsets(r), field)
+    {
+        FlagsByName_get(Records_offsets(r), field)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn selector(env: Plan, call: Node) -> Int
+{
+    let k = Node_value(call);
+    let globals = World_globals(Plan_world(env));
+    if Node_tag(call) == "call" && (arity(call) == 1 || arity(call) == 2)
+        && !NamesByOp_has(Plan_links(env), k) && Globals_has(globals, k)
+        && Args_len(Ty_args(Globals_get(globals, k))) == arity(call)
+    {
+        fieldOffset(env, call, Globals_get(globals, k))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn width(r: Records, t: Ty) -> Int
+{
+    let count = Names_len(productFields(r, t));
+    if count == 0
+    {
+        1
+    }
+    else
+    {
+        count
+    }
+}
+
+fn selection(env: Plan, call: Node, offset: Int, depth: Int, count: Int) ->
+    Selection
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(call));
+    let r = Plan_records(env);
+    let output = if count > 0
+    {
+        count
+    }
+    else
+    {
+        width(r, result_type(sig))
+    };
+    let old = width(r, Args_get(Ty_args(sig), 0));
+    let change = if arity(call) == 2
+    {
+        width(r, Args_get(Ty_args(sig), 1))
+    }
+    else
+    {
+        0
+    };
+    let next = operand_at(call, 0);
+    let part = selector(env, next);
+    if change == 0 && part >= 0 && arity(next) == 1
+    {
+        selection(env, next, offset + part, depth + 1, output)
+    }
+    else
+    {
+        Selection(call, offset, depth, output, old, change)
+    }
+}
+
+fn selectionIndex(p: Selection, i: Int) -> Int
+{
+    let offset = Selection_offset(p);
+    if Selection_change(p) == 0
+    {
+        offset + i
+    }
+    else
+    {
+        if i >= offset && i < offset + Selection_change(p)
+        {
+            Selection_receiver(p) + i - offset
+        }
+        else
+        {
+            i
+        }
+    }
+}
+
+fn fieldNames(i: Int, count: Int, out: Names) -> Names
+{
+    if i == count
+    {
+        out
+    }
+    else
+    {
+        fieldNames(i + 1, count, Names_push(out, localNumber(i)))
+    }
+}
+
+fn fieldVar(s: State, op: Op, name: Text) -> State
+{
+    let get = Op(
+        "var",
+        name,
+        Regs_empty(),
+        Tests_empty(),
+        Op_ty(op),
+        size(s),
+        Op_line(op),
+        Op_column(op)
+    );
+    with_State_code(s, Ops_push(State_code(s), get))
+}
+
+fn selectVars(p: Selection, regs: Regs, prefix: Text, i: Int, s: State) -> State
+{
+    let k = selectionIndex(p, i);
+    if i == Selection_width(p)
+    {
+        s
+    }
+    else
+    {
+        selectVars(
+            p,
+            regs,
+            prefix,
+            i + 1,
+            fieldVar(
+                s,
+                Ops_get(State_code(s), Regs_get(regs, k)),
+                text_concat(prefix, localNumber(k))
+            )
+        )
+    }
+}
+
+fn materialize(env: Plan, item: Node, p: Selection, s: State, regs: Regs) ->
+    State
+{
+    let prefix = text_concat("z", text_concat(localNumber(size(s)), "_"));
+    let names = fieldNames(0, Regs_len(regs), Names_empty());
+    let roots = argLets(names, regs, prefix, 0, State_roots(s));
+    let ready = with_State_roots(advance(s, Selection_depth(p)), roots);
+    bind_root(env, size(s), selectVars(p, regs, prefix, 0, ready), item)
+}
+
+fn selectRoot(env: Plan, item: Node, s: State, p: Selection) -> State
+{
+    let step = operands(
+        env,
+        Selection_operation(p),
+        0,
+        Step(s, Regs_empty(), Tests_empty())
+    );
+    if Regs_len(Step_inputs(step)) == Selection_receiver(p) + Selection_change(
+        p
+    )
+    {
+        materialize(env, item, p, Step_state(step), Step_inputs(step))
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn fieldRoot(env: Plan, item: Node, call: Node, s: State) -> State
+{
+    let offset = selector(env, call);
+    if offset >= 0
+        && Projection_name(projectLocal(env, call, State_cursor(s))) == ""
+    {
+        selectRoot(env, item, s, selection(env, call, offset, 1, 0))
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
 fn lowerRoot(env: Plan, item: Node, s: State) -> State
 {
     let call = operand_at(item, 0);
@@ -1108,7 +1330,15 @@ fn lowerRoot(env: Plan, item: Node, s: State) -> State
     }
     else
     {
-        ordinaryRoot(env, item, s)
+        if (Node_tag(item) == "let" || Node_tag(item) == "body")
+            && Layouts_len(Records_products(Plan_records(env))) > 0
+        {
+            fieldRoot(env, item, call, s)
+        }
+        else
+        {
+            ordinaryRoot(env, item, s)
+        }
     }
 }
 

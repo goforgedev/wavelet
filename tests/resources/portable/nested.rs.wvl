@@ -1,0 +1,62 @@
+module ProductFields
+
+import PoolScope (
+    Key,
+    Scope,
+    Proof,
+    samePool
+)
+
+export
+    main,
+    overwriteFault,
+    discardedFault
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let x = print(n);
+    n
+}
+
+fn divide(n: Int) -> Int
+{
+    12 / n
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let first = fresh_resource();
+    let second = fresh_resource();
+    let original = Proof(Key(trace(1), Live(first)), trace(2), trace(3));
+    let moved = with_Proof_pool(original, Key(trace(4), Live(second)));
+    let marked = with_Proof_generation(moved, trace(5));
+    let current = with_Proof_slot(marked, trace(6));
+    let updated = with_Key_label(Proof_pool(current), trace(7));
+    let label = Key_label(
+        Proof_pool(Proof(Key(trace(8), Replay()), trace(9), trace(10)))
+    );
+    if samePool(Proof_pool(original), Key(1, Live(first)))
+        && samePool(Proof_pool(moved), Key(4, Live(second)))
+        && samePool(updated, Key(7, Live(second))) && Proof_slot(moved) == 2
+        && Proof_generation(moved) == 3 && Proof_generation(current) == 5
+        && Proof_slot(current) == 6 && label == 8
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn overwriteFault() -> Int needs { Console }
+{
+    let key = with_Key_label(Key(divide(0), Replay()), trace(66));
+    Key_label(key)
+}
+
+fn discardedFault() -> Int needs { Console }
+{
+    let key = Proof_pool(Proof(Key(42, Replay()), divide(0), trace(66)));
+    Key_label(key)
+}

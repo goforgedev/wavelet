@@ -347,6 +347,23 @@ for target do
         'branches consume different linear values'
     task_reject 's/invoke(task, Resume())/invoke(task, 0)/' 'expected PoolScope.Access'
     task_reject 's/bind(unlockTask, linear(p))/bind(unlockTask, p)/' 'expected'
+    fields=("${products[0]}" "${products[1]}" "$base/nested.rs.wvl")
+    "$compiler" run --target "$target" --entry ProductFields.main \
+        "${fields[@]}" >"$work/out"
+    printf '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    for fault in discardedFault overwriteFault; do
+        if "$compiler" run --target "$target" --entry "ProductFields.$fault" \
+            "${fields[@]}" >"$work/out" 2>"$work/err"; then
+            echo "$target failed to evaluate the receiver in $fault" >&2
+            exit 1
+        fi
+        if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq \
+            "$trapPattern|badarith|DivideByZero" "$work/out" "$work/err"; then
+            cat "$work/out" "$work/err" >&2
+            exit 1
+        fi
+    done
     reject resultEffect 'undeclared effects'
     for id in borrowed record nestedStruct productReturn; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \

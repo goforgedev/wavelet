@@ -70,6 +70,21 @@ and entry signatures with product inputs or outputs stay outside the
 scalar ABI. The live queue, task closures, maps and directory and network
 services are still separate work.
 
+## Reading and updating computed products
+
+At a complete let or result expression a generated field getter may
+read a computed record. [ProductFields](../../tests/resources/portable/nested.rs.wvl)
+selects a nested key label, replaces an entire Key and updates individual
+slot, generation and label fields. It checks old and new values separately.
+Its ten prints must arrive once in field order before the final 42.
+One deliberate fault occurs in a discarded field. Another occurs in a
+field that would be overwritten. Both must trap before printing 66.
+
+The compiler stores all receiver fields in their source order, then the
+replacement if present. Only then does it select or replace a range of
+those stored values. Nested reads from a local need no temporary.
+Updates in arbitrary lazy positions still need a separate let binding.
+
 ## Returning a checked product
 
 A helper returning a product can initialize a complete `let`. The compiler
