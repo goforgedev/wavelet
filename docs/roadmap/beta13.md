@@ -29,7 +29,7 @@ dependencies for production qualification.
 | Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
 | Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |
 | Idris 2, Lean 4, Rattle | [Digit and sign proofs](../../tests/verify/nibble.sh) cover a decoder and its caller across seven syntax views. | Scanner output still needs tests. |
-| Go, Go+/XGo, Rattle, Erlang/OTP | [Native Hegel](../hegel.md#a-variable-list-inside-a-record) checks a variable list nested in a record. Python, Rust, Go, Java and .NET shrank and replayed the same false law. | One list with up to 32 items and 1–32 fixed Int32 fields. |
+| Go, Go+/XGo, Rattle, Erlang/OTP | [Native Hegel](../hegel.md#a-variable-list-inside-a-record) checks two lists inside repeated records. Python, Rust, Go, Java and .NET shrank and replayed the same false law at `[0,0]`. | Two lists of up to 32 items each and up to 32 fixed Int32 fields. |
 | Go, Erlang/OTP, Unison | [Worker sampling](../beta13/library.md#pcg-worker-sampling) partitions the same Go PCG stream across 16 workers. [Timestamps](../beta13/library.md#fixed-offset-timestamps) preserve an explicitly supplied offset and check calendar dates. | Reproducible sampling only. No time-zone database or implicit clock. |
 | Idris 2, Lean 4, Rattle | [Dynamic reads](../beta13/proof.md#a-read-bounded-by-a-dynamic-prefix-length) bind the proof to the buffer supplying its length. | The checked index must fit the affine prefix rule. |
 | Go, Erlang/OTP, Unison | [HTTP content negotiation](../beta13/library.md#mime-media-types) reads Accept only on the active request and emits Vary on use. | Bounded JSON service. No arbitrary header access. |
@@ -160,6 +160,12 @@ leave recorded project values and linked references open.
   One cooperative caller writes bounded records through a named writer,
   checks cancellation and reports how many bytes were written. Durability
   and concurrent delivery remain open.
+
+[Granted JSON input](../../tests/library/encoding/json_decoder/check.sh)
+retained all 42 HTTP replies across short reads. The 63 grant cases
+are separate from the in-memory module counts. The [paired-read
+checks](../../tests/verify/paired.sh) cover a necessary length condition
+for a successful list comparison. The runtime tests also check contents.
 
 ## Converted application evidence
 

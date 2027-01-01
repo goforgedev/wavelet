@@ -136,7 +136,7 @@ fn property(local: Bool, many: Bool) -> Text
         s1,
         if many
         {
-            "        x = Vector(tc.draw(cases))\n"
+            vectorDraw()
         }
         else
         {
@@ -367,7 +367,7 @@ fn vectorReplay() -> Text
 | in data):\n"
     );
     let n6 = text_concat(n5, "            error(\"invalid Int32\")\n");
-    let n7 = text_concat(n6, "        x = Vector(data)\n");
+    let n7 = text_concat(n6, vectorInput());
     let n8 = text_concat(n7, "        if str(x) != raw or verdict(x) != 1:\n");
     let n9 = text_concat(
         n8,
@@ -379,4 +379,47 @@ fn vectorReplay() -> Text
     );
     let n11 = text_concat(n10, "        raise SystemExit(1)\n");
     n11
+}
+
+fn vectorDraw() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "        if @PAIRED@:\n");
+    let s2 = text_concat(s1, "            g = hegel.generators\n");
+    let s3 = text_concat(
+        s2,
+        "            item = g.integers(-(2**31), 2**31-1)\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "            words = g.lists(item, min_size=0, max_size=32)\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "            prefix = [tc.draw(item) for _ in range(WIDTH)]\n"
+    );
+    let s6 = text_concat(s5, "            first = tc.draw(words)\n");
+    let s7 = text_concat(s6, "            last = tc.draw(words)\n");
+    let s8 = text_concat(
+        s7,
+        "            x = Vector(prefix + [len(first)] + list(first) +\
+| list(last))\n"
+    );
+    let s9 = text_concat(s8, "        else:\n");
+    let s10 = text_concat(s9, "            x = Vector(tc.draw(cases))\n");
+    s10
+}
+
+fn vectorInput() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "        if @PAIRED@:\n");
+    let s2 = text_concat(
+        s1,
+        "            if len(data) <= WIDTH or not 0 <= data[WIDTH] <= 32 or not\
+| 0 <= len(data)-WIDTH-1-data[WIDTH] <= 32:\n"
+    );
+    let s3 = text_concat(s2, "                error(\"invalid shape\")\n");
+    let s4 = text_concat(s3, "        x = Vector(data)\n");
+    s4
 }

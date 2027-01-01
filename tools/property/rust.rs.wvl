@@ -407,13 +407,36 @@ fn vector() -> Text
 
 fn vectorDraw() -> Text
 {
-    let n0 =
-        "            let cases = generators::vecs(generators::integers::<i32>()\
-|)\n";
-    let n1 = text_concat(n0, "                .min_size(WIDTH)\n");
-    let n2 = text_concat(n1, "                .max_size(MAXIMUM);\n");
-    let n3 = text_concat(n2, "            let x = tc.draw(cases);\n");
-    n3
+    let s0 = "";
+    let s1 = text_concat(s0, "            let x = if @PAIRED@ {\n");
+    let s2 = text_concat(s1, "                let mut words = Vec::new();\n");
+    let s3 = text_concat(
+        s2,
+        "                for _ in 0..WIDTH { words.push(tc.draw(generators::int\
+|egers::<i32>())); }\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "                let list = || generators::vecs(generators::integers::<\
+|i32>()).max_size(32);\n"
+    );
+    let s5 = text_concat(s4, "                let a = tc.draw(list());\n");
+    let s6 = text_concat(s5, "                let b = tc.draw(list());\n");
+    let s7 = text_concat(s6, "                words.push(a.len() as i32);\n");
+    let s8 = text_concat(s7, "                words.extend(a);\n");
+    let s9 = text_concat(s8, "                words.extend(b);\n");
+    let s10 = text_concat(s9, "                words\n");
+    let s11 = text_concat(s10, "            } else {\n");
+    let s12 = text_concat(
+        s11,
+        "                let cases = generators::vecs(generators::integers::<i3\
+|2>())\n"
+    );
+    let s13 = text_concat(s12, "                    .min_size(WIDTH)\n");
+    let s14 = text_concat(s13, "                    .max_size(MAXIMUM);\n");
+    let s15 = text_concat(s14, "                tc.draw(cases)\n");
+    let s16 = text_concat(s15, "            };\n");
+    s16
 }
 
 fn vectorReplay() -> Text
@@ -439,8 +462,8 @@ fn vectorReplay() -> Text
     );
     let n5 = text_concat(
         n4,
-        "            body.split(',').take(33).map(|s|s.parse().unwrap_or_else(|\
-|_|error(\"invalid Int32\"))).collect()\n"
+        "            body.split(',').take(MAXIMUM + 1).map(|s|s.parse().unwrap_\
+|or_else(|_|error(\"invalid Int32\"))).collect()\n"
     );
     let n6 = text_concat(n5, "        };\n");
     let n7 = text_concat(
@@ -449,7 +472,7 @@ fn vectorReplay() -> Text
 | {\n"
     );
     let n8 = text_concat(n7, "            error(\"invalid shape\");\n");
-    let n9 = text_concat(n8, "        }\n");
+    let n9 = text_concat(n8, verifySplit());
     let n10 = text_concat(
         n9,
         "        if verdict(&x) != 1 { error(\"counterexample did not\
@@ -462,4 +485,23 @@ fn vectorReplay() -> Text
     let n12 = text_concat(n11, "        process::exit(1);\n");
     let n13 = text_concat(n12, "    }\n");
     n13
+}
+
+fn verifySplit() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "        }\n");
+    let s2 = text_concat(s1, "        if @PAIRED@ && (x.len() <= WIDTH ||\n");
+    let s3 = text_concat(s2, "            !(0..=32).contains(&x[WIDTH]) ||\n");
+    let s4 = text_concat(
+        s3,
+        "            x.len() < WIDTH + 1 + x[WIDTH] as usize ||\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "            x.len() > WIDTH + 33 + x[WIDTH] as usize) {\n"
+    );
+    let s6 = text_concat(s5, "            error(\"invalid shape\");\n");
+    let s7 = text_concat(s6, "        }\n");
+    s7
 }

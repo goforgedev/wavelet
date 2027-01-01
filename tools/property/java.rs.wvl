@@ -620,108 +620,138 @@ fn domainsPart0() -> Text
     );
     let s13 = text_concat(
         s12,
-        "            if (type.endsWith(\"+\")) type = type.substring(0,\
-| type.length()-1);\n            int n = Integer.parseInt(type.substring(\"Int3\
-|2Fields/\".length()));\n"
+        "            while (type.endsWith(\"+\")) type = type.substring(0,\
+| type.length()-1);\n"
     );
-    let s14 = text_concat(s13, "            if (n > 0 && n <= 32) return n;\n");
-    s14
+    let s14 = text_concat(
+        s13,
+        "            int n = Integer.parseInt(type.substring(\"Int32Fields/\".l\
+|ength()));\n"
+    );
+    let s15 = text_concat(s14, "            if (n >= 0 && n <= 32) return\
+| n;\n");
+    let s16 = text_concat(s15, "        }\n");
+    let s17 = text_concat(
+        s16,
+        "        throw new IllegalArgumentException(\"unknown domain \" +\
+| type);\n"
+    );
+    let s18 = text_concat(s17, "    }\n");
+    s18
 }
 
 fn domainsPart1() -> Text
 {
     let s0 = "";
-    let s1 = text_concat(s0, "        }\n");
+    let s1 = text_concat(s0, "\n");
     let s2 = text_concat(
         s1,
-        "        throw new IllegalArgumentException(\"unknown domain \" +\
-| type);\n"
+        "    static Object parse(String type, String sample) {\n"
     );
-    let s3 = text_concat(s2, "    }\n");
-    let s4 = text_concat(s3, "\n");
+    let s3 = text_concat(
+        s2,
+        "        if (type.equals(\"Int32\")) return Integer.valueOf(sample);\n"
+    );
+    let s4 = text_concat(s3, "        int n = fields(type);\n");
     let s5 = text_concat(
         s4,
-        "    static Object parse(String type, String sample) {\n"
+        "        if (!sample.startsWith(\"[\") || !sample.endsWith(\"]\"))\n"
     );
     let s6 = text_concat(
         s5,
-        "        if (type.equals(\"Int32\")) return Integer.valueOf(sample);\n"
-    );
-    let s7 = text_concat(s6, "        int n = fields(type);\n");
-    let s8 = text_concat(
-        s7,
-        "        if (!sample.startsWith(\"[\") || !sample.endsWith(\"]\"))\n"
-    );
-    let s9 = text_concat(
-        s8,
         "            throw new IllegalArgumentException(\"expected Int32\
 | array\");\n"
     );
-    let s10 = text_concat(
-        s9,
+    let s7 = text_concat(
+        s6,
         "        int[] xs = sample.equals(\"[]\") ? new int[0] :\n"
     );
-    let s11 = text_concat(
-        s10,
+    let s8 = text_concat(
+        s7,
         "            Arrays.stream(sample.substring(1,sample.length()-1).split(\
 |\",\",-1))\n"
     );
+    let s9 = text_concat(
+        s8,
+        "                .mapToInt(Integer::parseInt).toArray();\n"
+    );
+    let s10 = text_concat(s9, "        boolean bad = type.endsWith(\"++\")\n");
+    let s11 = text_concat(
+        s10,
+        "            ? xs.length <= n || xs[n] < 0 || xs[n] > 32 ||\n"
+    );
     let s12 = text_concat(
         s11,
-        "                .mapToInt(Integer::parseInt).toArray();\n"
+        "              xs.length < n + 1 + xs[n] || xs.length > n + 33 +\
+| xs[n]\n"
     );
     let s13 = text_concat(
         s12,
-        "        if ((n > 0 && (xs.length < n || xs.length > n +\
-| (type.endsWith(\"+\") ? 32 : 0))) ||\n"
+        "            : !type.equals(\"List_Int32\") && (xs.length < n ||\n"
     );
     let s14 = text_concat(
         s13,
+        "              xs.length > n + (type.endsWith(\"+\") ? 32 : 0));\n"
+    );
+    let s15 = text_concat(s14, "        if (bad ||\n");
+    let s16 = text_concat(
+        s15,
         "            !Arrays.toString(xs).replace(\" \", \"\").equals(sample))\\
 |n"
     );
-    s14
+    let s17 = text_concat(
+        s16,
+        "            throw new IllegalArgumentException(\"invalid Int32\
+| array\");\n"
+    );
+    let s18 = text_concat(s17, "        return xs;\n");
+    s18
 }
 
 fn domainsPart2() -> Text
 {
     let s0 = "";
-    let s1 = text_concat(
-        s0,
-        "            throw new IllegalArgumentException(\"invalid Int32\
-| array\");\n"
-    );
-    let s2 = text_concat(s1, "        return xs;\n");
-    let s3 = text_concat(s2, "    }\n");
-    let s4 = text_concat(s3, "\n");
-    let s5 = text_concat(
-        s4,
+    let s1 = text_concat(s0, "    }\n");
+    let s2 = text_concat(s1, "\n");
+    let s3 = text_concat(
+        s2,
         "    static int[] structured(TestCase tc, String type) {\n"
     );
-    let s6 = text_concat(s5, "        int n = fields(type);\n");
-    let s7 = text_concat(s6, "        if (n == 0)\n");
-    let s8 = text_concat(
-        s7,
+    let s4 = text_concat(s3, "        int n = fields(type);\n");
+    let s5 = text_concat(s4, "        if (type.equals(\"List_Int32\"))\n");
+    let s6 = text_concat(
+        s5,
         "            return tc.draw(Generators.lists(Generators.integers()))\n"
     );
-    let s9 = text_concat(
-        s8,
+    let s7 = text_concat(
+        s6,
         "                .stream().mapToInt(Integer::intValue).toArray();\n"
     );
-    let s10 = text_concat(
-        s9,
-        "        if (type.endsWith(\"+\")) n += tc.draw(Generators.integers().m\
-|in(0).max(32));\n        int[] xs = new int[n];\n"
+    let s8 = text_concat(s7, "        int first = type.endsWith(\"++\") ?\n");
+    let s9 = text_concat(
+        s8,
+        "            tc.draw(Generators.integers().min(0).max(32)) : -1;\n"
     );
+    let s10 = text_concat(s9, "        int last = type.endsWith(\"+\") ?\n");
     let s11 = text_concat(
         s10,
-        "        for (int i=0; i<n; i++) xs[i] = tc.draw(Generators.integers())\
-|;\n"
+        "            tc.draw(Generators.integers().min(0).max(32)) : 0;\n"
     );
-    let s12 = text_concat(s11, "        return xs;\n");
-    let s13 = text_concat(s12, "    }\n");
-    let s14 = text_concat(s13, "\n");
-    s14
+    let s12 = text_concat(
+        s11,
+        "        int[] xs = new int[n + 1 + first + last];\n"
+    );
+    let s13 = text_concat(s12, "        for (int i=0; i<xs.length; i++)\n");
+    let s14 = text_concat(
+        s13,
+        "            xs[i] = i == n && first >= 0 ? first : tc.draw(Generators.\
+|integers());\n"
+    );
+    let s15 = text_concat(s14, "        return xs;\n");
+    let s16 = text_concat(s15, "    }\n");
+    let s17 = text_concat(s16, "\n");
+    let s18 = text_concat(s17, "\n");
+    s18
 }
 
 fn domains() -> Text

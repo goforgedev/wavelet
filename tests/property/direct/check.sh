@@ -70,6 +70,7 @@ echo 'Native Python and Rust shrinking and replay passed'
 PYTHON="$PYTHON" bash "$base/tests/property/direct/structured.sh" "$wvl"
 PYTHON="$PYTHON" bash "$base/tests/property/direct/domains.sh" "$wvl"
 PYTHON="$PYTHON" bash "$base/tests/property/direct/batch.sh" "$wvl"
+PYTHON="$PYTHON" bash "$base/tests/property/direct/transfer.sh" "$wvl"
 PYTHON="$PYTHON" bash "$base/tests/property/direct/strategies.sh" "$wvl"
 PYTHON="$PYTHON" bash "$base/tests/property/direct/parameters.sh" "$wvl"
 PYTHON="$PYTHON" bash "$base/tests/property/direct/ranges.sh" "$wvl"

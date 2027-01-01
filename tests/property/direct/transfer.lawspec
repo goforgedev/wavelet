@@ -1,0 +1,25 @@
+unit native.transfer
+
+type Rows is a record {
+  ids :: List Int32
+}
+end type
+
+type Transfer is a record {
+  prior :: Rows
+  finalRows :: Rows
+}
+end type
+width :: Transfer -> Int32
+
+law "|Appending keeps the new length| is
+  definition:
+    for all (p :: Transfer where prelude.length p.prior.ids <= prelude.length\
+| p.finalRows
+        .ids) =>
+      width p = prelude.length p.finalRows.ids
+    end for all
+  end definition
+end law
+
+end unit

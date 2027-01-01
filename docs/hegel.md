@@ -171,10 +171,24 @@ the guard and the third is a single item. Select `WVL_LAW=lawCase1` and
 `WVL_REPLAY='[[0,0,0]]'`. Java and .NET can also replay a Hegel blob.
 
 The [native check](../tests/property/direct/batch.sh) runs all five
-implementations without Node on the execution path. One list of 0–32
-Int32 items can appear at any depth in the supported record layout,
-alongside 1–32 fixed Int32 fields. A second list is rejected because
-the replay array could no longer identify the boundary between lists.
+implementations without Node on the execution path. It includes a
+full-width 34-word replay. Records support up to 32 fixed Int32 fields
+and two independently drawn lists of zero to 32 Int32 items each.
+
+[Transfer](../tests/property/direct/transfer.lawspec) uses the same
+nested record twice, with no fixed fields. For two lists, replay reads
+the fixed fields, the first length, the first list and the remaining
+items as the second list. For example, `[1,-2,17]` means `[-2]` followed
+by `[17]`. Both lengths are checked before the implementation runs.
+A third list is rejected at generation time.
+
+The [five-runtime check](../tests/property/direct/transfer.sh) guards
+against shortening the list. Calling the adapter before checking the
+guard is an error. The false claim that the new length is always zero
+shrinks to `[0,0]` with seed 42. This represents an empty prior list and
+a new list with one zero. Replay with `WVL_CASE='[0,0]'` or, for Go,
+`WVL_REPLAY='[[0,0]]'`. The same test replays two 32-element lists and
+rejects negative lengths, truncated payloads and oversized tails.
 
 ### Guards and discarded cases
 

@@ -603,22 +603,7 @@ fn structuredDraw() -> Text
         "    static int[] Fields(TestCase tc, string kind)\n"
     );
     let part2 = text_concat(part1, "    {\n");
-    let part3 = text_concat(
-        part2,
-        "        int width = int.Parse(kind.Split('/')[1].TrimEnd('+'),\
-| CultureInfo.InvariantCulture);\n        if (kind.EndsWith('+')) width +=\
-| tc.Draw(Generators.Integers().Min(0).Max(32), \"length\");\n        var xs =\
-| new int[width];\n"
-    );
-    let part4 = text_concat(
-        part3,
-        "        for (int i = 0; i < xs.Length; i++)\n"
-    );
-    let part5 = text_concat(
-        part4,
-        "            xs[i] = tc.Draw(Generators.Integers(), \"field\" + i);\n"
-    );
-    let part6 = text_concat(part5, "        return xs;\n");
+    let part6 = text_concat(part2, drawFields());
     let part7 = text_concat(part6, "    }\n");
     let part8 = text_concat(part7, "\n");
     let part9 = text_concat(
@@ -715,11 +700,7 @@ fn structured() -> Text
         "            throw new ArgumentException(\"expected one structured\
 | input\");\n"
     );
-    let part19 = text_concat(
-        part18,
-        "        if (@WIDTH@ > 0 && (x.Length < @WIDTH@ || x.Length >\
-| @MAXIMUM@))\n"
-    );
+    let part19 = text_concat(part18, checkWidth());
     let part20 = text_concat(
         part19,
         "            throw new ArgumentException(\"record width\");\n"
@@ -805,4 +786,59 @@ fn shapeCheck() -> Text
     let part23 = text_concat(part22, "    }\n");
     let part24 = text_concat(part23, "\n");
     part24
+}
+
+fn drawFields() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(
+        s0,
+        "        int width = int.Parse(kind.Split('/')[1].TrimEnd('+'),\
+| CultureInfo.InvariantCulture);\n"
+    );
+    let s2 = text_concat(
+        s1,
+        "        var length = Generators.Integers().Min(0).Max(32);\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "        int a = kind.EndsWith(\"++\") ? tc.Draw(length, \"first\") :\
+| -1;\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "        int b = kind.EndsWith('+') ? tc.Draw(length, \"last\") : 0;\n"
+    );
+    let s5 = text_concat(s4, "        var xs = new int[width + 1 + a + b];\n");
+    let s6 = text_concat(s5, "        for (int i = 0; i < xs.Length; i++)\n");
+    let s7 = text_concat(
+        s6,
+        "            xs[i] = i == width && a >= 0 ? a : tc.Draw(Generators.Inte\
+|gers(), \"field\" + i);\n"
+    );
+    let s8 = text_concat(s7, "        return xs;\n");
+    s8
+}
+
+fn checkWidth() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "        int n = @WIDTH@;\n");
+    let s2 = text_concat(s1, "        bool bad = Laws[0][1].EndsWith(\"++\")\n"\
+|);
+    let s3 = text_concat(
+        s2,
+        "            ? x.Length <= n || x[n] < 0 || x[n] > 32 ||\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "              x.Length < n + 1 + x[n] || x.Length > n + 33 + x[n]\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "            : Laws[0][1] != \"List_Int32\" && (x.Length < n ||\
+| x.Length > @MAXIMUM@);\n"
+    );
+    let s6 = text_concat(s5, "        if (bad)\n");
+    s6
 }

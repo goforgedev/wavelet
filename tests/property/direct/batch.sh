@@ -15,9 +15,6 @@ cd "$tmp"
 cp "$d/batch.lawspec" .
 sed 's/width p = prelude.length p.rows.items/width p = 0/g' \
     batch.lawspec > false.lawspec
-sed 's/kind :: Int32/kind :: List Int32/;s/ where p.offset <= p.rows.kind//' \
-    batch.lawspec > two.lawspec
-"$wvl" spec check two.lawspec
 cat > Adapter.java <<'JAVA'
 record Rows(java.util.List<Integer> items, int kind) {}
 record Batch(int offset, Rows rows) {}
@@ -121,8 +118,10 @@ verify() (
         fi
         if [[ $engine == go ]]; then
             WVL_REPLAY="[$small]" expect 1 "$marker"
+            WVL_REPLAY="[$high]" expect 1 "$high"
         else
             WVL_CASE="$small" expect 1 "$marker"
+            WVL_CASE="$high" expect 1 "$high"
         fi
         for bad in '[0]' "$(echo "$high" | sed 's/]/,0]/')"; do
             case $engine in
@@ -137,13 +136,6 @@ verify() (
 )
 for pair in "python py" "rust rs" "go go" "java java" "clr cs"; do
     read -r engine ext <<< "$pair"
-    if "$wvl" spec hegel two.lawspec --target "$engine" \
-        --bindings "Adapter.$ext" -o invalid >refusal 2>&1; then
-        echo 'accepted a second unframed list' >&2
-        exit 1
-    fi
-    grep -q 'Int32 record' refusal
-    test ! -e invalid
     verify "$engine" "$ext" batch
     verify "$engine" "$ext" false
 done

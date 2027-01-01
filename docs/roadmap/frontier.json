@@ -494,7 +494,8 @@
       "queueSchedule",
       "poolObserver",
       "liveQueueOriginal",
-      "realTask"
+      "realTask",
+      "poolExhaustion"
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
@@ -1444,11 +1445,12 @@
       "nativeArguments",
       "nativeBatch",
       "nativeSequences",
-      "nativeRanges"
+      "nativeRanges",
+      "pairedLists"
     ],
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
-    "evidence": "A nested record may include one variable Int32 list alongside the fixed leaves. Multiple lists, multiple structured laws in one project and opaque handles remain open.",
+    "evidence": "Two independently drawn lists and up to 32 signed scalar fields work in one nested record on five native Hegel runners. Third lists, multiple structured laws and opaque handles remain open.",
     "stage": 0
   },
   {
@@ -3072,5 +3074,51 @@
     "done": true,
     "note": "Read consecutive raw values and track consumed source bytes, including multibyte text. Refuse a malformed middle record.",
     "evidence": "tests/library exercises 8797 Go comparisons, eight LawSpec laws, two mutations and a one MiB input limit on JS. Streaming and grant-backed input are separate work."
+  },
+  {
+    "group": "LawSpec",
+    "key": "pairedLists",
+    "title": "Draw and replay two independent record lists",
+    "needs": [
+      "nativeCollections",
+      "boundLists"
+    ],
+    "done": true,
+    "note": "Frame two variable Int32 lists with the first length after the fixed fields. Check both sizes before calling a binding.",
+    "evidence": "tests/property/direct/transfer.sh checks five native targets with the same guarded nested record and replay at [0,0], a 65-word frame, malformed replays and a rejected third list. tests/property/direct/batch.sh also checks the previous Rust replay truncation."
+  },
+  {
+    "group": "Wavelet",
+    "key": "pairedReads",
+    "title": "Check both operands of a generated list comparison",
+    "needs": [
+      "splitLength"
+    ],
+    "done": true,
+    "note": "Bind each read to the right vector and prove equality of lengths is necessary for a true result.",
+    "evidence": "tests/verify/paired.sh replays in seven views and checks 2145 runtime comparisons and 18 altered programs. The annotation is applied to the generated model in the test. The comparator itself remains trusted."
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolExhaustion",
+    "title": "Retain the last generation check in the original consumer",
+    "needs": [
+      "realTask"
+    ],
+    "done": true,
+    "note": "Exercise the exact near-exhaustion initializer and refuse changed or reused generations.",
+    "evidence": "tests/resources/portable/real-exhaust.sh ran on nine targets, including emulated Linux. The compiler rejects computed and repeated initializers outside JS."
+  },
+  {
+    "group": "Wavelet",
+    "key": "grantedJSON",
+    "title": "Retain unread bytes across short input reads",
+    "needs": [
+      "adjacentJSON",
+      "grantReads"
+    ],
+    "done": true,
+    "note": "Read bounded adjacent JSON values under a grant, even when UTF-8 spans two reads.",
+    "evidence": "tests/library/encoding/json_decoder/check.sh uses 63 grant trials including 42 HTTP replies and revoked grants. These are separate from the in-memory Go comparison count."
   }
 ]

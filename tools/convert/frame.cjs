@@ -148,7 +148,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
     if (!name || (kind === 'List_Int32' ? type !== kind || fields.length :
         kind !== 'Data_' + type || !fields.length)) fail()
   }
-  const layout = nativeLayout(fields,value)
+  const layout = nativeLayout(fields,value,target)
   let link = ''
   if (!py) fs.mkdirSync(require('node:path').join(dir, 'src'))
   if (name) {
@@ -166,6 +166,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
     .replace('@WIDTH@', String(layout.width))
     .replace('@MAXIMUM@', String(layout.maximum))
+    .replaceAll('@PAIRED@', py ? (layout.paired ? 'True' : 'False') : String(layout.paired))
     .replace('@BINDING@', link).replace('@EXPRESSION@', expression)
     .replace('"WVL_SEED", 42', '"WVL_SEED", ' + seed)
     .replace('"WVL_COUNT", 100', '"WVL_COUNT", ' + count)
@@ -176,16 +177,24 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   put('laws.json', JSON.stringify(meta,null,2)+'\n')
 }
 
-function nativeLayout(fields, value) {
-  const tail = fields.at(-1)?.endsWith('[]') === true
-  const width = fields.length - Number(tail)
-  if (width > 32 || (tail && !width) || tail !== value.includes('@FIXED@'))
+function nativeLayout(fields, value, target) {
+  const tails = fields.filter(key => key.endsWith('[]')).length
+  const width = fields.length - tails
+  if (width > 32 || tails > 2 || fields.some((key,i) => key.endsWith('[]') !== (i>=width)))
     throw Error('invalid native draw layout')
   const parts = fields.flatMap((key,i) =>
-    (tail && i===width ? key.slice(0,-2) : key).split('.'))
-  const domain = 'Int32Fields/' + width + (tail ? '+' : '')
-  const maximum = width + (tail || !width ? 32 : 0)
-  return {parts, width, maximum, domain, argument:value.replace('@FIXED@', String(width))}
+    (i>=width ? key.slice(0,-2) : key).split('.'))
+  const domain = 'Int32Fields/' + width + '+'.repeat(tails)
+  const maximum = width + (tails === 2 ? 65 : tails || !width ? 32 : 0)
+  let argument = value
+  for (let i=0; i<tails; ++i) {
+    const marker = '@LIST'+i+'@'
+    if (argument.split(marker).length !== 2) throw Error('missing list projection')
+    const part = tails === 1 ? 'single' : i === 0 ? 'first' : 'second'
+    argument = argument.replace(marker,M['UnaryBridge.listArgument'](target,String(width),part))
+  }
+  if (argument.includes('@LIST')) throw Error('incomplete list projection')
+  return {parts, width, maximum, domain, argument, paired:tails===2}
 }
 
 function dispatchHegel(job) {
@@ -252,7 +261,7 @@ function dispatchHegel(job) {
     throw Error('invalid structured law projection')
   if(!list && (!record || !classes || (target!=='go' && !checks)))
     throw Error('incomplete native record layout')
-  const {parts,width,maximum,domain,argument}=nativeLayout(fields,record)
+  const {parts,width,maximum,domain,argument}=nativeLayout(fields,record,target)
   const types=classes.trim().split(' ').filter(Boolean)
   for(const id of [name,type,...parts,...types])
     if(!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id))throw Error('invalid native name')
