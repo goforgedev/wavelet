@@ -66,7 +66,14 @@ fn main() -> Int needs { Input, State }
         }
         else
         {
-            existing(tag, src)
+            if tag == 76
+            {
+                verdict(src, "BinaryHex", "decodedLen")
+            }
+            else
+            {
+                existing(tag, src)
+            }
         }
     }
 }

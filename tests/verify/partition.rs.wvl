@@ -20,6 +20,7 @@ import AffineEvidence (
     exactSum,
     exactDouble,
     multiplySafe,
+    divisionRange,
     fromWord
 )
 import KernelTerm (
@@ -220,6 +221,22 @@ fn mutant() -> Int needs { State }
     }
 }
 
+// The product, upper quotient and discarded low bits are
+// separately proposed. The kernel must check their exact relation
+// before accepting the four boundary pairs.
+fn divisionCases(hi: Int) -> Bool needs { State }
+{
+    let q = 4611686018427387903;
+    verdict(divisionRange(2, q, hi - 1, 1), true)
+        && verdict(divisionRange(256, hi / 256, hi - 255, 255), true)
+        && verdict(divisionRange(2, q - 1, hi - 1, 1), false)
+        && verdict(divisionRange(2, q + 1, hi - 1, 1), false)
+        && verdict(divisionRange(2, q, hi, 1), false)
+        && verdict(divisionRange(2, q, hi - 1, 0), false)
+        && verdict(divisionRange(1, hi, hi, 0), false)
+        && verdict(divisionRange(3, hi / 3, hi - 1, 2), false)
+}
+
 fn main() -> Int needs { State }
 {
     let src = utf8(
@@ -235,7 +252,8 @@ fn main() -> Int needs { State }
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
     if branches(true) && alteredSum(true) && sumChecks(lo, hi)
         && offeredSums(lo, hi) && products(lo, hi) && shiftedProducts(lo, hi)
-        && wrongProducts() && scenario(f, triples(a, b, c), true)
+        && wrongProducts() && divisionCases(hi)
+        && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)
         && scenario(f, triples(Span(lo, -2), b, c), false)

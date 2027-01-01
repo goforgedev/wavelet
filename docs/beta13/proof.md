@@ -1103,6 +1103,65 @@ certificate. Its 200 products exercise the shift-and-add check.
 A fixed seed covers overflow boundaries and interior values. The default
 gate and production checker run without Python.
 
+### A decoded length with a discarded low bit
+
+[BinaryHex.decodedLen](../../stdlib/encoding/binary_hex.rs.wvl) counts
+complete byte pairs. The [quotient tests](../../tests/verify/quotient.sh)
+insert the following claim above the shipped body in a test copy.
+The library declaration itself is unchanged.
+
+```rust
+fn decodedLen(n: Int) -> Int
+    proves {
+        if n < 0 { result == -1 }
+        else { 0 <= result && result * 2 <= n && n <= result * 2 + 1 }
+    }
+{
+    if n < 0 { -1 } else { n / 2 }
+}
+```
+
+The compiler recognizes a single Int parameter. The body and claim
+both split at `n < 0`. The negative branch remains affine. The
+nonnegative branch divides the parameter by a power of two from
+2 through 256. Its claim may compare affine expressions in the
+parameter and result. Every intermediate operation must fit.
+
+Write the nonnegative input as `d*q+r`, where `d` is the divisor.
+The entire signed nonnegative domain has a final complete block
+because `d` divides the mathematical value `MAX+1`. The quotient
+therefore ranges from zero to `MAX/d` and the remainder from zero
+to `d-1`, independently. Substitution makes every admitted expression
+affine in these two coordinates. Their four corner pairs suffice for
+the comparisons and for the extrema of each intermediate value.
+Checking only zero and `MAX` would miss the largest even input.
+
+Independent replay checks the proposed upper quotient, last block
+start and remainder mask using exact multiplication and addition.
+In particular `d*qMax + mask` must equal `MAX`, and `mask = d-1`.
+The kernel checks the selected guard results, the negative interval
+endpoints and the arithmetic and comparisons at each corner.
+The rectangular domain argument, affine recognition and the
+meaning of division on nonnegative Ints are part of the source
+translation. Signed division on negatives, arbitrary divisors and
+claims containing division are outside the rule.
+
+The gate compares the checked program with the shipped implementation,
+compiles and replays all seven views, and tests each supported divisor
+against nonnegative right shift at both machine limits and nearby
+values. It also rejects twelve changed programs and an obsolete
+receipt. Four altered claims each fail at exactly one corner,
+including separate failures at one and at the largest even input.
+The [partition checks](../../tests/verify/partition.rs.wvl) pass
+altered quotient, product and mask values directly to the kernel.
+Replay including receipt comparisons used 228,025 steps for division
+by two and 426,597 for division by 256 in the same postcondition,
+within the existing 500,000 step limit.
+
+```sh
+bash tests/verify/quotient.sh wvl
+```
+
 ### Affine indices into immutable byte tables
 
 [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) reads one

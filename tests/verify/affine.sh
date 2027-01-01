@@ -284,14 +284,15 @@ JS
 echo 'Signed affine bounds, six shipped functions, 41 refused declarations and stale replay passed'
 bash tests/verify/trim.sh "$wvl" "$tmp/replay.cjs"
 bash tests/verify/nibble.sh "$wvl" "$tmp/replay.cjs"
+bash tests/verify/quotient.sh "$wvl" "$tmp/replay.cjs"
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
-sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, fromWord/' \
+sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, divisionRange, fromWord/' \
     compiler/kernel/affine.rs.wvl > "$tmp/partition.rs.wvl"
 test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
-echo 'Kernel rejected eight broken partitions and checked successor edges and 48 signed arithmetic cases'
+echo 'Kernel rejected eight broken partitions and checked successor edges, 48 signed arithmetic cases and eight quotient cases'
 # In a scratch copy, move only the decision at x=0, or invert the flag.
 # Also offer 5 in place of 4 on unrelated arithmetic without zero guards.
 sed -e 's/^fn merge(/fn originalMerge(/' \

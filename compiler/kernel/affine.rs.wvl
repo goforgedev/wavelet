@@ -1774,13 +1774,107 @@ fn scoped(n: Node, ns: Children, flag: Text) -> Term
     }
 }
 
+// Reconstruct the two independent nonnegative coordinates from the
+// observed divisor. The kernel checks MAX = qMax*d + mask, mask = d-1.
+// With q in 0..qMax and r in 0..mask each signed nonnegative x has
+// x=d*q+r, and division by positive d returns q. Every operation in
+// the selected claim is affine in both coordinates.
+fn divisionRange(d: Int, q: Int, high: Int, mask: Int) -> Term
+{
+    conjunction(
+        conjunction(orderBits(2, d, false, false), exactSum(d, 1, true, mask)),
+        conjunction(
+            multiplySafe(fromWord(d), fromWord(q), fromWord(high)),
+            exactSum(high, mask, false, 9223372036854775807)
+        )
+    )
+}
+
+fn corner(key: Text, claim: Node, x: Int, q: Int) -> Term
+{
+    assertions(Trial(key, fromWord(x), fromWord(q), false), claim)
+}
+
+fn corners(key: Text, claim: Node, d: Int, q: Int, high: Int) -> Term
+{
+    let mask = d - 1;
+    conjunction(
+        divisionRange(d, q, high, mask),
+        conjunction(
+            conjunction(corner(key, claim, 0, 0), corner(key, claim, mask, 0)),
+            conjunction(
+                corner(key, claim, high, q),
+                corner(key, claim, 9223372036854775807, q)
+            )
+        )
+    )
+}
+
+fn divisionProof(key: Text, post: Node, body: Node, d: Int) -> Term
+{
+    let lower = Trial(key, fromWord(-9223372036854775807 - 1), invalid(),\
+| false);
+    let upper = with_Trial_value(lower, fromWord(0));
+    let first = selected(
+        predicate(lower, part(body, 0)),
+        1,
+        scalarLimits(
+            lower,
+            Span(-9223372036854775807 - 1, -1),
+            part(post, 1),
+            part(body, 1)
+        )
+    );
+    let q = 9223372036854775807 / d;
+    let last = selected(
+        predicate(upper, part(body, 0)),
+        2,
+        corners(key, part(post, 2), d, q, word(scale(fromWord(q), fromWord(d))))
+    );
+    three("Eq", atom("Bool"), conjunction(first, last), bit(true))
+}
+
+fn divisionGoal(key: Text, post: Node, body: Node) -> Term
+{
+    let g = initialGrid(key, "");
+    let cond = part(body, 0);
+    let fraction = part(body, 2);
+    let d = word(literal(part(fraction, 1)));
+    if shape(cond, "<", 2) && named(part(cond, 0), key)
+        && shape(part(cond, 1), "literal", 0)
+        && Node_value(part(cond, 1)) == "0" && shape(post, "if", 3)
+        && sameTree(cond, part(post, 0)) && named(part(fraction, 0), key)
+        && d >= 2 && d <= 256 && affine(g, part(body, 1), false)
+        && acceptable(g, part(post, 1), true)
+        && acceptable(g, part(post, 2), true)
+    {
+        divisionProof(key, post, body, d)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn unaryGoal(n: Node, ns: Children, body: Node) -> Term
+{
+    if len(n) == 4 && shape(body, "if", 3) && shape(part(body, 2), "/", 2)
+    {
+        divisionGoal(Node_value(part(n, 0)), part(part(n, 2), 0), body)
+    }
+    else
+    {
+        scoped(n, ns, "")
+    }
+}
+
 fn signedGoal(n: Node, ns: Children) -> Term
 {
     if len(n) >= 4 && field(part(n, 0), "Int")
     {
         if signature(n, 1)
         {
-            scoped(n, ns, "")
+            unaryGoal(n, ns, part(part(n, len(n) - 1), 0))
         }
         else
         {

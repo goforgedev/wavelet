@@ -869,13 +869,91 @@ fn plan(n: Node, k: Int, flag: Text, ns: Children, free: Bool) -> Text
     }
 }
 
+// For d dividing MAX+1, nonnegative x = d*q+r fills a rectangle.
+// Every admitted intermediate and comparison is affine in q and r,
+// so the four corners suffice. No integer division on negatives.
+fn quotientCorner(key: Text, post: Node, d: Int, x: Int) -> Outcome
+{
+    test(Point(key, "", x, false, x / d), post)
+}
+
+fn quotientSquare(key: Text, post: Node, d: Int) -> Outcome
+{
+    let mask = d - 1;
+    both(
+        both(
+            quotientCorner(key, post, d, 0),
+            quotientCorner(key, post, d, mask)
+        ),
+        both(
+            quotientCorner(key, post, d, top() - mask),
+            quotientCorner(key, post, d, top())
+        )
+    )
+}
+
+fn belowZero(key: Text, n: Node) -> Bool
+{
+    bin(n, "<") && isName(node(n, 0), key) && positive(node(n, 1)) == 0
+}
+
+fn quotientCase(key: Text, post: Node, body: Node, d: Int) -> Text
+{
+    let p = startPlan(key, "");
+    if d >= 2 && d <= 256 && top() % d == d - 1
+        && isName(node(node(body, 2), 0), key) && belowZero(key, node(body, 0))
+        && divided(post) && belowZero(key, node(post, 0))
+        && line(p, node(body, 1), false) && comparisons(p, node(post, 1))
+        && comparisons(p, node(post, 2))
+    {
+        summary(
+            both(
+                both(
+                    selectedResult(
+                        Point(key, "", bottom(), false, 0),
+                        node(post, 1),
+                        node(body, 1)
+                    ),
+                    selectedResult(
+                        Point(key, "", -1, false, 0),
+                        node(post, 1),
+                        node(body, 1)
+                    )
+                ),
+                quotientSquare(key, node(post, 2), d)
+            )
+        )
+    }
+    else
+    {
+        "unsupported proof fragment for decoded length"
+    }
+}
+
+fn unaryPlan(n: Node, ns: Children, free: Bool, body: Node) -> Text
+{
+    if arity(n) == 4 && divided(body) && bin(node(body, 2), "/")
+    {
+        quotientCase(
+            Node_value(node(n, 0)),
+            node(node(n, 2), 0),
+            body,
+            positive(node(node(body, 2), 1))
+        )
+    }
+    else
+    {
+        plan(n, 1, "", ns, free)
+    }
+}
+
 fn signed(n: Node, ns: Children, free: Bool) -> Text
 {
     if arity(n) >= 4 && hasType(node(n, 0), "Int")
     {
         if shape(n, 1)
         {
-            plan(n, 1, "", ns, free)
+            unaryPlan(n, ns, free, node(node(n, arity(n) - 1), 0))
         }
         else
         {
