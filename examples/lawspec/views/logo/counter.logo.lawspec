@@ -1,0 +1,30 @@
+program example.counter
+
+  handle Counter
+  start of type () -> Counter
+  step of type Int32 -> Counter -> Counter
+  read of type Counter -> Int32
+
+  law "Start is zero"
+    check
+      read (start ()) = 0
+    end
+  end
+
+  law "An increment is read back"
+    check
+      forall (amount of type Int32)
+        let counter = step amount (start ()) in
+          read counter = amount
+        end let
+      end
+    end
+  end
+
+  law "Only a zero step preserves the starting counter"
+    check
+      step 0 (start ()) = start () and step 1 (start ()) != start ()
+    end
+  end
+
+end

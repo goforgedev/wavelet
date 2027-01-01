@@ -1,0 +1,49 @@
+program named.extra
+
+  to same (param of type Bool) -> Bool
+    param
+  end
+
+  to inverse (param of type Bool) -> Bool
+    not param
+  end
+
+  to identity (param of type Bool) -> Bool
+    not (not param)
+  end
+
+  to yes (param of type Bool) -> Bool
+    true
+  end
+
+  law "Equivalent"
+    check
+      apply law "|equivalent| same identity
+    end
+  end
+
+  law "True"
+    check
+      apply law "|satisfies| yes
+    end
+  end
+
+  law "Left inverse"
+    check
+      apply law "|left inverse| inverse inverse
+    end
+  end
+
+  law "Guard"
+    check
+      apply law "|left inverse when| same inverse inverse
+    end
+  end
+
+  law "Round trip"
+    check
+      apply law "|round trip identity is preserved| inverse inverse
+    end
+  end
+
+end

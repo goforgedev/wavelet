@@ -1,0 +1,43 @@
+# Atlas named_ranges, V1-PERF 4a292bae7. The historical calendar omits year 0.
+# The examples exercise the discontinuity and inclusive territory boundaries.
+
+spec atlas.window:
+
+  refine AtlasYear:
+    (y :: Int32 where y >= -4200 and y <= 200 and y != 0)
+
+  type Span:
+    a record {
+      from :: AtlasYear
+      upto :: AtlasYear
+    }
+
+  def yearAfter(y: Int32) -> Int32:
+    if y == -1 then
+      1
+    else
+      y + 1
+    end if
+
+  def touches(a: Span, b: Span) -> Bool:
+    not (a.upto < b.from or b.upto < a.from)
+
+  property "The year after 1 BC is AD 1":
+    check:
+      forall (y :: AtlasYear):
+        yearAfter y must be (if y == -1 then
+          1
+        else
+          y + 1
+        end if)
+    expect yearAfter y == nextYear
+    table (y, nextYear):
+      row -2, -1
+      row -1, 1
+      row 1, 2
+
+  property "Two spans touch when they share a year, both ends included":
+    check:
+      forall (a :: Span, b :: Span):
+        touches a b must be (a.from <= b.upto and b.from <= a.upto)
+

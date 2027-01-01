@@ -1,0 +1,30 @@
+module example.counter = struct
+
+  handle Counter
+  start of type () -> Counter
+  step of type Int32 -> Counter -> Counter
+  read of type Counter -> Int32
+
+  law "Start is zero" = begin
+    check = begin
+      read (start ()) = 0
+    end
+  end
+
+  law "An increment is read back" = begin
+    check = begin
+      forall (amount of type Int32) = begin
+        let counter = step amount (start ()) in
+          read counter = amount
+        end let
+      end
+    end
+  end
+
+  law "Only a zero step preserves the starting counter" = begin
+    check = begin
+      step 0 (start ()) = start () and step 1 (start ()) != start ()
+    end
+  end
+
+end

@@ -1,0 +1,50 @@
+specification sample.ordered is
+
+  refinement Small is
+    (x :: Int32 where x >= -3 and x <= 3 and x != 0)
+  end refinement
+
+  type Strict is
+    a record {
+      lo :: Small
+      hi of type (n :: Int32 where n > lo and n <= 3 and n != 0)
+    }
+  end type
+
+  type Box is
+    a record {
+      payload :: Maybe (List Strict)
+    }
+  end type
+
+  function valid (s :: Strict) -> Bool is
+    s.lo < s.hi and s.lo != 0 and s.hi != 0
+  end function
+
+  function present (v :: Maybe (List Strict)) -> Bool is
+    first matching case of v:
+      when Absent then false
+      when Present items then prelude.length items >= 2
+    end case
+  end function
+
+  law "Two bounded inputs are drawn separately" is
+    definition:
+      forall (a :: Small) (b :: Small where b > a):
+        a < b
+      end for all
+    end definition
+  end law
+
+  law "Nested strict intervals are ordered" is
+    definition:
+      forall (box :: Box where present box.payload):
+        first matching case of box.payload:
+          when Absent then false
+          when Present items then prelude.all valid items
+        end case
+      end for all
+    end definition
+  end law
+
+end unit

@@ -1,0 +1,28 @@
+# These comments contain declarations the index must ignore.
+
+defmodule sample.notes do
+  # import pretend.data
+  # type Fake is a record { p :: Bool } end type
+
+  type Note do
+    a record {
+      raw :: Text
+      count: Int32
+    }
+  end
+
+  def readNote(value: Text) -> Note do
+    Note value
+    # an end function or unmatched " in a comment is harmless
+    2
+  end
+
+  property "Comment delimiters inside text stay literal" do
+    check do
+      readNote "--kept" == Note "--kept"
+      # retain the minus
+      (3 - 1) and (readNote "🕊 --").raw == "🕊 --"
+    end
+  end
+
+end

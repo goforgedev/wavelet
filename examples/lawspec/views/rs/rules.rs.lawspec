@@ -1,0 +1,236 @@
+mod compiler.rules {
+
+  fn integral(kind: Text) -> Bool {
+    kind == "Int32" || kind == "Int16" || kind == "UInt16" || kind == "UInt8"\
+| || kind == "Int8" || kind == "UInt32" || kind == "Int64"
+  }
+
+  fn exactKind(kind: Text) -> Bool {
+    kind == "Integer" || kind == "UInt64"
+  }
+
+  fn builtin(kind: Text) -> Bool {
+    integral kind || exactKind kind || kind == "Bool" || kind == "Float64" ||\
+| kind == "Text" || kind == "Unit"
+  }
+
+  fn literalType(kind: Text) -> Text {
+    if kind == "integer" || kind == "@count" then
+      "Int32"
+    else
+      if kind == "@word" then
+        "UInt64"
+      else
+        kind
+      end if
+    end if
+  }
+
+  fn narrowTarget(kind: Text) -> Bool {
+    kind == "UInt32" || kind == "UInt16" || kind == "UInt8" || kind == "Int32"
+  }
+
+  fn fitsTarget(source: Text, target: Text) -> Bool {
+    narrowTarget target && (source == target || source == "UInt8" || (source ==\
+| "UInt16" && (target == "UInt32" || target == "Int32")) || ((source == "Int8"\
+| || source == "Int16") && target == "Int32"))
+  }
+
+  fn numeric(kind: Text) -> Bool {
+    integral kind || exactKind kind || kind == "integer" || kind == "Float64"
+  }
+
+  fn matches(actual: Text, expected: Text) -> Bool {
+    actual == expected || (actual == "integer" && integral expected) ||\
+| (expected == "integer" && integral actual)
+  }
+
+  fn maybeOf(kind: Text) -> Text {
+    "Maybe_" ++ kind
+  }
+
+  fn listOf(kind: Text) -> Text {
+    "List_" ++ kind
+  }
+
+  fn precedence(op: Text) -> Int32 {
+    if op == "implies" then
+      1
+    else
+      if op == "or" || op == """||""" then
+        2
+      else
+        if op == "and" || op == "&&" then
+          3
+        else
+          if op == "=" || op == "must" || op == "!=" || op == "<" || op == ">"\
+| || op == "<=" || op == ">=" then
+            4
+          else
+            if op == "++" || op == "+" || op == "-" then
+              5
+            else
+              if op == "*" || op == "/" || op == "%" then
+                6
+              else
+                0
+              end if
+            end if
+          end if
+        end if
+      end if
+    end if
+  }
+
+  fn realOp(op: Text) -> Text {
+    if op == "+" then
+      "add"
+    else
+      if op == "-" then
+        "sub"
+      else
+        if op == "*" then
+          "mul"
+        else
+          if op == "/" then
+            "div"
+          else
+            if op == "<" || op == ">" then
+              "lt"
+            else
+              "le"
+            end if
+          end if
+        end if
+      end if
+    end if
+  }
+
+  type DrawKind {
+    one of DrawNumber DrawTruth DrawText DrawReal DrawWide DrawBig DrawWord\
+| DrawData
+  }
+
+  fn drawKind(kind: Text) -> DrawKind {
+    if kind == "Bool" then
+      DrawTruth
+    else
+      if kind == "Text" then
+        DrawText
+      else
+        if kind == "Float64" then
+          DrawReal
+        else
+          if kind == "Int64" then
+            DrawWide
+          else
+            if kind == "Integer" then
+              DrawBig
+            else
+              if kind == "UInt64" then
+                DrawWord
+              else
+                if integral kind then
+                  DrawNumber
+                else
+                  DrawData
+                end if
+              end if
+            end if
+          end if
+        end if
+      end if
+    end if
+  }
+
+  fn listTest(op: Text) -> Bool {
+    op == "any" || op == "all"
+  }
+
+  fn listTransform(op: Text) -> Bool {
+    op == "map" || op == "filter" || listTest op
+  }
+
+  property "Arithmetic binds before comparison and logic" {
+    check {
+      precedence "*" > precedence "+" && precedence "+" > precedence "=" &&\
+| precedence "=" > precedence "and" && precedence "and" > precedence "or" &&\
+| precedence "or" > precedence "implies" && precedence "implies" > 0 &&\
+| precedence "end" == 0
+    }
+  }
+
+  property "Alternative spellings bind at the same strength" {
+    check {
+      precedence "&&" == precedence "and" && precedence """||""" == precedence\
+| "or" && precedence "must" == precedence "=" && precedence "++" == precedence\
+| "+" && precedence "%" == precedence "/"
+    }
+  }
+
+  property "Only integer types accept an untyped integer" {
+    check {
+      forall (kind: Text) {
+        matches "integer" kind == (kind == "integer" || integral kind)
+      }
+    }
+  }
+
+  property "Type compatibility is symmetric" {
+    check {
+      forall (left: Text, right: Text) {
+        matches left right == matches right left
+      }
+    }
+  }
+
+  property "The named scalar and container cases stay distinct" {
+    check {
+      integral "UInt8" && integral "Int64" && builtin "Unit" && numeric\
+| "Float64" && ! (integral "Float64") && ! (matches "Int16" "Int32") &&\
+| literalType "integer" == "Int32" && literalType "Text" == "Text" && listOf\
+| (maybeOf "Bool") == "List_Maybe_Bool" && realOp ">" == "lt" && realOp "<=" ==\
+| "le"
+    }
+  }
+
+  property "Sampling distinguishes scalars from declared data" {
+    check {
+      drawKind "Int64" == DrawWide && drawKind "Int32" == DrawNumber &&\
+| drawKind "Text" == DrawText && drawKind "Bool" == DrawTruth && drawKind\
+| "Float64" == DrawReal && drawKind "Pane" == DrawData && drawKind "Integer" ==\
+| DrawBig && drawKind "UInt64" == DrawWord && ! (integral "UInt64") && !\
+| (matches "UInt64" "Int64")
+    }
+  }
+
+  property "List tests are transformations that produce a truth value" {
+    check {
+      forall (op: Text) {
+        listTransform op == (listTest op || op == "map" || op == "filter") &&\
+| listTest "all" && listTest "any" && ! (listTest "filter") && listTransform\
+| "map" && listTransform "filter"
+      }
+    }
+  }
+
+  property "Resolving the default literal type twice is stable" {
+    check {
+      apply law "|idempotent| literalType
+    }
+  }
+
+  property "Only conversions preserving the entire source range can omit a\
+| bounds check" {
+    check {
+      forall (kind: Text) {
+        fitsTarget kind kind == narrowTarget kind && fitsTarget "UInt8"\
+| "UInt16" && fitsTarget "UInt16" "Int32" && ! (fitsTarget "Int16" "UInt32") &&\
+| ! (fitsTarget "UInt32" "Int32") && ! (fitsTarget "UInt16" "UInt8") && !\
+| (fitsTarget "UInt64" "UInt32") && literalType "@count" == "Int32" &&\
+| literalType "@word" == "UInt64"
+      }
+    }
+  }
+
+}

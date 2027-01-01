@@ -1,0 +1,51 @@
+module sample.shapes = struct
+
+  type Colour = begin
+    one of Gold Blue
+  end
+
+  type Entry = begin
+    a record {
+      name of type Text
+      colour of type Colour
+    }
+  end
+
+  let rows (x of type Text) -> List (Pair Text (Maybe Entry)) = begin
+    [Pair x (Present (Entry record {
+    name = x, colour = Gold
+    }))]
+  end
+
+  let result (x of type Text) -> Either Bool Text = begin
+    Right x
+  end
+
+  law "Records compare inside nested products" = begin
+    check = begin
+      forall (x of type Text) = begin
+        rows x = [Pair x (Present (Entry record {
+        name = x, colour = Gold
+        }))] and rows x != [Pair x Absent] and result x = Right x and result x\
+| != Left false
+      end
+    end
+  end
+
+  law "Missing and present samples can both be observed" = begin
+    check = begin
+      forall (x of type Maybe Int64) = begin
+        x = Absent implies x != Present 1
+      end
+    end
+  end
+
+  law "A present sample can satisfy a guard" = begin
+    check = begin
+      forall (x of type Maybe Int64) = begin
+        x != Absent implies x = x
+      end
+    end
+  end
+
+end

@@ -1,0 +1,28 @@
+defmodule resources.worker_grants do
+
+  mayRead: Bool -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 -> Bool
+
+  property "Only the active opening and its issued generation can read" do
+    check do
+      forall (tag: UInt8) do
+        let n = Int32 tag + 1 in
+          mayRead true true true n n 0 98 and not (mayRead false true true n n\
+| 0 98) and not (mayRead true false true n n 0 98) and not (mayRead true true\
+| false n n 0 98) and not (mayRead true true true n (n + 1) 0 98)
+        end let
+      end
+    end
+  end
+
+  property "A positive deadline cuts off access starting at that tick" do
+    check do
+      forall (tick: UInt8) do
+        let t = Int32 tick + 1 in
+          mayRead true true true 1 1 t (t - 1) and not (mayRead true true true\
+| 1 1 t t) and not (mayRead true true true 1 1 t (t + 1))
+        end let
+      end
+    end
+  end
+
+end

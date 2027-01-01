@@ -1,0 +1,11 @@
+program example.events
+
+  type Input
+    one of Idle Chosen of type Text Resized of type Int32
+  end
+
+  to idle (event of type Input) -> Bool
+    event = Idle
+  end
+
+end

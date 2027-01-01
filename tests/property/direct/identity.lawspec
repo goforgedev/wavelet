@@ -1,0 +1,13 @@
+unit native.identity
+
+copy of type Int32 -> Int32
+
+law "|Native copy preserves its argument| is
+  definition:
+    for all (x of type Int32) =>
+      copy x = x
+    end for all
+  end definition
+end law
+
+end unit

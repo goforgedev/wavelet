@@ -1,0 +1,49 @@
+module named.extra = struct
+
+  let same (param of type Bool) -> Bool = begin
+    param
+  end
+
+  let inverse (param of type Bool) -> Bool = begin
+    not param
+  end
+
+  let identity (param of type Bool) -> Bool = begin
+    not (not param)
+  end
+
+  let yes (param of type Bool) -> Bool = begin
+    true
+  end
+
+  law "Equivalent" = begin
+    check = begin
+      apply law "|equivalent| same identity
+    end
+  end
+
+  law "True" = begin
+    check = begin
+      apply law "|satisfies| yes
+    end
+  end
+
+  law "Left inverse" = begin
+    check = begin
+      apply law "|left inverse| inverse inverse
+    end
+  end
+
+  law "Guard" = begin
+    check = begin
+      apply law "|left inverse when| same inverse inverse
+    end
+  end
+
+  law "Round trip" = begin
+    check = begin
+      apply law "|round trip identity is preserved| inverse inverse
+    end
+  end
+
+end

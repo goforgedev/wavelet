@@ -1,6 +1,7 @@
 module PythonHegel
 
 export
+    direct,
     main,
     manifest
 
@@ -41,7 +42,7 @@ fn imports() -> Text
     s15
 }
 
-fn checker() -> Text
+fn numbers() -> Text
 {
     let s0 = "def number(name, default):\n";
     let s1 = text_concat(s0, "    text = os.environ.get(name, str(default))\n");
@@ -54,6 +55,12 @@ fn checker() -> Text
     let s4 = text_concat(s3, "    return int(text)\n");
     let s5 = text_concat(s4, "\n");
     let s6 = text_concat(s5, "\n");
+    s6
+}
+
+fn checker() -> Text
+{
+    let s6 = numbers();
     let s7 = text_concat(s6, "def checker():\n");
     let s8 = text_concat(
         s7,
@@ -72,7 +79,7 @@ fn checker() -> Text
     s15
 }
 
-fn setup() -> Text
+fn setup(local: Bool) -> Text
 {
     let s0 = "def main():\n";
     let s1 = text_concat(s0, "    import hegel\n");
@@ -81,7 +88,17 @@ fn setup() -> Text
     let s4 = text_concat(s3, "    count = number(\"WVL_COUNT\", 100)\n");
     let s5 = text_concat(s4, "    if not count:\n");
     let s6 = text_concat(s5, "        error(\"WVL_COUNT must be positive\")\n");
-    let s7 = text_concat(s6, "    cmd = checker()\n");
+    let s7 = text_concat(
+        s6,
+        if local
+        {
+            replay()
+        }
+        else
+        {
+            "    cmd = checker()\n"
+        }
+    );
     let s8 = text_concat(s7, "    passed = discarded = 0\n");
     let s9 = text_concat(
         s8,
@@ -91,7 +108,7 @@ fn setup() -> Text
     s10
 }
 
-fn property() -> Text
+fn property(local: Bool) -> Text
 {
     let s0 = "    def check(tc):\n";
     let s1 = text_concat(s0, "        nonlocal passed, discarded\n");
@@ -108,7 +125,17 @@ fn property() -> Text
     );
     let s6 = text_concat(s5, "        except OSError as exc:\n");
     let s7 = text_concat(s6, "            error(exc)\n");
-    let s8 = text_concat(s7, "        if code == 0:\n");
+    let s8 = text_concat(
+        if local
+        {
+            text_concat(s2, "        code = verdict(x)\n")
+        }
+        else
+        {
+            s7
+        },
+        "        if code == 0:\n"
+    );
     let s9 = text_concat(s8, "            passed += 1\n");
     let s10 = text_concat(s9, "        elif code == 1:\n");
     let s11 = text_concat(s10, "            raise Falsified(x)\n");
@@ -183,7 +210,65 @@ fn results() -> Text
 fn main() -> Text
 {
     let head = text_concat(imports(), checker());
-    let body = text_concat(setup(), property());
+    let body = text_concat(setup(false), property(false));
     let tail = text_concat(settings(), results());
     text_concat(head, text_concat(body, tail))
+}
+
+fn replayCase() -> Text
+{
+    let l0 = "    if 'WVL_CASE' in os.environ:\n";
+    let l1 = text_concat(l0, "        x = int(os.environ['WVL_CASE'])\n");
+    let l2 = text_concat(l1, "        if not -(2**31) <= x < 2**31:\n");
+    let l3 = text_concat(l2, "            error(\"invalid Int32\")\n");
+    let l4 = text_concat(l3, "        code = verdict(x)\n");
+    let l5 = text_concat(l4, "        if code != 1:\n");
+    let l6 = text_concat(
+        l5,
+        "            error(\"counterexample did not reproduce\")\n"
+    );
+    let l7 = text_concat(
+        l6,
+        "        print(f\"replayed WVL_CASE={x}\", file=sys.stderr)\n"
+    );
+    let l8 = text_concat(l7, "        raise SystemExit(1)\n");
+    l8
+}
+
+fn source() -> Text
+{
+    let l0 = "import os\n";
+    let l1 = text_concat(l0, "import sys\n");
+    let l2 = text_concat(l1, "\n");
+    let l3 = text_concat(l2, "class Falsified(AssertionError):\n");
+    let l4 = text_concat(l3, "    pass\n");
+    let l5 = text_concat(l4, "\n");
+    let l6 = text_concat(l5, "def error(reason):\n");
+    let l7 = text_concat(
+        l6,
+        "    print(f\"hegel checker error: {reason}\", file=sys.stderr)\n"
+    );
+    let l8 = text_concat(l7, "    raise SystemExit(3)\n");
+    let l9 = text_concat(l8, "\n");
+    let l10 = text_concat(l9, "@BINDING@\n");
+    let l11 = text_concat(l10, "def verdict(x):\n");
+    let l12 = text_concat(l11, "    return @EXPRESSION@\n");
+    let l13 = text_concat(l12, "\n");
+    l13
+}
+
+fn direct() -> Text
+{
+    let head = text_concat(source(), numbers());
+    let body = text_concat(setup(true), property(true));
+    text_concat(head, text_concat(body, text_concat(settings(), results())))
+}
+
+fn replay() -> Text
+{
+    let a =
+        "    if os.getenv(\"WVL_LAW\", \"lawCase1\") != \"lawCase1\" or\
+| \"WVL_REPLAY\" in os.environ:\n";
+    let b = "        error(\"select lawCase1 and use WVL_CASE for replay\")\n";
+    text_concat(text_concat(a, b), replayCase())
 }

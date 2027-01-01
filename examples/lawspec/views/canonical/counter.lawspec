@@ -1,0 +1,30 @@
+unit example.counter
+
+handle Counter
+start of type () -> Counter
+step of type Int32 -> Counter -> Counter
+read of type Counter -> Int32
+
+law "|Start is zero| is
+  definition:
+    read (start ()) = 0
+  end definition
+end law
+
+law "|An increment is read back| is
+  definition:
+    for all (amount of type Int32) =>
+      let counter = step amount (start ()) in
+        read counter = amount
+      end let
+    end for all
+  end definition
+end law
+
+law "|Only a zero step preserves the starting counter| is
+  definition:
+    step 0 (start ()) = start () and step 1 (start ()) != start ()
+  end definition
+end law
+
+end unit

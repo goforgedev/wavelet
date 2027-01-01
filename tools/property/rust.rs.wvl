@@ -1,6 +1,7 @@
 module RustHegel
 
 export
+    direct,
     main,
     manifest
 
@@ -106,7 +107,7 @@ fn checker() -> Text
     s14
 }
 
-fn setup() -> Text
+fn setup(local: Bool) -> Text
 {
     let s0 = "fn main() {\n";
     let s1 = text_concat(s0, "    let seed = number(\"WVL_SEED\", 42);\n");
@@ -115,7 +116,17 @@ fn setup() -> Text
     let s4 = text_concat(s3, "        error(\"WVL_COUNT must be\
 | positive\");\n");
     let s5 = text_concat(s4, "    }\n");
-    let s6 = text_concat(s5, "    let mut cmd = checker();\n");
+    let s6 = text_concat(
+        s5,
+        if local
+        {
+            replay()
+        }
+        else
+        {
+            "    let mut cmd = checker();\n"
+        }
+    );
     let s7 = text_concat(s6, "    let mut passed = 0u64;\n");
     let s8 = text_concat(s7, "    let mut discarded = 0u64;\n");
     let s9 = text_concat(
@@ -145,7 +156,7 @@ fn setup() -> Text
     s18
 }
 
-fn property() -> Text
+fn property(local: Bool) -> Text
 {
     let s0 = "        Hegel::new(|tc: TestCase| {\n";
     let s1 = text_concat(
@@ -160,7 +171,14 @@ fn property() -> Text
     let s4 = text_concat(s3, "                .status()\n");
     let s5 = text_concat(s4, "                .unwrap_or_else(|e|\
 | error(e));\n");
-    let s6 = text_concat(s5, "            match status.code() {\n");
+    let s6 = if local
+    {
+        text_concat(s1, "            match Some(verdict(x)) {\n")
+    }
+    else
+    {
+        text_concat(s5, "            match status.code() {\n")
+    };
     let s7 = text_concat(s6, "                Some(0) => passed += 1,\n");
     let s8 = text_concat(
         s7,
@@ -170,11 +188,18 @@ fn property() -> Text
     let s10 = text_concat(s9, "                    discarded += 1;\n");
     let s11 = text_concat(s10, "                    tc.assume(false);\n");
     let s12 = text_concat(s11, "                }\n");
-    let s13 = text_concat(
-        s12,
-        "                _ => error(format!(\"checker {status} on\
+    let s13 = if local
+    {
+        text_concat(s12, "                _ => error(\"invalid verdict\"),\n")
+    }
+    else
+    {
+        text_concat(
+            s12,
+            "                _ => error(format!(\"checker {status} on\
 | WVL_CASE={x}\")),\n"
-    );
+        )
+    };
     let s14 = text_concat(s13, "            }\n");
     let s15 = text_concat(s14, "        })\n");
     let s16 = text_concat(s15, "        .settings(settings)\n");
@@ -220,7 +245,66 @@ fn results() -> Text
 fn main() -> Text
 {
     let head = text_concat(imports(), settings());
-    let body = text_concat(checker(), setup());
-    let tail = text_concat(property(), results());
+    let body = text_concat(checker(), setup(false));
+    let tail = text_concat(property(false), results());
     text_concat(head, text_concat(body, tail))
+}
+
+fn replayCase() -> Text
+{
+    let l0 = "    if let Some(case) = env::var_os(\"WVL_CASE\") {\n";
+    let l1 = text_concat(
+        l0,
+        "        let x: i32 = case.to_str().and_then(|s|s.parse().ok())\n"
+    );
+    let l2 = text_concat(
+        l1,
+        "            .unwrap_or_else(||error(\"invalid Int32\"));\n"
+    );
+    let l3 = text_concat(
+        l2,
+        "        if verdict(x) != 1 { error(\"counterexample did not\
+| reproduce\"); }\n"
+    );
+    let l4 = text_concat(l3, "        eprintln!(\"replayed WVL_CASE={x}\");\n");
+    let l5 = text_concat(l4, "        process::exit(1);\n");
+    let l6 = text_concat(l5, "    }\n");
+    l6
+}
+
+fn source() -> Text
+{
+    let l0 = "use hegel::{Database, Hegel, NondeterminismStrictness, Phase};\n";
+    let l1 = text_concat(
+        l0,
+        "use hegel::{Settings, TestCase, Verbosity, generators};\n"
+    );
+    let l2 = text_concat(l1, "use std::{env, panic, process};\n");
+    let l3 = text_concat(l2, "\n");
+    let l4 = text_concat(l3, "struct Falsified(i32);\n");
+    let l5 = text_concat(l4, "\n");
+    let l6 = text_concat(l5, "@BINDING@\n");
+    let l7 = text_concat(l6, "fn verdict(x: i32) -> u8 {\n");
+    let l8 = text_concat(l7, "    @EXPRESSION@\n");
+    let l9 = text_concat(l8, "}\n");
+    let l10 = text_concat(l9, "\n");
+    l10
+}
+
+fn direct() -> Text
+{
+    let head = text_concat(source(), settings());
+    let body = text_concat(setup(true), property(true));
+    text_concat(head, text_concat(body, results()))
+}
+
+fn replay() -> Text
+{
+    let a =
+        "    if env::var_os(\"WVL_REPLAY\").is_some() || env::var_os(\"WVL_LAW\\
+|").is_some_and(|v| v != \"lawCase1\") {\n";
+    let b =
+        "        error(\"select lawCase1 and use WVL_CASE for replay\");\n   \
+| }\n";
+    text_concat(text_concat(a, b), replayCase())
 }

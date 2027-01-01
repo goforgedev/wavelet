@@ -1,0 +1,30 @@
+mod example.counter {
+
+  handle Counter
+  start: () -> Counter
+  step: Int32 -> Counter -> Counter
+  read: Counter -> Int32
+
+  property "Start is zero" {
+    check {
+      read (start ()) == 0
+    }
+  }
+
+  property "An increment is read back" {
+    check {
+      forall (amount: Int32) {
+        let counter = step amount (start ()) in
+          read counter == amount
+        end let
+      }
+    }
+  }
+
+  property "Only a zero step preserves the starting counter" {
+    check {
+      step 0 (start ()) == start () && step 1 (start ()) != start ()
+    }
+  }
+
+}

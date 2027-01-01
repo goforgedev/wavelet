@@ -1,0 +1,11 @@
+(unit example.threshold
+
+  (deflaw "Integers are smaller than seven"
+    (check
+      (forall (x of type Int32)
+        x < 7
+      )
+    )
+  )
+
+)

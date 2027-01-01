@@ -1,0 +1,28 @@
+; These comments contain declarations the index must ignore.
+
+program sample.notes
+  ; import pretend.data
+  ; type Fake is a record { p :: Bool } end type
+
+  type Note
+    a record {
+      raw :: Text
+      count of type Int32
+    }
+  end
+
+  to readNote (value of type Text) -> Note
+    Note value
+    ; an end function or unmatched " in a comment is harmless
+    2
+  end
+
+  law "Comment delimiters inside text stay literal"
+    check
+      readNote "--kept" = Note "--kept"
+      ; retain the minus
+      (3 - 1) and (readNote "🕊 --").raw = "🕊 --"
+    end
+  end
+
+end

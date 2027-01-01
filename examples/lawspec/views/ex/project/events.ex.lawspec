@@ -1,0 +1,11 @@
+defmodule example.events do
+
+  type Input do
+    one of Idle Chosen: Text Resized: Int32
+  end
+
+  def idle(event: Input) -> Bool do
+    event == Idle
+  end
+
+end

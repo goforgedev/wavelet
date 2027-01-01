@@ -1,0 +1,15 @@
+module example.application = struct
+
+  import example.events (Input, idle)
+
+  law "Selections retain their payload" = begin
+    check = begin
+      forall (label of type Text) = begin
+        Chosen label = Chosen label and Chosen label != Idle and Chosen label\
+| != Resized 1 and not (idle (Chosen label)) and Resized 1 != Resized 2 and\
+| idle Idle
+      end
+    end
+  end
+
+end

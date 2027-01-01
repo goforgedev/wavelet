@@ -1,0 +1,80 @@
+program transfer.admission
+
+  admit of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->\
+| Int64 -> Int64 -> Bool
+  resume of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->\
+| Int64 -> Bool
+
+  law "Admission debits only a funded successor"
+    check
+      forall (g of type Int64) (active of type Int64) (s of type Int64) (i of\
+| type Int64) (a of type Int64) (base of type Int64) (head of type Int64)\
+| (prior of type Int64) (balance of type Int64)
+        admit g active s i a base head prior balance = (g > 0 and g = active\
+| and s > 0 and a > 0 and a <= balance and base >= 0 and head >= base and i > 0\
+| and i - 1 = head and prior = 0)
+      end
+    end
+    expect admit g active s i a base head prior balance = allowed
+    table (g, active, s, i, a, base, head, prior, balance, allowed)
+      row 1, 1, 1, 1, 10, 0, 0, 0, 10, true
+      row 1, 1, 1, 7, 3, 4, 6, 0, 4, true
+      row 1, 2, 1, 7, 3, 4, 6, 0, 4, false
+      row 1, 1, 1, 7, 3, 4, 6, 0, 2, false
+      row 1, 1, 1, 8, 3, 4, 6, 0, 4, false
+      row 1, 1, 1, 7, 3, 4, 6, 3, 4, false
+      row 1, 1, 1, 7, 3, 7, 6, 0, 4, false
+      row 1, 1, 1, 9223372036854775807, 1, 0, 9223372036854775806, 0, 1, true
+      row 1, 1, 1, 9223372036854775807, 1, 0, 9223372036854775807, 0, 1, false
+    end
+  end
+
+  law "Only an exact live retry can resume"
+    check
+      forall (g of type Int64) (active of type Int64) (s of type Int64) (i of\
+| type Int64) (a of type Int64) (base of type Int64) (head of type Int64)\
+| (prior of type Int64)
+        resume g active s i a base head prior = (g > 0 and g = active and s > 0\
+| and a > 0 and a = prior and base >= 0 and i > base and i <= head)
+      end
+    end
+    expect resume g active s i a base head prior = allowed
+    table (g, active, s, i, a, base, head, prior, allowed)
+      row 1, 1, 1, 4, 8, 3, 7, 8, true
+      row 1, 1, 1, 4, 8, 3, 4, 8, true
+      row 1, 2, 1, 4, 8, 3, 7, 8, false
+      row 1, 1, 1, 4, 8, 3, 7, 7, false
+      row 1, 1, 1, 4, 8, 4, 7, 8, false
+      row 1, 1, 1, 4, 8, 3, 3, 8, false
+    end
+  end
+
+  law "A duplicate never needs funds or a second debit"
+    check
+      forall (n of type UInt16) (p of type UInt16)
+        let i = prelude.Int64 n + 1 in
+          let a = prelude.Int64 p + 1 in
+            admit i i i i a 0 (i - 1) 0 a and resume i i i i a 0 i a and not\
+| (admit i i i i a 0 i a a) and not (resume i i i i a 0 i (a + 1))
+          end let
+        end let
+      end
+    end
+  end
+
+  law "Cleanup seals older keys but permits the next admission"
+    check
+      forall (n of type UInt16) (p of type UInt16)
+        let head = prelude.Int64 n + 1 in
+          let amount = prelude.Int64 p + 1 in
+            not (admit 2 2 1 head amount head head 0 amount) and not (resume 2\
+| 2 1 head amount head head amount) and admit 2 2 1 (head + 1) amount head head\
+| 0 amount and not (admit 1 2 1 (head + 1) amount head head 0 amount) and not\
+| (admit 2 2 1 (head + 2) amount head head 0 amount)
+          end let
+        end let
+      end
+    end
+  end
+
+end

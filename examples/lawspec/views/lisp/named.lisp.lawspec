@@ -1,0 +1,49 @@
+(unit named.extra
+
+  (defun same (param of type Bool) -> Bool
+    param
+  )
+
+  (defun inverse (param of type Bool) -> Bool
+    not param
+  )
+
+  (defun identity (param of type Bool) -> Bool
+    not (not param)
+  )
+
+  (defun yes (param of type Bool) -> Bool
+    true
+  )
+
+  (deflaw "Equivalent"
+    (check
+      apply law "|equivalent| same identity
+    )
+  )
+
+  (deflaw "True"
+    (check
+      apply law "|satisfies| yes
+    )
+  )
+
+  (deflaw "Left inverse"
+    (check
+      apply law "|left inverse| inverse inverse
+    )
+  )
+
+  (deflaw "Guard"
+    (check
+      apply law "|left inverse when| same inverse inverse
+    )
+  )
+
+  (deflaw "Round trip"
+    (check
+      apply law "|round trip identity is preserved| inverse inverse
+    )
+  )
+
+)

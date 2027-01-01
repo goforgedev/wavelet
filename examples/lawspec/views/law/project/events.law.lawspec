@@ -1,0 +1,11 @@
+specification example.events is
+
+  type Input is
+    one of Idle Chosen of type Text Resized of type Int32
+  end type
+
+  function idle (event of type Input) -> Bool is
+    event = Idle
+  end function
+
+end unit

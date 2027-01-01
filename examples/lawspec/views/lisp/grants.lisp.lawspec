@@ -1,0 +1,29 @@
+(unit resources.worker_grants
+
+  mayRead of type Bool -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->\
+| Bool
+
+  (deflaw "Only the active opening and its issued generation can read"
+    (check
+      (forall (tag of type UInt8)
+        let n = Int32 tag + 1 in
+          mayRead true true true n n 0 98 and not (mayRead false true true n n\
+| 0 98) and not (mayRead true false true n n 0 98) and not (mayRead true true\
+| false n n 0 98) and not (mayRead true true true n (n + 1) 0 98)
+        end let
+      )
+    )
+  )
+
+  (deflaw "A positive deadline cuts off access starting at that tick"
+    (check
+      (forall (tick of type UInt8)
+        let t = Int32 tick + 1 in
+          mayRead true true true 1 1 t (t - 1) and not (mayRead true true true\
+| 1 1 t t) and not (mayRead true true true 1 1 t (t + 1))
+        end let
+      )
+    )
+  )
+
+)

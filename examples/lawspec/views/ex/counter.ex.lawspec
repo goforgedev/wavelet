@@ -1,0 +1,30 @@
+defmodule example.counter do
+
+  handle Counter
+  start: () -> Counter
+  step: Int32 -> Counter -> Counter
+  read: Counter -> Int32
+
+  property "Start is zero" do
+    check do
+      read (start ()) == 0
+    end
+  end
+
+  property "An increment is read back" do
+    check do
+      forall (amount: Int32) do
+        let counter = step amount (start ()) in
+          read counter == amount
+        end let
+      end
+    end
+  end
+
+  property "Only a zero step preserves the starting counter" do
+    check do
+      step 0 (start ()) == start () and step 1 (start ()) != start ()
+    end
+  end
+
+end

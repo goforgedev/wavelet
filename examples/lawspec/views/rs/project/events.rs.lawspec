@@ -1,0 +1,11 @@
+mod example.events {
+
+  type Input {
+    one of Idle Chosen: Text Resized: Int32
+  }
+
+  fn idle(event: Input) -> Bool {
+    event == Idle
+  }
+
+}

@@ -1,0 +1,29 @@
+module resources.worker_grants = struct
+
+  mayRead of type Bool -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->\
+| Bool
+
+  law "Only the active opening and its issued generation can read" = begin
+    check = begin
+      forall (tag of type UInt8) = begin
+        let n = Int32 tag + 1 in
+          mayRead true true true n n 0 98 and not (mayRead false true true n n\
+| 0 98) and not (mayRead true false true n n 0 98) and not (mayRead true true\
+| false n n 0 98) and not (mayRead true true true n (n + 1) 0 98)
+        end let
+      end
+    end
+  end
+
+  law "A positive deadline cuts off access starting at that tick" = begin
+    check = begin
+      forall (tick of type UInt8) = begin
+        let t = Int32 tick + 1 in
+          mayRead true true true 1 1 t (t - 1) and not (mayRead true true true\
+| 1 1 t t) and not (mayRead true true true 1 1 t (t + 1))
+        end let
+      end
+    end
+  end
+
+end

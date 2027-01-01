@@ -1,5 +1,8 @@
 module LawCommand
 
+import LawDialects (
+    projectSpec
+)
 import LawProject (
     Bundle,
     resolve,
@@ -98,6 +101,11 @@ export
     outcome,
     result,
     sourceView,
+    convertUsage,
+    specName,
+    convertSpec,
+    formatSpec,
+    suiteInput,
     usage
 
 // ref:DEC-wavelet-lawspec
@@ -131,19 +139,31 @@ struct Job
     names: Names
 }
 
+fn convertUsage() -> Text
+{
+    "wvl spec convert [PATH] --to FORM [--from FORM] [-o NEW_DIRECTORY]\
+| [--check]\nForms: canonical, py, rs, ml, ex, lisp, logo, law. Default PATH is\
+| . and output is lawspec-FORM. Only .lawspec files are converted.\n"
+}
+
 fn usage() -> Text
 {
-    "wvl spec hegel FILE [--bindings FILE]... [--units DIR] [--seed N] [--count\
-| N] [-o DIR]\nwvl spec graph DIR\nwvl spec test FILE --target browser\
-| [--bindings FILE.rs.wvl]...\nUse --units DIR with check, test, build, emit or\
-| generate to resolve imports by unit name.\nwvl spec generate FILE [--target\
-| wavelet] [--module LawModel] [-o FILE.rs.wvl]\nwvl spec check|test|prove|emit\
-||build FILE [--entry Module.main] [--target TARGET] [--bindings\
-| FILE.rs.wvl]... [--view bindings|inventory|unit|rs|py|ml|logo|ex|lisp|law]\
-| [--seed 42] [--count 100] [-o FILE]\nwvl spec suite FILE... [--prove] [--seed\
-| N] [--count N] [-o REPORT]\nwvl spec fmt [--check] FILE...\nSupply a\
-| .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl model exports main() -> Text.\
-| Use --entry to override it or supply a LawSpec unit.\n"
+    text_concat(
+        convertUsage(),
+        "wvl spec test FILE [--engine hegel|standalone] [--target TARGET]\nwvl\
+| spec hegel FILE [--target js|java|go|clr|python|rust|ts] [--bindings FILE]...\
+| [--units DIR] [--seed N] [--count N] [-o DIR]\nwvl spec graph DIR\nwvl spec\
+| test FILE --target browser [--bindings FILE.rs.wvl]...\nUse --units DIR with\
+| check, test, build, emit or generate to resolve imports by unit name.\nwvl\
+| spec generate FILE [--target wavelet] [--module LawModel] [-o\
+| FILE.rs.wvl]\nwvl spec check|test|prove|emit|build FILE [--entry Module.main]\
+| [--target TARGET] [--bindings FILE.rs.wvl]... [--view bindings|inventory|unit\
+||rs|py|ml|logo|ex|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec\
+| suite FILE... [--prove] [--seed N] [--count N] [-o REPORT]\nwvl spec fmt\
+| [--check] FILE...\nSupply a .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl\
+| model exports main() -> Text. Use --entry to override it or supply a LawSpec\
+| unit.\n"
+    )
 }
 
 fn natural(s: Text, i: Int, n: Int) -> Int
@@ -230,13 +250,23 @@ fn binding(o: Options, v: Text) -> Options
     }
     else
     {
-        if n <= 7 || text_slice(v, 0, 1) == "-"
-            || text_slice(v, n - 7, n) != ".rs.wvl"
-            || contains(Options_bindings(o), v, 0)
+        if n <= 3 || text_slice(v, 0, 1) == "-"
+            || (
+            !ending(v, ".rs.wvl")
+                && !(
+                Options_verb(o) == "hegel"
+                    && (
+                    ending(v, ".java") || ending(v, ".go") || ending(v, ".cs")
+                        || ending(v, ".rs") || ending(v, ".py")
+                        || ending(v, ".ts") || ending(v, ".js")
+                        || ending(v, ".mjs")
+                )
+            )
+        ) || contains(Options_bindings(o), v, 0)
         {
             with_Options_error(
                 o,
-                "expected a distinct .rs.wvl source path after --bindings"
+                "expected a distinct source file after --bindings"
             )
         }
         else
@@ -487,9 +517,14 @@ fn hegel(o: Options) -> Options
     }
     else
     {
-        if Options_target(valid) != "js"
+        if !hegelTarget(Options_target(valid))
+            || (Options_target(valid) != "js" && Options_output(valid) == "")
         {
-            with_Options_error(o, "Hegel checks a Wavelet web module")
+            with_Options_error(
+                o,
+                "Hegel requires a supported target and -o DIR for native\
+| projects"
+            )
         }
         else
         {
@@ -660,7 +695,7 @@ fn loadUnits(o: Options, files: Names, bodies: Names, root: Text) -> Job needs {
     }
     else
     {
-        asUnit(root, d)
+        specInput(root, d)
     };
     if Formatted_error(r) != "" || Names_len(files) != Names_len(bodies)
     {
@@ -715,7 +750,7 @@ fn translateFile(
     }
     else
     {
-        asUnit(input, d)
+        specInput(input, d)
     };
     if Formatted_error(model) != ""
     {
@@ -789,7 +824,14 @@ fn prepare(o: Options, source: Text) -> Job needs { State }
     );
     let data = if native
     {
-        asUnit(source, d)
+        if ending(Options_file(o), ".lawspec")
+        {
+            specInput(source, d)
+        }
+        else
+        {
+            asUnit(source, d)
+        }
     }
     else
     {
@@ -1654,4 +1696,115 @@ fn binaryTerm(tag: Text, a: Text, b: Text) -> Text
     {
         group(join(a, join(" ", tag, " "), b))
     }
+}
+
+// Views of structured units keep the canonical LawSpec token stream.
+// A .wvl program always takes the Wavelet path. Early .VIEW.lawspec
+// files containing Wavelet declarations retain their execution path.
+fn specInput(input: Text, d: Text) -> Formatted needs { State }
+{
+    let text = projectSpec(input, d, "canonical");
+    if text != ""
+    {
+        Formatted(text, "")
+    }
+    else
+    {
+        asUnit(input, d)
+    }
+}
+
+fn suiteInput(file: Text, input: Text) -> Formatted needs { State }
+{
+    let d = sourceView(file);
+    if d == ""
+    {
+        Formatted(logical(input), "")
+    }
+    else
+    {
+        if ending(file, ".lawspec")
+        {
+            specInput(input, d)
+        }
+        else
+        {
+            asUnit(input, d)
+        }
+    }
+}
+
+fn formatSpec(input: Text, d: Text) -> Formatted needs { State }
+{
+    let text = projectSpec(input, d, d);
+    if text != ""
+    {
+        Formatted(text, "")
+    }
+    else
+    {
+        formatLegacy(input, d, asUnit(input, d))
+    }
+}
+
+fn formatLegacy(input: Text, d: Text, legacy: Formatted) -> Formatted needs {
+    State }
+{
+    if Formatted_error(legacy) != ""
+    {
+        Formatted("", "invalid or incomplete LawSpec view")
+    }
+    else
+    {
+        format(input, d)
+    }
+}
+
+fn specSuffix(d: Text) -> Text
+{
+    if d == "canonical"
+    {
+        ".lawspec"
+    }
+    else
+    {
+        join(".", d, ".lawspec")
+    }
+}
+
+fn specName(path: Text, from: Text, to: Text) -> Text
+{
+    let base = text_slice(path, 0, text_len(path) - text_len(specSuffix(from)));
+    cat(base, specSuffix(to))
+}
+
+fn convertSpec(input: Text, from: Text, to: Text) -> Formatted
+{
+    let source = projectSpec(input, from, "canonical");
+    if source == ""
+    {
+        Formatted("", "invalid or unsupported LawSpec input")
+    }
+    else
+    {
+        checkedSpec(source, to, projectSpec(source, "canonical", to))
+    }
+}
+
+fn checkedSpec(source: Text, to: Text, text: Text) -> Formatted
+{
+    if text == "" || projectSpec(text, to, "canonical") != source
+    {
+        Formatted("", "incomplete LawSpec conversion or altered tokens")
+    }
+    else
+    {
+        Formatted(text, "")
+    }
+}
+
+fn hegelTarget(target: Text) -> Bool
+{
+    target == "js" || target == "java" || target == "go" || target == "clr"
+        || target == "python" || target == "rust" || target == "ts"
 }

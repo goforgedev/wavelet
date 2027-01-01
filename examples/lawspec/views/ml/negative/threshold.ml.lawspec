@@ -1,0 +1,11 @@
+module example.threshold = struct
+
+  law "Integers are smaller than seven" = begin
+    check = begin
+      forall (x of type Int32) = begin
+        x < 7
+      end
+    end
+  end
+
+end

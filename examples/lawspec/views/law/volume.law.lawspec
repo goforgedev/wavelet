@@ -1,0 +1,39 @@
+specification volume is
+
+  function clampLevel (x :: Int32) -> Int32 is
+    if x < 0 then
+      0
+    else
+      if 8 < x then
+        8
+      else
+        x
+      end if
+    end if
+  end function
+
+  function toggle (x :: Bool) -> Bool is
+    not x
+  end function
+
+  law "stableLevel" is
+    definition:
+      apply law "|idempotent| clampLevel
+    end definition
+    example "tooHigh":
+      x = 10
+      expect clampLevel x = 8
+    end example
+  end law
+
+  law "toggleTwice" is
+    definition:
+      apply law "|involution| toggle
+    end definition
+    example "turnOff":
+      x = true
+      expect toggle x = false
+    end example
+  end law
+
+end unit

@@ -1,0 +1,11 @@
+defmodule example.threshold do
+
+  property "Integers are smaller than seven" do
+    check do
+      forall (x: Int32) do
+        x < 7
+      end
+    end
+  end
+
+end

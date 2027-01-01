@@ -1,0 +1,11 @@
+module example.events = struct
+
+  type Input = begin
+    one of Idle Chosen of type Text Resized of type Int32
+  end
+
+  let idle (event of type Input) -> Bool = begin
+    event = Idle
+  end
+
+end

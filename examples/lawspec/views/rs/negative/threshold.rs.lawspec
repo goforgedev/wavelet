@@ -1,0 +1,11 @@
+mod example.threshold {
+
+  property "Integers are smaller than seven" {
+    check {
+      forall (x: Int32) {
+        x < 7
+      }
+    }
+  }
+
+}

@@ -643,7 +643,9 @@ fn bootstrap() -> Names
     let list87 = Names_push(list86, "compiler/convert/convert.rs.wvl");
     let list88 = Names_push(list87, "compiler/convert/render.rs.wvl");
     let list89 = Names_push(list88, "stdlib/lawspec/sampling.rs.wvl");
-    Names_push(list89, "compiler/verify/finite.rs.wvl")
+    let list90 = Names_push(list89, "compiler/verify/finite.rs.wvl");
+    let list91 = Names_push(list90, "stdlib/lawspec/dialects.rs.wvl");
+    Names_push(list91, "compiler/driver/unary.rs.wvl")
 }
 
 fn modelFiles() -> Names

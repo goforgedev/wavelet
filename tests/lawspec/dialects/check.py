@@ -1,0 +1,114 @@
+"""Exercise the installed command boundary, including loss and failure cases."""
+import concurrent.futures
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parents[3]
+views = 'canonical py rs ml ex lisp logo law'.split()
+gold = root / 'examples/lawspec/views'
+wvl = Path(shutil.which(sys.argv[1])).absolute()
+alias = [Path(shutil.which(sys.argv[2])).absolute()] if len(sys.argv)>2 else None
+
+
+def suffix(d):
+    return ('' if d == 'canonical' else '.' + d) + '.lawspec'
+
+
+def snapshot(folder):
+    return {str(f.relative_to(folder)): f.read_bytes()
+            for f in folder.rglob('*') if f.is_file()}
+
+
+def call(*args, bad=False, cwd=None, cli=None):
+    out = subprocess.run([*(cli or [wvl, 'spec']), *args],
+                         text=True, capture_output=True, cwd=cwd or tmp)
+    if out.returncode not in ((1, 2) if bad else (0,)):
+        raise AssertionError((args, out.returncode, out.stdout, out.stderr))
+    return out.stdout + out.stderr
+
+
+def matrix(src):
+    base = tmp / src
+    shutil.copytree(gold / src, base)
+    before = snapshot(base)
+    assert len(before) >= 14
+    assert all(max(map(len, b.decode().splitlines())) <= 80 for b in before.values())
+    for dst in views:
+        path = tmp / (src + '-' + dst)
+        call('convert', base, '--to', dst, '-o', path)
+        got, expected = snapshot(path), snapshot(gold / dst)
+        assert got == expected, (src, dst, {k for k in got.keys() | expected.keys()
+                                           if got.get(k) != expected.get(k)})
+    call('fmt', '--check', base)
+    call('fmt', base)
+    call('fmt', base)
+    assert snapshot(base) == before, src
+    ext = suffix(src)
+    def unit(name):
+        return base / (name + ext)
+    call('check', unit('data'))
+    call('test', unit('atlas'), '--count', '128', '--engine', 'standalone')
+    call('test', unit('counter'), '--bindings', tmp / 'counter.rs.wvl',
+         '--engine', 'standalone')
+    call('test', unit('project/application'), '--units', base / 'project',
+         '--engine', 'standalone')
+    call('test', unit('ordered'), '--count', '12', '--engine', 'standalone')
+    assert 'failed law Integers are smaller' in call(
+        'test', unit('negative/threshold'), '--engine', 'standalone', bad=True)
+    assert call('prove', unit('volume')).count('— proved') == 2
+    call('generate', unit('rules'), '--module', 'LawRules', '-o', tmp / (src+'.rs.wvl'))
+    assert (tmp / (src+'.rs.wvl')).read_bytes() == (
+        root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
+    assert snapshot(base) == before
+    print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+
+
+def tree():
+    folder = tmp / 'mixed'
+    folder.mkdir()
+    for d in views:
+        part = folder / d / 'nested'
+        part.mkdir(parents=True)
+        src = gold / d / ('commented' + suffix(d))
+        shutil.copyfile(src, part / src.name)
+    (folder / 'skip.py.wvl').write_text('invalid Wavelet')
+    original = snapshot(folder)
+    args = ['convert', '--to', 'py', '--check']
+    plan = call(*args, cwd=folder)
+    assert plan.count(' -> ') == 8
+    assert plan == call(*args, cwd=folder, cli=alias)
+    assert snapshot(folder) == original
+    call('convert', '--to', 'py', cwd=folder, cli=alias)
+    assert len(snapshot(folder/'lawspec-py')) == 8
+    call('convert', '--from', 'py', '--to', 'ml', cwd=folder)
+    assert len(snapshot(folder/'lawspec-ml')) == 1
+    call('convert', '--to', 'py', cwd=folder, bad=True)
+    shutil.copyfile(gold/'rs/commented.rs.lawspec',
+                    folder/'py/nested/commented.rs.lawspec')
+    for flags in (['--check'], []):
+        assert 'collision' in call('convert','--to','rs',*flags,cwd=folder,bad=True)
+        assert not (folder/'lawspec-rs').exists()
+    (folder/'py/nested/commented.rs.lawspec').unlink()
+    for content in [b'unit broken\nlaw "|Oops| is\n', b'\xff\xfe']:
+        (folder/'zzz.lawspec').write_bytes(content)
+        before = snapshot(folder)
+        call('convert', '--to', 'rs', cwd=folder, bad=True)
+        assert before == snapshot(folder)
+    call('convert','skip.py.wvl','--to','rs',cwd=folder,bad=True)
+    print('Mixed tree, no writes during checks, collision and invalid input passed')
+
+
+with tempfile.TemporaryDirectory() as work:
+    tmp = Path(work)
+    shutil.copyfile(root/'tests/lawspec/units/counter.rs.wvl', tmp/'counter.rs.wvl')
+    if alias is None:
+        (tmp/'lawspec').symlink_to(wvl)
+        alias = [tmp/'lawspec']
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
+        list(jobs.map(matrix, views))
+    tree()
+    print('64 LawSpec pairs passed')

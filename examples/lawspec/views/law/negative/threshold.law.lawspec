@@ -1,0 +1,11 @@
+specification example.threshold is
+
+  law "Integers are smaller than seven" is
+    definition:
+      forall (x of type Int32):
+        x < 7
+      end for all
+    end definition
+  end law
+
+end unit

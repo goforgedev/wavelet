@@ -1,0 +1,49 @@
+specification named.extra is
+
+  function same (param of type Bool) -> Bool is
+    param
+  end function
+
+  function inverse (param of type Bool) -> Bool is
+    not param
+  end function
+
+  function identity (param of type Bool) -> Bool is
+    not (not param)
+  end function
+
+  function yes (param of type Bool) -> Bool is
+    true
+  end function
+
+  law "Equivalent" is
+    definition:
+      apply law "|equivalent| same identity
+    end definition
+  end law
+
+  law "True" is
+    definition:
+      apply law "|satisfies| yes
+    end definition
+  end law
+
+  law "Left inverse" is
+    definition:
+      apply law "|left inverse| inverse inverse
+    end definition
+  end law
+
+  law "Guard" is
+    definition:
+      apply law "|left inverse when| same inverse inverse
+    end definition
+  end law
+
+  law "Round trip" is
+    definition:
+      apply law "|round trip identity is preserved| inverse inverse
+    end definition
+  end law
+
+end unit

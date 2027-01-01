@@ -1,0 +1,51 @@
+program sample.shapes
+
+  type Colour
+    one of Gold Blue
+  end
+
+  type Entry
+    a record {
+      name of type Text
+      colour of type Colour
+    }
+  end
+
+  to rows (x of type Text) -> List (Pair Text (Maybe Entry))
+    [Pair x (Present (Entry record {
+    name = x, colour = Gold
+    }))]
+  end
+
+  to result (x of type Text) -> Either Bool Text
+    Right x
+  end
+
+  law "Records compare inside nested products"
+    check
+      forall (x of type Text)
+        rows x = [Pair x (Present (Entry record {
+        name = x, colour = Gold
+        }))] and rows x != [Pair x Absent] and result x = Right x and result x\
+| != Left false
+      end
+    end
+  end
+
+  law "Missing and present samples can both be observed"
+    check
+      forall (x of type Maybe Int64)
+        x = Absent implies x != Present 1
+      end
+    end
+  end
+
+  law "A present sample can satisfy a guard"
+    check
+      forall (x of type Maybe Int64)
+        x != Absent implies x = x
+      end
+    end
+  end
+
+end

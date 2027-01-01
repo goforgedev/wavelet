@@ -1,0 +1,51 @@
+mod sample.shapes {
+
+  type Colour {
+    one of Gold Blue
+  }
+
+  type Entry {
+    a record {
+      name: Text
+      colour: Colour
+    }
+  }
+
+  fn rows(x: Text) -> List (Pair Text (Maybe Entry)) {
+    [Pair x (Present (Entry record {
+    name == x, colour == Gold
+    }))]
+  }
+
+  fn result(x: Text) -> Either Bool Text {
+    Right x
+  }
+
+  property "Records compare inside nested products" {
+    check {
+      forall (x: Text) {
+        rows x == [Pair x (Present (Entry record {
+        name == x, colour == Gold
+        }))] && rows x != [Pair x Absent] && result x == Right x && result x !=\
+| Left false
+      }
+    }
+  }
+
+  property "Missing and present samples can both be observed" {
+    check {
+      forall (x: Maybe Int64) {
+        x == Absent implies x != Present 1
+      }
+    }
+  }
+
+  property "A present sample can satisfy a guard" {
+    check {
+      forall (x: Maybe Int64) {
+        x != Absent implies x == x
+      }
+    }
+  }
+
+}

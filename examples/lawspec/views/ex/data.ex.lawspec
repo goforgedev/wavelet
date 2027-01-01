@@ -1,0 +1,51 @@
+defmodule sample.shapes do
+
+  type Colour do
+    one of Gold Blue
+  end
+
+  type Entry do
+    a record {
+      name: Text
+      colour: Colour
+    }
+  end
+
+  def rows(x: Text) -> List (Pair Text (Maybe Entry)) do
+    [Pair x (Present (Entry record {
+    name == x, colour == Gold
+    }))]
+  end
+
+  def result(x: Text) -> Either Bool Text do
+    Right x
+  end
+
+  property "Records compare inside nested products" do
+    check do
+      forall (x: Text) do
+        rows x == [Pair x (Present (Entry record {
+        name == x, colour == Gold
+        }))] and rows x != [Pair x Absent] and result x == Right x and result x\
+| != Left false
+      end
+    end
+  end
+
+  property "Missing and present samples can both be observed" do
+    check do
+      forall (x: Maybe Int64) do
+        x == Absent implies x != Present 1
+      end
+    end
+  end
+
+  property "A present sample can satisfy a guard" do
+    check do
+      forall (x: Maybe Int64) do
+        x != Absent implies x == x
+      end
+    end
+  end
+
+end

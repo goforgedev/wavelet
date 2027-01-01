@@ -1,0 +1,34 @@
+spec named.extra:
+
+  def same(param: Bool) -> Bool:
+    param
+
+  def inverse(param: Bool) -> Bool:
+    not param
+
+  def identity(param: Bool) -> Bool:
+    not (not param)
+
+  def yes(param: Bool) -> Bool:
+    True
+
+  property "Equivalent":
+    check:
+      apply law "|equivalent| same identity
+
+  property "True":
+    check:
+      apply law "|satisfies| yes
+
+  property "Left inverse":
+    check:
+      apply law "|left inverse| inverse inverse
+
+  property "Guard":
+    check:
+      apply law "|left inverse when| same inverse inverse
+
+  property "Round trip":
+    check:
+      apply law "|round trip identity is preserved| inverse inverse
+

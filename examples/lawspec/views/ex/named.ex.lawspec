@@ -1,0 +1,49 @@
+defmodule named.extra do
+
+  def same(param: Bool) -> Bool do
+    param
+  end
+
+  def inverse(param: Bool) -> Bool do
+    not param
+  end
+
+  def identity(param: Bool) -> Bool do
+    not (not param)
+  end
+
+  def yes(param: Bool) -> Bool do
+    true
+  end
+
+  property "Equivalent" do
+    check do
+      apply law "|equivalent| same identity
+    end
+  end
+
+  property "True" do
+    check do
+      apply law "|satisfies| yes
+    end
+  end
+
+  property "Left inverse" do
+    check do
+      apply law "|left inverse| inverse inverse
+    end
+  end
+
+  property "Guard" do
+    check do
+      apply law "|left inverse when| same inverse inverse
+    end
+  end
+
+  property "Round trip" do
+    check do
+      apply law "|round trip identity is preserved| inverse inverse
+    end
+  end
+
+end

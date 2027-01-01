@@ -1,0 +1,236 @@
+module compiler.rules = struct
+
+  let integral (kind of type Text) -> Bool = begin
+    kind = "Int32" or kind = "Int16" or kind = "UInt16" or kind = "UInt8" or\
+| kind = "Int8" or kind = "UInt32" or kind = "Int64"
+  end
+
+  let exactKind (kind of type Text) -> Bool = begin
+    kind = "Integer" or kind = "UInt64"
+  end
+
+  let builtin (kind of type Text) -> Bool = begin
+    integral kind or exactKind kind or kind = "Bool" or kind = "Float64" or\
+| kind = "Text" or kind = "Unit"
+  end
+
+  let literalType (kind of type Text) -> Text = begin
+    if kind = "integer" or kind = "@count" then
+      "Int32"
+    else
+      if kind = "@word" then
+        "UInt64"
+      else
+        kind
+      end if
+    end if
+  end
+
+  let narrowTarget (kind of type Text) -> Bool = begin
+    kind = "UInt32" or kind = "UInt16" or kind = "UInt8" or kind = "Int32"
+  end
+
+  let fitsTarget (source of type Text) (target of type Text) -> Bool = begin
+    narrowTarget target and (source = target or source = "UInt8" or (source =\
+| "UInt16" and (target = "UInt32" or target = "Int32")) or ((source = "Int8" or\
+| source = "Int16") and target = "Int32"))
+  end
+
+  let numeric (kind of type Text) -> Bool = begin
+    integral kind or exactKind kind or kind = "integer" or kind = "Float64"
+  end
+
+  let matches (actual of type Text) (expected of type Text) -> Bool = begin
+    actual = expected or (actual = "integer" and integral expected) or\
+| (expected = "integer" and integral actual)
+  end
+
+  let maybeOf (kind of type Text) -> Text = begin
+    "Maybe_" ++ kind
+  end
+
+  let listOf (kind of type Text) -> Text = begin
+    "List_" ++ kind
+  end
+
+  let precedence (op of type Text) -> Int32 = begin
+    if op = "implies" then
+      1
+    else
+      if op = "or" or op = """||""" then
+        2
+      else
+        if op = "and" or op = "&&" then
+          3
+        else
+          if op = "=" or op = "must" or op = "!=" or op = "<" or op = ">" or op\
+| = "<=" or op = ">=" then
+            4
+          else
+            if op = "++" or op = "+" or op = "-" then
+              5
+            else
+              if op = "*" or op = "/" or op = "%" then
+                6
+              else
+                0
+              end if
+            end if
+          end if
+        end if
+      end if
+    end if
+  end
+
+  let realOp (op of type Text) -> Text = begin
+    if op = "+" then
+      "add"
+    else
+      if op = "-" then
+        "sub"
+      else
+        if op = "*" then
+          "mul"
+        else
+          if op = "/" then
+            "div"
+          else
+            if op = "<" or op = ">" then
+              "lt"
+            else
+              "le"
+            end if
+          end if
+        end if
+      end if
+    end if
+  end
+
+  type DrawKind = begin
+    one of DrawNumber DrawTruth DrawText DrawReal DrawWide DrawBig DrawWord\
+| DrawData
+  end
+
+  let drawKind (kind of type Text) -> DrawKind = begin
+    if kind = "Bool" then
+      DrawTruth
+    else
+      if kind = "Text" then
+        DrawText
+      else
+        if kind = "Float64" then
+          DrawReal
+        else
+          if kind = "Int64" then
+            DrawWide
+          else
+            if kind = "Integer" then
+              DrawBig
+            else
+              if kind = "UInt64" then
+                DrawWord
+              else
+                if integral kind then
+                  DrawNumber
+                else
+                  DrawData
+                end if
+              end if
+            end if
+          end if
+        end if
+      end if
+    end if
+  end
+
+  let listTest (op of type Text) -> Bool = begin
+    op = "any" or op = "all"
+  end
+
+  let listTransform (op of type Text) -> Bool = begin
+    op = "map" or op = "filter" or listTest op
+  end
+
+  law "Arithmetic binds before comparison and logic" = begin
+    check = begin
+      precedence "*" > precedence "+" and precedence "+" > precedence "=" and\
+| precedence "=" > precedence "and" and precedence "and" > precedence "or" and\
+| precedence "or" > precedence "implies" and precedence "implies" > 0 and\
+| precedence "end" = 0
+    end
+  end
+
+  law "Alternative spellings bind at the same strength" = begin
+    check = begin
+      precedence "&&" = precedence "and" and precedence """||""" = precedence\
+| "or" and precedence "must" = precedence "=" and precedence "++" = precedence\
+| "+" and precedence "%" = precedence "/"
+    end
+  end
+
+  law "Only integer types accept an untyped integer" = begin
+    check = begin
+      forall (kind of type Text) = begin
+        matches "integer" kind = (kind = "integer" or integral kind)
+      end
+    end
+  end
+
+  law "Type compatibility is symmetric" = begin
+    check = begin
+      forall (left of type Text) (right of type Text) = begin
+        matches left right = matches right left
+      end
+    end
+  end
+
+  law "The named scalar and container cases stay distinct" = begin
+    check = begin
+      integral "UInt8" and integral "Int64" and builtin "Unit" and numeric\
+| "Float64" and not (integral "Float64") and not (matches "Int16" "Int32") and\
+| literalType "integer" = "Int32" and literalType "Text" = "Text" and listOf\
+| (maybeOf "Bool") = "List_Maybe_Bool" and realOp ">" = "lt" and realOp "<=" =\
+| "le"
+    end
+  end
+
+  law "Sampling distinguishes scalars from declared data" = begin
+    check = begin
+      drawKind "Int64" = DrawWide and drawKind "Int32" = DrawNumber and\
+| drawKind "Text" = DrawText and drawKind "Bool" = DrawTruth and drawKind\
+| "Float64" = DrawReal and drawKind "Pane" = DrawData and drawKind "Integer" =\
+| DrawBig and drawKind "UInt64" = DrawWord and not (integral "UInt64") and not\
+| (matches "UInt64" "Int64")
+    end
+  end
+
+  law "List tests are transformations that produce a truth value" = begin
+    check = begin
+      forall (op of type Text) = begin
+        listTransform op = (listTest op or op = "map" or op = "filter") and\
+| listTest "all" and listTest "any" and not (listTest "filter") and\
+| listTransform "map" and listTransform "filter"
+      end
+    end
+  end
+
+  law "Resolving the default literal type twice is stable" = begin
+    check = begin
+      apply law "|idempotent| literalType
+    end
+  end
+
+  law "Only conversions preserving the entire source range can omit a bounds\
+| check" = begin
+    check = begin
+      forall (kind of type Text) = begin
+        fitsTarget kind kind = narrowTarget kind and fitsTarget "UInt8"\
+| "UInt16" and fitsTarget "UInt16" "Int32" and not (fitsTarget "Int16"\
+| "UInt32") and not (fitsTarget "UInt32" "Int32") and not (fitsTarget "UInt16"\
+| "UInt8") and not (fitsTarget "UInt64" "UInt32") and literalType "@count" =\
+| "Int32" and literalType "@word" = "UInt64"
+      end
+    end
+  end
+
+end

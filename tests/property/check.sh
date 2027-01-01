@@ -72,6 +72,12 @@ spec hegel tasks/completion.lawspec --bindings tasks/bindings.rs.wvl \
 test "$(grep -c '^Hegel passed' report)" = 7
 echo 'Hegel passed all seven completion laws'
 spec hegel project/application.lawspec --units project --count 64
+spec test project/application.lawspec --units project --count 16 >preferred
+grep 'Hegel passed' preferred
+spec test project/application.lawspec --units project --engine standalone --count 16 >explicit
+grep 'js seed=42 count=16 passed' explicit
+spec test project/application.lawspec --units project --engine hegel --count 16 >explicit
+grep 'Hegel passed' explicit
 for d in rs ml py ex logo lisp law; do
     "$wvl" convert forms.rs.wvl --to "$d" -o "$d"
     spec hegel "$d/forms.$d.wvl" --seed 7331 --count 64 >report

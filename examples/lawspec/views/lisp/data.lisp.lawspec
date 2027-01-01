@@ -1,0 +1,51 @@
+(unit sample.shapes
+
+  (deftype Colour
+    one of Gold Blue
+  )
+
+  (deftype Entry
+    a record {
+      name of type Text
+      colour of type Colour
+    }
+  )
+
+  (defun rows (x of type Text) -> List (Pair Text (Maybe Entry))
+    [Pair x (Present (Entry record {
+    name = x, colour = Gold
+    }))]
+  )
+
+  (defun result (x of type Text) -> Either Bool Text
+    Right x
+  )
+
+  (deflaw "Records compare inside nested products"
+    (check
+      (forall (x of type Text)
+        rows x = [Pair x (Present (Entry record {
+        name = x, colour = Gold
+        }))] and rows x != [Pair x Absent] and result x = Right x and result x\
+| != Left false
+      )
+    )
+  )
+
+  (deflaw "Missing and present samples can both be observed"
+    (check
+      (forall (x of type Maybe Int64)
+        x = Absent implies x != Present 1
+      )
+    )
+  )
+
+  (deflaw "A present sample can satisfy a guard"
+    (check
+      (forall (x of type Maybe Int64)
+        x != Absent implies x = x
+      )
+    )
+  )
+
+)
