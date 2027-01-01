@@ -1,4 +1,10 @@
-# Run a Wavelet checker with Hegel for C#
+# Hegel for C#
+
+## Direct scalar properties
+
+See the [native example](direct/) to test C# methods inside the CLR.
+
+## Run an external Wavelet checker
 
 [ClrHegel](../../../tools/property/clr.rs.wvl) generates a .NET 10 console project with [Hegel for C#](https://hegel.dev/csharp/) from NuGet. Use a .NET 10 SDK with access to Hegel 0.4.11 through NuGet or a populated package cache.
 

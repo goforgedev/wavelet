@@ -1,0 +1,57 @@
+unit clr.identity
+
+copy of type Int32 -> Int32
+matches of type Int32 -> Int32 -> Bool
+before of type Int16 -> Int16 -> Bool
+flip of type Bool -> Bool
+echo of type Text -> Text
+
+law "|The CLR identity preserves every integer| is
+  definition:
+    for all (x of type Int32) =>
+      matches (copy x) x
+    end for all
+  end definition
+end law
+
+law "|Two arguments keep their order| is
+  definition:
+    for all (x of type Int16) (y of type Int16) =>
+      before x y = (x < y)
+    end for all
+  end definition
+end law
+
+law "|Literal content survives linking| is
+  definition:
+    echo "LawVerdict 🐢" = "LawVerdict 🐢"
+  end definition
+end law
+
+law "|The text echo is faithful| is
+  definition:
+    for all (s of type Text) =>
+      echo s = s
+    end for all
+  end definition
+end law
+
+law "|Negation is an involution| is
+  definition:
+    for all (flag of type Bool) =>
+      flip (flip flag) = flag
+    end for all
+  end definition
+end law
+
+law "|Remaining integer domains remain ordered| is
+  definition:
+    for all (a of type UInt8) (b of type UInt16) (c of type UInt32) (d of type
+        Int8) (e of type Int64) =>
+      a >= 0 and a <= 255 and b >= 0 and b <= 65535 and c >= 0 and c <=
+        4294967295 and d >= -128 and d <= 127 and (e < 0 or e >= 0)
+    end for all
+  end definition
+end law
+
+end unit

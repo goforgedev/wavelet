@@ -1,0 +1,298 @@
+module DirectClr
+
+export
+    main
+
+fn main() -> Text
+{
+    let s0 =
+        "function nativeClr({dir,code,laws,bindings,seed,count,invoke,put,emit,\
+|target}) {\n";
+    let s1 = text_concat(
+        s0,
+        "  const fs=require('node:fs'), path=require('node:path')\n"
+    );
+    let s2 = text_concat(
+        s1,
+        "  const fail = why => { throw Error('native Hegel: '+why) }\n"
+    );
+    let s3 = text_concat(s2, "  if(target!=='clr') fail('expected clr')\n");
+    let s4 = text_concat(s3, "  if(!laws.length) fail('no laws')\n");
+    let s5 = text_concat(
+        s4,
+        "  if(count<=0 || count>2147483647n) fail('count is outside the\
+| positive Int32 range')\n"
+    );
+    let s6 = text_concat(s5, "  const scalar=t => {\n");
+    let s7 = text_concat(
+        s6,
+        "    if(['Int8','Int16','Int32','Int64','UInt8','UInt16','UInt32'].incl\
+|udes(t)) return 'Int'\n"
+    );
+    let s8 = text_concat(s7, "    if(t==='Text'||t==='Bool') return t\n");
+    let s9 = text_concat(s8, "    fail('unsupported draw '+t)\n");
+    let s10 = text_concat(s9, "  }\n");
+    let s11 = text_concat(s10, "  const link=bindings.map(file=>{\n");
+    let s12 = text_concat(s11, "    const base=path.basename(file)\n");
+    let s13 = text_concat(
+        s12,
+        "    if(!/^[A-Za-z_][A-Za-z0-9_]*[.]cs$/.test(base))\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "      fail('expected a C# source with a simple class name')\n"
+    );
+    let s15 = text_concat(s14, "    put(base,fs.readFileSync(file))\n");
+    let s16 = text_concat(s15, "    return base.slice(0,-3)\n");
+    let s17 = text_concat(s16, "  })\n");
+    let s18 = text_concat(
+        s17,
+        "  put('laws.json',JSON.stringify({target,laws,seed:String(seed),count:\
+|Number(count)},null,2)+'\\n')\n"
+    );
+    let s19 = text_concat(
+        s18,
+        "  put('README.md',emit('clr','ClrHegel.readme'))\n"
+    );
+    let s20 = text_concat(
+        s19,
+        "  const model=code.replace(/\\\\\\r?\\n\\|/g,'')\n"
+    );
+    let s21 = text_concat(
+        s20,
+        "  const header=/^\\s*module\\s+LawModel\\s+(?:import\\s+Bindings\\s*\\\
+|(([^)]*)\\)\\s*)?export\\s+[\\s\\w,]+?enum\\s+LawVerdict\\s*\\{\\s*LawHolds\\s\
+|*,\\s*LawFails\\s*,\\s*LawDiscarded\\s*\\}/.exec(model)\n"
+    );
+    let s22 = text_concat(
+        s21,
+        "  if(!header) fail('expected a scalar LawModel without library\
+| imports')\n"
+    );
+    let s23 = text_concat(
+        s22,
+        "  const imports=header[1]?header[1].split(',').map(s=>s.trim()):[]\n"
+    );
+    let s24 = text_concat(
+        s23,
+        "  if(imports.length&&!link.length) fail('provide --bindings\
+| Class.cs')\n"
+    );
+    let s25 = text_concat(
+        s24,
+        "  if(!imports.length&&link.length) fail('unused native bindings')\n"
+    );
+    let s26 = text_concat(s25, "  const adapters=new Map()\n");
+    let s27 = text_concat(
+        s26,
+        "  const api=/^fn\\s+spec_(\\w+)\\s*\\(([^()]*)\\)\\s*->\\s*(Int|Bool|T\
+|ext)\\s*\\{\\s*(bind_\\w+)\\s*\\([^()]*\\)\\s*\\}/gm\n"
+    );
+    let s28 = text_concat(
+        s27,
+        "  for(const [,name,params,ret,key] of model.matchAll(api)){\n"
+    );
+    let s29 = text_concat(
+        s28,
+        "    if(adapters.has(key)) fail('duplicate adapter '+key)\n"
+    );
+    let s30 = text_concat(s29, "    adapters.set(key,{name,params,ret})\n");
+    let s31 = text_concat(s30, "  }\n");
+    let s32 = text_concat(
+        s31,
+        "  // Keep the checked LawSpec procedures. Only their verdict\
+| representation\n"
+    );
+    let s33 = text_concat(
+        s32,
+        "  // changes. Each typed link slot must be consumed exactly once\
+| below.\n"
+    );
+    let s34 = text_concat(
+        s33,
+        "  let src='module NativeModel\\nexport main\\n'+'fn LawHolds() -> Int\
+| { 0 }\\nfn LawFails() -> Int { 1 }\\nfn LawDiscarded() -> Int { 2 }\\n'\n"
+    );
+    let s35 = text_concat(s34, "  src+=model.slice(header[0].length)\n");
+    let s36 = text_concat(
+        s35,
+        "    .replace(/^(fn\\s+lawCase\\d+\\s*\\([^()]*\\)\\s*->\\s*)LawVerdict\
+|/gm,'$1Int')\n"
+    );
+    let s37 = text_concat(s36, "  const marker=i=>'let hegelLink'+i+' = 0;\
+| '\n");
+    let s38 = text_concat(s37, "  for(const [i,key] of imports.entries()) {\n");
+    let s39 = text_concat(s38, "    const spec=adapters.get(key)\n");
+    let s40 = text_concat(
+        s39,
+        "    if(!spec) fail('unsupported non-scalar binding '+key)\n"
+    );
+    let s41 = text_concat(
+        s40,
+        "    const fallback={Int:'0',Text:'\"\"',Bool:'false'}[spec.ret]\n"
+    );
+    let s42 = text_concat(
+        s41,
+        "    src+='\\nfn '+key+'('+spec.params+') -> '+spec.ret+' {\
+| '+marker(i)+fallback+' }\\n'\n"
+    );
+    let s43 = text_concat(s42, "  }\n");
+    let s44 = text_concat(s43, "  for(const [i,law] of laws.entries()){\n");
+    let s45 = text_concat(
+        s44,
+        "    if(law.key!=='lawCase'+(i+1)) fail('invalid case key')\n"
+    );
+    let s46 = text_concat(
+        s45,
+        "    const params=law.types.map((t,j)=>'arg'+j+': '+scalar(t))\n"
+    );
+    let s47 = text_concat(s46, "    const args=law.types.map((t,j)=>'arg'+j)\n"\
+|);
+    let s48 = text_concat(
+        s47,
+        "    src+='\\nfn hegelCase'+i+'('+params.join(', ')+') -> Int { '+\n"
+    );
+    let s49 = text_concat(
+        s48,
+        "      marker(i+imports.length)+law.key+'('+args.join(', ')+') }\\n'\n"
+    );
+    let s50 = text_concat(s49, "  }\n");
+    let s51 = text_concat(s50, "  src+='\\nfn main() -> Int { 0 }\\n'\n");
+    let s52 = text_concat(
+        s51,
+        "  const tmp=fs.mkdtempSync(path.join(dir,'.native-'))\n"
+    );
+    let s53 = text_concat(s52, "  let output\n");
+    let s54 = text_concat(s53, "  try {\n");
+    let s55 = text_concat(
+        s54,
+        "    const input=path.join(tmp,'suite.rs.wvl'), result=path.join(tmp,'W\
+|aveletMain.cs')\n"
+    );
+    let s56 = text_concat(s55, "    fs.writeFileSync(input,src,{flag:'wx'})\n");
+    let s57 = text_concat(
+        s56,
+        "    invoke(['build','--target','clr',input,'-o',result])\n"
+    );
+    let s58 = text_concat(s57, "    output=fs.readFileSync(result,'utf8')\n");
+    let s59 = text_concat(
+        s58,
+        "  } finally { fs.rmSync(tmp,{recursive:true,force:true}) }\n"
+    );
+    let s60 = text_concat(s59, "  const slots=new Map()\n");
+    let s61 = text_concat(
+        s60,
+        "  const method=/^static (long|string|bool) (f\\d+)\\(([^()]*)\\)\
+| \\{\\n    var v_hegelLink(\\d+) = 0L;\\n    return ([^;]+);\\n\\}/gm\n"
+    );
+    let s62 = text_concat(
+        s61,
+        "  output=output.replace(method,(_,type,id,params,index,expr)=>{\n"
+    );
+    let s63 = text_concat(s62, "    const i=Number(index)\n");
+    let s64 = text_concat(
+        s63,
+        "    if(slots.has(i)||i>=imports.length+laws.length) fail('invalid CLR\
+| link slot')\n"
+    );
+    let s65 = text_concat(s64, "    slots.set(i,id)\n");
+    let s66 = text_concat(s65, "    if(i<imports.length){\n");
+    let s67 = text_concat(
+        s66,
+        "      const args=params?params.split(', ').map(p=>p.split('\
+| ')[1]):[]\n"
+    );
+    let s68 = text_concat(s67, "      const adapter=adapters.get(imports[i])\n"\
+|);
+    let s69 = text_concat(
+        s68,
+        "      expr='global::'+link[0]+'.@'+adapter.name+'('+args.join(',\
+| ')+')'\n"
+    );
+    let s70 = text_concat(
+        s69,
+        "      if(type==='string') expr+=' ?? throw new InvalidOperationExcepti\
+|on(\"null Text\")'\n"
+    );
+    let s71 = text_concat(s70, "    }\n");
+    let s72 = text_concat(
+        s71,
+        "    return 'internal static '+type+' '+id+'('+params+') { return\
+| '+expr+'; }'\n"
+    );
+    let s73 = text_concat(s72, "  })\n");
+    let s74 = text_concat(
+        s73,
+        "  if(slots.size!==imports.length+laws.length || output.includes('v_heg\
+|elLink'))\n"
+    );
+    let s75 = text_concat(s74, "    fail('unresolved CLR adapter or law')\n");
+    let s76 = text_concat(
+        s75,
+        "  if(!/^static void Main\\(\\)\\{.*\\}$/m.test(output))\
+| fail('unexpected CLR entry')\n"
+    );
+    let s77 = text_concat(
+        s76,
+        "  put('WaveletMain.cs',output.replace(/^static void\
+| Main\\(\\)\\{.*\\}$/m,''))\n"
+    );
+    let s78 = text_concat(
+        s77,
+        "  const rows=laws.map(law=>JSON.stringify([law.key,...law.types]))\n"
+    );
+    let s79 = text_concat(s78, "  const cases=laws.map((law,i)=>{\n");
+    let s80 = text_concat(s79, "    const args=law.types.map((t,j)=>{\n");
+    let s81 = text_concat(
+        s80,
+        "      const type=t==='Text'?'string':t==='Bool'?'bool':'long'\n"
+    );
+    let s82 = text_concat(s81, "      return '('+type+')args['+j+']'\n");
+    let s83 = text_concat(s82, "    })\n");
+    let s84 = text_concat(
+        s83,
+        "    return '        \"'+law.key+'\" => WaveletMain.'+slots.get(i+impor\
+|ts.length)+'('+args.join(', ')+'),'\n"
+    );
+    let s85 = text_concat(s84, "  })\n");
+    let s86 = text_concat(s85, "  put('NativeLaw.cs',[\n");
+    let s87 = text_concat(s86, "    'static class NativeLaw {',\n");
+    let s88 = text_concat(
+        s87,
+        "    '    internal const string Seed=\"'+seed+'\", Count=\"'+count+'\";\
+|',\n"
+    );
+    let s89 = text_concat(
+        s88,
+        "    '    internal static readonly string[][] Laws = [',\n"
+    );
+    let s90 = text_concat(
+        s89,
+        "    '        '+rows.join(',\\n        '),'    ];',\n"
+    );
+    let s91 = text_concat(
+        s90,
+        "    '    internal static long Check(string key, object[] args) => key\
+| switch {',\n"
+    );
+    let s92 = text_concat(
+        s91,
+        "    ...cases,'        _ => throw new System.ArgumentException(key)',' \
+|   };','}',''\n"
+    );
+    let s93 = text_concat(s92, "  ].join('\\n'))\n");
+    let s94 = text_concat(
+        s93,
+        "  put('HegelTest.csproj',emit('clr','ClrHegel.manifest'))\n"
+    );
+    let s95 = text_concat(
+        s94,
+        "  put('Program.cs',emit('clr','ClrHegel.direct'))\n"
+    );
+    let s96 = text_concat(
+        s95,
+        "  put('test.sh',emit('clr','ClrHegel.script'),0o755)\n"
+    );
+    let s97 = text_concat(s96, "}");
+    s97
+}

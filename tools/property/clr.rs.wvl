@@ -2,7 +2,10 @@ module ClrHegel
 
 export
     main,
-    manifest
+    manifest,
+    direct,
+    script,
+    readme
 
 fn manifest() -> Text
 {
@@ -224,4 +227,379 @@ fn main() -> Text
     let line81 = text_concat(line80, "    }\n");
     let line82 = text_concat(line81, "}");
     line82
+}
+
+fn direct() -> Text
+{
+    let s0 = "using System;\n";
+    let s1 = text_concat(s0, "using System.Globalization;\n");
+    let s2 = text_concat(s1, "using System.Text.Json;\n");
+    let s3 = text_concat(s2, "using Hegel;\n");
+    let s4 = text_concat(s3, "\n");
+    let s5 = text_concat(
+        s4,
+        "sealed class Counterexample(string key, object[] args) : Exception(\n"
+    );
+    let s6 = text_concat(
+        s5,
+        "    key + \" falsified \" + (args.Length == 1 && args[0] is long\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "        ? \"WVL_CASE=\" + args[0] : \"args=\" + JsonSerializer.Seriali\
+|ze(args)));\n"
+    );
+    let s8 = text_concat(s7, "\n");
+    let s9 = text_concat(s8, "static class Program\n");
+    let s10 = text_concat(s9, "{\n");
+    let s11 = text_concat(
+        s10,
+        "    static string? Env(string key) => Environment.GetEnvironmentVariab\
+|le(key);\n"
+    );
+    let s12 = text_concat(s11, "\n");
+    let s13 = text_concat(
+        s12,
+        "    static object Draw(TestCase tc, string kind, string label)\n"
+    );
+    let s14 = text_concat(s13, "    {\n");
+    let s15 = text_concat(s14, "        return kind switch {\n");
+    let s16 = text_concat(
+        s15,
+        "            \"Int8\" => (long)tc.Draw(Generators.Integers().Min(-128).\
+|Max(127), label),\n"
+    );
+    let s17 = text_concat(
+        s16,
+        "            \"Int16\" => (long)tc.Draw(Generators.Integers().Min(-3276\
+|8).Max(32767), label),\n"
+    );
+    let s18 = text_concat(
+        s17,
+        "            \"Int32\" => (long)tc.Draw(Generators.Integers(),\
+| label),\n"
+    );
+    let s19 = text_concat(
+        s18,
+        "            \"Int64\" => tc.Draw(Generators.Longs(), label),\n"
+    );
+    let s20 = text_concat(
+        s19,
+        "            \"UInt8\" => (long)tc.Draw(Generators.Integers().Min(0).Ma\
+|x(255), label),\n"
+    );
+    let s21 = text_concat(
+        s20,
+        "            \"UInt16\" => (long)tc.Draw(Generators.Integers().Min(0).M\
+|ax(65535), label),\n"
+    );
+    let s22 = text_concat(
+        s21,
+        "            \"UInt32\" => tc.Draw(Generators.Longs().Min(0).Max(429496\
+|7295L), label),\n"
+    );
+    let s23 = text_concat(
+        s22,
+        "            \"Bool\" => tc.Draw(Generators.Booleans(), label),\n"
+    );
+    let s24 = text_concat(
+        s23,
+        "            \"Text\" => tc.Draw(Generators.Text(), label),\n"
+    );
+    let s25 = text_concat(
+        s24,
+        "            _ => throw new ArgumentException(kind)\n"
+    );
+    let s26 = text_concat(s25, "        };\n");
+    let s27 = text_concat(s26, "    }\n");
+    let s28 = text_concat(s27, "\n");
+    let s29 = text_concat(
+        s28,
+        "    static void Check(string key, object[] args, TestCase? tc)\n"
+    );
+    let s30 = text_concat(s29, "    {\n");
+    let s31 = text_concat(
+        s30,
+        "        switch (NativeLaw.Check(key, args)) {\n"
+    );
+    let s32 = text_concat(s31, "            case 0: return;\n");
+    let s33 = text_concat(
+        s32,
+        "            case 1: throw new Counterexample(key, args);\n"
+    );
+    let s34 = text_concat(
+        s33,
+        "            case 2 when tc != null: tc.Assume(false); return;\n"
+    );
+    let s35 = text_concat(
+        s34,
+        "            case 2: throw new ArgumentException(key + \" discarded\
+| explicit example\");\n"
+    );
+    let s36 = text_concat(
+        s35,
+        "            default: throw new InvalidOperationException(\"Unknown\
+| verdict\");\n"
+    );
+    let s37 = text_concat(s36, "        }\n");
+    let s38 = text_concat(s37, "    }\n");
+    let s39 = text_concat(s38, "\n");
+    let s40 = text_concat(
+        s39,
+        "    static void Run(string[] law, long seed, int count, string?\
+| replay, string? exact)\n"
+    );
+    let s41 = text_concat(s40, "    {\n");
+    let s42 = text_concat(s41, "        string key = law[0];\n");
+    let s43 = text_concat(s42, "        int passed = 1;\n");
+    let s44 = text_concat(s43, "        if (exact != null) {\n");
+    let s45 = text_concat(
+        s44,
+        "            if (law.Length != 2 || law[1] != \"Int32\")\n"
+    );
+    let s46 = text_concat(
+        s45,
+        "                throw new ArgumentException(\"WVL_CASE requires one\
+| Int32 argument\");\n"
+    );
+    let s47 = text_concat(
+        s46,
+        "            Check(key, [(long)int.Parse(exact, CultureInfo.InvariantCu\
+|lture)], null);\n"
+    );
+    let s48 = text_concat(s47, "        } else if (law.Length == 1) {\n");
+    let s49 = text_concat(
+        s48,
+        "            if (replay != null) throw new ArgumentException(\"Cannot\
+| replay a fixed case\");\n"
+    );
+    let s50 = text_concat(s49, "            Check(key, [], null);\n");
+    let s51 = text_concat(s50, "        } else {\n");
+    let s52 = text_concat(s51, "            var settings = new Settings {\n");
+    let s53 = text_concat(s52, "                Name = key,\n");
+    let s54 = text_concat(
+        s53,
+        "                Seed = unchecked((ulong)seed),\n"
+    );
+    let s55 = text_concat(s54, "                TestCases = count,\n");
+    let s56 = text_concat(
+        s55,
+        "                Database = Database.Disabled,\n"
+    );
+    let s57 = text_concat(s56, "                PrintBlob = true,\n");
+    let s58 = text_concat(
+        s57,
+        "                ReportMultipleFailures = false,\n"
+    );
+    let s59 = text_concat(
+        s58,
+        "                ReproduceFailure = replay == null ? [] : [replay]\n"
+    );
+    let s60 = text_concat(s59, "            };\n");
+    let s61 = text_concat(
+        s60,
+        "            var report = Property.Run(tc => {\n"
+    );
+    let s62 = text_concat(
+        s61,
+        "                var args = new object[law.Length - 1];\n"
+    );
+    let s63 = text_concat(
+        s62,
+        "                for (int i=0; i<args.Length; i++)\n"
+    );
+    let s64 = text_concat(
+        s63,
+        "                    args[i] = Draw(tc, law[i+1], \"arg\" + i);\n"
+    );
+    let s65 = text_concat(s64, "                Check(key, args, tc);\n");
+    let s66 = text_concat(s65, "            }, settings);\n");
+    let s67 = text_concat(
+        s66,
+        "            foreach (var failure in report.Failures) {\n"
+    );
+    let s68 = text_concat(
+        s67,
+        "                if (!failure.Nondeterministic && failure.Exception is\
+| Counterexample\n"
+    );
+    let s69 = text_concat(
+        s68,
+        "                    && failure.ReproduceBlob is string blob)\n"
+    );
+    let s70 = text_concat(
+        s69,
+        "                    Console.Error.WriteLine(\"reproduction blob: \" +\
+| blob);\n"
+    );
+    let s71 = text_concat(s70, "            }\n");
+    let s72 = text_concat(s71, "            report.ThrowIfFailed();\n");
+    let s73 = text_concat(
+        s72,
+        "            passed = checked((int)report.Statistics.Valid);\n"
+    );
+    let s74 = text_concat(s73, "        }\n");
+    let s75 = text_concat(
+        s74,
+        "        Console.WriteLine($\"{key} passed={passed} seed={seed}\");\n"
+    );
+    let s76 = text_concat(s75, "    }\n");
+    let s77 = text_concat(s76, "\n");
+    let s78 = text_concat(s77, "    static int Main()\n");
+    let s79 = text_concat(s78, "    {\n");
+    let s80 = text_concat(s79, "        try {\n");
+    let s81 = text_concat(
+        s80,
+        "            var seed = long.Parse(Env(\"WVL_SEED\") ?? NativeLaw.Seed,\
+| CultureInfo.InvariantCulture);\n"
+    );
+    let s82 = text_concat(
+        s81,
+        "            var count = int.Parse(Env(\"WVL_COUNT\") ??\
+| NativeLaw.Count, CultureInfo.InvariantCulture);\n"
+    );
+    let s83 = text_concat(
+        s82,
+        "            if (count < 1) throw new ArgumentException(\"WVL_COUNT\
+| must be positive\");\n"
+    );
+    let s84 = text_concat(
+        s83,
+        "            string? replay = Env(\"WVL_REPLAY\"), exact =\
+| Env(\"WVL_CASE\"), which = Env(\"WVL_LAW\");\n"
+    );
+    let s85 = text_concat(
+        s84,
+        "            if (replay != null && exact != null)\n"
+    );
+    let s86 = text_concat(
+        s85,
+        "                throw new ArgumentException(\"Choose WVL_CASE or\
+| WVL_REPLAY\");\n"
+    );
+    let s87 = text_concat(
+        s86,
+        "            if ((replay != null || exact != null) &&\
+| string.IsNullOrWhiteSpace(which))\n"
+    );
+    let s88 = text_concat(
+        s87,
+        "                throw new ArgumentException(\"Select WVL_LAW\");\n"
+    );
+    let s89 = text_concat(
+        s88,
+        "            if (replay != null && string.IsNullOrWhiteSpace(replay))\n"
+    );
+    let s90 = text_concat(
+        s89,
+        "                throw new ArgumentException(\"Empty WVL_REPLAY\");\n"
+    );
+    let s91 = text_concat(s90, "            int seen = 0;\n");
+    let s92 = text_concat(
+        s91,
+        "            foreach (var law in NativeLaw.Laws) {\n"
+    );
+    let s93 = text_concat(
+        s92,
+        "                if (which != null && law[0] != which) continue;\n"
+    );
+    let s94 = text_concat(
+        s93,
+        "                Run(law, seed, count, replay, exact);\n"
+    );
+    let s95 = text_concat(s94, "                seen++;\n");
+    let s96 = text_concat(s95, "            }\n");
+    let s97 = text_concat(
+        s96,
+        "            if (seen == 0) throw new ArgumentException(\"Unknown\
+| WVL_LAW\");\n"
+    );
+    let s98 = text_concat(s97, "            return 0;\n");
+    let s99 = text_concat(s98, "        } catch (Counterexample ex) {\n");
+    let s100 = text_concat(
+        s99,
+        "            Console.Error.WriteLine(ex.Message);\n"
+    );
+    let s101 = text_concat(s100, "            return 1;\n");
+    let s102 = text_concat(s101, "        } catch (Exception ex) {\n");
+    let s103 = text_concat(
+        s102,
+        "            Console.Error.WriteLine(\"Wavelet checker infrastructure\
+| error: \" + ex.Message);\n"
+    );
+    let s104 = text_concat(s103, "            return 3;\n");
+    let s105 = text_concat(s104, "        }\n");
+    let s106 = text_concat(s105, "    }\n");
+    let s107 = text_concat(s106, "}");
+    s107
+}
+
+fn script() -> Text
+{
+    let s0 = "#!/usr/bin/env bash\n";
+    let s1 = text_concat(s0, "set -euo pipefail\n");
+    let s2 = text_concat(s1, "cd \"$(dirname \"$0\")\"\n");
+    let s3 = text_concat(
+        s2,
+        "export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "dotnet build HegelTest.csproj -c Release --nologo\n"
+    );
+    let s5 = text_concat(s4, "exec dotnet bin/Release/net10.0/HegelTest.dll");
+    s5
+}
+
+fn readme() -> Text
+{
+    let s0 = "# Direct CLR properties\n";
+    let s1 = text_concat(s0, "\n");
+    let s2 = text_concat(
+        s1,
+        "Use the .NET 10 SDK and run `bash test.sh`. The first build restores\
+| the\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "Hegel package from NuGet. No Node or Wavelet process runs the\
+| properties.\n"
+    );
+    let s4 = text_concat(s3, "\n");
+    let s5 = text_concat(
+        s4,
+        "`laws.json` lists each property and its argument types. Edit the\
+| copied\n"
+    );
+    let s6 = text_concat(
+        s5,
+        "binding methods in this directory and run again. The generated model\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "calls these static methods directly. Only run trusted code and\
+| packages.\n"
+    );
+    let s8 = text_concat(s7, "\n");
+    let s9 = text_concat(
+        s8,
+        "- `WVL_LAW=lawCase1 WVL_SEED=42 WVL_COUNT=100 bash test.sh` selects\
+| one law.\n"
+    );
+    let s10 = text_concat(
+        s9,
+        "- `WVL_LAW=lawCase1 WVL_REPLAY=\"$blob\" bash test.sh` replays a\
+| failure.\n"
+    );
+    let s11 = text_concat(
+        s10,
+        "- `WVL_LAW=lawCase1 WVL_CASE=7 bash test.sh` checks one unary Int32\
+| example.\n"
+    );
+    let s12 = text_concat(s11, "\n");
+    let s13 = text_concat(
+        s12,
+        "A counterexample exits 1. Runtime or checker errors exit 3."
+    );
+    s13
 }
