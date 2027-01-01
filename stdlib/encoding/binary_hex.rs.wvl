@@ -1,0 +1,274 @@
+module BinaryHex
+
+import ByteView (
+    View,
+    valid,
+    octet
+)
+
+export
+    HexPlan,
+    HexData,
+    encodedLen,
+    decodedLen,
+    digit,
+    nibble,
+    scan,
+    encode,
+    decode,
+    decodePrefix
+
+// An error offset is relative to the input window. On a syntax error
+// size counts the complete decoded bytes before the offending pair.
+struct HexPlan
+{
+    size: Int,
+    error: Text,
+    offset: Int,
+    invalid: Int
+}
+
+struct HexData
+{
+    bytes: Bytes,
+    plan: HexPlan
+}
+
+fn encodedLen(n: Int) -> Int
+{
+    if n < 0 || n > 4611686018427387903
+    {
+        -1
+    }
+    else
+    {
+        2 * n
+    }
+}
+
+fn decodedLen(n: Int) -> Int
+{
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        n / 2
+    }
+}
+
+fn digit(n: Int) -> Int
+{
+    if n < 0 || n > 15
+    {
+        -1
+    }
+    else
+    {
+        byte_at(b"0123456789abcdef", n)
+    }
+}
+
+fn nibble(b: Int) -> Int
+{
+    if b >= 48 && b <= 57
+    {
+        b - 48
+    }
+    else
+    {
+        if b >= 65 && b <= 70
+        {
+            b - 55
+        }
+        else
+        {
+            if b >= 97 && b <= 102
+            {
+                b - 87
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn limit(v: View, n: Int, maxBytes: Int) -> HexPlan
+{
+    if !valid(v)
+    {
+        HexPlan(0, "invalid view", -1, -1)
+    }
+    else
+    {
+        if n < 0 || n > maxBytes
+        {
+            HexPlan(0, "limit", -1, -1)
+        }
+        else
+        {
+            HexPlan(n, "", -1, -1)
+        }
+    }
+}
+
+fn bad(v: View, i: Int, n: Int) -> Int
+{
+    if n == 1
+    {
+        if nibble(octet(v, i)) < 0
+        {
+            i
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        if n == 0
+        {
+            -1
+        }
+        else
+        {
+            both(v, i, n)
+        }
+    }
+}
+
+fn both(v: View, i: Int, n: Int) -> Int
+{
+    let half = n / 2;
+    let first = bad(v, i, half);
+    if first < 0
+    {
+        bad(v, i + half, n - half)
+    }
+    else
+    {
+        first
+    }
+}
+
+fn inspect(v: View, p: HexPlan) -> HexPlan
+{
+    let n = View_length(v);
+    let i = bad(v, 0, n);
+    if i >= 0
+    {
+        HexPlan(i / 2, "invalid byte", i, octet(v, i))
+    }
+    else
+    {
+        if n % 2 == 1
+        {
+            HexPlan(n / 2, "odd length", n - 1, -1)
+        }
+        else
+        {
+            p
+        }
+    }
+}
+
+fn scan(v: View, maxBytes: Int) -> HexPlan
+{
+    let p = limit(v, decodedLen(View_length(v)), maxBytes);
+    if HexPlan_error(p) == ""
+    {
+        inspect(v, p)
+    }
+    else
+    {
+        p
+    }
+}
+
+fn pair(b: Buffer, x: Int) -> Buffer needs { State }
+{
+    buffer_push(buffer_push(b, digit(x / 16)), digit(x % 16))
+}
+
+fn collect(b: Buffer, v: View, i: Int, n: Int, enc: Bool) -> Buffer needs {
+    State }
+{
+    if n == 1
+    {
+        if enc
+        {
+            pair(b, octet(v, i))
+        }
+        else
+        {
+            buffer_push(
+                b,
+                16 * nibble(octet(v, 2 * i)) + nibble(octet(v, 2 * i + 1))
+            )
+        }
+    }
+    else
+    {
+        if n == 0
+        {
+            b
+        }
+        else
+        {
+            writeBoth(b, v, i, n, enc)
+        }
+    }
+}
+
+fn writeBoth(b: Buffer, v: View, i: Int, n: Int, enc: Bool) -> Buffer needs {
+    State }
+{
+    let half = n / 2;
+    let first = collect(b, v, i, half, enc);
+    collect(first, v, i + half, n - half, enc)
+}
+
+fn encode(v: View, maxBytes: Int) -> HexData needs { State }
+{
+    let p = limit(v, encodedLen(View_length(v)), maxBytes);
+    if HexPlan_error(p) == ""
+    {
+        HexData(
+            buffer_freeze(collect(buffer_new(), v, 0, View_length(v), true)),
+            p
+        )
+    }
+    else
+    {
+        HexData(b"", p)
+    }
+}
+
+fn unpack(v: View, p: HexPlan, prefix: Bool) -> HexData needs { State }
+{
+    if HexPlan_error(p) == "" || prefix
+    {
+        HexData(
+            buffer_freeze(collect(buffer_new(), v, 0, HexPlan_size(p), false)),
+            p
+        )
+    }
+    else
+    {
+        HexData(b"", p)
+    }
+}
+
+fn decode(v: View, maxBytes: Int) -> HexData needs { State }
+{
+    unpack(v, scan(v, maxBytes), false)
+}
+
+fn decodePrefix(v: View, maxBytes: Int) -> HexData needs { State }
+{
+    unpack(v, scan(v, maxBytes), true)
+}

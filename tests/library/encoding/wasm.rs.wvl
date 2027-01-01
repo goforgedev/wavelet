@@ -7,6 +7,12 @@ import ByteView (
     octet,
     available
 )
+import BinaryHex (
+    HexPlan,
+    HexData,
+    decode,
+    encode
+)
 import BinaryVarint (
     readUnsigned,
     value,
@@ -14,7 +20,9 @@ import BinaryVarint (
 )
 
 export
-    functionCount
+    functionCount,
+    functionCountHex,
+    asHex
 
 // Only the compiler's pure scalar fixture has this four-section shape.
 // The host's Wasm engine separately validates instructions and types.
@@ -141,6 +149,24 @@ fn functionCount(raw: Bytes) -> Int
         && octet(v, 6) == 0 && octet(v, 7) == 0
     {
         section(v, 8, 1, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn asHex(raw: Bytes) -> Bytes needs { State }
+{
+    HexData_bytes(encode(view(raw), 2 * byte_len(raw)))
+}
+
+fn functionCountHex(raw: Bytes) -> Int needs { State }
+{
+    let d = decode(view(raw), byte_len(raw) / 2);
+    if HexPlan_error(HexData_plan(d)) == ""
+    {
+        functionCount(HexData_bytes(d))
     }
     else
     {

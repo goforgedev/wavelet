@@ -30,6 +30,8 @@ reads the real Go comparison stream through bounded grants.
 checks ordered regular-file matches across the compiler and stdlib trees.
 [Byte window search](encoding.md#search-a-byte-window) supports the
 package readers and checks source line positions against Go.
+[Binary hex](encoding.md#encode-and-decode-hex-bytes) transports arbitrary
+byte strings for the integer oracle and the Wasm section inspector.
 
 ## What to reuse
 

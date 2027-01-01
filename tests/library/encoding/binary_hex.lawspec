@@ -1,0 +1,52 @@
+unit library.binaryhex
+
+letters of type () -> Bool
+last of type () -> Bool
+bad of type () -> Bool
+sizes of type Int32 -> Bool
+budget of type Int32 -> Bool
+digits of type Int32 -> Bool
+
+law "|Capital letters decode to the same nibbles| is
+  definition:
+    letters ()
+  end definition
+end law
+
+law "|A single valid final digit is incomplete| is
+  definition:
+    last ()
+  end definition
+end law
+
+law "|An invalid final digit takes precedence over odd length| is
+  definition:
+    bad ()
+  end definition
+end law
+
+law "|Length calculations reject overflow and invert exact pairs| is
+  definition:
+    for all (n of type Int32) =>
+      sizes n
+    end for all
+  end definition
+end law
+
+law "|A short budget prevents returning a prefix| is
+  definition:
+    for all (n of type Int32) =>
+      budget n
+    end for all
+  end definition
+end law
+
+law "|Lowercase digits recover each nibble| is
+  definition:
+    for all (n of type Int32) =>
+      digits n
+    end for all
+  end definition
+end law
+
+end unit

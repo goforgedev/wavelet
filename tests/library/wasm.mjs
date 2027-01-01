@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const { functionCount } = await import(pathToFileURL(process.argv[2]))
+const { functionCount, functionCountHex, asHex } = await import(pathToFileURL(process.argv[2]))
 
 function fixture(file, name) {
     const raw = Uint8Array.from(readFileSync(file))
@@ -12,6 +12,14 @@ function fixture(file, name) {
     assert.equal(engine.exports[name](), 42n)
     const count = functionCount(raw)
     assert(count > 0n)
+    const hex = Buffer.from(raw).toString('hex')
+    const bytes = s => Uint8Array.from(Buffer.from(s, 'ascii'))
+    assert.deepEqual(asHex(raw), bytes(hex))
+    assert.equal(functionCountHex(bytes(hex)), count)
+    assert.equal(functionCountHex(bytes(hex.toUpperCase())), count)
+    // An intact module followed by a bad pair must never run as a prefix.
+    for (const tail of ['f', 'g', '00', 'z0', '0z'])
+        assert.equal(functionCountHex(bytes(hex + tail)), -1n)
     for (let end = 0; end < raw.length; end++)
         assert.equal(functionCount(raw.subarray(0, end)), -1n, 'incomplete fixture ' + end)
 

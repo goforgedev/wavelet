@@ -1,0 +1,82 @@
+module Bindings
+
+import ByteView (
+    view,
+    window
+)
+import BinaryHex (
+    HexPlan,
+    scan,
+    nibble,
+    digit,
+    encodedLen,
+    decodedLen
+)
+
+export
+    bind_letters,
+    bind_last,
+    bind_bad,
+    bind_sizes,
+    bind_budget,
+    bind_digits
+
+fn bind_letters() -> Bool
+{
+    nibble(65) == 10 && nibble(70) == 15 && nibble(97) == 10
+        && nibble(102) == 15
+}
+
+fn bind_last() -> Bool
+{
+    let p = scan(view(b"fF3"), 1);
+    HexPlan_offset(p) == 2 && HexPlan_size(p) == 1 && HexPlan_invalid(p) == -1
+        && HexPlan_error(p) == "odd length"
+}
+
+fn bind_bad() -> Bool
+{
+    let p = scan(window(view(b"@fF\xfe#"), 1, 3), 1);
+    HexPlan_offset(p) == 2 && HexPlan_size(p) == 1 && HexPlan_invalid(p) == 254
+        && HexPlan_error(p) == "invalid byte"
+}
+
+fn bind_sizes(i: Int) -> Bool
+{
+    if i < 0
+    {
+        encodedLen(i) == -1 && decodedLen(i) == -1
+    }
+    else
+    {
+        decodedLen(encodedLen(i)) == i && decodedLen(2 * i + 1) == i
+            && encodedLen(4611686018427387903) == 9223372036854775806
+            && encodedLen(4611686018427387904) == -1
+    }
+}
+
+fn bind_budget(n: Int) -> Bool
+{
+    let p = scan(view(b"fF7F"), n);
+    if n < 2
+    {
+        HexPlan_error(p) == "limit" && HexPlan_size(p) == 0
+    }
+    else
+    {
+        HexPlan_error(p) == "" && HexPlan_size(p) == 2
+    }
+}
+
+fn bind_digits(i: Int) -> Bool
+{
+    let x = i % 16;
+    if x < 0
+    {
+        digit(x) == -1
+    }
+    else
+    {
+        nibble(digit(x)) == x && (digit(x) <= 57 || digit(x) >= 97)
+    }
+}

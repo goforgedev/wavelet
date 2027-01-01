@@ -102,6 +102,12 @@ verify() {
         reject_mutation js 'Gzip preflight checks reserved flags and the optional header CRC' \
             "${law[@]}" --bindings "$unchecked"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == BinaryHex ]]; then
+        local broken="$work/hex-odd.rs.wvl"
+        sed 's/if n % 2 == 1/if false/' "$src" >"$broken"
+        reject_mutation js 'A single valid final digit is incomplete' \
+            "${law[@]}" --bindings "$broken"
+        "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonFormat ]]; then
         local lost="$work/lost.rs.wvl"
         sed 's/if !Style_pretty(style)/if true/' "$src" >"$lost"
@@ -122,10 +128,12 @@ verify() {
         callbacks="$work/compare.mjs"
         "$wvl" web OrderChecks "$@" "$src" "$test.rs.wvl" -o "$callbacks"
     fi
-    "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
+    local hex=
+    if [[ "$module" == BinaryVarint ]]; then hex="$work/binary_hex.mjs"; fi
+    "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
+        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
@@ -488,6 +496,15 @@ SUM
         [[ $(node land.cjs --grants grants.json) == 'input too long' ]]
     )
 fi
+verify encoding binary_hex BinaryHex 's/b - 55/b - 54/' \
+    'Capital letters decode to the same nibbles' stdlib/encoding/byte_view.rs.wvl
+if "$wvl" run --target js --entry HexProbe.malformed \
+    stdlib/encoding/{byte_view,binary_hex}.rs.wvl "$d/encoding/binary_hex.rs.wvl" \
+    >"$work/failed" 2>&1; then
+    echo 'Malformed transport data was accepted' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 verify encoding varint BinaryVarint 's/i == 9 && b > 1/i == 9 \&\& b > 0/' \
     'The high bit survives an exact ten byte word' stdlib/math/varword.rs.wvl stdlib/encoding/byte_view.rs.wvl
 for entry in broken outside; do
@@ -502,7 +519,7 @@ done
 if [[ " ${WVL_LIBRARY_TARGETS:-wasm} " == *" wasm "* ]]; then
     "$wvl" format --check "$d/encoding/wasm.rs.wvl"
     "$wvl" web WasmLengths stdlib/math/varword.rs.wvl \
-        stdlib/encoding/{byte_view,varint}.rs.wvl "$d/encoding/wasm.rs.wvl" \
+        stdlib/encoding/{byte_view,varint,binary_hex}.rs.wvl "$d/encoding/wasm.rs.wvl" \
         -o "$work/lengths.mjs"
     for fixture in bits varword; do
         "$wvl" build --target wasm "stdlib/math/$fixture.rs.wvl" \

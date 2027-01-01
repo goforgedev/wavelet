@@ -1,0 +1,109 @@
+module HexProbe
+
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+import BinaryHex (
+    HexPlan,
+    HexData,
+    encode,
+    decode,
+    decodePrefix,
+    scan
+)
+
+export
+    main,
+    payload,
+    explain,
+    offset,
+    invalid,
+    count,
+    diagnostic,
+    encoded,
+    unhex,
+    malformed
+
+fn span(raw: Bytes) -> View
+{
+    window(view(raw), 1, byte_len(raw) - 2)
+}
+
+fn explain(raw: Bytes, n: Int) -> Text
+{
+    HexPlan_error(scan(span(raw), n))
+}
+
+fn offset(raw: Bytes, n: Int) -> Int
+{
+    HexPlan_offset(scan(span(raw), n))
+}
+
+fn invalid(raw: Bytes, n: Int) -> Int
+{
+    HexPlan_invalid(scan(span(raw), n))
+}
+
+fn count(raw: Bytes, n: Int) -> Int
+{
+    HexPlan_size(scan(span(raw), n))
+}
+
+fn payload(raw: Bytes, n: Int) -> Bytes needs { State }
+{
+    HexData_bytes(decode(span(raw), n))
+}
+
+fn diagnostic(raw: Bytes, n: Int) -> Bytes needs { State }
+{
+    HexData_bytes(decodePrefix(span(raw), n))
+}
+
+fn encoded(raw: Bytes, n: Int) -> Bytes needs { State }
+{
+    HexData_bytes(encode(span(raw), n))
+}
+
+fn unhex(raw: Bytes) -> Bytes needs { State }
+    requires
+    {
+        HexPlan_error(scan(view(raw), byte_len(raw) / 2)) == ""
+    }
+{
+    HexData_bytes(decode(view(raw), byte_len(raw) / 2))
+}
+
+fn malformed() -> Int needs { State }
+{
+    byte_len(unhex(b"00ffg"))
+}
+
+fn shortBudget() -> Bool needs { State }
+{
+    let e = encode(view(b"\xff"), 1);
+    let d = decodePrefix(view(b"000a"), 1);
+    HexPlan_error(HexData_plan(e)) == "limit" && byte_len(HexData_bytes(e)) == 0
+        && HexPlan_error(HexData_plan(d)) == "limit"
+        && byte_len(HexData_bytes(d)) == 0
+}
+
+fn main() -> Int needs { State }
+{
+    let s = b"Xff00C0X";
+    let bad = decode(view(b"FF0\xff"), 2);
+    if equal(view(payload(s, 3)), view(b"\xff\x00\xc0"))
+        && byte_len(HexData_bytes(bad)) == 0
+        && HexPlan_offset(HexData_plan(bad)) == 3
+        && equal(view(diagnostic(b"@fff@", 1)), view(b"\xff"))
+        && explain(b"0", 0) == "invalid view" && shortBudget()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

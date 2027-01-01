@@ -13,6 +13,27 @@ wvl exec ShapefileChecks.main stdlib/encoding/byte_view.rs.wvl stdlib/encoding/s
 
 The archive checks cover stored files, three DEFLATE block types, CRC failures, unsafe and duplicate names, and a stream that expands beyond its declared length. The geometry checks include a polygon with a hole, broken part offsets, an open ring and exhausted budgets.
 
+## Encode and decode hex bytes
+
+Include `ByteView` and `BinaryHex`. The JS byte profile accepts every octet,
+including invalid UTF-8. `encode(view(b"\xff\x00"), 4)` yields the ASCII
+bytes `ff00`. `decode(view(b"Ff00"), 2)` produces the original two bytes.
+Both return `HexData` and need `State` for the output buffer. Check
+`HexPlan_error(HexData_plan(result)) == ""` before using `HexData_bytes(result)`.
+The empty byte string can mean success or failure.
+
+`scan(v, maxBytes)` checks decoding without allocating the output. The
+byte budget must cover the entire potential result, even for malformed
+input. The decoder checks for invalid views and short budgets before
+scanning digits. Invalid input returns an error with a zero-based offset
+relative to the view. An odd final digit is reported at its own position.
+An invalid byte takes priority over a length error.
+
+`decode` returns no bytes on any error. For diagnostics only, `decodePrefix`
+also returns complete pairs before a syntax error, as Go does. Neither
+call exposes any prefix on a budget or view error.
+See [binary hex tests](beta13/library.md#binary-hex).
+
 ## Search a byte window
 
 `ByteView.compare(a, b)` requires two valid views. It returns −1, 0 or
