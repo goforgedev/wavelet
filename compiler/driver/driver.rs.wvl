@@ -1416,6 +1416,14 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
                 && !localArgument(r, Ty_args(sig), 0)
         ) || lexicalSeal(r, n, sig, ModuleInput_links(m))
             || (
+            contains(fields, "@snapshot", 0)
+                && Ty_kind(result_type(sig)) == "name"
+                && Args_len(Ty_args(sig)) > 0
+                && Ty_name(result_type(sig)) == Ty_name(
+                Args_get(Ty_args(sig), 0)
+            ) && !localArgument(r, Ty_args(sig), 1)
+        )
+            || (
             Ty_once(result_type(sig)) && shape(n) == Args_len(Ty_args(sig)) + 3
                 && Node_tag(child(n, shape(n) - 2)) == "let"
         )

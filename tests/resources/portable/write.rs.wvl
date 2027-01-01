@@ -1,0 +1,79 @@
+module WriteTrace
+
+import PoolProtocol (
+    granted,
+    returned
+)
+import ResourcePool (
+    openPool,
+    State,
+    Owner,
+    Access,
+    Report,
+    Stamps,
+    Key,
+    Lease,
+    stamp,
+    changed,
+    issue,
+    generation,
+    slotOf
+)
+
+export
+    main,
+    fault
+
+fn seen(label: Int, value: Int) -> Int needs { Console }
+{
+    let printed = print(label);
+    value
+}
+
+// Two descendants of the same state write the same key. A sibling's
+// new generation must never change the parent's or the first child's.
+fn main() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 3);
+    let base = invoke(owner, Resume());
+    let empty = State_stamps(base);
+    let sibling = Stamps_put(empty, 0, 90);
+    let previous = Stamps_put(empty, 1, -41);
+    let start = with_State_stamps(base, previous);
+    let ticket = issue(State_id(start), 0, 1);
+    let first = changed(start, ticket, seen(1, granted()), seen(2, 1));
+    let alt = issue(State_id(start), 0, 2);
+    let other = changed(start, alt, granted(), 2);
+    let second = changed(first, ticket, returned(), -1);
+    let old = stamp(start, 0);
+    let firstStamp = stamp(first, 0);
+    let secondStamp = stamp(second, 0);
+    let prior = stamp(second, 1);
+    let otherStamp = stamp(other, 0);
+    let same = Stamps_get(sibling, 0);
+    let r = State_last(second);
+    let saved = Report_ticket(r);
+    if old == 0 && firstStamp == 1 && otherStamp == 2 && secondStamp == -1
+        && prior == -41 && same == 90 && Report_status(r) == "returned"
+        && Report_status(State_last(first)) == "granted"
+        && Report_held(State_last(first)) == 1 && Report_held(r) == 0
+        && generation(saved) == 1 && slotOf(saved) == 0
+        && State_retired(second) == 0 && State_capacity(second) == 3
+    {
+        firstStamp - prior
+    }
+    else
+    {
+        0
+    }
+}
+
+fn fault() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 1);
+    let s = invoke(owner, Resume());
+    let ticket = issue(State_id(s), 0, 1);
+    let invalid = changed(s, ticket, returned(), -1);
+    let ignored = print(66);
+    State_capacity(invalid)
+}

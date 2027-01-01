@@ -443,10 +443,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-With report updates, Wasm accepts 20 of 61 slices. The unchanged module
-first fails at `ResourcePool.changed` with an unsupported signature.
-That helper returns a local state with one new stamp and an updated
-report. Its projected write must preserve the caller's version history.
+With record map updates, Wasm accepts 21 of 61 slices. The unchanged
+module first fails at `ResourcePool.manual` with an unsupported signature.
+That helper checks the queue limit and returns the same local state.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -455,11 +454,34 @@ report. Its projected write must preserve the caller's version history.
 | Lease | `issue`, `generation`, `slotOf`, `blank` |
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
-| Local map access | `stamp` |
+| Local map access | `stamp`, `changed` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Updating a projected integer map
+
+[WriteTrace](../../tests/resources/portable/write.rs.wvl) runs the original
+`changed` with a real receipt. Sibling states write the same slot, then
+one child returns its lease. The trace checks the original and sibling
+versions, another slot in the parent, the new report and the slot count.
+Arguments print 1 and 2 once, in order, before the result of 42. Returning
+a lease from an empty pool must still fail the `nextHeld` precondition.
+
+The constructor, projected map field and single integer write are checked
+before the compiler registers a local producer. During expansion, the
+compiler moves that write's key and value under fresh names and adjusts
+its version to the position of its key in the caller's history. Binding
+the evaluated arguments first preserves their effects. An unrelated
+`Page` and `Archive` exercise different names, a computed key and value
+and another map field position.
+
+The restricted targets reject a second write, a dependency on a lookup
+of the caller's history inside this producer and passing a snapshot
+through an ordinary identity function. Only named operands or verified
+reusable receipts are admitted as parameters, with the updated frame
+first. No procedure argument or result represents the local map.
 
 ## Replacing an owner report
 

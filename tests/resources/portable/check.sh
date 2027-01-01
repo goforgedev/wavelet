@@ -408,6 +408,7 @@ source "$base/state.sh"
 source "$base/owner.sh"
 source "$base/open.sh"
 source "$base/note.sh"
+source "$base/write.sh"
 for target do
     request_probes
     status_probes
@@ -418,6 +419,7 @@ for target do
     open_probes
     lookup_probes
     note_probes
+    write_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

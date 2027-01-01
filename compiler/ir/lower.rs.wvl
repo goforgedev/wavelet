@@ -1634,13 +1634,38 @@ fn relocate(xs: Regs, offset: Int, i: Int, out: Regs) -> Regs
     }
 }
 
+// Map keys and value columns must remain discoverable after expanding
+// a local producer. Prefix the user portion of these reserved bindings.
+fn expandedName(prefix: Text, name: Text) -> Text
+{
+    if text_len(name) > 3
+        && (text_slice(name, 0, 3) == "wk_" || text_slice(name, 0, 3) == "mv_")
+    {
+        text_concat(
+            if text_slice(name, 0, 3) == "wk_"
+            {
+                "mk_"
+            }
+            else
+            {
+                "mv_"
+            },
+            text_concat(prefix, text_slice(name, 3, text_len(name)))
+        )
+    }
+    else
+    {
+        text_concat(prefix, name)
+    }
+}
+
 fn qualified(op: Op, links: NamesByOp, prefix: Text) -> Text
 {
     let k = Op_code(op);
     let name = Op_value(op);
     if k == "var"
     {
-        text_concat(prefix, name)
+        expandedName(prefix, name)
     }
     else
     {
@@ -1729,7 +1754,7 @@ fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
     {
         if Root_action(root) == "let"
         {
-            text_concat(prefix, Root_name(root))
+            expandedName(prefix, Root_name(root))
         }
         else
         {
@@ -1771,6 +1796,45 @@ fn copyLets(
     }
 }
 
+// A producer with one verified integer map write records the ordinal
+// of the key root as its snapshot. Rebase only the generated constant
+// after that key and its value, never a same-valued literal in user code.
+fn rebaseWrite(xs: Roots, i: Int, base: Int, offset: Int, code: Ops) -> Ops
+{
+    let key = if i + 2 >= Roots_len(xs)
+    {
+        ""
+    }
+    else
+    {
+        Root_name(Roots_get(xs, i))
+    };
+    if i + 2 >= Roots_len(xs)
+    {
+        code
+    }
+    else
+    {
+        if text_len(key) > 3 && text_slice(key, 0, 3) == "wk_"
+        {
+            writeVersion(
+                code,
+                Root_register(Roots_get(xs, i + 2)) + offset,
+                i + base
+            )
+        }
+        else
+        {
+            rebaseWrite(xs, i + 1, base, offset, code)
+        }
+    }
+}
+
+fn writeVersion(code: Ops, at: Int, version: Int) -> Ops
+{
+    Ops_set(code, at, with_Op_value(Ops_get(code, at), localNumber(version)))
+}
+
 fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
 {
     let b = Maker_block(maker);
@@ -1787,7 +1851,8 @@ fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
     let args = argLets(Block_params(b), inputs, prefix, 0, State_roots(s));
     let pos = Maker_width(maker) + 1 - Roots_len(Block_roots(b));
     let roots = copyLets(Block_roots(b), prefix, k, offset, 0, pos, args);
-    State(code, State_cursor(s) + 1, roots)
+    let rebased = rebaseWrite(Block_roots(b), 1, Roots_len(args), offset, code);
+    State(rebased, State_cursor(s) + 1, roots)
 }
 
 fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
@@ -2538,7 +2603,19 @@ fn stampPrefix(local: Text) -> Text
 fn stampPut(env: Plan, n: Node, item: Node, s: State, erase: Bool) -> State
 {
     let parent = stampVar(s, mapName(operand_at(n, 0)));
-    let a = stampRoot(advance(parent, 1), text_concat("mp_", Node_value(item)));
+    finishWrite(env, n, item, s, advance(parent, 1), erase)
+}
+
+fn finishWrite(
+    env: Plan,
+    n: Node,
+    item: Node,
+    s: State,
+    parent: State,
+    erase: Bool
+) -> State
+{
+    let a = stampRoot(parent, text_concat("mp_", Node_value(item)));
     let key = lower_expr(env, operand_at(n, 1), a);
     let b = stampRoot(
         key,
@@ -3544,6 +3621,48 @@ fn stampAssign(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
 
 fn stampChange(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
 {
+    if op == "put" && arity(n) == 3 && arity(operand_at(n, 0)) == 1
+        && selector(env, operand_at(n, 0)) >= 0
+    {
+        projectedWrite(
+            env,
+            n,
+            item,
+            s,
+            projectLocal(env, operand_at(n, 0), State_cursor(s))
+        )
+    }
+    else
+    {
+        localChange(env, n, item, s, op)
+    }
+}
+
+fn projectedWrite(env: Plan, n: Node, item: Node, s: State, p: Projection) ->
+    State
+{
+    if Projection_depth(p) == 2 && Projection_name(p) != ""
+    {
+        finishWrite(
+            env,
+            n,
+            item,
+            s,
+            advance(
+                stampVar(s, lane(Projection_name(p), Projection_offset(p))),
+                2
+            ),
+            false
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
+fn localChange(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
+{
     if (op == "put" || op == "remove") && snapshot(s, operand_at(n, 0))
     {
         stampPut(env, n, item, s, op == "remove")
@@ -4150,6 +4269,156 @@ fn expressionMaker(
     finishMaker(env, n, body, regs, fields)
 }
 
+// A local record update may make one projected integer map write.
+// No other collection operation, lookup recipe, or nested frame update
+// may depend on the as-yet unknown history of the calling frame.
+fn safeWritePart(env: Plan, n: Node) -> Bool
+{
+    let k = Node_value(n);
+    let links = Plan_links(env);
+    let r = Plan_records(env);
+    let g = World_globals(Plan_world(env));
+    let allowed = Node_tag(n) != "call"
+        || (
+        stampOperation(env, n) == ""
+            && (
+            !NamesByOp_has(links, k)
+                || (
+                !Lookups_has(Records_lookups(r), NamesByOp_get(links, k))
+                    && Globals_has(g, k)
+                    && !contains(
+                    localFields(r, result_type(Globals_get(g, k))),
+                    "@snapshot",
+                    0
+                )
+            )
+        )
+    );
+    allowed && safeChildren(env, n, 0)
+}
+
+fn safeChildren(env: Plan, n: Node, i: Int) -> Bool
+{
+    i == arity(n)
+        || (safeWritePart(env, operand_at(n, i)) && safeChildren(env, n, i + 1))
+}
+
+fn directWrite(env: Plan, n: Node, x: Node) -> Bool
+{
+    let getter = operand_at(x, 0);
+    let g = World_globals(Plan_world(env));
+    let args = Ty_args(Globals_get(g, Node_value(x)));
+    arity(getter) == 1 && selector(env, getter) >= 0
+        && sameLocal(operand_at(getter, 0), operand_at(n, 0))
+        && Ty_name(Args_get(args, 2)) == "Int"
+        && safeWritePart(env, operand_at(x, 1))
+        && safeWritePart(env, operand_at(x, 2))
+}
+
+fn singleWrite(env: Plan, n: Node, i: Int, found: Bool) -> Bool
+{
+    let item = operand_at(n, i);
+    let x = operand_at(item, 0);
+    if i + 1 == arity(n)
+    {
+        found && Node_tag(item) == "body"
+            && initialConstructor(env, operand_at(item, 0))
+            && safeChildren(env, operand_at(item, 0), 0)
+    }
+    else
+    {
+        if Node_tag(item) == "let"
+        {
+            if arity(x) == 3 && stampOperation(env, x) == "put"
+            {
+                !found && directWrite(env, n, x)
+                    && singleWrite(env, n, i + 1, true)
+            }
+            else
+            {
+                safeWritePart(env, x) && singleWrite(env, n, i + 1, found)
+            }
+        }
+        else
+        {
+            false
+        }
+    }
+}
+
+// Mark only the verified key/value/version sequence for relocation.
+// A producer-private collection must never become a caller-visible key.
+fn markWrite(b: Block, i: Int) -> Block
+{
+    let xs = Block_roots(b);
+    if i + 2 >= Roots_len(xs)
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+    else
+    {
+        if isStamp(xs, i)
+        {
+            tagWrite(b, xs, i)
+        }
+        else
+        {
+            markWrite(b, i + 1)
+        }
+    }
+}
+
+fn tagWrite(b: Block, xs: Roots, i: Int) -> Block
+{
+    let key = Roots_get(xs, i);
+    let name = Root_name(key);
+    let local = text_slice(name, 3, text_len(name));
+    let version = Roots_get(xs, i + 2);
+    let op = Ops_get(Block_code(b), Root_register(version));
+    let marked = with_Root_name(key, text_concat("wk_", local));
+    if text_slice(name, 0, 3) == "mk_" && storedField(xs, i, 0)
+        && Root_name(version) == text_concat("mm_", local)
+        && Op_code(op) == "const.Int" && Op_value(op) == localNumber(i)
+    {
+        with_Block_roots(b, Roots_set(xs, i, marked))
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
+fn snapshotInputs(r: Records, args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        (
+            Ty_kind(Args_get(args, i)) == "name"
+                || (
+                receiptType(r, Args_get(args, i)) && !Ty_once(Args_get(args, i))
+            )
+        ) && snapshotInputs(r, args, i + 1)
+    )
+}
+
+fn updateSnapshot(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    let count = Args_len(Ty_args(sig));
+    if Ty_kind(result_type(sig)) == "name" && Names_len(Ty_needs(sig)) == 0
+        && count > 0 && arity(n) > count + 2
+        && snapshotInputs(Plan_records(env), Ty_args(sig), 0)
+        && Ty_name(Args_get(Ty_args(sig), 0)) == Ty_name(result_type(sig))
+        && Node_tag(operand_at(n, count)) == "result"
+        && singleWrite(env, n, count + 1, false)
+    {
+        markWrite(makerBlock(env, n, fields), 1)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
 fn producer(
     source: Environment,
     n: Node,
@@ -4172,7 +4441,7 @@ fn producer(
         }
         else
         {
-            Block("", Names_empty(), Ops_empty(), Roots_empty())
+            updateSnapshot(env, n, sig, fields)
         }
     }
     else
