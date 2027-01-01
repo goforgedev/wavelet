@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+selection=${WVL_LIBRARY_GROUP-all}
+case "$selection" in
+    all|text|scalar|streams|archives|binary|service) ;;
+    *) echo "Unknown WVL_LIBRARY_GROUP '$selection'" >&2; exit 2 ;;
+esac
+library_group() {
+    [[ "$selection" == all || "$selection" == "$1" ]]
+}
 wvl=$(command -v "${1:-wvl}")
 case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
 cd "$(dirname "$0")/../.."
@@ -8,6 +16,8 @@ trap 'rm -rf "$work"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$work/disabled"
 export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 d=tests/library
+node "$d/catalog.mjs" --modules "$selection" >"$work/expected"
+: >"$work/verified"
 if [[ ${WVL_LIBRARY_HEGEL:-0} == 1 ]]; then
     npm install --offline --ignore-scripts --no-audit --no-fund \
         --prefix "$work" '@hegeldev/hegel@0.6.11'
@@ -340,7 +350,19 @@ verify() {
             fi
         fi
     done
+    printf '%s\n' "$module" >>"$work/verified"
 }
+
+# Natural Earth uses the CopyFile entry both in isolation and after
+# the stream tests in the default run.
+copySources=(stdlib/io/{copy,grant_copy}.rs.wvl stdlib/text/strconv.rs.wvl)
+build_copy() {
+    mkdir -p "$work/copy-grants"
+    "$wvl" build --target js --entry "CopyFile.$1" "${copySources[@]}" \
+        "$d/io/copy_file.rs.wvl" -o "$work/copy-grants/$1.cjs"
+}
+
+if library_group text; then
 verify text search TextSearch 's/code < 65536/code < 200000/' \
     'The UTF-8 boundary map rejects continuation bytes'
 verify text replace TextReplace 's/k > text_len(s)/k >= text_len(s)/' \
@@ -389,6 +411,9 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+fi # library_group
+
+if library_group scalar; then
 verify math wide WideArithmetic 's/Sum64(a, b, Carry64(x, y, 0))/Sum64(a, b, 0)/' \
     'Low-word carry and borrow propagate across the boundary' stdlib/math/words.rs.wvl
 verify math pcg Pcg 's/-2696494805208442699/-2696494805208442698/' \
@@ -470,6 +495,9 @@ for entry in carryError borrowError quotientOverflow quotientZero narrowZero rem
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+fi # library_group
+
+if library_group streams; then
 verify encoding base64 Base64 's/strict && extra/false/' \
     'Strict mode checks unused bits' stdlib/text/search.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify path match SlashMatch 's/c != 47/true/' \
@@ -490,12 +518,7 @@ for entry in completed tooMany; do
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
 "$wvl" format --check stdlib/io/grant_copy.rs.wvl "$d/io/copy_file.rs.wvl"
-mkdir "$work/copy-grants"
-copySources=(stdlib/io/{copy,grant_copy}.rs.wvl stdlib/text/strconv.rs.wvl)
-for entry in main probe zero; do
-    "$wvl" build --target js --entry "CopyFile.$entry" "${copySources[@]}" \
-        "$d/io/copy_file.rs.wvl" -o "$work/copy-grants/$entry.cjs"
-done
+for entry in main probe zero; do build_copy "$entry"; done
 go run "$d/io/copy/check.go" "$work/copy-grants"
 for action in 'close_reader(src)' 'revoke_writer(dst)'; do
     sed "s/let result = copyN/let retired = $action; let result = copyN/" \
@@ -599,6 +622,9 @@ for action in close revoke; do
     grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
     test ! -e "$work/bad.cjs"
 done
+fi # library_group
+
+if library_group archives; then
 verify encoding archive Archive 's/w(span, first + 4) == packed/true/' \
     'A descriptor cannot substitute different member sizes' stdlib/encoding/byte_view.rs.wvl
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,archive}.rs.wvl \
@@ -685,6 +711,7 @@ grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     stdlib/io/section.rs.wvl "$d/encoding/shape_index.rs.wvl") == 42 ]]
 if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
+    [[ -s "$work/copy-grants/main.cjs" ]] || build_copy main
     bundle land
     "$wvl" build --target js --entry LandShape.main stdlib/text/strconv.rs.wvl \
         stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl \
@@ -725,6 +752,9 @@ SUM
         [[ $(node land.cjs --grants grants.json) == 'input too long' ]]
     )
 fi
+fi # library_group
+
+if library_group binary; then
 verify encoding binary_hex BinaryHex 's/b - 55/b - 56/' \
     'Capital letters decode to the same nibbles' stdlib/encoding/byte_view.rs.wvl
 if "$wvl" run --target js --entry HexProbe.malformed \
@@ -783,6 +813,9 @@ fi
 verify net content_type ContentType 's/i != 12/true/' \
     'An MP4 version field is not a brand' stdlib/encoding/byte_view.rs.wvl
 bash "$d/net/check.sh" "$wvl" "$work"
+fi # library_group
+
+if library_group service; then
 verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
@@ -814,6 +847,9 @@ verify log record StructuredLog 's/Policy_maxBytes(p) - 1/Policy_maxBytes(p)/' \
     'The line feed consumes the last byte' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl
+fi # library_group
+
+if library_group text; then
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do
@@ -847,9 +883,15 @@ for entry in tooHigh hidden inverted negative escape; do
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+fi # library_group
+
+if library_group streams; then
 if [[ ${WVL_LIBRARY_ROUNDING:-0} == 1 ]]; then
     "$work/oracle" rounding | node "$d/compare.mjs" "$work/float.mjs" FloatParse
 fi
+fi # library_group
+
+if library_group scalar; then
 if [[ -n ${WVL_LIBRARY_XGO_RANGE:-} ]]; then
     mkdir -p "$work/qiniu/xgo"
     cp "$WVL_LIBRARY_XGO_RANGE" "$work/qiniu/xgo/range.go"
@@ -865,3 +907,7 @@ SUM
     "$work/xgo" | node "$d/compare.mjs" "$work/range.mjs" IntRange
     "$work/xgo" cursor | node "$d/compare.mjs" "$work/cursor.mjs" RangeCursor
 fi
+fi # library_group
+
+diff -u "$work/expected" "$work/verified"
+echo "Library group $selection verified $(wc -l <"$work/verified" | tr -d ' ') modules"

@@ -1997,6 +1997,39 @@ The 55 modules have 354 laws and 653,966 direct comparisons altogether.
 bash tests/library/check.sh /absolute/path/to/wvl
 ```
 
+### Independent test groups
+
+By default the runner executes all groups in their original order.
+For CI, set `WVL_LIBRARY_GROUP` to one of the six names below in each
+job. Each job builds the Go oracle, sets up any requested Hegel runtime
+and owns its temporary files. No job needs output from another.
+Use the same target and optional fixture settings for all six.
+
+| Group | Checks and shared outputs kept together |
+| --- | --- |
+| `text` | Strings, paths, quoting, CSV, text ordering and package inventory |
+| `scalar` | Integer operations, PCG, dates, durations, ranges and vector ordering |
+| `streams` | Base64 text, path matching, globbing, binary64, copying, sections and buffered IO |
+| `archives` | ZIP, JSON, zlib, gzip, PNG, tar, byte views and optional Natural Earth records |
+| `binary` | Hex, fixed-width words, varints, binary Base64, the embedded page and MIME detection |
+| `service` | URL queries, route history, HTTP, SQL, typed JSON, content negotiation and audit logs |
+
+The following loop runs those same six jobs serially. Use separate
+processes in CI if more cores are available. The catalog checks the
+module assignment and the runner compares completed modules with the
+selected list. An unknown or empty group exits with status 2. The
+explicit name `all` is equivalent to omitting the variable.
+
+```sh
+set -e
+for group in text scalar streams archives binary service; do
+  WVL_LIBRARY_GROUP="$group" bash tests/library/check.sh /absolute/path/to/wvl
+done
+node tests/library/catalog.mjs --modules all
+```
+
+### Offline setup
+
 For a clean offline checkout, use `git archive` and an already installed
 compiler outside the archive. This example uses JS, Go for the reference
 programs, Bash and standard Unix utilities. It requires no network, npm

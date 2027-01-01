@@ -69,3 +69,36 @@ export function verifyCoverage(name, calls) {
     for (const operation of registered.get(name))
         assert(calls.has(operation), name + '.' + operation + ' was not exercised')
 }
+
+// The default body and each independent group use the same calls.
+// Require every registered module to occur inside one group, then check
+// the actual successful calls at the end of check.sh.
+if (import.meta.main) {
+    const groups = new Set(['text','scalar','streams','archives','binary','service'])
+    const runs = new Map()
+    let active
+    for (const line of read('check.sh').split('\n')) {
+        const start = line.match(/^if library_group (\w+); then$/)
+        if (start) {
+            assert.equal(active,undefined)
+            assert(groups.has(start[1]),start[1])
+            active = start[1]
+        } else if (line === 'fi # library_group') {
+            assert(active)
+            active = undefined
+        } else if (line.startsWith('verify ')) {
+            const module = line.split(' ')[3]
+            assert(active && registered.has(module) && !runs.has(module),module)
+            runs.set(module,active)
+        }
+    }
+    assert.equal(active,undefined)
+    assert.deepEqual(new Set(runs.keys()),new Set(registered.keys()))
+    assert.deepEqual(new Set(runs.values()),groups)
+    if (process.argv[2] === '--modules') {
+        const group = process.argv[3]
+        assert(group === 'all' || groups.has(group))
+        for (const [name, owner] of runs)
+            if (group === 'all' || group === owner) console.log(name)
+    }
+}
