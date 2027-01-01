@@ -3,6 +3,7 @@ module Csv
 import TextSearch (
     containsAny,
     containsRune,
+    utf8Length,
     spaceSet
 )
 import TextReplace (
@@ -15,6 +16,14 @@ import TextList (
 export
     Rows,
     Result,
+    Cursor,
+    openCsv,
+    next,
+    available,
+    row,
+    atEnd,
+    issue,
+    inputOffset,
     validSeparator,
     readAll,
     records,
@@ -45,12 +54,28 @@ enum Phase
 
 struct Scan
 {
-    done: Rows,
-    fields: Pieces,
-    width: Int,
+    values: Pieces,
     start: Int,
     phase: Phase,
+    stop: Int,
     error: Text
+}
+
+struct Cursor
+{
+    text: Text,
+    sep: Int,
+    width: Int,
+    pos: Int,
+    bytes: Int,
+    values: Pieces,
+    error: Text
+}
+
+struct Collection
+{
+    input: Cursor,
+    rows: Rows
 }
 
 fn validSeparator(sep: Int) -> Bool
@@ -59,16 +84,80 @@ fn validSeparator(sep: Int) -> Bool
         && sep != 34 && sep != 10 && sep != 13
 }
 
-fn state(s: Scan, p: Phase, issue: Text) -> Scan
+fn state(s: Scan, p: Phase) -> Scan
 {
-    Scan(Scan_done(s), Scan_fields(s), Scan_width(s), Scan_start(s), p, issue)
+    Scan(Scan_values(s), Scan_start(s), p, -1, "")
+}
+
+// Read consumes a physical line before reporting a quote error. Include
+// that line in the byte offset even if the error occurs near its start.
+fn lineEnd(text: Text, i: Int, j: Int) -> Int
+{
+    let h = i + (j - i) / 2;
+    if i >= j
+    {
+        -1
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            if char_code(text_at(text, i)) == 10
+            {
+                j
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            rest(text, h, j, lineEnd(text, i, h))
+        }
+    }
+}
+
+fn rest(text: Text, i: Int, j: Int, found: Int) -> Int
+{
+    if found >= 0
+    {
+        found
+    }
+    else
+    {
+        lineEnd(text, i, j)
+    }
+}
+
+fn failed(text: Text, i: Int, reason: Text) -> Scan
+{
+    let stop = lineEnd(text, i, text_len(text));
+    Scan(
+        Pieces_empty(),
+        0,
+        Empty(),
+        if stop < 0
+        {
+            text_len(text)
+        }
+        else
+        {
+            stop
+        },
+        reason
+    )
 }
 
 fn piece(text: Text, i: Int, j: Int, p: Phase) -> Text
 {
     if cases(p, Closed(), true, _, false)
     {
-        replaceAll(text_slice(text, i + 1, j - 1), "\"\"", "\"")
+        replaceAll(
+            replaceAll(text_slice(text, i + 1, j - 1), "\"\"", "\""),
+            "\r\n",
+            "\n"
+        )
     }
     else
     {
@@ -76,98 +165,78 @@ fn piece(text: Text, i: Int, j: Int, p: Phase) -> Text
     }
 }
 
-fn commit(s: Scan, row: Pieces, next: Int) -> Scan
-{
-    let n = Pieces_len(row);
-    let width = if Scan_width(s) == 0
-    {
-        n
-    }
-    else
-    {
-        Scan_width(s)
-    };
-    if width > 0 && n != width
-    {
-        state(s, Empty(), "field count")
-    }
-    else
-    {
-        Scan(
-            Rows_push(Scan_done(s), row),
-            Pieces_empty(),
-            width,
-            next,
-            Empty(),
-            ""
-        )
-    }
-}
-
 fn boundary(s: Scan, text: Text, i: Int, line: Bool) -> Scan
 {
     let p = Scan_phase(s);
-    let row = Scan_fields(s);
-    let value = piece(text, Scan_start(s), i, p);
-    if line
+    let xs = Scan_values(s);
+    let end = if line && i > Scan_start(s)
+        && char_code(text_at(text, i - 1)) == 13
     {
-        if cases(p, Empty(), true, _, false) && Pieces_len(row) == 0
-        {
-            Scan(Scan_done(s), row, Scan_width(s), i + 1, Empty(), "")
-        }
-        else
-        {
-            commit(s, Pieces_push(row, value), i + 1)
-        }
+        i - 1
+    }
+    else
+    {
+        i
+    };
+    let after = if i == text_len(text)
+    {
+        i
+    }
+    else
+    {
+        i + 1
+    };
+    if line && cases(p, Empty(), true, _, false) && Pieces_len(xs) == 0
+    {
+        Scan(xs, after, Empty(), -1, "")
     }
     else
     {
         Scan(
-            Scan_done(s),
-            Pieces_push(row, value),
-            Scan_width(s),
-            i + 1,
+            Pieces_push(xs, piece(text, Scan_start(s), end, p)),
+            after,
             Empty(),
-            ""
-        )
-    }
-}
-
-fn quote(s: Scan) -> Scan
-{
-    let p = Scan_phase(s);
-    if cases(p, Plain(), true, _, false)
-    {
-        state(s, p, "bare quote")
-    }
-    else
-    {
-        state(
-            s,
-            if cases(p, Quoted(), true, _, false)
+            if line
             {
-                Closed()
+                after
             }
             else
             {
-                Quoted()
+                -1
             },
             ""
         )
     }
 }
 
+fn quote(s: Scan, text: Text, i: Int) -> Scan
+{
+    cases(
+        Scan_phase(s),
+        Plain(), failed(text, i, "bare quote"),
+        Quoted(), state(s, Closed()),
+        _, state(s, Quoted())
+    )
+}
+
+// Keep the original text until a complete field is available. This lets
+// inputOffset count bytes before any CRLF or quote normalization.
 fn scalar(s: Scan, text: Text, i: Int, sep: Int) -> Scan
 {
     let code = char_code(text_at(text, i));
-    let p = Scan_phase(s);
     if code == 34
     {
-        quote(s)
+        quote(s, text, i)
     }
     else
     {
-        if cases(p, Quoted(), true, _, false)
+        if cases(Scan_phase(s), Quoted(), true, _, false)
+            || (
+            code == 13
+                && (
+                i + 1 == text_len(text) || char_code(text_at(text, i + 1)) == 10
+            )
+        )
         {
             s
         }
@@ -179,21 +248,12 @@ fn scalar(s: Scan, text: Text, i: Int, sep: Int) -> Scan
             }
             else
             {
-                if cases(p, Closed(), true, _, false)
-                {
-                    state(s, p, "quote")
-                }
-                else
-                {
-                    if cases(p, Empty(), true, _, false)
-                    {
-                        state(s, Plain(), "")
-                    }
-                    else
-                    {
-                        s
-                    }
-                }
+                cases(
+                    Scan_phase(s),
+                    Closed(), failed(text, i, "quote"),
+                    Empty(), state(s, Plain()),
+                    _, s
+                )
             }
         }
     }
@@ -202,7 +262,7 @@ fn scalar(s: Scan, text: Text, i: Int, sep: Int) -> Scan
 fn scan(s: Scan, text: Text, i: Int, j: Int, sep: Int) -> Scan
 {
     let mid = i + (j - i) / 2;
-    if i == j || Scan_error(s) != ""
+    if i >= j || Scan_stop(s) >= 0
     {
         s
     }
@@ -219,59 +279,171 @@ fn scan(s: Scan, text: Text, i: Int, j: Int, sep: Int) -> Scan
     }
 }
 
-fn finish(s: Scan) -> Result
+fn finish(s: Scan, text: Text) -> Scan
 {
-    if Scan_error(s) == ""
+    if Scan_stop(s) >= 0
     {
-        Result(Scan_done(s), "", 0)
-    }
-    else
-    {
-        Result(Rows_empty(), Scan_error(s), Rows_len(Scan_done(s)) + 1)
-    }
-}
-
-fn parse(text: Text, sep: Int, width: Int) -> Result
-{
-    let start = Scan(Rows_empty(), Pieces_empty(), width, 0, Empty(), "");
-    let s = scan(start, text, 0, text_len(text), sep);
-    if Scan_error(s) != ""
-    {
-        finish(s)
+        s
     }
     else
     {
         if cases(Scan_phase(s), Quoted(), true, _, false)
         {
-            finish(state(s, Quoted(), "quote"))
+            failed(text, text_len(text), "quote")
         }
         else
         {
-            finish(boundary(s, text, text_len(text), true))
+            boundary(s, text, text_len(text), true)
         }
     }
 }
 
-// Width zero infers from the first record. Negative permits ragged rows.
-// Go strips exactly one final CR and normalizes CRLF even inside quotes.
-fn readAll(text: Text, sep: Int, width: Int) -> Result
+fn readOne(text: Text, sep: Int, width: Int, start: Int, prior: Int) -> Cursor
 {
-    let n = text_len(text);
-    let end = if n > 0 && char_code(text_at(text, n - 1)) == 13
+    let initial = Scan(Pieces_empty(), start, Empty(), -1, "");
+    let s = finish(scan(initial, text, start, text_len(text), sep), text);
+    let end = if Scan_stop(s) < 0
     {
-        n - 1
+        text_len(text)
     }
     else
     {
-        n
+        Scan_stop(s)
     };
+    let bytes = prior + utf8Length(text_slice(text, start, end));
+    let rowSize = Pieces_len(Scan_values(s));
+    let expected = if width == 0
+    {
+        rowSize
+    }
+    else
+    {
+        width
+    };
+    let error = if width > 0 && rowSize > 0 && rowSize != width
+    {
+        "field count"
+    }
+    else
+    {
+        Scan_error(s)
+    };
+    let values = if error == ""
+    {
+        Scan_values(s)
+    }
+    else
+    {
+        Pieces_empty()
+    };
+    Cursor(text, sep, expected, end, bytes, values, error)
+}
+
+// Width zero infers from the first record. Negative permits ragged rows.
+fn openCsv(text: Text, sep: Int, width: Int) -> Cursor
+{
     if validSeparator(sep)
     {
-        parse(replaceAll(text_slice(text, 0, end), "\r\n", "\n"), sep, width)
+        readOne(text, sep, width, 0, 0)
     }
     else
     {
-        Result(Rows_empty(), "delimiter", 0)
+        Cursor(text, sep, width, 0, 0, Pieces_empty(), "delimiter")
+    }
+}
+
+fn available(c: Cursor) -> Bool
+{
+    Cursor_error(c) == "" && Pieces_len(Cursor_values(c)) > 0
+}
+
+fn atEnd(c: Cursor) -> Bool
+{
+    Cursor_error(c) == "" && Pieces_len(Cursor_values(c)) == 0
+}
+
+fn issue(c: Cursor) -> Text
+{
+    Cursor_error(c)
+}
+
+fn row(c: Cursor) -> Pieces
+    requires
+    {
+        available(c)
+    }
+{
+    Cursor_values(c)
+}
+
+fn inputOffset(c: Cursor) -> Int
+{
+    Cursor_bytes(c)
+}
+
+fn next(c: Cursor) -> Cursor
+{
+    if available(c)
+    {
+        readOne(
+            Cursor_text(c),
+            Cursor_sep(c),
+            Cursor_width(c),
+            Cursor_pos(c),
+            Cursor_bytes(c)
+        )
+    }
+    else
+    {
+        c
+    }
+}
+
+fn collect(batch: Collection, budget: Int) -> Collection
+{
+    let c = Collection_input(batch);
+    let half = budget / 2;
+    if !available(c)
+    {
+        batch
+    }
+    else
+    {
+        if budget == 1
+        {
+            Collection(next(c), Rows_push(Collection_rows(batch), row(c)))
+        }
+        else
+        {
+            collect(collect(batch, half), budget - half)
+        }
+    }
+}
+
+fn readAll(text: Text, sep: Int, width: Int) -> Result
+{
+    let start = Collection(openCsv(text, sep, width), Rows_empty());
+    let batch = collect(start, text_len(text) + 1);
+    let error = issue(Collection_input(batch));
+    let rows = Collection_rows(batch);
+    if error == ""
+    {
+        Result(rows, "", 0)
+    }
+    else
+    {
+        Result(
+            Rows_empty(),
+            error,
+            if error == "delimiter"
+            {
+                0
+            }
+            else
+            {
+                Rows_len(rows) + 1
+            }
+        )
     }
 }
 

@@ -1,5 +1,7 @@
 unit library.csv
 
+offset of type Text -> Int32 -> Int32
+observed of type Text -> Int32 -> Text
 problem of type Text -> Int32 -> Text
 record of type Text -> Int32
 second of type Text -> Int32 -> Text
@@ -33,6 +35,23 @@ law "|Writers double quotes and protect leading whitespace| is
     encoded " x" false = "head,\" x\"\n" and encoded "a\"b" true =
       "head,\"a\"\"b\"\r\n" and encoded "\\." false = "head,\"\\.\"\n" and
       encoded "" false = "head,\n"
+  end definition
+end law
+
+law "|Input offsets count original bytes through physical lines| is
+  definition:
+    offset "\n🐢,a\r\n\"b\r\nc\",d\r\n\ne\n" 0 = 9 and offset
+      "\n🐢,a\r\n\"b\r\nc\",d\r\n\ne\n" 1 = 19 and offset
+      "\n🐢,a\r\n\"b\r\nc\",d\r\n\ne\n" 2 = 22 and observed "a,b\n\"c\r\nd\",e\n"
+      1 = "c\nd|e" and observed "a,b\nc\n" 1 = "field count"
+  end definition
+end law
+
+law "|Errors and end of input are distinct and stable| is
+  definition:
+    offset "bad\"β🍉\r\nnext" 1 = 12 and observed "bad\"β🍉\r\nnext" 1 =
+      "bare quote" and observed "abc\r\n\n" 2 = "eof" and offset "abc\r\n\n" 2 =
+      6
   end definition
 end law
 

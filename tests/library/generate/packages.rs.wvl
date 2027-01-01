@@ -17,9 +17,12 @@ import TextSearch (
     contains
 )
 import Csv (
-    Rows,
-    readAll,
-    records,
+    Cursor,
+    openCsv,
+    available,
+    row,
+    next,
+    atEnd,
     writeRecord
 )
 
@@ -65,44 +68,29 @@ fn select(xs: Pieces, i: Int, j: Int, out: Pieces) -> Pieces
     }
 }
 
-fn exists(ix: Index, row: Pieces) -> Bool
+fn exists(ix: Index, entry: Pieces) -> Bool
 {
-    member(ix, Pieces_get(row, 0)) && Pieces_get(row, 1) != ""
-        && Pieces_get(row, 2) != ""
+    member(ix, Pieces_get(entry, 0)) && Pieces_get(entry, 1) != ""
+        && Pieces_get(entry, 2) != ""
 }
 
-fn listed(ix: Index, rows: Rows, i: Int, j: Int) -> Bool
+fn listed(ix: Index, c: Cursor) -> Bool
 {
-    let h = i + (j - i) / 2;
-    if i >= j
-    {
-        true
-    }
-    else
-    {
-        if i + 1 == j
-        {
-            exists(ix, Rows_get(rows, i))
-        }
-        else
-        {
-            listed(ix, rows, i, h) && listed(ix, rows, h, j)
-        }
-    }
+    atEnd(c) || (available(c) && exists(ix, row(c)) && listed(ix, next(c)))
 }
 
-fn checked(names: Pieces, rows: Rows) -> Text
+fn checked(names: Pieces, header: Cursor) -> Text
     requires
     {
-        Pieces_len(names) > 0 && Rows_len(rows) > 1
+        Pieces_len(names) > 0 && available(header) && available(next(header))
     }
     requires
     {
-        writeRecord(Rows_get(rows, 0), 9, false) == "package\tmodules\tscope\n"
+        writeRecord(row(header), 9, false) == "package\tmodules\tscope\n"
     }
     requires
     {
-        listed(index(names), rows, 1, Rows_len(rows))
+        listed(index(names), next(header))
     }
 {
     join(names, "\n")
@@ -114,7 +102,7 @@ fn main() -> Text needs { Streams }
     let names = fields(decode_utf8(read_all_bytes(input)));
     let done = close_reader(input);
     let registry = reader("references");
-    let rows = records(readAll(decode_utf8(read_all_bytes(registry)), 9, 3));
+    let rows = openCsv(decode_utf8(read_all_bytes(registry)), 9, 3);
     let closed = close_reader(registry);
     let paths = select(names, 0, Pieces_len(names), Pieces_empty());
     checked(compact(sorted(paths)), rows)

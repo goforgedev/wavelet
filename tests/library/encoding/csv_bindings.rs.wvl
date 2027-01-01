@@ -1,6 +1,14 @@
 module Bindings
 
 import Csv (
+    Cursor,
+    openCsv,
+    next,
+    inputOffset,
+    available,
+    atEnd,
+    issue,
+    row,
     Rows,
     readAll,
     problem,
@@ -10,13 +18,16 @@ import Csv (
     validSeparator
 )
 import TextList (
-    Pieces
+    Pieces,
+    join
 )
 import TextReplace (
     replaceAll
 )
 
 export
+    bind_observed,
+    bind_offset,
     bind_problem,
     bind_record,
     bind_second,
@@ -53,4 +64,41 @@ fn bind_stripCR(text: Text) -> Text
 fn bind_separator(n: Int) -> Bool
 {
     validSeparator(n)
+}
+
+fn step(c: Cursor, n: Int) -> Cursor
+{
+    if n <= 0
+    {
+        c
+    }
+    else
+    {
+        step(next(c), n - 1)
+    }
+}
+
+fn bind_offset(text: Text, n: Int) -> Int
+{
+    inputOffset(step(openCsv(text, 44, 0), n))
+}
+
+fn bind_observed(text: Text, n: Int) -> Text
+{
+    let c = step(openCsv(text, 44, 0), n);
+    if available(c)
+    {
+        join(row(c), "|")
+    }
+    else
+    {
+        if atEnd(c)
+        {
+            "eof"
+        }
+        else
+        {
+            issue(c)
+        }
+    }
 }

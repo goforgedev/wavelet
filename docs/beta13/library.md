@@ -101,6 +101,7 @@ in this suite only.
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
 | [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
+| openCsv, available, row, next, atEnd, issue, inputOffset | [Go Reader.Read](https://pkg.go.dev/encoding/csv#Reader.Read) and [InputOffset](https://pkg.go.dev/encoding/csv#Reader.InputOffset) | Immutable position over text. Read one record at a time and retain the original byte offset, including CRLF. |
 | writeRecord, writeAll | [Go CSV Writer](https://pkg.go.dev/encoding/csv#Writer), [Go writer tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/writer_test.go#L14-L76) | Write immutable vectors with configurable separator, doubled quotes and LF or CRLF. |
 | [TextOrder](../../stdlib/text/order.rs.wvl) sorted, sortedStableFunc, isSorted, isSortedFunc, compact, compactFunc | [Go stable sort](https://pkg.go.dev/slices#SortStableFunc), [Go compaction tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L785-L844) | Immutable TextList.Pieces on JS. Stable sorting and first-of-run compaction with either scalar order or caller-supplied functions. |
 | index, indexFunc, lowerBound, member | [Go binary search tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L284-L361), [custom comparator](https://pkg.go.dev/slices#BinarySearchFunc) | Check ordering once, then return either the first insertion position or whether the key is present. |
@@ -154,7 +155,7 @@ The JS run checks the original vector after a derived value is computed.
 
 ### CSV and TSV
 
-`Csv` reads and writes whole documents on the JS vector profile.
+`Csv` reads and writes in-memory text on the JS vector profile.
 Use `readAll(text, 44, 0)` for comma-separated records with a field count
 inferred from the first nonblank record. Use `readAll(text, 9, 3)` for
 three tab-separated fields. A negative count permits varying widths.
@@ -167,14 +168,32 @@ end of the input is dropped. Blank lines are skipped. Spaces are data.
 `delimiter`, `bare quote`, `quote` or `field count`. `badRecord(result)`
 counts nonblank logical records from one. It returns zero for success
 or an invalid delimiter. Call `records(result)` only on success.
-A failure discards all earlier rows and rejects access to partial data.
+A failure in `readAll` discards all earlier rows and rejects access
+to partial data.
+
+For record-by-record processing use `openCsv(text, sep, width)`. This
+returns the first record, an explicit end position or an error. Only
+read `row(c)` when `available(c)` holds. `next(c)` advances without
+changing the previous position. At the end `atEnd(c)` holds. On error
+`issue(c)` contains the reason and `atEnd(c)` is false. Either terminal
+position stays fixed under `next`. Previous successful records remain
+readable, and the invalid record exposes no fields. Go's Reader.Read
+can return some fields along with an error.
+
+`inputOffset(c)` counts the UTF-8 bytes already consumed in the original
+text. It includes skipped blank lines and both bytes of a CRLF. On a
+quote error it includes the entire physical line containing that error.
+For example, the first record in `\n🐢,a\r\nnext,b` ends at byte 9.
+The oracle compares rows, offsets, errors and end states with Go on
+every read. The package generator uses this cursor to check references
+without building a table of every parsed row.
 
 `writeAll(rows, 44, false)` uses LF. With `true` the writer drops CR
 characters and writes CRLF for each LF, following Go. It quotes leading
 Unicode whitespace and the PostgreSQL end marker. An empty record and
 a single empty field both produce a blank line, which a reader skips.
-These conversions are lossy. The implementation omits streams, comments,
-lazy quotes, space trimming, mutable reuse, byte positions and invalid
+These conversions are lossy. The implementation omits chunked I/O, comments,
+lazy quotes, space trimming, mutable reuse, field positions and invalid
 UTF-8. It stores text and records in memory. Large field counts and row
 counts can incur quadratic copying with immutable vectors.
 
@@ -412,7 +431,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 21 modules have 114 laws and 318,380 direct comparisons altogether.
+The 21 modules have 116 laws and 359,106 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -463,7 +482,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 21 | 114 |
+| JS | 21 | 116 |
 | TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
 | Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
 
@@ -491,7 +510,7 @@ Target counts include IntRange and both word modules on every target.
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
-| Csv | [6 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks or remove leading whitespace protection | [12,678](../../tests/library/oracle/csv.go) |
+| Csv | [8 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars instead of bytes | [53,404](../../tests/library/oracle/csv.go) |
 | TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 

@@ -1,6 +1,8 @@
 module CsvChecks
 
 import Csv (
+    openCsv,
+    row,
     Rows,
     readAll,
     problem,
@@ -15,11 +17,23 @@ import TextList (
 export
     main,
     invalidWriter,
+    atEof,
+    malformed,
     incomplete
 
 fn invalidWriter() -> Text
 {
     writeAll(Rows_empty(), 10, false)
+}
+
+fn atEof() -> Int
+{
+    Pieces_len(row(openCsv("\r\n", 44, 0)))
+}
+
+fn malformed() -> Int
+{
+    Pieces_len(row(openCsv("bad\"input", 44, 0)))
 }
 
 fn incomplete() -> Int
@@ -31,11 +45,11 @@ fn main() -> Int
 {
     let input = "a\tb\tc\r\n\r\n\"line\r\n2\"\t\"\"\"\"\t\"a\tb\"\r";
     let xs = records(readAll(input, 9, 3));
-    let row = Rows_get(xs, 1);
+    let record = Rows_get(xs, 1);
     let out = writeAll(xs, 9, true);
     let wrong = readAll("abc\n\ndef,ghi\n", 44, 0);
-    if Rows_len(xs) == 2 && Pieces_get(row, 0) == "line\n2"
-        && Pieces_get(row, 1) == "\"" && Pieces_get(row, 2) == "a\tb"
+    if Rows_len(xs) == 2 && Pieces_get(record, 0) == "line\n2"
+        && Pieces_get(record, 1) == "\"" && Pieces_get(record, 2) == "a\tb"
         && out == "a\tb\tc\r\n\"line\r\n2\"\t\"\"\"\"\t\"a\tb\"\r\n"
         && problem(wrong) == "field count" && badRecord(wrong) == 2
         && problem(readAll("a\"b", 44, 0)) == "bare quote"

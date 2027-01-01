@@ -16,8 +16,12 @@ func csvRead(raw string, sep rune, width int) {
 	problem := ""
 	bad := 0
 	rows := [][]string{}
+	cursor := invoke("openCsv", raw, int(sep), width)
 	for {
 		row, err := r.Read()
+		check("available", err == nil, cursor)
+		check("atEnd", err == io.EOF, cursor)
+		check("inputOffset", r.InputOffset(), cursor)
 		if err == io.EOF {
 			break
 		}
@@ -36,8 +40,13 @@ func csvRead(raw string, sep rune, width int) {
 			}
 			break
 		}
+		check("row", row, cursor)
+		check("issue", "", cursor)
+		cursor = invoke("next", cursor)
 		rows = append(rows, row)
 	}
+	check("issue", problem, cursor)
+	check("inputOffset", r.InputOffset(), invoke("next", cursor))
 	result := invoke("readAll", raw, int(sep), width)
 	check("problem", problem, result)
 	check("badRecord", bad, result)
@@ -87,7 +96,7 @@ func csvCases() {
 		"", "\n", "\r\n", "\r", "\r\r", "\r\r\n", "\n\r\n\r", "x\r\r\nz", "a,b\r", ",", ",,",
 		"a , b,中", "\"\"", "\"\"\"", "\"\"\"\"", "\"x\" ", " a\"", "\"a\",\"b\r\nc\"\r\n", "\"\n\n\"\n\"bad",
 		"a,b\n\n\r\nc\n", "a,\"ok\"\r\nb,\"bad", "a,b\n\r\n\n\"x\"z\n", "Ｘ\x00,\uFFFD", "\"", "b,\"a\"\"",
-		strings.Repeat("x", 8192) + ",\"line\r\n\"\"q\"",
+		"\n🐢,a\r\n\"b\r\nc\",d\r\n\ne\n", "\"α\"x,\t🐢\r\nnext", "bad\"β🍉\r\nnext", "a,b,\n\n\r", "🐢,\n\r\n", strings.Repeat("x", 8192) + ",\"line\r\n\"\"q\"",
 	} {
 		for _, n := range []int{-1, 0, 2} {
 			csvRead(s, ',', n)
