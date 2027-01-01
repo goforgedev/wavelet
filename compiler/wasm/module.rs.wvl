@@ -8,6 +8,7 @@ import WasmProfile (
     Procedure,
     Procedures,
     targets,
+    publicClosure,
     inspectIdentities,
     inspectBinary,
     has_identities,
@@ -309,7 +310,21 @@ fn compile_library(fs: Procedures, i: Int) -> Binary needs { State }
         }
         else
         {
-            Binary(assemble(fs, table, 0, i), "")
+            selectedLibrary(publicClosure(fs, i))
         }
+    }
+}
+
+fn selectedLibrary(fs: Procedures) -> Binary needs { State }
+{
+    let table = targets(fs, 0, 0, FlagsByName_empty());
+    let error = inspectBinary(fs, table);
+    if error == ""
+    {
+        Binary(assemble(fs, table, 0, 0), "")
+    }
+    else
+    {
+        Binary(buffer_freeze(buffer_new()), error)
     }
 }

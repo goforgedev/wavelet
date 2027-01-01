@@ -220,6 +220,15 @@ an existing file, link or directory. Use a single writer per destination.
   The local example checks internal consistency. A hash supplied by
   the same untrusted sender as the files cannot verify provenance.
 
+The three named library targets check the entire supplied input against
+their profiles. For emission the compiler starts at the selected entry
+and follows direct calls in instruction order. A shared helper or recursive
+cycle appears once. The [closure check](../tests/targets/live/closure.sh)
+changes source order, a helper name and unrelated bodies without changing
+either artifact. Changing a reachable helper changes both. This is a byte
+identity for the given compiler, export and ABI. The build does not detect
+arbitrary equivalent calculations or eliminate data in dead branches.
+
 To pin a browser preview to that service deployment, pass the service's
 saved Wasm SHA-256 to the shared bridge. The bridge snapshots the supplied
 bytes, checks their digest, and checks the export name and scalar signature

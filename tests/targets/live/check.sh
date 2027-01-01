@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_REFERENCE="$tmp/disabled" WVL_STDLIB="$PWD/stdlib"
+bash tests/targets/live/closure.sh "$wvl"
 scalar=tests/targets/wasm_library/scalar.rs.wvl
 bundle=$tmp/symbols
 build() {

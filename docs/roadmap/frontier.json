@@ -2225,5 +2225,16 @@
     "done": true,
     "note": "Keep quantified draws separate from native parameter order in Python and Rust.",
     "evidence": "tests/property/direct/parameters.sh verifies both permutations, a repeated draw, shrinking and exact replay, malformed widths and one wider result."
+  },
+  {
+    "group": "Wavelet",
+    "key": "liveClosure",
+    "title": "Package the transitive calculation for a named export",
+    "needs": [
+      "liveBundle"
+    ],
+    "done": true,
+    "note": "Check every input but ship only reachable procedures in first-use order. Keep shared or recursive callees once.",
+    "evidence": "tests/targets/live/closure.sh compares byte-identical builds after declaration reordering, renaming a helper and adding private and public functions. Changed logic invalidates the digest. Both BEAM and Wasm execute the recursive closure."
   }
 ]

@@ -2,7 +2,8 @@ module HostedRuntime
 
 import TypeData (
     Names,
-    NamesByOp
+    NamesByOp,
+    FlagsByName
 )
 import GoBindings (
     Plan
@@ -21,7 +22,10 @@ import HostedSource (
 )
 import WasmProfile (
     Procedure,
-    Procedures
+    Procedures,
+    targets,
+    inspectHosted,
+    publicClosure
 )
 
 export
@@ -550,6 +554,21 @@ fn validators() -> Text
 
 fn beamLibrary(name: Text, fs: Procedures, i: Int) -> Artifact
 {
+    let table = targets(fs, 0, 0, FlagsByName_empty());
+    let error = inspectHosted(fs, table, NamesByOp_empty());
+    if error != ""
+    {
+        Artifact("", "", error)
+    }
+    else
+    {
+        selectedBeam(name, publicClosure(fs, i))
+    }
+}
+
+fn selectedBeam(name: Text, fs: Procedures) -> Artifact
+{
+    let i = 0;
     let src = emitProgram("beam", fs, NamesByOp_empty());
     let p = Procedures_get(fs, i);
     let args = Procedure_signature(p);

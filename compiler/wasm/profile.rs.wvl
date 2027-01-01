@@ -32,6 +32,7 @@ export
     inspectHosted,
     inspectBinary,
     closedProgram,
+    publicClosure,
     inspectIdentities,
     has_identities,
     has_console,
@@ -57,6 +58,12 @@ struct Frame
     functions: FlagsByName,
     base: Int,
     locals: FlagsByName
+}
+
+struct Reach
+{
+    seen: FlagsByName,
+    order: Procedures
 }
 
 struct Support
@@ -632,4 +639,95 @@ fn closedProgram(t: Text, fs: Procedures) -> Procedures
     {
         fs
     }
+}
+
+// Public libraries contain only the entry and its transitive calls.
+// Scan in call-site order so indices are stable across source reordering.
+// Mark before queuing. Recursion and shared dependencies appear once.
+fn discovered(fs: Procedures, ids: FlagsByName, r: Reach, name: Text) -> Reach
+{
+    if name == "" || FlagsByName_has(Reach_seen(r), name)
+        || !FlagsByName_has(ids, name)
+    {
+        r
+    }
+    else
+    {
+        Reach(
+            FlagsByName_put(Reach_seen(r), name, 1),
+            Procedures_push(
+                Reach_order(r),
+                Procedures_get(fs, FlagsByName_get(ids, name))
+            )
+        )
+    }
+}
+
+fn nextCall(fs: Procedures, ids: FlagsByName, r: Reach, p: Procedure, op: Op) ->
+    Reach
+{
+    if call_op(Op_code(op))
+    {
+        discovered(fs, ids, r, linked(p, Op_value(op)))
+    }
+    else
+    {
+        r
+    }
+}
+
+fn callsIn(
+    fs: Procedures,
+    ids: FlagsByName,
+    r: Reach,
+    p: Procedure,
+    ops: Ops,
+    i: Int
+) -> Reach
+{
+    if i == Ops_len(ops)
+    {
+        r
+    }
+    else
+    {
+        callsIn(
+            fs,
+            ids,
+            nextCall(fs, ids, r, p, Ops_get(ops, i)),
+            p,
+            ops,
+            i + 1
+        )
+    }
+}
+
+fn successors(fs: Procedures, ids: FlagsByName, r: Reach, p: Procedure) -> Reach
+{
+    callsIn(fs, ids, r, p, Block_code(Procedure_block(p)), 0)
+}
+
+fn expandQueue(fs: Procedures, ids: FlagsByName, r: Reach, i: Int) -> Procedures
+{
+    if i == Procedures_len(Reach_order(r))
+    {
+        Reach_order(r)
+    }
+    else
+    {
+        expandQueue(
+            fs,
+            ids,
+            successors(fs, ids, r, Procedures_get(Reach_order(r), i)),
+            i + 1
+        )
+    }
+}
+
+fn publicClosure(fs: Procedures, i: Int) -> Procedures
+{
+    let ids = targets(fs, -3, 0, FlagsByName_empty());
+    let root = Procedure_label(Procedures_get(fs, i));
+    let empty = Reach(FlagsByName_empty(), Procedures_empty());
+    expandQueue(fs, ids, discovered(fs, ids, empty, root), 0)
 }
