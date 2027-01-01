@@ -893,13 +893,20 @@ fn inputType(u: Scope, c: Cursor) -> ReadType
 // A named predicate must never vanish inside an unsupported type expression.
 fn plainTypeReference(c: Cursor, width: Int, d: TypeDef) -> ReadType
 {
-    if TypeDef_shape(d) == "refinement"
+    if TypeDef_tagPrefix(d) == "@listWrapper"
     {
-        ReadType(fail(c, "unsupported use of a named refinement"), "")
+        letInstance(c, width, d)
     }
     else
     {
-        ReadType(take(c, width), TypeDef_name(d))
+        if TypeDef_shape(d) == "refinement"
+        {
+            ReadType(fail(c, "unsupported use of a named refinement"), "")
+        }
+        else
+        {
+            ReadType(take(c, width), TypeDef_name(d))
+        }
     }
 }
 
@@ -983,19 +990,26 @@ fn readData(u: Scope, c: Cursor) -> Declaration
     }
     else
     {
-        if next(c) == "handle"
+        if next(c) == "wrapper"
         {
-            declare(u, rest, definition(u, n, "handle", Fields_empty()))
+            wrapperData(u, rest, n)
         }
         else
         {
-            if next(c) == "refinement"
+            if next(c) == "handle"
             {
-                namedRefinement(u, n, want(want(rest, "is"), "("))
+                declare(u, rest, definition(u, n, "handle", Fields_empty()))
             }
             else
             {
-                body(u, want(rest, "is"), n)
+                if next(c) == "refinement"
+                {
+                    namedRefinement(u, n, want(want(rest, "is"), "("))
+                }
+                else
+                {
+                    body(u, want(rest, "is"), n)
+                }
             }
         }
     }
@@ -1180,7 +1194,7 @@ fn predicateEnd(c: Cursor, depth: Int) -> Cursor
 {
     let t = next(c);
     if !ok(c) || t == "" || (t == ")" && depth == 0)
-        || (t == "end" && at(c, 1) == "type")
+        || (t == "end" && (at(c, 1) == "type" || at(c, 1) == "wrapper"))
     {
         c
     }
@@ -1423,7 +1437,19 @@ fn declare(u: Scope, c: Cursor, t: TypeDef) -> Declaration
         {
             addFunction(
                 imported,
-                Signature(TypeDef_source(t), TypeDef_fields(t), n, native(n))
+                Signature(
+                    TypeDef_source(t),
+                    TypeDef_fields(t),
+                    n,
+                    if prefix(TypeDef_tagPrefix(t), "@")
+                    {
+                        cat("wrap_", n)
+                    }
+                    else
+                    {
+                        native(n)
+                    }
+                )
             )
         }
         else
@@ -1563,5 +1589,98 @@ fn qualifiedType(u: Scope, c: Cursor) -> ReadType
     else
     {
         plainTypeReference(c, 3, target)
+    }
+}
+
+// A parameterized list wrapper has a single specialization per unit.
+// Read its concrete element type once, then require that same argument
+// at every use. Missing or mixed instantiations never erase to a list.
+fn letInstance(c: Cursor, width: Int, d: TypeDef) -> ReadType
+{
+    let element = inner(Field_ty(Fields_get(TypeDef_fields(d), 0)));
+    ReadType(want(take(c, width), element), TypeDef_name(d))
+}
+
+fn elementUse(c: Cursor, n: Text) -> Text
+{
+    if !ok(c) || next(c) == "" || next(c) == "end" && at(c, 1) == "unit"
+    {
+        ""
+    }
+    else
+    {
+        if next(c) == n && spec_builtin(at(c, 1))
+        {
+            at(c, 1)
+        }
+        else
+        {
+            elementUse(take(c, 1), n)
+        }
+    }
+}
+
+fn wrapperData(u: Scope, c: Cursor, n: Text) -> Declaration
+{
+    if hasName(u, cat("valueOf", n))
+    {
+        Declaration(fail(c, "duplicate wrapper accessor"), u)
+    }
+    else
+    {
+        if next(c) == "("
+        {
+            listWrapper(u, n, take(c, 1))
+        }
+        else
+        {
+            wrapperField(u, n, readType(u, want(c, "is")), "@wrapper")
+        }
+    }
+}
+
+fn listWrapper(u: Scope, n: Text, c: Cursor) -> Declaration
+{
+    let parameter = next(c);
+    let rest = want(want(fieldType(checkedName(c)), "Type"), ")");
+    let carrier = want(want(want(rest, "is"), "List"), parameter);
+    let arg = elementUse(carrier, n);
+    if arg == "" || typeKnown(u, parameter)
+    {
+        Declaration(
+            fail(c, "expected one concrete List wrapper specialization"),
+            u
+        )
+    }
+    else
+    {
+        wrapperField(u, n, ReadType(carrier, cat("List_", arg)), "@listWrapper")
+    }
+}
+
+fn wrapperField(u: Scope, n: Text, base: ReadType, marker: Text) -> Declaration
+{
+    let begin = want(ReadType_rest(base), "where");
+    let end = predicateEnd(begin, 0);
+    let rest = want(want(end, "end"), "wrapper");
+    let fs = Fields_push(Fields_empty(), Field("value", ReadType_ty(base)));
+    let r = Restriction(0, "value", Cursor_index(begin), Cursor_index(end), "");
+    let d = with_TypeDef_tagPrefix(
+        with_TypeDef_restrictions(
+            definition(u, n, "record", fs),
+            Restrictions_push(Restrictions_empty(), r)
+        ),
+        marker
+    );
+    if !ok(rest) || (marker == "@wrapper" && !spec_builtin(ReadType_ty(base)))
+    {
+        Declaration(
+            fail(rest, "expected a primitive wrapper with a predicate"),
+            u
+        )
+    }
+    else
+    {
+        declare(u, rest, d)
     }
 }

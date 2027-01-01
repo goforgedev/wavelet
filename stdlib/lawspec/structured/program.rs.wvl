@@ -460,7 +460,8 @@ fn declaration(c: Cursor, s: State) -> Progress
             }
             else
             {
-                if n == "type" || n == "handle" || n == "refinement"
+                if n == "wrapper" || n == "type" || n == "handle"
+                    || n == "refinement"
                 {
                     declared(s, readData(State_scope(s), c))
                 }
@@ -521,13 +522,22 @@ fn declared(s: State, d: Declaration) -> Progress
         with_State_data(s, cat(State_data(s), shape)),
         u
     );
-    if ok(rest) && TypeDef_shape(Types_get(all, Types_len(all) - 1)) == "handle"
+    if ok(rest)
+        && prefix(TypeDef_tagPrefix(Types_get(all, Types_len(all) - 1)), "@")
     {
-        opaqueDeclaration(rest, more, Types_get(all, Types_len(all) - 1))
+        wrapperCode(rest, more, Types_get(all, Types_len(all) - 1))
     }
     else
     {
-        MoreDeclarations(rest, more)
+        if ok(rest)
+            && TypeDef_shape(Types_get(all, Types_len(all) - 1)) == "handle"
+        {
+            opaqueDeclaration(rest, more, Types_get(all, Types_len(all) - 1))
+        }
+        else
+        {
+            MoreDeclarations(rest, more)
+        }
     }
 }
 
@@ -682,20 +692,37 @@ fn register(s: State, n: Text, fs: Fields, t: ReadType) -> Progress
     };
     let target = cat("bind_", binding);
     let f = Signature(n, fs, ReadType_ty(t), target);
-    let u = addFunction(State_scope(s), f);
+    let checked = contains(Cursor_helpers(ReadType_rest(t)), "wrapperChecks",\
+| 0);
+    let u = addFunction(
+        State_scope(s),
+        if checked
+        {
+            with_Signature_target(f, cat("bind_checked_", binding))
+        }
+        else
+        {
+            f
+        }
+    );
     let imports = Names_push(Scope_imports(u), target);
     let scope = with_Scope_imports(u, imports);
     let c = touchFields(touchType(ReadType_rest(t), ReadType_ty(t)), fs, 0);
-    MoreDeclarations(
-        c,
-        need(
-            with_State_bindings(
-                with_State_scope(s, scope),
-                Names_push(prior, binding)
-            ),
-            f
-        )
-    )
+    let more = need(
+        with_State_bindings(
+            with_State_scope(s, scope),
+            Names_push(prior, binding)
+        ),
+        f
+    );
+    if checked
+    {
+        checkedBinding(c, more, f, cat("bind_checked_", binding))
+    }
+    else
+    {
+        MoreDeclarations(c, more)
+    }
 }
 
 fn touchFields(c: Cursor, fs: Fields, i: Int) -> Cursor
@@ -2936,7 +2963,7 @@ fn concreteToken(u: Scope, c: Cursor, key: Text) -> Bool
         || key == "true" || key == "false" || key == "record"
         || key == "Present" || key == "Absent" || key == "Pair" || key == "Left"
         || key == "Right" || key == "S" || prefix(target, "Tag_")
-        || prefix(target, "Data_")
+        || prefix(target, "Data_") || prefix(target, "wrap_")
 }
 
 fn checkedExample(
@@ -5538,5 +5565,98 @@ fn composeOne(fs: Functions, i: Int, out: Text, x: Text, f: Signature) -> Text
     else
     {
         composeSteps(fs, i + 1, out, sent)
+    }
+}
+
+// A native step may return a forged value, including inside Right.
+// Check both sides of the call, evaluating the raw binding once.
+fn checkedValue(key: Text, arg: Text, result: Text, condition: Text, body: Text)
+    -> Text
+{
+    let head = join("fn ", key, join("(", arg, ") -> "));
+    let check = if condition == "true"
+    {
+        ""
+    }
+    else
+    {
+        join(" requires { ", condition, " }")
+    };
+    join(head, cat(result, check), join(" { ", body, " }\n"))
+}
+
+fn wrapperCode(c: Cursor, s: State, d: TypeDef) -> Progress
+{
+    let u = State_scope(s);
+    let n = TypeDef_name(d);
+    let base = Field_ty(Fields_get(TypeDef_fields(d), 0));
+    let rest = checkPredicates(support(c, "wrapperChecks", ""), u, d, 0);
+    let ctor = checkedValue(
+        cat("wrap_", n),
+        cat("x:", native(base)),
+        native(n),
+        call(predicateName(d, 0), "x"),
+        call(native(n), "x")
+    );
+    let accessor = Signature(
+        cat("valueOf", TypeDef_source(d)),
+        oneArgument(n),
+        base,
+        cat(native(n), "_value")
+    );
+    MoreDeclarations(
+        rest,
+        with_State_generated(
+            with_State_scope(s, addFunction(u, accessor)),
+            cat(State_generated(s), ctor)
+        )
+    )
+}
+
+fn checkedBinding(c: Cursor, s: State, f: Signature, key: Text) -> Progress
+{
+    let ts = Scope_history(State_scope(s));
+    let fs = Signature_args(f);
+    let result = Signature_result(f);
+    let ty = native(result);
+    let pos = childChecks(inputChecks(c, ts, result), ts, fs, 0);
+    let ret = cat("checkedResult_", key);
+    let checked = checkedValue(
+        ret,
+        cat("x:", ty),
+        ty,
+        acceptsInput(pos, result, "x"),
+        "x"
+    );
+    let raw = call(Signature_target(f), values(fs, 0, ""));
+    let entry = checkedValue(
+        key,
+        argsText(fs, 0, ""),
+        ty,
+        argumentChecks(pos, fs, 0),
+        call(ret, raw)
+    );
+    MoreDeclarations(
+        pos,
+        with_State_generated(s, join(State_generated(s), checked, entry))
+    )
+}
+
+fn argumentChecks(c: Cursor, fs: Fields, i: Int) -> Text
+{
+    if i == Fields_len(fs)
+    {
+        "true"
+    }
+    else
+    {
+        constrained(
+            acceptsInput(
+                c,
+                Field_ty(Fields_get(fs, i)),
+                local(Field_name(Fields_get(fs, i)))
+            ),
+            argumentChecks(c, fs, i + 1)
+        )
     }
 }

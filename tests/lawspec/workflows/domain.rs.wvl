@@ -1,0 +1,119 @@
+module Bindings
+
+export
+    Data_UnitQuantity,
+    Data_OrderId,
+    Data_NonEmptyList,
+    Data_UnvalidatedOrder,
+    Data_ValidatedOrder,
+    Data_PricedOrder,
+    Data_OrderError,
+    bind_validateOrder,
+    bind_priceOrder,
+    bind_firstLine,
+    List_Int32,
+    Either_10_OrderError_ValidatedOrder,
+    Either_10_OrderError_PricedOrder
+
+struct Data_UnitQuantity
+{
+    value: Int
+}
+
+struct Data_OrderId
+{
+    value: Text
+}
+
+struct Data_NonEmptyList
+{
+    value: List_Int32
+}
+
+struct Data_UnvalidatedOrder
+{
+    id: Text,
+    quantity: Int
+}
+
+struct Data_ValidatedOrder
+{
+    id: Data_OrderId,
+    quantity: Data_UnitQuantity
+}
+
+struct Data_PricedOrder
+{
+    id: Data_OrderId,
+    quantity: Data_UnitQuantity,
+    total: Int
+}
+
+enum Data_OrderError
+{
+    Tag_InvalidOrderId,
+    Tag_InvalidQuantity,
+    Tag_PriceTooHigh
+}
+
+type List_Int32 = Vec<Int>
+
+enum Either_10_OrderError_ValidatedOrder
+{
+    Left_Either_10_OrderError_ValidatedOrder(value: Data_OrderError),
+    Right_Either_10_OrderError_ValidatedOrder(value: Data_ValidatedOrder)
+}
+
+enum Either_10_OrderError_PricedOrder
+{
+    Left_Either_10_OrderError_PricedOrder(value: Data_OrderError),
+    Right_Either_10_OrderError_PricedOrder(value: Data_PricedOrder)
+}
+
+fn bind_validateOrder(x: Data_UnvalidatedOrder) ->
+    Either_10_OrderError_ValidatedOrder
+{
+    let id = Data_UnvalidatedOrder_id(x);
+    let q = Data_UnvalidatedOrder_quantity(x);
+    if id == ""
+    {
+        Left_Either_10_OrderError_ValidatedOrder(Tag_InvalidOrderId())
+    }
+    else
+    {
+        if q < 1 || q > 1000
+        {
+            Left_Either_10_OrderError_ValidatedOrder(Tag_InvalidQuantity())
+        }
+        else
+        {
+            Right_Either_10_OrderError_ValidatedOrder(
+                Data_ValidatedOrder(Data_OrderId(id), Data_UnitQuantity(q))
+            )
+        }
+    }
+}
+
+fn bind_priceOrder(x: Data_ValidatedOrder) -> Either_10_OrderError_PricedOrder
+{
+    let total = Data_UnitQuantity_value(Data_ValidatedOrder_quantity(x)) * 25;
+    if total > 20000
+    {
+        Left_Either_10_OrderError_PricedOrder(Tag_PriceTooHigh())
+    }
+    else
+    {
+        Right_Either_10_OrderError_PricedOrder(
+            Data_PricedOrder(
+                Data_ValidatedOrder_id(x),
+                Data_ValidatedOrder_quantity(x),
+                total
+            )
+        )
+    }
+}
+
+fn bind_firstLine(x: Data_NonEmptyList) -> Int
+{
+    List_Int32_get(Data_NonEmptyList_value(x), 0)
+}
