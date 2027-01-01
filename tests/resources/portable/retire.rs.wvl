@@ -1,0 +1,99 @@
+module RetireTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Dispatch,
+    Requests,
+    modelQueue,
+    assign,
+    event,
+    dispatch,
+    pending,
+    stamp,
+    generation,
+    changed,
+    quarantine,
+    blank
+)
+import PoolProtocol (
+    nextStamp,
+    returned,
+    retirementStamp
+)
+
+export
+    main,
+    last,
+    invalid
+
+fn last() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let value = nextStamp(generation(t), returned());
+    let cleared = changed(active, t, returned(), value);
+    let xs = pending(cleared);
+    let more = Requests_push(xs, 8);
+    let waiting = event(cleared, 8, more);
+    let retired = quarantine(waiting, t);
+    let done = invoke(retired, Resume());
+    let d = dispatch(done);
+    let now = stamp(done, 0);
+    let prior = stamp(waiting, 0);
+    if Dispatch_status(d) == "retired" && Dispatch_stopped(d)
+        && Dispatch_held(d) == 0 && Dispatch_waiting(d) == 0
+        && Dispatch_id(d) == 0 && State_retired(done) == 1 && prior == value
+        && now == retirementStamp()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    let owner = modelQueue(7, 2, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 1);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let value = nextStamp(generation(t), returned());
+    let cleared = changed(active, t, returned(), value);
+    let retired = quarantine(cleared, t);
+    let done = invoke(retired, Resume());
+    let d = dispatch(done);
+    let now = stamp(done, 1);
+    let earlier = stamp(active, 1);
+    let free = stamp(done, 0);
+    if Dispatch_status(d) == "retired" && !Dispatch_stopped(d)
+        && Dispatch_held(d) == 0 && State_retired(done) == 1
+        && now == retirementStamp() && earlier == 1 && free == 0 && last() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn invalid() -> Int
+{
+    let owner = modelQueue(7, 2, 2);
+    let s = invoke(owner, Resume());
+    let t = blank();
+    let bad = quarantine(s, t);
+    let done = invoke(bad, Resume());
+    State_retired(done)
+}

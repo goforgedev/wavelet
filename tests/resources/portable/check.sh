@@ -432,6 +432,7 @@ source "$base/filter.sh"
 source "$base/cancel.sh"
 source "$base/handoff.sh"
 source "$base/closequeue.sh"
+source "$base/retire.sh"
 for target do
     request_probes
     status_probes
@@ -466,6 +467,7 @@ for target do
     cancel_probes
     pass_probes
     closing_probes
+    retire_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

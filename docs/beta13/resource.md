@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 48 of the 61 slices. The unchanged module
-first fails at `ResourcePool.quarantine` with an unsupported signature.
+Wasm now accepts at least 49 of the 61 slices. The unchanged module
+first fails at `ResourcePool.give` with an unsupported signature.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,6 +462,7 @@ first fails at `ResourcePool.quarantine` with an unsupported signature.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
+| Retirement | `quarantine` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
@@ -530,8 +531,15 @@ preserve live stamps and the prior vector, run shutdown twice, reject
 manual owners and change both the stopped flag and the new vector.
 Only an explicit empty constructor is eligible for the reset.
 
+[Retirement](../../tests/resources/portable/retire.rs.wvl) checks the
+new stamp after a return, the earlier generation and the state of the
+neighbor. Retiring the last slot closes the queue and clears pending
+IDs. A changed write key affects the observed slot, a zero generation
+traps and a second unchecked write is refused. One direct projected
+write consumes the same transition budget as one filter.
+
 State parameters, arbitrary returned snapshots, general callbacks,
-retirement and the full ownership API still require more
+settlement and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
 ## Passing a report and an owner to a receiver

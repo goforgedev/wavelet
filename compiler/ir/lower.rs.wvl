@@ -5070,9 +5070,16 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
             || Filters_len(Records_filters(r)) > 0
     ) && Ty_once(out) && receiptType(r, out)
         && contains(productFields(r, out), "@snapshot", 0)
-        && Ty_kind(Args_get(args, 1)) == "name"
-        && Ty_name(Args_get(args, 1)) == "Int"
-        && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
+        && (
+        (
+            Ty_kind(Args_get(args, 1)) == "name"
+                && Ty_name(Args_get(args, 1)) == "Int"
+        )
+            || (
+            Args_len(args) == 2 && receiptType(r, Args_get(args, 1))
+                && !Ty_once(Args_get(args, 1)) && plainInputs(r, args, 1)
+        )
+    ) && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
 }
 
 fn vectorTransition(r: Records, args: Args) -> Bool
@@ -5114,7 +5121,7 @@ fn indexTransition(
             path,
             joinDepth(
                 transitionDepth(env, n, body, 3),
-                filterDepth(env, n, first)
+                sourceDepth(env, n, first)
             )
         )
     }
@@ -5160,9 +5167,9 @@ fn transitionLets(env: Plan, n: Node, i: Int) -> Bool
     )
 }
 
-// A local filter consumes the same expansion budget as a tail
+// A checked write or filter consumes the same budget as a tail
 // transition or scan. A merged choice never duplicates the filter.
-fn filterDepth(env: Plan, n: Node, i: Int) -> Int
+fn sourceDepth(env: Plan, n: Node, i: Int) -> Int
 {
     if i + 1 == arity(n)
     {
@@ -5172,6 +5179,7 @@ fn filterDepth(env: Plan, n: Node, i: Int) -> Int
     {
         joinDepth(
             if filterTarget(env, operand_at(operand_at(n, i), 0))
+                || localWrite(env, n, operand_at(operand_at(n, i), 0))
             {
                 1
             }
@@ -5179,7 +5187,7 @@ fn filterDepth(env: Plan, n: Node, i: Int) -> Int
             {
                 0
             },
-            filterDepth(env, n, i + 1)
+            sourceDepth(env, n, i + 1)
         )
     }
 }
@@ -5208,8 +5216,13 @@ fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
             || (i == 3 && forwardsReceipt(env, n, x))
             || nestedReplacement(env, x) || transitionVector(env, n, x)
             || localFilterCall(env, x) || localDecision(env, x)
-            || checkedElement(env, x)
+            || checkedElement(env, x) || localWrite(env, n, x)
     )
+}
+
+fn localWrite(env: Plan, n: Node, x: Node) -> Bool
+{
+    arity(x) == 3 && stampOperation(env, x) == "put" && directWrite(env, n, x)
 }
 
 fn checkedElement(env: Plan, x: Node) -> Bool
@@ -5233,8 +5246,16 @@ fn checkedElement(env: Plan, x: Node) -> Bool
 fn nestedReplacement(env: Plan, x: Node) -> Bool
 {
     arity(x) == 2 && selector(env, x) >= 0
-        && Node_tag(operand_at(x, 0)) == "var"
-        && simpleReplacement(env, operand_at(x, 1))
+        && (
+        (
+            Node_tag(operand_at(x, 0)) == "var"
+                && simpleReplacement(env, operand_at(x, 1))
+        )
+            || (
+            simpleReplacement(env, operand_at(x, 0))
+                && Node_tag(operand_at(x, 1)) == "var"
+        )
+    )
 }
 
 fn simpleReplacement(env: Plan, x: Node) -> Bool
