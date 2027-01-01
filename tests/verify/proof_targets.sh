@@ -14,7 +14,7 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local DOTNET_NOLOGO=1
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 kernel=(stdlib/compiler/bytes.rs.wvl compiler/parser/*.rs.wvl
     compiler/kernel/{term,reduce,infer,replay}.rs.wvl)
-"$wvl" compile DecisionTrace.main "${kernel[@]}" compiler/kernel/boolean.rs.wvl \
+"$wvl" compile DecisionTrace.main "${kernel[@]}" compiler/kernel/{affine,boolean}.rs.wvl \
     tests/verify/decision_trace.rs.wvl -o "$tmp/decision.cjs"
 "$wvl" compile VectorTrace.main "${kernel[@]}" compiler/kernel/vector.rs.wvl \
     tests/verify/vector_trace.rs.wvl -o "$tmp/vector.cjs"

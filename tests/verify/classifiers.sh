@@ -12,7 +12,7 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 # compiled with the original bodies and seven inserted contracts.
 awk -f tests/verify/classifiers.awk stdlib/compiler/bytes.rs.wvl >"$tmp/full.rs.wvl"
 "$wvl" compile ClassifierCheck.main "$tmp/full.rs.wvl" stdlib/compiler/tokens.rs.wvl \
-    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,boolean}.rs.wvl \
+    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
     tests/verify/classifiers_receipt.rs.wvl -o "$tmp/check.cjs"
 cd "$tmp"
 kernel() {

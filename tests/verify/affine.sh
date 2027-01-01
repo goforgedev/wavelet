@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+wvl=$(command -v "${1:-wvl}")
+case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
+cd "$(dirname "$0")/../.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
+bytes=stdlib/encoding/byte_view.rs.wvl
+hex=stdlib/encoding/binary_hex.rs.wvl
+"$wvl" compile AffineReceipt.main stdlib/compiler/{bytes,tokens}.rs.wvl \
+    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
+    tests/verify/affine_receipt.rs.wvl -o "$tmp/replay.cjs"
+# Run the independent source translation even when ordinary compilation
+# refused the input. A compiler rejection cannot mask a bad receipt.
+replay() {
+    local got
+    got=$({ printf %s "$1"; cat "$2"; } | node --stack-size=4000 "$tmp/replay.cjs")
+    test "$got" = "$3" || { echo "Got $got, expected $3 for $2"; cat "$2"; exit 1; }
+}
+reject() {
+    local tag=$1 owner=$2 src=$3 why=$4
+    shift 4
+    if "$wvl" web "$owner" "$@" "$src" -o "$tmp/bad.mjs" >"$tmp/log" 2>&1; then
+        echo "Accepted invalid declaration $src" >&2; exit 1
+    fi
+    test ! -e "$tmp/bad.mjs"
+    grep -Fq "$why" "$tmp/log" || { cat "$tmp/log"; exit 1; }
+    replay "$tag" "$src" 1
+}
+replay S "$bytes" 42
+replay H "$hex" 42
+sed 's/-1 - acc/-acc/' "$bytes" > "$tmp/sign.rs.wvl"
+reject S ByteView "$tmp/sign.rs.wvl" \
+    'proof failed for acc=9223372036854775807, negative=true'
+sed 's/4611686018427387903/4611686018427387904/g' "$hex" > "$tmp/size.rs.wvl"
+reject H BinaryHex "$tmp/size.rs.wvl" 'signed overflow for n=4611686018427387904' "$bytes"
+sed 's/^        2 \* n$/        2 * n - 1/' "$hex" > "$tmp/short.rs.wvl"
+reject H BinaryHex "$tmp/short.rs.wvl" 'proof failed for n=0' "$bytes"
+"$wvl" web BinaryHex "$bytes" "$hex" -o "$tmp/hex.mjs"
+
+line() {
+    printf 'module Line\nexport apply\nfn apply(x:Int)->Int %s\n' "$1" > "$tmp/line.rs.wvl"
+}
+valid() {
+    line "$1"
+    "$wvl" web Line "$tmp/line.rs.wvl" -o "$tmp/$2.mjs"
+    replay A "$tmp/line.rs.wvl" 42
+}
+invalid() {
+    line "$1"
+    reject A Line "$tmp/line.rs.wvl" "$2"
+}
+valid 'requires{x>= -2305843009213693952 && x<=2305843009213693951}
+    proves{result>= -9223372036854775805 && result<=9223372036854775807
+        && result == x+x+x+x+3} {4*x+3}' scale
+valid 'requires{x>=0 && x<=1}
+    proves{result<=0} {(-9223372036854775807-1)*x}' wide
+valid 'requires{x>= -1 && x<=1}
+    proves{result==-2147483648*x} {x*(-2147483648)}' minus
+valid 'proves{result==x} {x}' identity
+invalid 'proves{result==x} {(x+1)-1}' 'signed overflow for x=9223372036854775807'
+invalid 'proves{result==x} {(x-1)+1}' 'signed overflow for x=-9223372036854775808'
+invalid 'proves{result==0} {x*2-x-x}' 'signed overflow'
+invalid 'proves{result<=0} {-x}' 'signed overflow for x=-9223372036854775808'
+invalid 'requires{x>=0 && x<=2} proves{result>=0}
+    {4611686018427387904*x}' 'signed overflow for x=2'
+invalid 'requires{x>=0 && x<=2} proves{result<=0}
+    {(-9223372036854775807-1)*x}' 'signed overflow for x=2'
+invalid 'proves{result+1>x} {x}' 'signed overflow in proof for x=9223372036854775807'
+invalid 'requires{x>=5 && x<5} proves{result>=0} {x}' 'proof requires a nonempty domain'
+invalid 'proves{if x==41 {result==42} else {result==x}} {x}' 'proof failed for x=41'
+invalid 'proves{result==x} {if x==41 {42} else {x}}' 'proof failed for x=41'
+invalid 'proves{result>=0} {x*x}' 'proof needs lower and upper Int bounds'
+invalid 'proves{result!=0} {x}' 'proof needs lower and upper Int bounds'
+valid 'requires{x>=1} proves{result>0} {1}' first
+cp "$tmp/line.rs.wvl" "$tmp/first.rs.wvl"
+valid 'requires{x>=2} proves{result>0} {1}' second
+if "$wvl" verify --entry Line.apply "$tmp/first.rs.wvl" \
+    --against "$tmp/line.rs.wvl" >"$tmp/log" 2>&1; then
+    echo 'Accepted a receipt for a moved domain' >&2; exit 1
+fi
+grep -Fq 'kernel replay rejected' "$tmp/log" || { cat "$tmp/log"; exit 1; }
+(
+    cd "$tmp"
+    node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {encodedLen} from './hex.mjs'
+import {apply as scale} from './scale.mjs'
+import {apply as wide} from './wide.mjs'
+import {apply as minus} from './minus.mjs'
+import {apply as identity} from './identity.mjs'
+const min=-(2n**63n), max=-min-1n
+for (const n of [min,min+1n,-1n,0n,1n,max/2n,max/2n+1n,max]) {
+    assert.equal(identity(n),n)
+    assert.equal(encodedLen(n),n<0n||n>max/2n ? -1n : 2n*n)
+}
+assert.equal(wide(1n),min)
+assert.equal(wide(0n),0n)
+assert.equal(minus(-1n),2147483648n)
+assert.equal(scale(min/4n),min+3n)
+assert.equal(scale(max/4n),max)
+assert.throws(()=>scale(max/4n+1n),/requires failed/)
+assert.throws(()=>scale(min/4n-1n),/requires failed/)
+JS
+)
+echo 'Signed affine bounds, both shipped functions, 15 refused declarations and stale replay passed'

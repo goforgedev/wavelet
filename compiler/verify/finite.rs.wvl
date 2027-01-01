@@ -1,5 +1,8 @@
 module FiniteProof
 
+import AffineProof (
+    checkAffine
+)
 import Syntax (
     Node,
     Children
@@ -3340,6 +3343,47 @@ fn checkCorner(n: Node, largest: Int, limit: Int, counter: Text) -> Verdict
     }
 }
 
+fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
+    Context
+{
+    if affine != ""
+    {
+        if affine == "proved"
+        {
+            c
+        }
+        else
+        {
+            fail_at(c, operand(n, i), affine)
+        }
+    }
+    else
+    {
+        if radixForm(n)
+        {
+            finish(c, operand(n, i), radixProof(n))
+        }
+        else
+        {
+            if supported(n, 0)
+            {
+                finish(c, operand(n, i), exhaustive(n))
+            }
+            else
+            {
+                if byteProof(c, n, ns)
+                {
+                    c
+                }
+                else
+                {
+                    indexed(c, n, i, ns)
+                }
+            }
+        }
+    }
+}
+
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     if i == size(n)
@@ -3350,28 +3394,7 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
     {
         if Node_tag(operand(n, i)) == "proves"
         {
-            if radixForm(n)
-            {
-                finish(c, operand(n, i), radixProof(n))
-            }
-            else
-            {
-                if supported(n, 0)
-                {
-                    finish(c, operand(n, i), exhaustive(n))
-                }
-                else
-                {
-                    if byteProof(c, n, ns)
-                    {
-                        c
-                    }
-                    else
-                    {
-                        indexed(c, n, i, ns)
-                    }
-                }
-            }
+            obligation(c, n, i, ns, checkAffine(n))
         }
         else
         {

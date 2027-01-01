@@ -35,6 +35,17 @@ struct HexData
 }
 
 fn encodedLen(n: Int) -> Int
+    proves
+    {
+        if n < 0 || n > 4611686018427387903
+        {
+            result == -1
+        }
+        else
+        {
+            0 <= result && result <= 9223372036854775806 && result == n + n
+        }
+    }
 {
     if n < 0 || n > 4611686018427387903
     {

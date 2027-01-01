@@ -8,7 +8,7 @@ check() {
     local result
     result=$("$wvl" exec ReceiptTest.main stdlib/compiler/bytes.rs.wvl \
         compiler/parser/*.rs.wvl \
-        compiler/kernel/{term,reduce,infer,replay,boolean}.rs.wvl \
+        compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
         tests/verify/receipt.rs.wvl)
     test "$result" = "$1" || { echo "$1 expected, got $result" >&2; exit 1; }
 }

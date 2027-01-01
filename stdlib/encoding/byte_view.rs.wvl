@@ -130,15 +130,15 @@ fn restoreSign(acc: Int, negative: Bool) -> Int
     {
         acc >= 0
     }
-    ensures
+    proves
     {
         if negative
         {
-            -1 - result == acc
+            result <= -1 && -1 - result == acc
         }
         else
         {
-            result == acc
+            0 <= result && result == acc
         }
     }
 {

@@ -12,7 +12,7 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
     compiler/symbols/table.rs.wvl compiler/resolve/{scope,imports}.rs.wvl \
     compiler/driver/{files,links,run,flat}.rs.wvl compiler/format/*.rs.wvl \
     compiler/convert/*.rs.wvl compiler/kernel/{term,reduce,infer,replay}.rs.wvl \
-    compiler/kernel/{boolean,vector,views,boolean_views,vector_views}.rs.wvl \
+    compiler/kernel/{affine,boolean,vector,views,boolean_views,vector_views}.rs.wvl \
     tests/verify/kernel_views.rs.wvl -o "$tmp/check.cjs"
 mkdir "$tmp/src"
 cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"

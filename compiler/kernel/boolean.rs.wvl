@@ -1,5 +1,8 @@
 module BooleanEvidence
 
+import AffineEvidence (
+    affineGoal
+)
 import KernelTerm (
     Term,
     get_arg,
@@ -1359,8 +1362,20 @@ fn theorem(n: Node) -> Term needs { State }
         }
         else
         {
-            simple(n)
+            affineOrSimple(n, affineGoal(n))
         }
+    }
+}
+
+fn affineOrSimple(n: Node, t: Term) -> Term
+{
+    if good(t)
+    {
+        t
+    }
+    else
+    {
+        simple(n)
     }
 }
 

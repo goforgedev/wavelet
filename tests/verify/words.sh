@@ -8,8 +8,12 @@ trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 src=stdlib/encoding/byte_view.rs.wvl
 "$wvl" web ByteView "$src" -o "$tmp/words.mjs"
-# Alter only the caller. Its signed contract is enforced at runtime.
-sed 's/-1 - acc/-acc/' "$src" > "$tmp/changed.rs.wvl"
+# The signed inverse is proved. Demote just that contract in scratch
+# to confirm a runtime assertion would still detect the same mistake.
+sed '/^fn restoreSign(/,/^}/ {
+    s/proves/ensures/
+    s/-1 - acc/-acc/
+}' "$src" > "$tmp/changed.rs.wvl"
 sed 's/255 - byte_at(v, i)/256 - byte_at(v, i)/' "$src" > "$tmp/unsafe.rs.wvl"
 sed 's/if !available(v, i, n)/if false/' "$src" > "$tmp/unbounded.rs.wvl"
 "$wvl" web ByteView "$tmp/unbounded.rs.wvl" -o "$tmp/unbounded.mjs"

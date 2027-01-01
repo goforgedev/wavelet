@@ -1,0 +1,886 @@
+module AffineEvidence
+
+import Syntax (
+    Node,
+    Children
+)
+import KernelTerm (
+    Term,
+    atom,
+    bad,
+    good,
+    two,
+    three,
+    four
+)
+
+export
+    affineGoal
+
+// Independent replay. Positive and negative magnitudes each have a
+// low 31-bit limb. This represents abs(minimum) without negating the
+// machine minimum. Invalid intermediate operations propagate sign 0.
+struct Num
+{
+    sign: Int,
+    h: Int,
+    l: Int
+}
+
+struct Span
+{
+    left: Int,
+    right: Int
+}
+
+type Cells = Vec<Span>
+
+struct Grid
+{
+    name: Text,
+    toggle: Text,
+    cells: Cells,
+    remaining: Int
+}
+
+struct Trial
+{
+    key: Text,
+    value: Num,
+    output: Num,
+    flag: Bool
+}
+
+struct Evidence
+{
+    live: Bool,
+    term: Term
+}
+
+fn part(n: Node, i: Int) -> Node
+{
+    Children_get(Node_children(n), i)
+}
+
+fn len(n: Node) -> Int
+{
+    Children_len(Node_children(n))
+}
+
+fn shape(n: Node, k: Text, w: Int) -> Bool
+{
+    Node_tag(n) == k && len(n) == w
+}
+
+fn named(n: Node, s: Text) -> Bool
+{
+    shape(n, "var", 0) && Node_value(n) == s && s != ""
+}
+
+fn base() -> Int
+{
+    2147483648
+}
+
+fn invalid() -> Num
+{
+    Num(0, 0, 0)
+}
+
+fn norm(k: Int, h: Int, l: Int) -> Num
+{
+    if k == 0 || h > 4294967296 || (h == 4294967296 && (k > 0 || l != 0))
+    {
+        invalid()
+    }
+    else
+    {
+        Num(
+            if h == 0 && l == 0
+            {
+                1
+            }
+            else
+            {
+                k
+            },
+            h,
+            l
+        )
+    }
+}
+
+fn fromWord(x: Int) -> Num
+{
+    if x < 0
+    {
+        Num(-1, -(x / base()), -(x % base()))
+    }
+    else
+    {
+        Num(1, x / base(), x % base())
+    }
+}
+
+fn word(a: Num) -> Int
+{
+    Num_sign(a) * Num_h(a) * base() + Num_sign(a) * Num_l(a)
+}
+
+fn pack(k: Int, h: Int, l: Int) -> Num
+{
+    if l < 0
+    {
+        norm(k, h - 1, base() + l)
+    }
+    else
+    {
+        norm(k, h + l / base(), l % base())
+    }
+}
+
+fn smaller(a: Num, b: Num) -> Bool
+{
+    Num_h(a) < Num_h(b) || (Num_h(a) == Num_h(b) && Num_l(a) < Num_l(b))
+}
+
+fn difference(a: Num, b: Num, sgn: Int) -> Num
+{
+    pack(sgn, Num_h(a) - Num_h(b), Num_l(a) - Num_l(b))
+}
+
+fn merge(a: Num, b: Num, k: Int) -> Num
+{
+    let sign = Num_sign(a);
+    if sign == 0 || Num_sign(b) == 0
+    {
+        invalid()
+    }
+    else
+    {
+        if sign == k * Num_sign(b)
+        {
+            pack(sign, Num_h(a) + Num_h(b), Num_l(a) + Num_l(b))
+        }
+        else
+        {
+            if smaller(a, b)
+            {
+                difference(b, a, -sign)
+            }
+            else
+            {
+                difference(a, b, sign)
+            }
+        }
+    }
+}
+// A nonzero high limb from both factors contributes at least 2^62.
+// Reject products of high limbs above two before multiplying. If
+// only one limb is high, even 2^32 times (2^31-1) has room for the
+// carry from the low product.
+fn scale(a: Num, b: Num) -> Num
+{
+    let x = Num_h(a);
+    let y = Num_h(b);
+    if x != 0 && y != 0 && (x > 2 || y > 2 || x * y > 2)
+    {
+        invalid()
+    }
+    else
+    {
+        pack(
+            Num_sign(a) * Num_sign(b),
+            x * y * base() + x * Num_l(b) + y * Num_l(a),
+            Num_l(a) * Num_l(b)
+        )
+    }
+}
+
+fn parseDigit(s: Text, i: Int, n: Num, d: Int) -> Num
+{
+    if d < 0 || d > 9
+    {
+        invalid()
+    }
+    else
+    {
+        parseNumber(
+            s,
+            i + 1,
+            pack(Num_sign(n), Num_h(n) * 10, Num_l(n) * 10 + d)
+        )
+    }
+}
+
+fn parseNumber(s: Text, i: Int, n: Num) -> Num
+{
+    if i == text_len(s)
+    {
+        n
+    }
+    else
+    {
+        parseDigit(s, i, n, char_code(text_at(s, i)) - 48)
+    }
+}
+
+fn literal(n: Node) -> Num
+{
+    let s = Node_value(n);
+    if shape(n, "literal", 0) && text_len(s) > 0 && text_len(s) <= 19
+        && (text_len(s) == 1 || char_code(text_at(s, 0)) != 48)
+    {
+        parseNumber(s, 0, fromWord(0))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn number(n: Node) -> Num
+{
+    if shape(n, "-", 2) && shape(part(n, 0), "neg", 1)
+        && word(literal(part(part(n, 0), 0))) == 9223372036854775807
+        && word(literal(part(n, 1))) == 1
+    {
+        Num(-1, 4294967296, 0)
+    }
+    else
+    {
+        smallNumber(n)
+    }
+}
+
+fn smallNumber(n: Node) -> Num
+{
+    if shape(n, "neg", 1)
+    {
+        scale(literal(part(n, 0)), fromWord(-1))
+    }
+    else
+    {
+        literal(n)
+    }
+}
+
+fn coeff(n: Node) -> Bool
+{
+    Num_sign(number(n)) != 0
+}
+
+fn compute(t: Trial, n: Node) -> Num
+{
+    if named(n, Trial_key(t))
+    {
+        Trial_value(t)
+    }
+    else
+    {
+        if named(n, "result")
+        {
+            Trial_output(t)
+        }
+        else
+        {
+            if shape(n, "neg", 1)
+            {
+                scale(compute(t, part(n, 0)), fromWord(-1))
+            }
+            else
+            {
+                if len(n) == 2
+                {
+                    binary(t, Node_tag(n), part(n, 0), part(n, 1))
+                }
+                else
+                {
+                    literal(n)
+                }
+            }
+        }
+    }
+}
+
+fn binary(t: Trial, op: Text, a: Node, b: Node) -> Num
+{
+    if op == "+" || op == "-"
+    {
+        merge(
+            compute(t, a),
+            compute(t, b),
+            if op == "+"
+            {
+                1
+            }
+            else
+            {
+                -1
+            }
+        )
+    }
+    else
+    {
+        if op == "*" && coeff(a)
+        {
+            scale(compute(t, b), number(a))
+        }
+        else
+        {
+            if op == "*" && coeff(b)
+            {
+                scale(compute(t, a), number(b))
+            }
+            else
+            {
+                invalid()
+            }
+        }
+    }
+}
+
+// Split a sorted partition at each guard literal. Every resulting
+// cell contains either just that point or lies strictly on one side.
+fn insert(cs: Cells, c: Span, x: Int) -> Cells
+{
+    let a = Span_left(c);
+    let b = Span_right(c);
+    let lower = if a < x && x <= b
+    {
+        Cells_push(cs, Span(a, x - 1))
+    }
+    else
+    {
+        cs
+    };
+    let mid = Cells_push(lower, Span(x, x));
+    if x < a || x > b
+    {
+        Cells_push(cs, c)
+    }
+    else
+    {
+        if x < b
+        {
+            Cells_push(mid, Span(x + 1, b))
+        }
+        else
+        {
+            mid
+        }
+    }
+}
+
+fn divide(cs: Cells, i: Int, x: Int, out: Cells) -> Cells
+{
+    if i == Cells_len(cs)
+    {
+        out
+    }
+    else
+    {
+        divide(cs, i + 1, x, insert(out, Cells_get(cs, i), x))
+    }
+}
+
+fn stop(g: Grid) -> Grid
+{
+    with_Grid_remaining(g, -1)
+}
+
+fn separate(g: Grid, x: Num) -> Grid
+{
+    if Num_sign(x) == 0 || Grid_remaining(g) <= 0
+    {
+        stop(g)
+    }
+    else
+    {
+        Grid(
+            Grid_name(g),
+            Grid_toggle(g),
+            divide(Grid_cells(g), 0, word(x), Cells_empty()),
+            Grid_remaining(g) - 1
+        )
+    }
+}
+
+fn relation(k: Text) -> Bool
+{
+    k == "==" || k == "<" || k == ">" || k == "<=" || k == ">="
+}
+
+fn literalTest(g: Grid, a: Node, b: Node) -> Grid
+{
+    if named(a, Grid_name(g))
+    {
+        separate(g, number(b))
+    }
+    else
+    {
+        if named(b, Grid_name(g))
+        {
+            separate(g, number(a))
+        }
+        else
+        {
+            stop(g)
+        }
+    }
+}
+
+fn condition(g: Grid, n: Node) -> Grid
+{
+    let k = Node_tag(n);
+    if named(n, Grid_toggle(g))
+    {
+        g
+    }
+    else
+    {
+        if len(n) == 2 && (k == "or" || k == "and")
+        {
+            condition(condition(g, part(n, 0)), part(n, 1))
+        }
+        else
+        {
+            if len(n) == 2 && (relation(k) || k == "!=")
+            {
+                literalTest(g, part(n, 0), part(n, 1))
+            }
+            else
+            {
+                stop(g)
+            }
+        }
+    }
+}
+
+fn affine(g: Grid, n: Node, post: Bool) -> Bool
+{
+    let k = Node_tag(n);
+    if len(n) == 0
+    {
+        named(n, Grid_name(g)) || (post && named(n, "result"))
+            || Num_sign(literal(n)) != 0
+    }
+    else
+    {
+        if shape(n, "neg", 1)
+        {
+            affine(g, part(n, 0), post)
+        }
+        else
+        {
+            len(n) == 2
+                && (
+                k == "+" || k == "-"
+                    || (k == "*" && (coeff(part(n, 0)) || coeff(part(n, 1))))
+            ) && affine(g, part(n, 0), post) && affine(g, part(n, 1), post)
+        }
+    }
+}
+
+fn acceptable(g: Grid, n: Node, post: Bool) -> Bool
+{
+    if !post
+    {
+        affine(g, n, false)
+    }
+    else
+    {
+        if shape(n, "and", 2)
+        {
+            acceptable(g, part(n, 0), true) && acceptable(g, part(n, 1), true)
+        }
+        else
+        {
+            len(n) == 2 && relation(Node_tag(n)) && affine(g, part(n, 0), true)
+                && affine(g, part(n, 1), true)
+        }
+    }
+}
+
+fn inspect(g: Grid, n: Node, post: Bool) -> Grid
+{
+    if acceptable(g, n, post)
+    {
+        g
+    }
+    else
+    {
+        if shape(n, "if", 3) && acceptable(g, part(n, 1), post)
+            && acceptable(g, part(n, 2), post)
+        {
+            condition(g, part(n, 0))
+        }
+        else
+        {
+            stop(g)
+        }
+    }
+}
+
+fn cmp(k: Text, x: Int, y: Int) -> Bool
+{
+    (k == "==" && x == y) || (k == "!=" && x != y) || (k == "<" && x < y)
+        || (k == ">" && x > y) || (k == "<=" && x <= y) || (k == ">=" && x >= y)
+}
+
+fn active(t: Trial, n: Node) -> Bool
+{
+    if Node_tag(n) == "var"
+    {
+        Trial_flag(t)
+    }
+    else
+    {
+        if Node_tag(n) == "or"
+        {
+            active(t, part(n, 0)) || active(t, part(n, 1))
+        }
+        else
+        {
+            if Node_tag(n) == "and"
+            {
+                active(t, part(n, 0)) && active(t, part(n, 1))
+            }
+            else
+            {
+                cmp(
+                    Node_tag(n),
+                    word(compute(t, part(n, 0))),
+                    word(compute(t, part(n, 1)))
+                )
+            }
+        }
+    }
+}
+
+fn take(t: Trial, n: Node) -> Node
+{
+    if shape(n, "if", 3)
+    {
+        part(
+            n,
+            if active(t, part(n, 0))
+            {
+                1
+            }
+            else
+            {
+                2
+            }
+        )
+    }
+    else
+    {
+        n
+    }
+}
+
+// Compare signed words as unsigned words after flipping the sign bit.
+// At each larger bit the kernel keeps the previous decision only
+// when the two new bits agree.
+fn bit(v: Bool) -> Term
+{
+    if v
+    {
+        atom("true")
+    }
+    else
+    {
+        atom("false")
+    }
+}
+
+fn choose(test: Term, l: Term, r: Term) -> Term
+{
+    let b = atom("Bool");
+    four("boolElim", two("lam", b, b), r, l, test)
+}
+
+fn conjunction(a: Term, b: Term) -> Term
+{
+    if good(a) && good(b)
+    {
+        choose(a, b, bit(false))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn column(x: Bool, y: Bool, equal: Bool, tail: Term) -> Term
+{
+    let sameBit = choose(bit(x), bit(y), bit(!y));
+    choose(sameBit, tail, bit(!equal && y))
+}
+
+fn bits(i: Int, a: Int, b: Int, left: Bool, right: Bool, eq: Bool, t: Term) ->
+    Term
+{
+    if i == 63
+    {
+        column(!left, !right, eq, t)
+    }
+    else
+    {
+        bits(
+            i + 1,
+            a / 2,
+            b / 2,
+            left,
+            right,
+            eq,
+            column((a % 2 == 1) != left,(b % 2 == 1) != right, eq, t)
+        )
+    }
+}
+
+fn magnitude(v: Int) -> Int
+{
+    if v < 0
+    {
+        -1 - v
+    }
+    else
+    {
+        v
+    }
+}
+
+fn orderBits(a: Int, b: Int, eq: Bool, strict: Bool) -> Term
+{
+    bits(0, magnitude(a), magnitude(b), a < 0, b < 0, eq, bit(!strict))
+}
+
+fn statement(k: Text, a: Num, b: Num) -> Term
+{
+    if Num_sign(a) == 0 || Num_sign(b) == 0
+    {
+        bad()
+    }
+    else
+    {
+        if k == ">" || k == ">="
+        {
+            orderBits(word(b), word(a), false, k == ">")
+        }
+        else
+        {
+            orderBits(word(a), word(b), k == "==", k == "<")
+        }
+    }
+}
+
+fn assertions(t: Trial, n: Node) -> Term
+{
+    if Node_tag(n) == "and"
+    {
+        conjunction(assertions(t, part(n, 0)), assertions(t, part(n, 1)))
+    }
+    else
+    {
+        statement(Node_tag(n), compute(t, part(n, 0)), compute(t, part(n, 1)))
+    }
+}
+
+fn valueEvidence(t: Trial, post: Node, v: Num) -> Evidence
+{
+    if Num_sign(v) == 0
+    {
+        Evidence(true, bad())
+    }
+    else
+    {
+        Evidence(
+            true,
+            conjunction(
+                orderBits(word(v), 9223372036854775807, false, false),
+                assertions(with_Trial_output(t, v), post)
+            )
+        )
+    }
+}
+
+fn point(n: Node, t: Trial) -> Evidence
+{
+    let pre = part(n, len(n) - 3);
+    let body = part(part(n, len(n) - 1), 0);
+    let post = part(part(n, len(n) - 2), 0);
+    if Node_tag(pre) == "requires" && !active(t, part(pre, 0))
+    {
+        Evidence(false, bit(true))
+    }
+    else
+    {
+        valueEvidence(t, take(t, post), compute(t, take(t, body)))
+    }
+}
+
+fn join(a: Evidence, b: Evidence) -> Evidence
+{
+    if Evidence_live(a) && Evidence_live(b)
+    {
+        Evidence(true, conjunction(Evidence_term(a), Evidence_term(b)))
+    }
+    else
+    {
+        if Evidence_live(a)
+        {
+            a
+        }
+        else
+        {
+            b
+        }
+    }
+}
+
+fn ends(n: Node, g: Grid, x: Int) -> Evidence
+{
+    let t = Trial(Grid_name(g), fromWord(x), invalid(), false);
+    let first = point(n, t);
+    if Grid_toggle(g) == ""
+    {
+        first
+    }
+    else
+    {
+        join(first, point(n, with_Trial_flag(t, true)))
+    }
+}
+
+// Retain each inhabited interval and its signed output in the claim.
+// Equal conclusions at moved boundaries cannot share a receipt.
+fn endpoints(n: Node, g: Grid, c: Span) -> Evidence
+{
+    let left = ends(n, g, Span_left(c));
+    let checks = if Span_left(c) == Span_right(c)
+    {
+        left
+    }
+    else
+    {
+        join(left, ends(n, g, Span_right(c)))
+    };
+    if Evidence_live(checks)
+    {
+        Evidence(
+            true,
+            conjunction(
+                orderBits(Span_left(c), Span_right(c), false, false),
+                Evidence_term(checks)
+            )
+        )
+    }
+    else
+    {
+        checks
+    }
+}
+
+fn reduceCells(n: Node, g: Grid, i: Int, j: Int) -> Evidence
+{
+    let m = (i + j) / 2;
+    if i + 1 == j
+    {
+        endpoints(n, g, Cells_get(Grid_cells(g), i))
+    }
+    else
+    {
+        join(reduceCells(n, g, i, m), reduceCells(n, g, m, j))
+    }
+}
+
+fn conclusion(e: Evidence) -> Term
+{
+    if Evidence_live(e) && good(Evidence_term(e))
+    {
+        three("Eq", atom("Bool"), Evidence_term(e), bit(true))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn build(n: Node, g: Grid) -> Term
+{
+    if Grid_remaining(g) < 0
+    {
+        bad()
+    }
+    else
+    {
+        conclusion(reduceCells(n, g, 0, Cells_len(Grid_cells(g))))
+    }
+}
+
+fn analyze(n: Node, flag: Text) -> Term
+{
+    let start = Span(-9223372036854775807 - 1, 9223372036854775807);
+    let g = Grid(
+        Node_value(part(n, 0)),
+        flag,
+        Cells_push(Cells_empty(), start),
+        10
+    );
+    let pre = part(n, len(n) - 3);
+    let p = if Node_tag(pre) == "requires"
+    {
+        condition(g, part(pre, 0))
+    }
+    else
+    {
+        g
+    };
+    let q = inspect(p, part(part(n, len(n) - 1), 0), false);
+    build(n, inspect(q, part(part(n, len(n) - 2), 0), true))
+}
+
+fn signature(n: Node, i: Int) -> Bool
+{
+    (
+        len(n) == i + 3
+            || (len(n) == i + 4 && shape(part(n, i + 1), "requires", 1))
+    ) && shape(part(n, i), "result", 0) && Node_value(part(n, i)) == "Int"
+        && shape(part(n, len(n) - 2), "proves", 1)
+        && shape(part(n, len(n) - 1), "body", 1)
+}
+
+fn field(n: Node, k: Text) -> Bool
+{
+    shape(n, "field", 1) && Node_value(part(n, 0)) == k
+        && Node_value(n) != "result"
+}
+
+fn affineGoal(n: Node) -> Term
+{
+    if len(n) >= 4 && field(part(n, 0), "Int")
+    {
+        if signature(n, 1)
+        {
+            analyze(n, "")
+        }
+        else
+        {
+            if signature(n, 2) && field(part(n, 1), "Bool")
+                && Node_value(part(n, 0)) != Node_value(part(n, 1))
+            {
+                analyze(n, Node_value(part(n, 1)))
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+    else
+    {
+        bad()
+    }
+}

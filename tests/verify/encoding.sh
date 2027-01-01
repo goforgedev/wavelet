@@ -15,7 +15,7 @@ zip=stdlib/encoding/archive.rs.wvl
 test "$("$wvl" exec EncodingCalls.main "$bytes" "$json" "$zip" \
     tests/verify/encoding.rs.wvl)" = 42
 "$wvl" compile ClassifierCheck.main stdlib/compiler/{bytes,tokens}.rs.wvl \
-    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,boolean}.rs.wvl \
+    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
     tests/verify/classifiers_receipt.rs.wvl -o "$tmp/receipt.cjs"
 check() {
     local got
@@ -176,3 +176,4 @@ echo '1,280 public byte cases, 1,024 table entries and 2,048 valid surrogate pai
 echo '36 negative proof controls and two broken caller guards rejected'
 bash tests/verify/words.sh "$wvl"
 bash tests/verify/utf8.sh "$wvl"
+bash tests/verify/affine.sh "$wvl"

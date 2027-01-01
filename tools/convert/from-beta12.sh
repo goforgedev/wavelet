@@ -9,7 +9,8 @@ trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
 "$tmp/seed" rebuild \
-    compiler/kernel/{term,reduce,infer,replay,boolean,vector}.rs.wvl \
+    compiler/verify/affine.rs.wvl \
+    compiler/kernel/{term,reduce,infer,replay,affine,boolean,vector}.rs.wvl \
     compiler/kernel/{views,boolean_views,vector_views,command}.rs.wvl \
     stdlib/encoding/json_write.rs.wvl compiler/driver/arguments.rs.wvl \
     -o "$tmp/base"

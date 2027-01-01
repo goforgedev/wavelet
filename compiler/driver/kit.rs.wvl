@@ -680,11 +680,13 @@ fn bootstrap() -> Names
     let list90 = Names_push(list89, "compiler/verify/finite.rs.wvl");
     let list91 = Names_push(list90, "stdlib/lawspec/dialects.rs.wvl");
     let list92 = Names_push(list91, "compiler/driver/unary.rs.wvl");
-    let list93 = Names_push(list92, "compiler/kernel/term.rs.wvl");
+    let affine = Names_push(list92, "compiler/verify/affine.rs.wvl");
+    let list93 = Names_push(affine, "compiler/kernel/term.rs.wvl");
     let list94 = Names_push(list93, "compiler/kernel/reduce.rs.wvl");
     let list95 = Names_push(list94, "compiler/kernel/infer.rs.wvl");
     let list96 = Names_push(list95, "compiler/kernel/replay.rs.wvl");
-    let list97 = Names_push(list96, "compiler/kernel/boolean.rs.wvl");
+    let evidence = Names_push(list96, "compiler/kernel/affine.rs.wvl");
+    let list97 = Names_push(evidence, "compiler/kernel/boolean.rs.wvl");
     let list98 = Names_push(list97, "compiler/kernel/vector.rs.wvl");
     let list99 = Names_push(list98, "compiler/kernel/views.rs.wvl");
     let list100 = Names_push(list99, "compiler/kernel/boolean_views.rs.wvl");
