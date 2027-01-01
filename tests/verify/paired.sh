@@ -19,6 +19,31 @@ for kind in clamp projection applications collections; do
         "$wvl" spec generate "$unit" --target wavelet -o "$tmp/$kind.rs.wvl"
     fi
 done
+# When Bindings owns the record, its comparison does not have a local
+# payload layout. Keep the helper body and all leading dependencies.
+segments=tests/lawspec/examples/segments
+"$wvl" spec generate "$segments.lawspec" --target wavelet -o "$tmp/segments.rs.wvl"
+"$wvl" web LawModel "$tmp/segments.rs.wvl" "$segments.rs.wvl" -o "$tmp/segments.mjs"
+"$wvl" spec test "$segments.lawspec" --count 12 --seed 42 --bindings "$segments.rs.wvl"
+sed -n '/^fn lawEqual_List_Segment(/,/^}/p' "$tmp/segments.rs.wvl" > "$tmp/foreign"
+grep -q 'lawEqual_List_Segment_at' "$tmp/foreign"
+if grep -q proves "$tmp/foreign"; then echo 'imported record proof'; exit 1; fi
+# A final external declaration moves the previously generated data into
+# Bindings too. Compare the four helpers after removing the local claims.
+sed 's/^end unit$/unrelated :: Text -> Bool\
+end unit/' tests/lawspec/units/applications.lawspec > "$tmp/late.lawspec"
+"$wvl" spec generate "$tmp/late.lawspec" --target wavelet -o "$tmp/late.rs.wvl"
+for fn in lawEqual_List_Switch lawList_any_model_0_matches \
+    lawList_all_model_0_matches lawMember_Switch; do
+    sed -n "/^fn $fn(/,/^}/p" "$tmp/applications.rs.wvl" > "$tmp/local"
+    sed -n "/^fn $fn(/,/^}/p" "$tmp/late.rs.wvl" > "$tmp/foreign"
+    grep -q proves "$tmp/local"
+    if grep -Eq 'requires|proves' "$tmp/foreign"; then echo "late proof $fn"; exit 1; fi
+    sed -n '/^{/,$p' "$tmp/local" > "$tmp/first"
+    sed -n '/^{/,$p' "$tmp/foreign" > "$tmp/second"
+    grep -q '_len(' "$tmp/first"
+    cmp "$tmp/first" "$tmp/second"
+done
 alias=List_Pair_6_UInt16_UInt64
 entry=lawEqual_$alias
 walk=${entry}_at
