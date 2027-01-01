@@ -1,0 +1,152 @@
+module OwnedGL
+
+import Browser (
+    U8Buffer,
+    F64Buffer,
+    u8Len
+)
+import GLHost (
+    claimGL
+)
+import WebGL2 (
+    Context,
+    Size,
+    Color,
+    Primitive,
+    ready,
+    dispose,
+    renderSize,
+    viewport,
+    clear,
+    readRGBA,
+    pipeline,
+    activate,
+    vertices,
+    indices,
+    attribute,
+    float4,
+    drawIndexed,
+    releaseVertices,
+    releaseIndices,
+    releaseProgram
+)
+
+export
+    DeviceOwner,
+    DeviceHandler,
+    Frame,
+    Renderer,
+    withDevice,
+    cancelDevice,
+    renderFrame,
+    dimensions,
+    clearFrame,
+    readPixels,
+    drawMesh
+
+// The module keeps the context and all child object names private.
+// A callback receives one completion right or a scoped frame borrow.
+enum Open
+{
+    RedeemDevice
+}
+
+struct Surface
+{
+    device: Context
+}
+
+type Token = linear Context
+type DeviceOwner = once fn(Open) -> Context
+
+type DeviceHandler = fn(DeviceOwner) -> Bool needs State
+
+type Frame = borrow Surface
+type Renderer = fn(Frame) -> Bool needs State
+
+fn unlock(token: Token, key: Open) -> Context
+{
+    consume(token)
+}
+
+fn withDevice(id: Text, alpha: Bool, antialias: Bool, use: DeviceHandler) ->
+    Bool needs { State }
+{
+    let key = claimGL(id, alpha, antialias);
+    if key > 0
+    {
+        use(bind(unlock, linear(Context(key))))
+    }
+    else
+    {
+        false
+    }
+}
+
+fn cancelDevice(owner: DeviceOwner) -> Bool needs { State }
+{
+    dispose(invoke(owner, RedeemDevice()))
+}
+
+fn renderFrame(owner: DeviceOwner, paint: Renderer) -> Bool needs { State }
+{
+    let c = invoke(owner, RedeemDevice());
+    let surface = Surface(c);
+    let ok = ready(c) && paint(borrow(surface));
+    dispose(c) && ok
+}
+
+fn dimensions(v: Frame) -> Size needs { State }
+{
+    renderSize(Surface_device(read(v)))
+}
+
+fn clearFrame(v: Frame, color: Color, depth: Bool) -> Bool needs { State }
+{
+    let c = Surface_device(read(v));
+    let size = renderSize(c);
+    viewport(c, 0, 0, Size_width(size), Size_height(size))
+        && clear(c, color, depth)
+}
+
+fn readPixels(v: Frame, x: Int, y: Int, w: Int, h: Int) -> U8Buffer needs {
+    State }
+    requires
+    {
+        w > 0 && h > 0
+    }
+{
+    readRGBA(Surface_device(read(v)), x, y, w, h)
+}
+
+// One transient mesh with xy at location zero and byte indices. Each draw
+// releases its children before returning the frame to its caller.
+fn drawMesh(
+    v: Frame,
+    vertex: Text,
+    fragment: Text,
+    tint: Color,
+    xy: F64Buffer,
+    order: U8Buffer,
+    mode: Primitive
+) -> Bool needs { State }
+{
+    let c = Surface_device(read(v));
+    let p = pipeline(c, vertex, fragment);
+    let pos = vertices(c, xy, false);
+    let idx = indices(c, order, false);
+    let drawn = activate(p)
+        && float4(
+        p,
+        "tint",
+        Color_red(tint),
+        Color_green(tint),
+        Color_blue(tint),
+        Color_alpha(tint)
+    ) && attribute(pos, 0, 2, 0, 0, 0)
+        && drawIndexed(idx, mode, 0, u8Len(order), 1);
+    let a = releaseIndices(idx);
+    let b = releaseVertices(pos);
+    let d = releaseProgram(p);
+    a && b && d && drawn
+}

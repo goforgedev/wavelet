@@ -2,7 +2,7 @@
 
 The [ledger](../tests/resources/inventory/surfaces.tsv) records 51
 plain primitives, 24 extra grant primitives, effects, special forms, policy
-fields, 44 browser registrations, 281 standard-library foreign signatures,
+fields, 44 browser registrations, 282 standard-library foreign signatures,
 four bridge prefixes and selected host imports. Each row gives the surface,
 classification and name, followed by the signature and implementation reference
 where available. Grant rows are additions to the plain environment.
@@ -44,11 +44,11 @@ with WebGL2 for the full gate.
 bash tests/resources/inventory/check.sh "$(command -v wvl)" --all
 ```
 
-The full gate exercises 281 library foreign signatures.
+The full gate exercises 282 library foreign signatures.
 
 | Members | Authority and flow | Runtime evidence and limits |
 | --- | --- | --- |
-| 175 browser | The page host supplies shared DOM, assets, graphics, packed memory and origin storage. Raw handles are copyable. | [Eight offline pages](../tests/resources/inventory/browser.mjs) record completed returns at the compiler-generated foreign wrappers. The union must equal the ledger, including the [lifetime probe](../tests/resources/inventory/browser.rs.wvl). It cancels a scheduled frame, removes nodes, drops a path, exercises real shader uniforms and releases the program and context. Existing pages check packed release, stale asset generations and storage fallbacks. Refusal counts as a return. Missing-image reads and out-of-event access exercise fallback behavior. |
+| 176 browser | The page host supplies shared DOM, assets, graphics, packed memory and origin storage. Raw handles are copyable. | [Eight offline pages](../tests/resources/inventory/browser.mjs) record completed returns at the compiler-generated foreign wrappers. The union must equal the ledger, including the [lifetime probe](../tests/resources/inventory/browser.rs.wvl). It cancels a scheduled frame, removes nodes, drops a path, exercises real shader uniforms and releases the program and context. Existing pages check packed release, stale asset generations and storage fallbacks. Refusal counts as a return. Missing-image reads and out-of-event access exercise fallback behavior. |
 | 11 Node service | Three explicit provider modules are required. Named inputs are selected at startup. HTTP status and SQL results belong to the active request. Raw result IDs are integers. | [Compiled service](../tests/resources/inventory/requests.rs.wvl) and [loopback test](../tests/resources/inventory/requests.mjs) exercise every member. Omitting each provider fails compilation. The test fills 64 result slots, releases and reuses capacity, checks stale reads, rejected updates and request-local headers, then checks recovery from an invalid response. Invalid compressed database contents and normal shutdown both leave no SQL temporary directory. Concurrent requests share a synchronous server. |
 | 1 worker data | The supervisor authorizes a named snapshot for a particular worker and generation. Returned text can be copied. | [Worker tests](../tests/resources/workers/check.sh) check missing, invalid and revoked grants, concurrent isolation, cancellation, stale routes and termination. |
 | 4 reply endpoint | The Wavelet wrapper transfers one linear endpoint. The host controls the underlying channel. | [Live reply tests](../tests/live/worker/check.sh) check two transfers, cancellation, traps, exit, duplicate use and dropped owners. The host is a test adapter. |
@@ -94,8 +94,45 @@ The test probes stale host handles before page teardown, omits each cleanup
 in a private copy of the library, and checks compiler rejection of owner
 reuse, dropped owners, wrong phases and escaping views. The library uses
 `State` and the existing Packed host. The underlying raw API still allows
-manual lifetime management. A thrown callback can leave storage live until
-page disposal. The host does not impose an aggregate page memory quota.
+manual lifetime management. The host has no aggregate page memory quota.
+
+## Page lifetime and graphics ownership
+
+An ordinary page closes its registered resources if startup returns false,
+startup or a dispatched handler throws, or the browser sends a final
+`pagehide`. A persisted page can resume with its resources. The
+[lifetime checks](../tests/resources/page/check.sh) cover pending frames,
+listeners, packed memory, asset slots and cleanup failures. Cleanup runs
+once in reverse registration order. If a handler and cleanup both fail,
+the aggregate retains the original error first.
+
+[OwnedGL](../stdlib/browser/owned_gl.rs.wvl) grants one drawing owner
+through `withDevice(id, alpha, antialias, handler)`. A missing, lost or
+busy canvas returns false without calling the handler. Within one
+generated runtime, an exclusive claim conflicts with any live handle for
+the same WebGL context, including after renaming the canvas. Ordinary
+`WebGL2.context` calls may still share an unclaimed context. Other modules
+with their own runtime and direct JavaScript calls are outside this check.
+
+The handler needs `State` and must transfer the owner exactly once to
+`cancelDevice` or `renderFrame`. The latter lends a frame until the
+renderer returns, including when it declines the frame. Clear it, read
+pixels or draw a mesh with two floats per vertex at location zero, byte
+indices and a four-component `tint` uniform. Mesh handles stay private.
+The [triangle test](../tests/resources/gpu/page.rs.wvl) checks two frames,
+competing opens, independent canvases and pixel values. The host retires
+its handles and attempts all remaining deletions even if a driver call
+throws. Releasing handles does not destroy the browser's canvas.
+
+```sh
+bash tests/resources/page/check.sh "$WVL"
+bash tests/resources/gpu/boundary.sh "$WVL"
+bash tests/resources/gpu/check.sh "$WVL"
+```
+
+These lifecycle checks apply to generated pages. A library embedded via
+`wvl web` still relies on its caller for cleanup. Neither arbitrary JS
+promises nor browser process termination can guarantee a final callback.
 
 ## Programs and grants
 
@@ -356,7 +393,7 @@ release predates these checks.
 | --- | --- |
 | [Browser](browser.md) DOM (96) | Page tree, events, timers, URL history, canvas, images and hit regions share a mount and event loop. Dispose listeners and timers with the mount. |
 | Assets (22) | Fetch and cached slots share memory and network. Observe generations on replacement, cancellation and retry. Release unused assets. |
-| Packed (16) and WebGL2 (36) | Typed memory, contexts, buffers, textures and programs compete for memory. Close stores, release GPU objects and account for context loss. |
+| Packed (16) and WebGL2 (37) | Typed memory, contexts, buffers, textures and programs compete for memory. Close stores, release GPU objects and account for context loss. |
 | Storage (5) | Origin-local storage shares quota and keys across tabs. Scoped keys and fallback reads do not serialize concurrent writes. |
 | [Node](node.md) FileHost (1) | Named startup UTF-8 resources use `--resource`, up to 64 resources and 64 MiB total. |
 | [WorkerData](workers.md) (1) | A trusted worker can request a named UTF-8 snapshot up to 64 KiB per grant. Revocation stops later reads. The host cannot erase copies or restrict ambient Node permissions. |

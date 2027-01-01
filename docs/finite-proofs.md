@@ -141,9 +141,10 @@ does not run during ordinary compilation.
 
 ## Reproduce
 
-The example uses the pinned beta.12 compiler as its seed. For an
-installed beta.13 compiler, replace the bootstrap script invocation
-with `wvl rebuild -o "$out/wvl"`.
+The example uses the pinned beta.12 compiler as its seed. Use that exact
+seed to regenerate the current host transport. Rebuilding directly from
+beta.13 retains its previous CLI argument parser, which cannot select
+proofs in dotted module names such as `seed.bool`.
 
 ```sh
 out=$(mktemp -d)

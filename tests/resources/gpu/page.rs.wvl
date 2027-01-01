@@ -1,0 +1,119 @@
+module ScopedTriangle
+
+import Browser (
+    f,
+    div,
+    f64New,
+    f64Set,
+    u8New,
+    u8Set,
+    u8Get
+)
+import OwnedGL (
+    DeviceOwner,
+    Frame,
+    withDevice,
+    cancelDevice,
+    renderFrame,
+    dimensions,
+    clearFrame,
+    readPixels,
+    drawMesh
+)
+import WebGL2 (
+    Size,
+    Color,
+    Primitive,
+    ready,
+    context
+)
+import DOM (
+    find,
+    create,
+    setAttr,
+    append,
+    setText
+)
+import Triangle (
+    vertex,
+    fragment
+)
+
+export
+    main
+
+fn paint(frame: Frame) -> Bool needs { State }
+{
+    let size = dimensions(frame);
+    let points = f64New(6);
+    let a = f64Set(points, 0, f(-1));
+    let b = f64Set(points, 1, f(-1));
+    let c = f64Set(points, 2, f(1));
+    let d = f64Set(points, 3, f(-1));
+    let e = f64Set(points, 5, f(1));
+    let order = u8New(3);
+    let i = u8Set(order, 1, 1);
+    let j = u8Set(order, 2, 2);
+    let tint = Color(f(1), div(f(1), f(2)), f(0), f(1));
+    let clear = clearFrame(frame, Color(f(0), f(0), f(0), f(1)), false);
+    let mesh = drawMesh(
+        frame,
+        vertex(),
+        fragment(),
+        tint,
+        points,
+        order,
+        Triangles()
+    );
+    let pixel = readPixels(frame, 32, 32, 1, 1);
+    let corner = readPixels(frame, 1, 62, 1, 1);
+    clear && mesh && Size_width(size) == 64 && Size_height(size) == 64
+        && u8Get(pixel, 0) == 255 && u8Get(pixel, 1) == 128
+        && u8Get(pixel, 2) == 0 && u8Get(corner, 0) == 0
+        && !ready(context("one", false, false))
+        && !withDevice("one", false, false, cancelDevice)
+        && withDevice("other", false, false, cancelDevice)
+}
+
+fn refuse(frame: Frame) -> Bool needs { State }
+{
+    Size_width(dimensions(frame)) == 0
+}
+
+fn render(owner: DeviceOwner) -> Bool needs { State }
+{
+    renderFrame(owner, paint)
+}
+
+fn decline(owner: DeviceOwner) -> Bool needs { State }
+{
+    renderFrame(owner, refuse)
+}
+
+fn canvas(id: Text) -> Bool
+{
+    let c = create("canvas");
+    setAttr(c, "id", id) && setAttr(c, "width", "64")
+        && setAttr(c, "height", "64") && append(find("app"), c)
+}
+
+fn main() -> Bool needs { State }
+{
+    let ok = canvas("one") && canvas("other")
+        && !withDevice("missing", false, false, render)
+        && withDevice("one", false, false, cancelDevice)
+        && !withDevice("one", false, false, decline)
+        && withDevice("one", false, false, render)
+        && withDevice("one", false, false, render);
+    setText(
+        find("app"),
+        if ok
+        {
+            "Scoped GPU passed."
+        }
+        else
+        {
+            "Scoped GPU failed."
+        }
+    )
+}
