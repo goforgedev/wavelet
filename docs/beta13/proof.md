@@ -276,6 +276,9 @@ receipt identity, proof, claim, trust label and checking budget.
 The third checks all five element types with both proof paths, including
 signed boundaries, non-ASCII text and a change of concrete type. It
 executes `UInt` through the CLI because the web profile omits it.
+For text updates, each of the seven views must emit the same JavaScript
+as the original. Replacing the payload with a different parameter must
+fail before writing the module in each view.
 The audit compares ordinary compilation and independent replay on
 shadowed operation names, a record getter called `Bits_len`, unrelated
 element types, higher-order or effectful calls, unsupported guards and

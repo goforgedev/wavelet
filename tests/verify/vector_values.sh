@@ -79,6 +79,22 @@ WVL
     sed 's/let added = Items_push(xs, x)/let added = Items_push(Items_set(xs,i,y), x)/' values.rs.wvl > changed-prefix.rs.wvl
     reject changed-prefix.rs.wvl 'vector proof needs the guarded input prefix'
 done
+# Replay the same accepted and rejected update through each source reader.
+# Every reader must preserve the guard and the proof as well as the payload.
+cp "$src" original.rs.wvl
+sed 's/Items_set(xs, i, x)/Items_set(xs, i, y)/' original.rs.wvl > changed.rs.wvl
+for view in rs py ex ml lisp law logo; do
+    "$wvl" convert original.rs.wvl --to "$view" -o "good-$view" >log
+    "$wvl" convert changed.rs.wvl --to "$view" -o "bad-$view" >log
+    "$wvl" web Payload "good-$view/original.$view.wvl" -o "$view.mjs"
+    cmp Text.mjs "$view.mjs"
+    if "$wvl" web Payload "bad-$view/changed.$view.wvl" -o wrong.mjs >log 2>&1; then
+        echo "unproved update accepted in $view" >&2
+        exit 1
+    fi
+    test ! -e wrong.mjs
+    grep -Fq 'vector replacement proof failed' log || { cat log; exit 1; }
+done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 const samples = {
