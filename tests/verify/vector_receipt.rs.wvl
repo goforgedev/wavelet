@@ -1,0 +1,76 @@
+module VectorReceiptTest
+
+import Octets (
+    read_source
+)
+import KernelTerm (
+    atom
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn checkOne(src: Bytes, name: Text) -> Bool needs { State }
+{
+    let owner = "CheckedVector";
+    let alias = "Bits";
+    let r = certify(src, owner, name, alias);
+    let b = 500000;
+    Receipt_trust(r) == "kernel-checked"
+        && recheck(r, src, owner, name, alias, b)
+        && !recheck(r, src, "DifferentOwner", name, alias, b)
+        && !recheck(
+        with_Receipt_claim(r, atom("Nat")),
+        src,
+        owner,
+        name,
+        alias,
+        b
+    ) && !recheck(with_Receipt_trust(r, "sampled"), src, owner, name, alias, b)
+        && !recheck(r, src, owner, "lost", alias, b)
+        && !recheck(r, src, owner, name, "Other", b)
+        && !recheck(r, src, owner, name, alias, 2)
+        && !recheck(
+        with_Receipt_proof(r, atom("true")),
+        src,
+        owner,
+        name,
+        alias,
+        b
+    )
+}
+
+// Replacing the bit with false is a different but equally well-typed
+// implementation. The fresh theorem alone would not distinguish them.
+fn changed(src: Bytes) -> Bool needs { State }
+{
+    let alt = utf8(
+        "module CheckedVector\ntype Bits = Vec<Bool>\nfn extend(xs: Bits, bit:\
+| Bool) -> Bits proves { Bits_len(result)==Bits_len(xs)+1 } {\
+| Bits_push(xs,false) }"
+    );
+    let other = certify(alt, "CheckedVector", "extend", "Bits");
+    Receipt_trust(other) == "kernel-checked"
+        && !recheck(other, src, "CheckedVector", "extend", "Bits", 500000)
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = read_source(buffer_new());
+    if checkOne(src, "extend") && checkOne(src, "fresh")
+        && checkOne(src, "pair") && changed(src)
+    {
+        42
+    }
+    else
+    {
+        1
+    }
+}

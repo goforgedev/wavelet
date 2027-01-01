@@ -1,0 +1,578 @@
+module VectorEvidence
+
+import KernelTerm (
+    Term,
+    get_arg,
+    atom,
+    bad,
+    variable,
+    one,
+    two,
+    four,
+    pi_ty,
+    ap
+)
+import Kernel (
+    Answer,
+    check
+)
+import KernelReplay (
+    Receipt,
+    replayExact
+)
+import Syntax (
+    Node,
+    Children
+)
+import Parser (
+    Report,
+    Errors,
+    parse_source
+)
+
+export
+    certify,
+    recheck
+
+// A source Vec<Bool> is represented in reverse order. Appending at the
+// right is therefore cons, and an empty vector is nil. Each vector
+// parameter introduces a fresh length and a vector at that length.
+// A Slot records the binding depth, not a source variable spelling.
+struct Slot
+{
+    depth: Int,
+    index: Term,
+    bit: Bool
+}
+
+type Slots = Map<Text,
+    Slot>
+
+struct Scope
+{
+    alias: Text,
+    locals: Slots,
+    depth: Int
+}
+
+struct Vector
+{
+    element: Term,
+    index: Term
+}
+
+struct Derivation
+{
+    proof: Term,
+    claim: Term
+}
+
+fn arg(n: Node, i: Int) -> Node
+{
+    Children_get(Node_children(n), i)
+}
+
+fn count(n: Node) -> Int
+{
+    Children_len(Node_children(n))
+}
+
+fn invalid() -> Derivation
+{
+    Derivation(bad(), bad())
+}
+
+fn bit() -> Term
+{
+    atom("Bool")
+}
+
+fn family(k: Term) -> Term
+{
+    two("Vec", bit(), k)
+}
+
+fn lam(a: Term, body: Term) -> Term
+{
+    two("lam", a, body)
+}
+
+fn quantify(ty: Term, d: Derivation) -> Derivation
+{
+    Derivation(lam(ty, Derivation_proof(d)), pi_ty(ty, Derivation_claim(d)))
+}
+
+fn successor(t: Term) -> Term
+{
+    one("succ", t)
+}
+
+// All open length terms here are a variable or zero followed by succ.
+// Lift embedded indices across intervening lets, parameters and motives.
+fn raiseIndex(t: Term, k: Int) -> Term
+{
+    let name = Term_tag(t);
+    if name == "var"
+    {
+        variable(Term_index(t) + k)
+    }
+    else
+    {
+        if name == "succ"
+        {
+            successor(raiseIndex(get_arg(t, 0), k))
+        }
+        else
+        {
+            t
+        }
+    }
+}
+
+fn visible(s: Scope, key: Text) -> Bool
+{
+    Slots_has(Scope_locals(s), key)
+}
+
+fn binding(s: Scope, x: Text, idx: Term, boolean: Bool) -> Scope
+{
+    let slot = Slot(Scope_depth(s), idx, boolean);
+    Scope(
+        Scope_alias(s),
+        Slots_put(Scope_locals(s), x, slot),
+        Scope_depth(s) + 1
+    )
+}
+
+fn generated(alias: Text, x: Text) -> Bool
+{
+    x == text_concat(alias, "_push") || x == text_concat(alias, "_len")
+        || x == text_concat(alias, "_empty")
+}
+
+fn fresh(s: Scope, x: Text) -> Bool
+{
+    x != "result" && !visible(s, x) && !generated(Scope_alias(s), x)
+}
+
+fn bound(s: Scope, x: Text, boolean: Bool) -> Vector
+{
+    if visible(s, x)
+    {
+        lookupSlot(s, Slots_get(Scope_locals(s), x), boolean)
+    }
+    else
+    {
+        Vector(bad(), bad())
+    }
+}
+
+fn lookupSlot(s: Scope, slot: Slot, boolean: Bool) -> Vector
+{
+    let gap = Scope_depth(s) - Slot_depth(slot);
+    if Slot_bit(slot) == boolean
+    {
+        Vector(variable(gap - 1), raiseIndex(Slot_index(slot), gap))
+    }
+    else
+    {
+        Vector(bad(), bad())
+    }
+}
+
+fn flag(s: Scope, n: Node) -> Term
+{
+    let x = Node_value(n);
+    if Node_tag(n) == "var"
+    {
+        Vector_element(bound(s, x, true))
+    }
+    else
+    {
+        if Node_tag(n) == "literal" && (x == "True" || x == "true")
+        {
+            atom("true")
+        }
+        else
+        {
+            if Node_tag(n) == "literal" && (x == "False" || x == "false")
+            {
+                atom("false")
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+}
+
+fn call(s: Scope, n: Node, suffix: Text, arity: Int) -> Bool
+{
+    Node_tag(n) == "call" && count(n) == arity
+        && Node_value(n) == text_concat(Scope_alias(s), suffix)
+}
+
+fn cons(xs: Vector, b: Term) -> Vector
+{
+    let k = Vector_index(xs);
+    Vector(four("cons", bit(), k, b, Vector_element(xs)), successor(k))
+}
+
+// The kernel checks both arms against the motive, even for constant
+// conditions. The second arm cannot supply a different index.
+fn choose(b: Term, left: Vector, right: Vector) -> Vector
+{
+    let k = Vector_index(left);
+    let m = lam(bit(), family(raiseIndex(k, 1)));
+    Vector(
+        four("boolElim", m, Vector_element(right), Vector_element(left), b),
+        k
+    )
+}
+
+fn expression(s: Scope, n: Node) -> Vector
+{
+    if Node_tag(n) == "var"
+    {
+        bound(s, Node_value(n), false)
+    }
+    else
+    {
+        if call(s, n, "_empty", 0)
+        {
+            Vector(one("nil", bit()), atom("zero"))
+        }
+        else
+        {
+            if call(s, n, "_push", 2)
+            {
+                cons(expression(s, arg(n, 0)), flag(s, arg(n, 1)))
+            }
+            else
+            {
+                if Node_tag(n) == "if" && count(n) == 3
+                {
+                    choose(
+                        flag(s, arg(n, 0)),
+                        expression(s, arg(n, 1)),
+                        expression(s, arg(n, 2))
+                    )
+                }
+                else
+                {
+                    Vector(bad(), bad())
+                }
+            }
+        }
+    }
+}
+
+fn bindLet(s: Scope, n: Node, i: Int, x: Text, v: Vector) -> Term
+{
+    let k = Vector_index(v);
+    let rest = body(binding(s, x, k, false), n, i + 1);
+    ap(lam(family(k), rest), Vector_element(v))
+}
+
+fn body(s: Scope, n: Node, i: Int) -> Term
+{
+    let part = arg(n, i);
+    let key = Node_value(part);
+    if Node_tag(part) == "body" && count(part) == 1 && i + 1 == count(n)
+    {
+        Vector_element(expression(s, arg(part, 0)))
+    }
+    else
+    {
+        if Node_tag(part) == "let" && count(part) == 1 && fresh(s, key)
+            && i + 1 < count(n)
+        {
+            bindLet(s, n, i, key, expression(s, arg(part, 0)))
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn plus(k: Term, n: Int) -> Term
+{
+    if n < 0 || n > 64
+    {
+        bad()
+    }
+    else
+    {
+        if n == 0
+        {
+            k
+        }
+        else
+        {
+            plus(successor(k), n - 1)
+        }
+    }
+}
+
+fn numeral(x: Text, i: Int, n: Int) -> Int
+{
+    if n > 64 || n < 0 || text_len(x) > 2
+    {
+        -1
+    }
+    else
+    {
+        if i == text_len(x)
+        {
+            n
+        }
+        else
+        {
+            more(x, i, n, char_code(text_at(x, i)) - 48)
+        }
+    }
+}
+
+fn more(x: Text, i: Int, n: Int, d: Int) -> Int
+{
+    if d >= 0 && d <= 9
+    {
+        numeral(x, i + 1, n * 10 + d)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn offset(n: Node) -> Int
+{
+    if Node_tag(n) == "literal" && Node_value(n) != ""
+    {
+        numeral(Node_value(n), 0, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn expected(s: Scope, n: Node) -> Term
+{
+    if call(s, n, "_len", 1) && Node_tag(arg(n, 0)) == "var"
+    {
+        Vector_index(bound(s, Node_value(arg(n, 0)), false))
+    }
+    else
+    {
+        if Node_tag(n) == "+" && count(n) == 2
+        {
+            plus(expected(s, arg(n, 0)), offset(arg(n, 1)))
+        }
+        else
+        {
+            plus(atom("zero"), offset(n))
+        }
+    }
+}
+
+fn post(s: Scope, n: Node) -> Term
+{
+    if Node_tag(n) == "==" && count(n) == 2 && call(s, arg(n, 0), "_len", 1)
+        && Node_tag(arg(arg(n, 0), 0)) == "var"
+        && Node_value(arg(arg(n, 0), 0)) == "result"
+    {
+        family(expected(s, arg(n, 1)))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn parameter(s: Scope, n: Node, i: Int, x: Text, kind: Text) -> Derivation
+{
+    let k = variable(0);
+    let next = with_Scope_depth(s, Scope_depth(s) + 1);
+    if kind == Scope_alias(s)
+    {
+        quantify(
+            atom("Nat"),
+            quantify(
+                family(k),
+                declaration(binding(next, x, k, false), n, i + 1)
+            )
+        )
+    }
+    else
+    {
+        if kind == "Bool"
+        {
+            quantify(bit(), declaration(binding(s, x, bad(), true), n, i + 1))
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn declaration(s: Scope, n: Node, i: Int) -> Derivation
+{
+    let field = arg(n, i);
+    let k = Node_tag(field);
+    let x = Node_value(field);
+    if k == "field" && count(field) == 1 && fresh(s, x) && i + 1 < count(n)
+    {
+        parameter(s, n, i, x, Node_value(arg(field, 0)))
+    }
+    else
+    {
+        if k == "result" && x == Scope_alias(s) && i + 2 < count(n)
+            && Node_tag(arg(n, i + 1)) == "proves" && count(arg(n, i + 1)) == 1
+        {
+            Derivation(body(s, n, i + 2), post(s, arg(arg(n, i + 1), 0)))
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn vectorType(n: Node) -> Bool
+{
+    count(n) == 2 && Node_tag(arg(n, 0)) == "collection"
+        && Node_value(arg(n, 0)) == "Vec" && Node_tag(arg(n, 1)) == "arg"
+        && Node_value(arg(n, 1)) == "Bool"
+}
+
+fn seek(
+    ns: Children,
+    i: Int,
+    name: Text,
+    alias: Text,
+    found: Bool,
+    selected: Int
+) -> Derivation
+{
+    if i == Children_len(ns)
+    {
+        if found && selected > 0
+        {
+            declaration(
+                Scope(alias, Slots_empty(), 0),
+                Children_get(ns, selected),
+                0
+            )
+        }
+        else
+        {
+            invalid()
+        }
+    }
+    else
+    {
+        visit(ns, i, name, alias, found, selected, Children_get(ns, i))
+    }
+}
+
+fn visit(
+    ns: Children,
+    i: Int,
+    name: Text,
+    alias: Text,
+    found: Bool,
+    selected: Int,
+    n: Node
+) -> Derivation
+{
+    let x = Node_value(n);
+    let k = Node_tag(n);
+    if k == "type" && x == alias && vectorType(n) && !found
+    {
+        seek(ns, i + 1, name, alias, true, selected)
+    }
+    else
+    {
+        if k == "fn" && x == name && selected == 0 && !generated(alias, x)
+            && count(n) > 0
+        {
+            seek(ns, i + 1, name, alias, found, i)
+        }
+        else
+        {
+            if k == "export" || (k == "fn" && x != name && !generated(alias, x))
+            {
+                seek(ns, i + 1, name, alias, found, selected)
+            }
+            else
+            {
+                invalid()
+            }
+        }
+    }
+}
+
+fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
+{
+    let ns = Report_declarations(r);
+    if Errors_len(Report_errors(r)) == 0 && Children_len(ns) > 0
+        && Node_tag(Children_get(ns, 0)) == "module"
+        && Node_value(Children_get(ns, 0)) == owner && alias != "Bool"
+    {
+        seek(ns, 1, name, alias, false, 0)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn qualify(owner: Text, name: Text, alias: Text) -> Text
+{
+    text_concat(
+        text_concat(owner, "."),
+        text_concat(name, text_concat("/", alias))
+    )
+}
+
+fn certify(source: Bytes, owner: Text, name: Text, alias: Text) -> Receipt needs
+    { State }
+{
+    let d = elaborate(parse_source(source), owner, name, alias);
+    let proof = Derivation_proof(d);
+    let claim = Derivation_claim(d);
+    let label = qualify(owner, name, alias);
+    if Answer_error(check(proof, claim, 500000)) == ""
+    {
+        Receipt("kernel-checked", label, proof, claim)
+    }
+    else
+    {
+        Receipt("rejected", label, bad(), bad())
+    }
+}
+
+fn recheck(
+    saved: Receipt,
+    source: Bytes,
+    owner: Text,
+    name: Text,
+    alias: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
+    let d = elaborate(parse_source(source), owner, name, alias);
+    Answer_error(
+        replayExact(
+            saved,
+            qualify(owner, name, alias),
+            Derivation_proof(d),
+            Derivation_claim(d),
+            fuel
+        )
+    ) == ""
+}
