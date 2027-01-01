@@ -796,6 +796,97 @@ fn digitClassifier(n: Node) -> Bool
     ) && digitBranches(operand(operand(n, 3), 0), Node_value(operand(n, 0)), 16)
 }
 
+// Project the failure sentinel of a checked local digit classifier.
+// Both subprograms use the same signed representatives. They can
+// have independent formal names. There is no arithmetic at the
+// call site and the callee must have no additional premises.
+fn sentinelShape(key: Text, call: Node, post: Node) -> Bool
+{
+    pairOp(call, "<") && constantIs(operand(call, 1), "0")
+        && unaryClause(operand(call, 0), "call")
+        && variableIs(operand(operand(call, 0), 0), key)
+        && Node_value(operand(call, 0)) != key && pairOp(post, "==")
+        && variableIs(operand(post, 0), "result")
+        && classTest(operand(post, 1), Values_put(Values_empty(), key, 0), true)
+}
+
+fn sentinelForm(n: Node) -> Bool
+{
+    size(n) == 4 && appendField(operand(n, 0), "Int")
+        && Node_tag(operand(n, 1)) == "result"
+        && Node_value(operand(n, 1)) == "Bool"
+        && unaryClause(operand(n, 2), "proves")
+        && unaryClause(operand(n, 3), "body")
+        && sentinelShape(
+        Node_value(operand(n, 0)),
+        operand(operand(n, 3), 0),
+        operand(operand(n, 2), 0)
+    )
+}
+
+fn sentinelAt(n: Node, f: Node, i: Int) -> Verdict
+{
+    let env = Values_put(Values_empty(), Node_value(operand(f, 0)), i);
+    let digit = value(operand(operand(f, 3), 0), env);
+    let w = assign(
+        Witness(Values_empty(), ""),
+        Node_value(operand(n, 0)),
+        i,
+        false
+    );
+    if digit < -1 || digit > 15
+    {
+        verdict(w, outside())
+    }
+    else
+    {
+        verdict(
+            w,
+            holds(
+                n,
+                0,
+                Values_put(Witness_env(w), "result", flag(digit < 0)),
+                "proves"
+            )
+        )
+    }
+}
+
+fn sentinelCases(n: Node, f: Node, lo: Int, hi: Int) -> Verdict
+{
+    let mid = (lo + hi) / 2;
+    if lo + 1 == hi
+    {
+        sentinelAt(n, f, lo)
+    }
+    else
+    {
+        both(sentinelCases(n, f, lo, mid), sentinelCases(n, f, mid, hi))
+    }
+}
+
+fn sentinelProof(c: Context, n: Node, ns: Children, i: Int) -> Context
+{
+    let callee = Node_value(operand(operand(operand(n, 3), 0), 0));
+    let pos = byteLocal(ns, callee, 1, 0);
+    if pos > 0 && !Globals_has(Context_locals(c), callee)
+        && digitClassifier(Children_get(ns, pos))
+    {
+        finish(
+            c,
+            operand(n, i),
+            both(
+                exhaustive(Children_get(ns, pos)),
+                sentinelCases(n, Children_get(ns, pos), 0, 256)
+            )
+        )
+    }
+    else
+    {
+        fail_at(c, operand(n, i), "unsupported proof fragment for digit call")
+    }
+}
+
 // Two or three arguments admit equality and disequality only. Each
 // literal in either expression represents itself. All other signed
 // values are interchangeable with zero, which cannot be a literal.
@@ -3556,7 +3647,14 @@ fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
                 }
                 else
                 {
-                    indexed(c, n, i, ns)
+                    if sentinelForm(n) && Children_len(ns) > 0
+                    {
+                        sentinelProof(c, n, ns, i)
+                    }
+                    else
+                    {
+                        indexed(c, n, i, ns)
+                    }
                 }
             }
         }

@@ -164,11 +164,22 @@ fn limit(v: View, n: Int, maxBytes: Int) -> HexPlan
     }
 }
 
+fn invalidDigit(b: Int) -> Bool
+    proves
+    {
+        result == (
+            (b < 48 || b > 57) && (b < 65 || b > 70) && (b < 97 || b > 102)
+        )
+    }
+{
+    nibble(b) < 0
+}
+
 fn bad(v: View, i: Int, n: Int) -> Int
 {
     if n == 1
     {
-        if nibble(octet(v, i)) < 0
+        if invalidDigit(octet(v, i))
         {
             i
         }

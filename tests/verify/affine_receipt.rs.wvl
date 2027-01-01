@@ -60,7 +60,14 @@ fn main() -> Int needs { Input, State }
     }
     else
     {
-        existing(tag, src)
+        if tag == 81
+        {
+            verdict(src, "BinaryHex", "invalidDigit")
+        }
+        else
+        {
+            existing(tag, src)
+        }
     }
 }
 

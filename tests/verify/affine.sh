@@ -283,6 +283,7 @@ JS
 )
 echo 'Signed affine bounds, six shipped functions, 41 refused declarations and stale replay passed'
 bash tests/verify/trim.sh "$wvl" "$tmp/replay.cjs"
+bash tests/verify/nibble.sh "$wvl" "$tmp/replay.cjs"
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
 sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, fromWord/' \

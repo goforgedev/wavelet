@@ -1362,12 +1362,12 @@ fn theorem(n: Node, nodes: Children) -> Term needs { State }
         }
         else
         {
-            affineOrSimple(n, affineGoal(n, nodes))
+            affineOrSimple(n, affineGoal(n, nodes), nodes)
         }
     }
 }
 
-fn affineOrSimple(n: Node, t: Term) -> Term
+fn affineOrSimple(n: Node, t: Term, ns: Children) -> Term
 {
     if good(t)
     {
@@ -1375,11 +1375,134 @@ fn affineOrSimple(n: Node, t: Term) -> Term
     }
     else
     {
-        simple(n)
+        simple(n, ns)
     }
 }
 
-fn simple(n: Node) -> Term
+// In the digit encoding -1 maps to zero. Test cases on the actual
+// natural result, retaining the zero base and returning one for any
+// successor. The nested tree already shares the zero-only branches.
+fn digitSign(t: Term) -> Term
+{
+    if Term_tag(t) == "boolElim"
+    {
+        splitNat(
+            bitIndex(t),
+            digitSign(get_arg(t, 1)),
+            digitSign(get_arg(t, 2))
+        )
+    }
+    else
+    {
+        if Term_tag(t) == "succ"
+        {
+            signElim(t, atom("Nat"), atom("zero"))
+        }
+        else
+        {
+            t
+        }
+    }
+}
+
+fn signElim(t: Term, nat: Term, zero: Term) -> Term
+{
+    let step = two("lam", nat, two("lam", nat, one("succ", zero)));
+    four("natElim", two("lam", nat, nat), zero, step, t)
+}
+
+fn signExpected(b: Term) -> Term
+{
+    if Term_tag(b) == "true"
+    {
+        atom("zero")
+    }
+    else
+    {
+        if Term_tag(b) == "false"
+        {
+            one("succ", atom("zero"))
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn signTable(n: Node, key: Text, x: Int, width: Int, bits: Int) -> Term
+{
+    if bits == 0
+    {
+        signExpected(outcome(n, key, x))
+    }
+    else
+    {
+        splitNat(
+            bits - 1,
+            signTable(n, key, x, width / 2, bits - 1),
+            signTable(n, key, x + width / 2, width / 2, bits - 1)
+        )
+    }
+}
+
+// The ninth Boolean selects the digit or its sign. Both parts of
+// the equality must convert, including changes between two digits
+// with the same sign. The eight remaining inputs select a byte.
+fn signedDigits(f: Node, post: Node, key: Text) -> Term
+{
+    let x = Node_value(arg(f, 0));
+    let actual = digitTable(arg(arg(f, 3), 0), x, 0, 256, 8);
+    let expected = digitTable(arg(arg(arg(f, 2), 0), 1), x, 0, 256, 8);
+    close(
+        9,
+        atom("Nat"),
+        splitNat(8, actual, digitSign(actual)),
+        splitNat(8, expected, signTable(arg(post, 1), key, 0, 256, 8))
+    )
+}
+
+fn signDefinition(f: Node) -> Bool
+{
+    count(f) == 4 && plainInt(arg(f, 0)) && Node_tag(arg(f, 1)) == "result"
+        && Node_value(arg(f, 1)) == "Int" && Node_tag(arg(f, 2)) == "proves"
+        && count(arg(f, 2)) == 1 && Node_tag(arg(f, 3)) == "body"
+        && count(arg(f, 3)) == 1 && op2(arg(arg(f, 2), 0), "==")
+        && slot(arg(arg(arg(f, 2), 0), 0), "result")
+}
+
+fn signGoal(ns: Children, post: Node, key: Text, call: Node) -> Term
+{
+    let id = Node_value(call);
+    let pos = definitionSlot(ns, id, 1, -1);
+    if key != "result" && key != id && op2(post, "==")
+        && slot(arg(post, 0), "result") && count(call) == 1
+        && slot(arg(call, 0), key) && pos > 0
+        && signDefinition(Children_get(ns, pos))
+    {
+        signedDigits(Children_get(ns, pos), post, key)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn unaryGoal(ns: Children, post: Node, body: Node, key: Text) -> Term
+{
+    if op2(body, "<") && Node_tag(arg(body, 0)) == "call"
+        && Node_tag(arg(body, 1)) == "literal"
+        && Node_value(arg(body, 1)) == "0"
+    {
+        signGoal(ns, post, key, arg(body, 0))
+    }
+    else
+    {
+        classGoal(post, body, key)
+    }
+}
+
+fn simple(n: Node, ns: Children) -> Term
 {
     if count(n) == 4 && Node_tag(arg(n, 0)) == "field" && count(arg(n, 0)) == 1
         && Node_value(arg(arg(n, 0), 0)) == "Int"
@@ -1398,7 +1521,8 @@ fn simple(n: Node) -> Term
         }
         else
         {
-            classGoal(
+            unaryGoal(
+                ns,
                 arg(arg(n, 2), 0),
                 arg(arg(n, 3), 0),
                 Node_value(arg(n, 0))
@@ -1512,50 +1636,45 @@ fn scopeClear(d: Node, key: Text) -> Bool
     }
 }
 
-fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term needs { State }
+fn definitionSlot(ns: Children, key: Text, i: Int, seen: Int) -> Int
 {
-    if i == Children_len(nodes)
+    if i == Children_len(ns)
     {
-        out
+        seen
     }
     else
     {
-        if scopeClear(Children_get(nodes, i), key)
+        if !scopeClear(Children_get(ns, i), key)
         {
-            visit(nodes, i, key, out, Children_get(nodes, i))
+            -1
         }
         else
         {
-            bad()
+            if Node_tag(Children_get(ns, i)) == "fn"
+                && Node_value(Children_get(ns, i)) == key
+            {
+                if seen > 0
+                {
+                    -1
+                }
+                else
+                {
+                    definitionSlot(ns, key, i + 1, i)
+                }
+            }
+            else
+            {
+                definitionSlot(ns, key, i + 1, seen)
+            }
         }
     }
 }
 
-fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term needs {
-    State }
+fn select(ns: Children, pos: Int) -> Term needs { State }
 {
-    if Node_tag(n) == "fn" && Node_value(n) == key
+    if pos > 0
     {
-        if good(out)
-        {
-            bad()
-        }
-        else
-        {
-            selected(nodes, i, key, theorem(n, nodes))
-        }
-    }
-    else
-    {
-        select(nodes, i + 1, key, out)
-    }
-}
-
-fn selected(nodes: Children, i: Int, key: Text, t: Term) -> Term needs { State }
-{
-    if good(t)
-    {
-        select(nodes, i + 1, key, t)
+        theorem(Children_get(ns, pos), ns)
     }
     else
     {
@@ -1570,7 +1689,7 @@ fn claim(r: Report, owner: Text, name: Text) -> Term needs { State }
         && Node_tag(Children_get(ns, 0)) == "module"
         && Node_value(Children_get(ns, 0)) == owner
     {
-        select(ns, 1, name, bad())
+        select(ns, definitionSlot(ns, name, 1, -1))
     }
     else
     {

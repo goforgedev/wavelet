@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on shipped encoding and I/O functions
 
-Fifteen functions carry their contracts in the library itself.
+Sixteen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -720,6 +720,7 @@ The normal project builds check them before running the callers.
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
 | [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
 | [BinaryHex.nibble](../../stdlib/encoding/binary_hex.rs.wvl) | Both letter cases and decimal digits decode to 0 through 15. Every other signed input gives −1 | Hexadecimal parsing |
+| [BinaryHex.invalidDigit](../../stdlib/encoding/binary_hex.rs.wvl) | The decoder returns a negative value exactly outside the three hexadecimal digit ranges | Reporting the first malformed input byte |
 | [Bufio.prefixLast](../../stdlib/io/bufio.rs.wvl) | Read the final byte of a nonempty input prefix | Removing a carriage return before a line feed |
 | [Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) | The guarded prefix read is safe. Remove one byte on a trailing carriage return, otherwise preserve length | Final step of splitting lines |
 | [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
@@ -730,7 +731,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all fifteen proofs.
+compiler, but cannot itself check all sixteen proofs.
 The parser, number grammar and complete path policy remain outside
 these claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -782,6 +783,44 @@ functions of eight Boolean inputs. The natural encoding and the
 reduction of signed inputs to byte representatives are part of the
 source translation. This rule does not prove general arithmetic,
 UTF-16 pair construction or the entire JSON reader.
+
+### Checking the decoder at the call site
+
+The scanner checks each candidate with `BinaryHex.invalidDigit`. Its
+claim is about the signed input, including values outside a byte.
+
+```rust
+fn invalidDigit(b: Int) -> Bool
+    proves {
+        result == ((b < 48 || b > 57) && (b < 65 || b > 70)
+            && (b < 97 || b > 102))
+    }
+{
+    nibble(b) < 0
+}
+```
+
+The call must pass its only parameter unchanged to a local checked
+digit classifier with no precondition or effect. Both declarations
+use the same 256 representatives, including both signed tails.
+The compiler checks the callee and then evaluates the caller's
+claim at each representative. The declared ranges must use the
+same class of comparisons to literals from 1 through 254.
+
+Independent replay builds two functions with nine Boolean inputs.
+One input selects either the decoded digit or its sign. The other
+eight select the byte. For the sign projection the kernel's natural
+number eliminator maps a successor to one and the failure sentinel
+to zero. The expected projection comes from the caller's range
+tests. The digit projection keeps the callee's actual and claimed
+outputs in the checked equality, so replacing a digit with a
+different valid digit still changes the required evidence.
+
+The [caller tests](../../tests/verify/nibble.sh) exercise the real
+scanner on all 65,536 two-byte windows, check a separate octal
+reader and distinguish stale evidence from a changed classifier.
+Only the digit and sign claims are proved. Offsets, complete scans
+and output-buffer behavior remain runtime checks.
 
 ### Bounded hexadecimal accumulation
 
