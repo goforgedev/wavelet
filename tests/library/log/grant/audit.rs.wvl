@@ -15,6 +15,7 @@ import JsonObject (
     ObjectIndex,
     parseUnique,
     issue,
+    has,
     lookup,
     signedInteger
 )
@@ -25,6 +26,10 @@ import JsonStream (
     isString,
     isEnd,
     textValue
+)
+import ProblemRead (
+    Received,
+    fromIndex
 )
 import StructuredLog (
     Event,
@@ -73,9 +78,14 @@ fn query(s: ObjectIndex, i: Int) -> Event
     sensitive(flag, "next")
 }
 
+fn problem(s: ObjectIndex) -> Bool
+{
+    has(s, "type") || has(s, "title") || has(s, "status") || has(s, "detail")
+}
+
 fn request(s: ObjectIndex, i: Int) -> Event
 {
-    if yes(lookup(s, "error"))
+    if problem(s) || yes(lookup(s, "error"))
     {
         intAttr(event(4, "rejected"), "index", i)
     }
@@ -89,14 +99,21 @@ fn validReply(s: ObjectIndex) -> Bool
 {
     let layers = signedInteger(s, "layers");
     let empty = lookup(s, "empty");
-    issue(s) == ""
-        && (
-        yes(lookup(s, "error"))
-            || (
-            Integer_error(layers) == "" && Integer_value(layers) >= 0
-                && booleanField(empty) && isString(lookup(s, "key"))
+    if problem(s)
+    {
+        Received_error(fromIndex(s)) == ""
+    }
+    else
+    {
+        issue(s) == ""
+            && (
+            yes(lookup(s, "error"))
+                || (
+                Integer_error(layers) == "" && Integer_value(layers) >= 0
+                    && booleanField(empty) && isString(lookup(s, "key"))
+            )
         )
-    )
+    }
 }
 
 fn observed(e: Event, stamp: Text) -> Event

@@ -10,25 +10,29 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 d=tests/library/log/grant
 if [[ -n ${2:-} ]]; then
     replies=$2
+    typed=${3:-$(dirname "$2")/typed.ndjson}
 else
     bash tests/library/net/routes/check.sh "$wvl" "$work"
     replies=$work/router-live/replies.ndjson
+    typed=$work/router-live/typed.ndjson
 fi
 "$wvl" format --check stdlib/log/{record,grant}.rs.wvl "$d/audit.rs.wvl"
 build=("$wvl" build --target js --entry RouteAudit.main
     stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl
     stdlib/time/{calendar,rfc3339}.rs.wvl
     stdlib/encoding/{byte_view,json_stream,json_object,json_format,json_lines,json_write,json_marshal}.rs.wvl
+    stdlib/net/{problem,problem_read}.rs.wvl
     stdlib/io/{bufio,lines}.rs.wvl stdlib/log/record.rs.wvl)
 "${build[@]}" stdlib/log/grant.rs.wvl "$d/audit.rs.wvl" -o "$work/audit.cjs"
 go build -o "$work/check" "$d/check.go"
-"$work/check" "$work/audit.cjs" "$replies"
+"$work/check" "$work/audit.cjs" "$replies" "$typed"
 
+cmp "$work/normal/events" "$work/typed/events"
 mkdir "$work/broken"
 sed 's/if byte_len(raw) > Delivery_remaining(d)/if false/' \
     stdlib/log/grant.rs.wvl >"$work/broken/grant.rs.wvl"
 "${build[@]}" "$work/broken/grant.rs.wvl" "$d/audit.rs.wvl" -o "$work/broken/audit.cjs"
-if "$work/check" "$work/broken/audit.cjs" "$replies" >"$work/log" 2>&1; then
+if "$work/check" "$work/broken/audit.cjs" "$replies" "$typed" >"$work/log" 2>&1; then
     echo 'The total delivery budget was ignored' >&2
     exit 1
 fi

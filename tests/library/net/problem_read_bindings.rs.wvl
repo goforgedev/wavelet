@@ -1,0 +1,124 @@
+module Bindings
+
+import ByteView (
+    view
+)
+import HttpProblem (
+    Problem,
+    Reply,
+    prepare,
+    statusText
+)
+import JsonObject (
+    parse
+)
+import ProblemRead (
+    Received,
+    fromIndex,
+    decode,
+    receive
+)
+
+export
+    bind_body,
+    bind_round,
+    bind_transport,
+    bind_title,
+    bind_noextras,
+    bind_duplicate,
+    bind_detail,
+    bind_integer
+
+fn rejected(r: Received) -> Bool
+{
+    let p = Received_problem(r);
+    Received_error(r) != "" && Problem_status(p) == 0 && Problem_detail(p) == ""
+}
+
+fn refused(s: Text) -> Bool
+{
+    rejected(decode(view(utf8(s))))
+}
+
+fn missing(extra: Text) -> Text
+{
+    let s = "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404";
+    text_concat(s, text_concat(extra, "}"))
+}
+
+fn bind_body() -> Bool
+{
+    let r = decode(view(utf8(missing(""))));
+    let p = Received_problem(r);
+    Received_error(r) == "" && Problem_status(p) == 404
+        && Problem_detail(p) == ""
+}
+
+fn bind_round(n: Int) -> Bool
+{
+    let k = n % 200;
+    let code = if k < 0
+    {
+        400 - k
+    }
+    else
+    {
+        400 + k
+    };
+    let detail = "Read <here> & 🐢\n";
+    let w = prepare(Problem(code, detail), 512);
+    let r = receive(view(utf8(Reply_body(w))), code);
+    let p = Received_problem(r);
+    if statusText(code) == ""
+    {
+        rejected(r)
+    }
+    else
+    {
+        Received_error(r) == "" && Problem_status(p) == code
+            && Problem_detail(p) == detail
+    }
+}
+
+fn bind_transport() -> Bool
+{
+    let v = view(utf8(missing("")));
+    rejected(receive(v, 400)) && rejected(receive(v, 0))
+        && Received_error(receive(v, 404)) == ""
+}
+
+fn bind_title() -> Bool
+{
+    refused("{\"status\":400,\"type\":\"about:blank\",\"title\":\"Not Found\"}")
+        && refused("{\"status\":400,\"type\":\"x\",\"title\":\"Bad Request\"}")
+        && refused("{\"status\":200,\"type\":\"about:blank\",\"title\":\"OK\"}")
+}
+
+fn bind_noextras() -> Bool
+{
+    refused(missing(",\"error\":true")) && refused(missing(",\"key\":\"x\""))
+        && refused("{\"status\":404,\"type\":\"about:blank\"}")
+}
+
+fn bind_duplicate() -> Bool
+{
+    let s = missing(",\"\\u0073tatus\":404");
+    let o = parse(view(utf8(s)), 4);
+    refused(s) && rejected(fromIndex(o))
+}
+
+fn bind_detail() -> Bool
+{
+    refused(missing(",\"detail\":null")) && refused(missing(",\"detail\":\"\""))
+        && refused(missing(",\"detail\":[1]"))
+}
+
+fn bind_integer() -> Bool
+{
+    refused(
+        "{\"status\":4e2,\"type\":\"about:blank\",\"title\":\"Bad Request\"}"
+    )
+        && refused(
+        "{\"status\":400.0,\"type\":\"about:blank\",\"title\":\"Bad Request\"}"
+    )
+}

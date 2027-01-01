@@ -22,9 +22,14 @@ build=("$wvl" build --target js --entry ReplyRecords.main
 go build -o "$work/check" "$d/check.go"
 "$work/check" "$work/read.cjs" "$work" "$source_dir"
 cmp "$source_dir/replies.ndjson" "$work/verified.ndjson"
+cmp "$source_dir/typed.ndjson" "$work/verified-typed.ndjson"
 if [[ -n ${3:-} ]]; then
     [[ ! -e "$3" ]]
     cp "$work/verified.ndjson" "$3"
+fi
+if [[ -n ${4:-} ]]; then
+    [[ ! -e "$4" ]]
+    cp "$work/verified-typed.ndjson" "$4"
 fi
 # Lose all unread bytes after the first complete record.
 mkdir "$work/broken"

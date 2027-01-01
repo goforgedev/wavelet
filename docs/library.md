@@ -70,6 +70,8 @@ support bounded JSON media preference checks. [Typed JSON replies](encoding.md#b
 use ordered keys, escaped values and explicit output limits.
 [HTTP problem replies](beta13/library.md#http-problem-replies) pair
 a recognized error status with its JSON body on an opt-in service path.
+The [paired reader](beta13/library.md#read-http-problems) checks the exact
+shape and can compare the body status with the transport.
 [Nullable SQL scans](beta13/library.md#nullable-sql-scans) distinguish
 SQL nulls from empty strings using an explicit projection.
 [SQLite row pages](beta13/library.md#bounded-sqlite-pages) apply

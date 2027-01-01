@@ -1,0 +1,63 @@
+module ProblemReadProbe
+
+import ByteView (
+    view,
+    window
+)
+import HttpProblem (
+    Problem,
+    Reply,
+    prepare
+)
+import ProblemRead (
+    Received,
+    receive
+)
+
+export
+    main,
+    readProblem,
+    accepted,
+    status,
+    detail,
+    roundTrip
+
+fn readProblem(data: Bytes, code: Int) -> Received
+{
+    receive(window(view(data), 1, byte_len(data) - 2), code)
+}
+
+fn accepted(r: Received) -> Bool
+{
+    Received_error(r) == ""
+}
+
+fn status(r: Received) -> Int
+{
+    Problem_status(Received_problem(r))
+}
+
+fn detail(r: Received) -> Text
+{
+    Problem_detail(Received_problem(r))
+}
+
+fn roundTrip(code: Int, text: Text) -> Bool
+{
+    let w = prepare(Problem(code, text), 32768);
+    let r = receive(view(utf8(Reply_body(w))), Reply_status(w));
+    Reply_error(w) == "" && accepted(r) && status(r) == code
+        && detail(r) == text
+}
+
+fn main() -> Int
+{
+    if roundTrip(429, "Try again > 15 seconds") && roundTrip(404, "")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

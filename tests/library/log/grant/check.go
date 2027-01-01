@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,9 @@ func must(err error) {
 
 type reply struct {
 	Error  bool
+	Type   string
+	Title  string
+	Status int
 	Key    string
 	Next   string
 	Layers int
@@ -44,6 +48,12 @@ func logged(raw []byte, index, minimum int, observed *time.Time) []byte {
 	})
 	message, level := "query", slog.LevelInfo
 	attrs := []slog.Attr{slog.Int("index", index)}
+	if r.Type != "" {
+		if r.Type != "about:blank" || r.Status < 400 || r.Title == "" || http.StatusText(r.Status) != r.Title {
+			panic("unexpected problem response")
+		}
+		r.Error = true
+	}
 	if r.Error {
 		message, level = "rejected", slog.LevelWarn
 	} else {
@@ -161,6 +171,20 @@ func main() {
 	first := len(logged(rows[0], 1, 0, nil))
 	full := settings{0, 65536, 1024, 0}
 	trial("normal", rows, full, 4096, false)
+	typed, err := os.ReadFile(os.Args[3])
+	must(err)
+	problems := bytes.Split(bytes.TrimSuffix(typed, []byte("\n")), []byte("\n"))
+	if len(problems) != 21 || !bytes.Contains(typed, []byte(`"status":400`)) || !bytes.Contains(typed, []byte(`"status":404`)) {
+		panic("missing real HTTP problems")
+	}
+	trial("typed", problems, full, 1, false)
+	trial("combined", append(rows, problems...), full, 7, false)
+	trial("exponentStatus", [][]byte{rows[0], []byte(`{"status":4e2,"type":"about:blank","title":"Bad Request"}`)}, full, 1, true)
+	trial("wrongTitle", [][]byte{rows[0], []byte(`{"status":400,"type":"about:blank","title":"Not Found"}`)}, full, 1, true)
+	trial("badDetail", [][]byte{rows[0], []byte(`{"status":404,"type":"about:blank","title":"Not Found","detail":null}`)}, full, 1, true)
+	trial("mixed", [][]byte{rows[0], []byte(`{"status":404,"type":"about:blank","title":"Not Found","error":true}`)}, full, 1, true)
+	trial("mixedSuccess", [][]byte{rows[0], []byte(`{"key":"x","layers":0,"empty":false,"type":"about:blank"}`)}, full, 1, true)
+	trial("explicitFalse", [][]byte{[]byte(`{"key":"x","layers":1,"empty":false,"error":false}`)}, full, 3, false)
 	trial("shortTransfers", rows, full, 1, false)
 	trial("exact", rows[:1], settings{0, first, first, 0}, 3, false)
 	trial("shortBudget", rows, settings{0, first*2 - 2, 1024, 0}, 1, false)
@@ -192,5 +216,5 @@ func main() {
 	trialAt("stampNull", rows, full, 1, false, `null`, false)
 	trialAt("unknownTime", rows, full, 1, false, `"2026-12-31T19:00:00-00:00"`, false)
 	trialAt("stampRange", rows, full, 1, false, `"2026-02-29T00:00:00Z"`, false)
-	fmt.Println("21 checked HTTP replies, 28 bounded delivery cases and Go slog.Time output passed")
+	fmt.Println("42 checked HTTP replies, 36 bounded delivery cases and Go slog.Time output passed")
 }

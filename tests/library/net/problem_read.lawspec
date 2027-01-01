@@ -1,0 +1,62 @@
+unit library.problem_read
+
+body of type () -> Bool
+round of type Int32 -> Bool
+transport of type () -> Bool
+title of type () -> Bool
+noextras of type () -> Bool
+duplicate of type () -> Bool
+detail of type () -> Bool
+integer of type () -> Bool
+
+law "|Detail may be absent on a recognized error| is
+  definition:
+    body ()
+  end definition
+end law
+
+law "|Recognized errors retain the original detail| is
+  definition:
+    for all (n of type Int32) =>
+      round n
+    end for all
+  end definition
+end law
+
+law "|Transport mismatches expose no problem| is
+  definition:
+    transport ()
+  end definition
+end law
+
+law "|The type and title must match the error status| is
+  definition:
+    title ()
+  end definition
+end law
+
+law "|Unexpected and missing members are rejected| is
+  definition:
+    noextras ()
+  end definition
+end law
+
+law "|Repeated names are ambiguous even in a last wins index| is
+  definition:
+    duplicate ()
+  end definition
+end law
+
+law "|Present details require a nonempty string| is
+  definition:
+    detail ()
+  end definition
+end law
+
+law "|Status tokens use integer spelling| is
+  definition:
+    integer ()
+  end definition
+end law
+
+end unit

@@ -121,8 +121,13 @@ func main() {
 					write(filepath.Join(root, "verified.ndjson"), got)
 				}
 			}
-			if i == 1 && !bytes.Equal(got, typed) {
-				panic("typed replies changed")
+			if i == 1 {
+				if !bytes.Equal(got, typed) {
+					panic("typed replies changed")
+				}
+				if transfer == 7 {
+					write(filepath.Join(root, "verified-typed.ndjson"), got)
+				}
 			}
 		}
 	}

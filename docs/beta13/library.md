@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-55 of the 58 in-memory modules exercised here. IntRange, RangeCursor and
+56 of the 59 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -149,6 +149,7 @@ in this suite only.
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
 | [HttpRoutes](../../stdlib/net/routes.rs.wvl) register, dispatch, pathValue | [Go ServeMux](https://github.com/golang/go/blob/go1.26.5/src/net/http/server.go#L2480-L2575), [pattern specificity](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern.go#L219-L305) and [conflict tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern_test.go#L358-L420) | Immutable method and path dispatch for exact, fixed-depth local routes on JS. |
 | [MediaType](../../stdlib/net/media.rs.wvl) parse, name, issue, count, get, has, jsonQuality | [Go ParseMediaType](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype.go#L142-L191), [quoted values](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype.go#L261-L346) and [parser tests](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype_test.go#L383-L502) | Type/subtype and ordinary parameters plus a JSON preference policy. |
+| [ProblemRead](../../stdlib/net/problem_read.rs.wvl) decode, receive and fromIndex | Go [StatusText](https://github.com/golang/go/blob/go1.26.5/src/net/http/status.go#L81-L214), [JSON decoder tokens](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L370-L460) and [Unmarshal](https://pkg.go.dev/encoding/json#Unmarshal) | Validate the exact about:blank profile, including the transport status when provided. |
 | [HttpProblem](../../stdlib/net/problem.rs.wvl) statusText and prepare | [Go StatusText](https://github.com/golang/go/blob/go1.26.5/src/net/http/status.go#L79-L209), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html#section-4.2.1) and [Go JSON](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L158-L183) | Recognized HTTP status phrases, bounded about:blank JSON error bodies and matching transport status on JS. |
 | [SqlScan](../../stdlib/database/scan.rs.wvl) scan, isValid and isNull | Go database/sql [NullString and NullInt64](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L194-L241), [NullBool](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L352-L376), [SQLite IS NULL](https://sqlite.org/lang_expr.html#binaryops) | Text and NULL inputs with explicit null markers, signed decimal and Boolean scans on JS. |
 | [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
@@ -517,8 +518,8 @@ disk, retry or recovery.
 
 Run `bash tests/library/log/grant/check.sh /absolute/path/to/wvl` with
 the matching compiler and Node 26. Set `WVL_LIBRARY_HTTP=1` for loopback.
-The [grant test](../../tests/library/log/grant/check.go) uses 21 actual
-QueryHost responses, checks all expected redactions and byte counts,
+The [grant test](../../tests/library/log/grant/check.go) uses 42 actual
+responses across both server profiles, checks redactions and byte counts,
 and forces one-byte transfers. Thirteen cases cover exact and short
 budgets, filtering, malformed input, cancellation and the 64-reply cap
 of the example. The script also rejects inactive and missing grants,
@@ -530,12 +531,21 @@ string. This is a caller-supplied batch timestamp. The [audit](../../tests/libra
 checks it with [Rfc3339](#fixed-offset-timestamps) before writing any
 records. Omit the field for the original output. A valid timestamp
 is normalized and appears as `props.observed` on every delivered
-record. It counts against the line and delivery budgets. Seven more cases bring
-the total to 28. Ordinary and escaped duplicate names in a reply fail
-without writing its event. Nested names belong to their own object.
+record. It counts against the line and delivery budgets.
+
+Seven more cases check object decoding. Ordinary and escaped duplicate
+names in a reply fail without writing its event.
+Nested names belong to their own object.
 A repeated setting fails before any event. Decimal, exponent and
 overflowing integer spellings in the layer count fail. The audit uses
 [`parseUnique`](#indexing-json-members) for both records and settings.
+
+Eight final cases bring the total to 36. The audit previously stopped
+after 13 responses in the typed batch. The 21 ordinary and 21 typed
+replies must now produce byte-identical event streams. Both batches
+also run as one input. Five malformed or mixed problem shapes must
+stop before the bad event. A query with an explicit false error flag
+keeps its previous behavior. The reader uses [ProblemRead](#read-http-problems).
 This changes no grant interfaces or successful service response bytes.
 
 The comparison uses [Go slog.Time](https://pkg.go.dev/log/slog#Time)
@@ -673,7 +683,7 @@ takes 21 ordinary and 21 typed problem responses from the local
 HTTP routes. It indents each response and removes the separators
 between alternating roots. Decoding and compacting must reproduce
 each original response byte for byte, including escaped text. The
-service gate sends the verified ordinary replies to its existing
+service gate sends both verified sets of replies to its existing
 [structured log check](../../tests/library/log/grant/check.sh).
 Other cases cover empty input, adjacent numbers, strings split within
 UTF-8, a malformed middle record, truncated UTF-8, unpaired surrogate
@@ -1184,6 +1194,39 @@ transport, use Node 26 and the local Go compiler.
 out=$(mktemp -d)
 WVL_LIBRARY_HTTP=1 bash tests/library/net/routes/check.sh /absolute/path/to/wvl "$out"
 ```
+
+### Read HTTP problems
+
+Use [ProblemRead](../../stdlib/net/problem_read.rs.wvl) on JS alongside
+HttpProblem and [JsonObject](../encoding.md#index-a-json-object).
+`receive(v, status)` requires the HTTP status to agree with the
+embedded number. For a previously captured body with no transport
+metadata, `decode(v)` checks only the body. Both require a complete
+object in at most 32,768 bytes. `fromIndex(o)` accepts a previously
+validated JsonObject index under the caller's byte limit and rejects
+any repeated names. The [audit](../../tests/library/log/grant/audit.rs.wvl)
+uses this form with a 4,096-byte line limit. It records a rejected
+event and its index, without copying any detail, path or query string.
+
+Require `Received_error(r) == ""` before using `Received_problem(r)`.
+On error the problem has status zero and empty detail. Required names
+are `type` with the exact string `about:blank`, a recognized integer
+`status` in 400–599, and the corresponding exact Go status phrase in
+`title`. The optional `detail` must be a nonempty string up to 4,096
+UTF-8 bytes. Empty detail is omitted by the paired writer.
+Additional names and localized titles are outside this profile.
+No media type or response header is inferred from captured bytes.
+
+The [Go oracle](../../tests/library/oracle/problem_read.go) uses
+`json.RawMessage`, token counts and `http.StatusText`. It checks codes
+399 through 600, mismatched transport status, duplicate and escaped
+names, mistyped fields, extra keys, invalid bodies, exact and over-limit
+sizes and writer round trips. The strict member set is a local
+restriction on the format produced by this service. The Go standard
+library supplies the JSON operations and status strings. Run
+`WVL_LIBRARY_GROUP=service bash tests/library/check.sh /absolute/path/to/wvl`
+for both reader and writer, the actual service and the audit. Mutations
+that accept a conflicting status or ignore the title must fail.
 
 ### Local route resolution
 
@@ -2136,7 +2179,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 58 modules have 379 laws and 665,572 direct comparisons altogether.
+The 59 modules have 387 laws and 667,679 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2246,7 +2289,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 58 | 379 |
+| JS | 59 | 387 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2286,6 +2329,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
 | HttpRoutes | [8 laws](../../tests/library/net/routes.lawspec) | Accept conflicting rules, choose by registration order or remove GET fallback for HEAD | [2,520](../../tests/library/oracle/routes.go) |
 | MediaType | [8 laws](../../tests/library/net/media.lawspec) | Merge conflicting parameters or prefer quality over specificity | [7,171](../../tests/library/oracle/media.go) |
+| ProblemRead | [8 laws](../../tests/library/net/problem_read.lawspec) | Ignore the transport status or title | [2,107](../../tests/library/oracle/problem_read.go) |
 | HttpProblem | [7 laws](../../tests/library/net/problem.lawspec) | Replace the embedded status or accept an unrecognized status | [1,859](../../tests/library/oracle/problem.go) |
 | SqlScan | [6 laws](../../tests/library/database/scan.lawspec) | Collapse empty text into NULL or accept a missing marker | [1,584](../../tests/library/oracle/scan.go) |
 | LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |

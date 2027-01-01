@@ -244,6 +244,12 @@ verify() {
         reject_mutation js 'A more specific exclusion wins over wildcards' \
             "${law[@]}" --bindings "$general"
         "$wvl" web MediaProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == ProblemRead ]]; then
+        local title="$work/problem-title.rs.wvl"
+        sed 's/!exact(o, "title", title)/false/' "$src" >"$title"
+        reject_mutation js 'The type and title must match the error status' \
+            "${law[@]}" --bindings "$title"
+        "$wvl" web ProblemReadProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == HttpProblem ]]; then
         local invalid="$work/invalid-problem.rs.wvl"
         sed 's/|| title == ""/|| false/' "$src" >"$invalid"
@@ -345,7 +351,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonObject|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonObject|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|ProblemRead|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -845,8 +851,8 @@ verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
 bash "$d/net/routes/check.sh" "$wvl" "$work"
-bash "$d/encoding/json_decoder/check.sh" "$wvl" "$work/router-live" "$work/replayed.ndjson"
-bash "$d/log/grant/check.sh" "$wvl" "$work/replayed.ndjson"
+bash "$d/encoding/json_decoder/check.sh" "$wvl" "$work/router-live" "$work/replayed.ndjson" "$work/replayed-typed.ndjson"
+bash "$d/log/grant/check.sh" "$wvl" "$work/replayed.ndjson" "$work/replayed-typed.ndjson"
 verify net local_route LocalRoute 's/b != 47/true/' \
     'Escaped separators cannot change a route boundary' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
@@ -879,6 +885,10 @@ verify net problem HttpProblem 's/JInt(code)/JInt(500)/' \
     'Status in the document matches the transport' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl
+verify net problem_read ProblemRead 's/Problem_status(Received_problem(r)) == transport/true/' \
+    'Transport mismatches expose no problem' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl \
+    stdlib/encoding/{byte_view,json_stream,json_object,json_write,json_marshal}.rs.wvl stdlib/net/problem.rs.wvl
 verify log record StructuredLog 's/Policy_maxBytes(p) - 1/Policy_maxBytes(p)/' \
     'The line feed consumes the last byte' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

@@ -1,0 +1,124 @@
+module ProblemRead
+
+import HttpProblem (
+    Problem,
+    statusText
+)
+import JsonObject (
+    ObjectIndex,
+    parseUnique,
+    issue,
+    count,
+    distinct,
+    has,
+    lookup,
+    signedInteger
+)
+import ByteView (
+    View
+)
+import JsonStream (
+    Integer,
+    isString,
+    textValue
+)
+
+export
+    Received,
+    fromIndex,
+    decode,
+    receive
+
+// Read only the about:blank profile produced by HttpProblem.prepare.
+// Unsupported extensions and unrecognized errors have no usable status.
+struct Received
+{
+    problem: Problem,
+    error: Text
+}
+
+fn failure(reason: Text) -> Received
+{
+    Received(Problem(0, ""), reason)
+}
+
+fn exact(o: ObjectIndex, key: Text, text: Text) -> Bool
+{
+    let s = lookup(o, key);
+    isString(s) && textValue(s) == text
+}
+
+fn description(o: ObjectIndex, code: Int) -> Received
+{
+    let token = lookup(o, "detail");
+    let detail = textValue(token);
+    if has(o, "detail")
+    {
+        if count(o) != 4 || !isString(token) || detail == ""
+            || byte_len(utf8(detail)) > 4096
+        {
+            failure("invalid problem detail")
+        }
+        else
+        {
+            Received(Problem(code, detail), "")
+        }
+    }
+    else
+    {
+        if count(o) == 3
+        {
+            Received(Problem(code, ""), "")
+        }
+        else
+        {
+            failure("unsupported problem member")
+        }
+    }
+}
+
+// For a document already indexed under the caller's input budget.
+// A last-wins index is accepted only if names were in fact unique.
+fn fromIndex(o: ObjectIndex) -> Received
+{
+    let status = signedInteger(o, "status");
+    let code = Integer_value(status);
+    let title = statusText(code);
+    if issue(o) != "" || count(o) != distinct(o) || Integer_error(status) != ""
+        || code < 400 || code > 599 || title == "" || !exact(o, "title", title)
+        || !exact(o, "type", "about:blank")
+    {
+        failure("invalid HTTP problem")
+    }
+    else
+    {
+        description(o, code)
+    }
+}
+
+fn decode(v: View) -> Received
+{
+    if View_length(v) > 32768
+    {
+        failure("problem body too large")
+    }
+    else
+    {
+        fromIndex(parseUnique(v, 4))
+    }
+}
+
+// For clients with access to the actual HTTP response status.
+fn receive(v: View, transport: Int) -> Received
+{
+    let r = decode(v);
+    if Received_error(r) != ""
+        || Problem_status(Received_problem(r)) == transport
+    {
+        r
+    }
+    else
+    {
+        failure("HTTP status mismatch")
+    }
+}
