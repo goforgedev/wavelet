@@ -24,7 +24,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link ten public package paths to
-the 14 modules exercised here. Each row covers specific operations.
+the 15 modules exercised here. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
 registry order. It records 34 scalar operations, 20 JS vector operations
@@ -73,6 +73,7 @@ byte strings are outside the portable Text interface.
 | [WordArithmetic](../../stdlib/math/words.rs.wvl) Sum, Carry, Diff, Borrow | [Go Add and Sub](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L749-L808) | Separate 32 and 64-bit results. Carry and borrow inputs must be zero or one. |
 | MulHigh, MulLow, Quotient, Rem | [Go wide products and division](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L966-L1158) | Return the requested half of a double-width product. Quotient requires the unsigned upper word below the divisor. Rem accepts any upper word and a nonzero divisor. |
 | [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
+| [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -195,6 +196,22 @@ is false. Backslashes and colons are ordinary scalars here. Filesystem
 access still needs a host grant and host-specific path checks. The
 lexical helper cannot detect symbolic links or approve file access.
 
+### Wildcard matching
+
+A star or question mark cannot consume a slash. An explicit character
+class can match one. Escaped operators and ranges follow Go path syntax.
+The matcher validates the entire pattern even after an early mismatch.
+
+`matches("*??", "🐢")` is true on Go 1.26.5. The star can skip two bytes
+and each following question mark consumes one continuation byte. Wavelet
+keeps track of that offset without slicing a scalar. For a search that
+must retry at scalar boundaries, use `matchesScalars`. It returns false
+on this example. The Go oracle checks both variants on ASCII names and
+patterns without stars, and checks the Go-compatible variant otherwise.
+The scanner splits long inputs into balanced subproblems. Retrying long
+fixed chunks after a star can still be quadratic. No filesystem access,
+path normalization or directory traversal occurs.
+
 ## Tests
 
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
@@ -237,6 +254,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
+| SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
 Float and slice Cap. Integer conversion has the fallback

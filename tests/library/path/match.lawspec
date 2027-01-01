@@ -1,0 +1,47 @@
+unit library.pathmatch
+
+valid of type Text -> Bool
+fits of type Text -> Text -> Bool
+scalar of type Text -> Text -> Bool
+slash of type Text -> Bool
+
+law "|Stars and question marks cannot consume a slash| is
+  definition:
+    not (fits "?" "/") and not (fits "*" "/") and fits "[/]" "/" and fits "[^a]"
+      "/"
+  end definition
+end law
+
+law "|A full segment needs no slash| is
+  definition:
+    for all (s of type Text) =>
+      fits "*" s = not (slash s) and scalar "***" s = not (slash s) and fits (
+        "a*/b") ("a" ++ s ++ "/b") = not (slash s)
+    end for all
+  end definition
+end law
+
+law "|Invalid syntax is detected after mismatches| is
+  definition:
+    for all (s of type Text) =>
+      not (valid "x/y/*[a-]") and not (fits "x/y/*[a-]" s) and not (valid "[")
+        and not (valid "\\")
+    end for all
+  end definition
+end law
+
+law "|A byte retry is distinct from a scalar retry| is
+  definition:
+    fits "*??" "🐢" and not (scalar "*??" "🐢") and not (fits "??" "🐢") and scalar
+      "?" "🐢"
+  end definition
+end law
+
+law "|Escaped operators match only the literal spelling| is
+  definition:
+    fits "\\*" "*" and not (fits "\\*" "x") and fits "[\\-]" "-" and fits
+      "\\[x\\]" "[x]"
+  end definition
+end law
+
+end unit

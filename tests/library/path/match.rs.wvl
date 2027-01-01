@@ -1,0 +1,31 @@
+module PatternChecks
+
+import SlashMatch (
+    validPattern,
+    matches,
+    matchesScalars
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    if validPattern("[a-ζ]*") && matches("[a-ζ]*", "αx")
+        && !matches("[a-ζ]*", "λx") && !validPattern("no/*/match[")
+        && !validPattern("no/*/[a-]") && matches("a*/b", "abc/b")
+        && !matches("a*/b", "a/x/b") && !matches("a?b", "a/b")
+        && matches("\\*\\?\\[", "*?[") && matches("[\\-]", "-")
+        && matches("[\\]]", "]") && matches("[^a]", "/")
+        && !matches("[z-a]", "a") && matches("*??", "🐢")
+        && !matchesScalars("*??", "🐢") && matches("*[�]", "🐢")
+        && !matches("*�", "🐢") && matchesScalars("a*?b", "a🐢b")
+        && !matchesScalars("??", "🐢")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

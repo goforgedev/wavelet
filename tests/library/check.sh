@@ -121,3 +121,5 @@ for entry in carryError borrowError quotientOverflow quotientZero narrowZero rem
 done
 verify encoding base64 Base64 's/strict && extra/false/' \
     'Strict mode checks unused bits' stdlib/text/search.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify path match SlashMatch 's/c != 47/true/' \
+    'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl

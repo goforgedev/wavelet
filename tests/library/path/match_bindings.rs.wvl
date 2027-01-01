@@ -1,0 +1,36 @@
+module Bindings
+
+import SlashMatch (
+    validPattern,
+    matches,
+    matchesScalars
+)
+import TextSearch (
+    contains
+)
+
+export
+    bind_valid,
+    bind_fits,
+    bind_scalar,
+    bind_slash
+
+fn bind_valid(p: Text) -> Bool
+{
+    validPattern(p)
+}
+
+fn bind_fits(p: Text, s: Text) -> Bool
+{
+    matches(p, s)
+}
+
+fn bind_scalar(p: Text, s: Text) -> Bool
+{
+    matchesScalars(p, s)
+}
+
+fn bind_slash(s: Text) -> Bool
+{
+    contains(s, "/")
+}

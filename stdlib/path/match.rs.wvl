@@ -1,0 +1,431 @@
+module SlashMatch
+
+import TextSearch (
+    index,
+    utf8Width
+)
+
+export
+    validPattern,
+    matches,
+    matchesScalars
+
+fn at(s: Text, i: Int) -> Int
+{
+    if i >= text_len(s) || i < 0
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(s, i))
+    }
+}
+
+fn unsigned(k: Int) -> Int
+{
+    if k < 0
+    {
+        0 - k
+    }
+    else
+    {
+        k
+    }
+}
+
+fn marked(k: Int, hit: Bool) -> Int
+{
+    if hit
+    {
+        k
+    }
+    else
+    {
+        0 - k
+    }
+}
+
+// The sign of the cursor carries the match bit. Zero is reserved for
+// malformed syntax. A backslash quotes a single scalar in a class.
+fn member(p: Text, i: Int) -> Int
+{
+    let a = at(p, i);
+    let j = if a == 92
+    {
+        i + 1
+    }
+    else
+    {
+        i
+    };
+    if a < 0 || a == 45 || a == 93 || j >= text_len(p)
+    {
+        -1
+    }
+    else
+    {
+        j
+    }
+}
+
+fn interval(p: Text, i: Int, c: Int) -> Int
+{
+    let a = member(p, i);
+    let b = if a >= 0 && at(p, a + 1) == 45
+    {
+        member(p, a + 2)
+    }
+    else
+    {
+        a
+    };
+    if b < 0
+    {
+        0
+    }
+    else
+    {
+        marked(b + 1, at(p, a) <= c && c <= at(p, b))
+    }
+}
+
+fn ranges(p: Text, i: Int, stop: Int, c: Int) -> Int
+{
+    let mid = i + (stop - i) / 2;
+    let head = if i + 1 >= stop || at(p, i) == 93
+    {
+        0
+    }
+    else
+    {
+        ranges(p, i, mid, c)
+    };
+    if i >= stop || at(p, i) == 93
+    {
+        0 - i
+    }
+    else
+    {
+        if i + 1 == stop
+        {
+            interval(p, i, c)
+        }
+        else
+        {
+            if head == 0
+            {
+                0
+            }
+            else
+            {
+                merge(head, ranges(p, unsigned(head), stop, c))
+            }
+        }
+    }
+}
+
+fn merge(a: Int, b: Int) -> Int
+{
+    marked(unsigned(b), a > 0 || b > 0)
+}
+
+fn bracket(p: Text, i: Int, c: Int) -> Int
+{
+    let invert = at(p, i + 1) == 94;
+    let start = if invert
+    {
+        i + 2
+    }
+    else
+    {
+        i + 1
+    };
+    let end = ranges(p, start, text_len(p), c);
+    let closeAt = unsigned(end);
+    if closeAt <= start || at(p, closeAt) != 93
+    {
+        0
+    }
+    else
+    {
+        marked(closeAt + 1,(end > 0) != invert)
+    }
+}
+
+// A Go wildcard retry can enter a UTF-8 continuation byte. Rune-aware
+// operators then see a replacement character. Literal bytes remain exact.
+fn term(p: Text, i: Int, c: Int) -> Int
+{
+    let a = at(p, i);
+    if a == 91
+    {
+        bracket(
+            p,
+            i,
+            if c == -2
+            {
+                65533
+            }
+            else
+            {
+                c
+            }
+        )
+    }
+    else
+    {
+        if a == 92
+        {
+            if i + 1 == text_len(p)
+            {
+                0
+            }
+            else
+            {
+                marked(i + 2, at(p, i + 1) == c)
+            }
+        }
+        else
+        {
+            marked(
+                i + 1,
+                if a == 63
+                {
+                    c != 47
+                }
+                else
+                {
+                    a == c
+                }
+            )
+        }
+    }
+}
+
+// Advance to a token boundary at or beyond stop. The modes walk all
+// terms, a fixed chunk, a run of stars, or whole star/chunk pairs.
+fn cursor(p: Text, i: Int, stop: Int, mode: Int) -> Int
+{
+    let star = at(p, i) == 42;
+    let mid = i + (stop - i) / 2;
+    if i <= -1 || i >= stop || (mode == 1 && star) || (mode == 2 && !star)
+    {
+        i
+    }
+    else
+    {
+        if i + 1 < stop
+        {
+            cursor(p, cursor(p, i, mid, mode), stop, mode)
+        }
+        else
+        {
+            if mode == 3
+            {
+                cursor(p, cursor(p, i, text_len(p), 2), text_len(p), 1)
+            }
+            else
+            {
+                checked(term(p, i, -1))
+            }
+        }
+    }
+}
+
+fn checked(t: Int) -> Int
+{
+    if t == 0
+    {
+        -1
+    }
+    else
+    {
+        unsigned(t)
+    }
+}
+
+fn validPattern(p: Text) -> Bool
+{
+    cursor(p, 0, text_len(p), 0) == text_len(p)
+}
+
+// Position 4*i denotes scalar i. The next three slots represent any
+// continuation bytes. No Text slice is ever made at a byte offset.
+fn matchFixed(p: Text, i: Int, stop: Int, s: Text, pos: Int) -> Int
+{
+    let mid = i + (stop - i) / 2;
+    let c = if pos % 4 == 0
+    {
+        at(s, pos / 4)
+    }
+    else
+    {
+        -2
+    };
+    if i >= stop || pos < 0
+    {
+        pos
+    }
+    else
+    {
+        if pos >= 4 * text_len(s)
+        {
+            -1
+        }
+        else
+        {
+            if i + 1 == stop
+            {
+                if term(p, i, c) <= 0
+                {
+                    -1
+                }
+                else
+                {
+                    if c == -2 && pos % 4 + 1 < utf8Width(at(s, pos / 4))
+                    {
+                        pos + 1
+                    }
+                    else
+                    {
+                        (pos / 4 + 1) * 4
+                    }
+                }
+            }
+            else
+            {
+                matchFixed(
+                    p,
+                    cursor(p, i, mid, 1),
+                    stop,
+                    s,
+                    matchFixed(p, i, mid, s, pos)
+                )
+            }
+        }
+    }
+}
+
+fn candidate(p: Text, s: Text, pos: Int, last: Bool, bytes: Bool) -> Int
+{
+    let active = pos % 4 == 0 || (bytes && pos % 4 < utf8Width(at(s, pos / 4)));
+    let end = if active
+    {
+        matchFixed(p, 0, text_len(p), s, pos)
+    }
+    else
+    {
+        -1
+    };
+    if last && end != 4 * text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        end
+    }
+}
+
+fn seek(p: Text, s: Text, i: Int, j: Int, last: Bool, bytes: Bool) -> Int
+{
+    let mid = i + (j - i) / 2;
+    let left = if i == j
+    {
+        candidate(p, s, i, last, bytes)
+    }
+    else
+    {
+        seek(p, s, i, mid, last, bytes)
+    };
+    if left >= 0 || i == j
+    {
+        left
+    }
+    else
+    {
+        seek(p, s, mid + 1, j, last, bytes)
+    }
+}
+
+fn applyChunk(p: Text, i: Int, s: Text, pos: Int, bytes: Bool) -> Int
+{
+    let start = cursor(p, i, text_len(p), 2);
+    let finish = cursor(p, start, text_len(p), 1);
+    let chunk = text_slice(p, start, finish);
+    let slash = if start == i
+    {
+        -1
+    }
+    else
+    {
+        index(text_slice(s, pos / 4, text_len(s)), "/")
+    };
+    let until = if slash < 0
+    {
+        4 * text_len(s)
+    }
+    else
+    {
+        4 * (pos / 4 + slash)
+    };
+    if start == i
+    {
+        matchFixed(chunk, 0, text_len(chunk), s, pos)
+    }
+    else
+    {
+        if start == finish
+        {
+            until
+        }
+        else
+        {
+            seek(chunk, s, pos, until, finish == text_len(p), bytes)
+        }
+    }
+}
+
+fn walk(p: Text, i: Int, stop: Int, s: Text, pos: Int, bytes: Bool) -> Int
+{
+    let mid = i + (stop - i) / 2;
+    if pos < 0 || i >= stop
+    {
+        pos
+    }
+    else
+    {
+        if i + 1 == stop
+        {
+            applyChunk(p, i, s, pos, bytes)
+        }
+        else
+        {
+            walk(
+                p,
+                cursor(p, i, mid, 3),
+                stop,
+                s,
+                walk(p, i, mid, s, pos, bytes),
+                bytes
+            )
+        }
+    }
+}
+
+fn matches(pattern: Text, name: Text) -> Bool
+{
+    validPattern(pattern)
+        && walk(pattern, 0, text_len(pattern), name, 0, true) == 4 * text_len(
+        name
+    )
+}
+
+fn matchesScalars(pattern: Text, name: Text) -> Bool
+{
+    validPattern(pattern)
+        && walk(pattern, 0, text_len(pattern), name, 0, false) == 4 * text_len(
+        name
+    )
+}
