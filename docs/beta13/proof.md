@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Eight private functions carry their contracts in the library itself.
+Ten functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -716,6 +716,8 @@ The normal project builds check them before running the callers.
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
 | [ByteView.appendByte](../../stdlib/encoding/byte_view.rs.wvl) | A 55-bit prefix and one octet fit in a nonnegative signed word | Both byte orders and both signs |
 | [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
+| [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
+| [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
@@ -723,9 +725,9 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all eight proofs.
+compiler, but cannot itself check all ten proofs.
 The parser, number grammar and complete path policy remain outside
-these eight claims. In particular, the archive reader treats slash as
+these ten claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -876,8 +878,8 @@ forming its positive magnitude.
 The internal reader requires a valid window for the full word and
 permits eight bytes only for signed reads. It validates the range at
 entry and passes backing byte offsets to the loop. Each step checks
-its prefix and byte. The signed conversion checks its inverse at
-runtime. The recursive offset, sign and length invariants remain
+its prefix and byte. The signed conversion now proves its inverse.
+The recursive offset, sign-selection and length invariants remain
 outside the static proof.
 
 The [byte order tests](../../tests/verify/words.sh) read all 65,536
@@ -886,7 +888,89 @@ position in longer words against zero and all-one backgrounds.
 The tests check both byte orders against JavaScript DataView
 encodings. Three mutations change an octet complement, omit the
 window check and break the final sign restoration. Each must trip
-a precondition or postcondition.
+a precondition or postcondition. The last mutation demotes the proof
+to a runtime assertion in scratch to exercise that failure separately.
+
+### Signed affine arithmetic
+
+The [affine checker](../../compiler/verify/affine.rs.wvl) handles a
+signed input with an optional Boolean parameter. It supports a
+single interval guard or combinations of literal tests, and a single
+conditional at the top of the body or claim. Each arm may compute
+with signed constants, addition, subtraction, negation and products
+by literal coefficients. The claim can compare the result with
+other affine expressions in the input and result. Comparisons admit
+equality and ordered inequalities, combined by conjunction. A
+disequality can be used in a branch guard, but endpoints cannot
+establish a general disequality across an interval.
+
+```rust
+fn restoreSign(acc: Int, negative: Bool) -> Int
+    requires { acc >= 0 }
+    proves {
+        if negative { result <= -1 && -1 - result == acc }
+        else { 0 <= result && result == acc }
+    }
+{
+    if negative { -1 - acc } else { acc }
+}
+```
+
+At the largest positive input the negative branch returns the
+machine minimum. This is also how the reader reaches the most
+negative signed word. A second consumer,
+[BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl),
+returns −1 for a negative length or one above 4,611,686,018,427,387,903.
+The checked doubling branch stays between zero and
+9,223,372,036,854,775,806 and equals the sum of two copies of the
+input.
+
+**Why endpoint checks suffice.** Each comparison in a guard
+compares the input with a signed literal, or tests the Boolean
+parameter. The compiler visits the two machine limits and each
+literal with its representable immediate neighbours, for both flag
+values when present. These include the endpoints of every interval
+with constant guard decisions. Within one such interval every
+intermediate arithmetic expression is affine. An affine expression
+takes its extrema at the endpoints, and so does the mathematical
+difference of two affine expressions. The compiler checks each
+operation for signed overflow before evaluating it and compares
+operands directly. An empty domain fails. The compiler limits the
+list to 32 points, including repeated guard literals. These checks
+leave the ordinary 256-case exhaustive checker unchanged.
+
+**Independent evidence.** The
+[second elaborator](../../compiler/kernel/affine.rs.wvl) constructs
+disjoint intervals and singleton cells at guard thresholds. It
+supports up to ten comparisons against literals across the guards.
+It uses a separate magnitude representation with a 31-bit low limb
+to evaluate every selected intermediate, including the absolute
+magnitude of the machine minimum. A high product beyond the signed
+domain is rejected before the limb multiplication. The generated
+closed proposition compares signed words by flipping the sign bit
+and comparing the remaining bits in unsigned order. The kernel
+reduces Boolean eliminators for the endpoint comparisons, cell order
+and result bounds. A changed inhabited interval cannot exchange
+receipts merely because the final answer stayed constant.
+
+The trusted source translation still includes recognizing the affine
+fragment, splitting at guards, covering intervals by endpoints and
+evaluating arithmetic. The kernel checks the resulting concrete
+proposition. It does not independently prove the endpoint theorem
+or the backend's integer implementation. Unsupported declarations
+may use an existing proof fragment or fail. Exhausting replay fuel
+always fails.
+
+```sh
+wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
+wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
+bash tests/verify/affine.sh wvl
+```
+
+The [affine gate](../../tests/verify/affine.sh) also checks large
+negative coefficients, intermediate overflow followed by algebraic
+cancellation, false claims at interior branch points, a moved guard
+and separate compiler and replay failures.
 
 ### UTF-8 continuation payloads
 
