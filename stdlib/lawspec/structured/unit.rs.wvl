@@ -698,7 +698,13 @@ fn signature(u: Scope, n: Text) -> Signature
 {
     let f = functionAt(Scope_functions(u), n, 0);
     if Signature_name(f) == ""
-        || (Scope_total(u) && prefix(Signature_target(f), "bind_"))
+        || (
+        Scope_total(u)
+            && (
+            prefix(Signature_target(f), "bind_")
+                || prefix(Signature_target(f), "model_workflow_")
+        )
+    )
     {
         functionAt(Scope_pending(u), n, 0)
     }
@@ -1530,6 +1536,9 @@ fn qualifiedFunction(u: Scope, c: Cursor) -> Signature
         Namespace_functionStart(ns)
     );
     if prefix(Signature_target(found), "bind_")
+        || (
+        Scope_total(u) && prefix(Signature_target(found), "model_workflow_")
+    )
     {
         Signature("", Fields_empty(), "", "")
     }

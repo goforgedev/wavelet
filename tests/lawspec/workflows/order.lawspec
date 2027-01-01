@@ -1,0 +1,120 @@
+unit example.ordering
+-- The first two ordering laws and workflow from domain_modeling.
+-- This fixture uses concrete carriers in place of constrained wrappers.
+
+type UnvalidatedOrder is a record {
+  id :: Text
+  quantity :: Int32
+}
+end type
+
+type ValidatedOrder is a record {
+  id :: Text
+  quantity :: Int32
+}
+end type
+
+type PricedOrder is a record {
+  id :: Text
+  quantity :: Int32
+  total :: Int64
+}
+end type
+
+type OrderError is one of | InvalidOrderId | InvalidQuantity | PriceTooHigh
+end type
+
+workflow placeOrder :: UnvalidatedOrder -> Either OrderError PricedOrder is
+  validateOrder :: UnvalidatedOrder -> Either OrderError ValidatedOrder
+  priceOrder :: ValidatedOrder -> Either OrderError PricedOrder
+end workflow
+-- An order is placed when it is valid and its total is at most 20000.
+
+law "|placing an order prices it| is
+  definition:
+    for all (input :: UnvalidatedOrder) =>
+      prelude.isRight (placeOrder input) = (first matching case of input:
+        when UnvalidatedOrder record {
+        id = id, quantity = quantity
+      } then prelude.length id > 0 && quantity >= 1 && quantity <= 800
+      end case)
+    end for all
+  end definition
+  example "|a hundred units|:
+    input = UnvalidatedOrder record {
+      id = "A-1", quantity = 100
+    }
+    expect prelude.isRight (placeOrder input) = true
+  end example
+  example "|the last quantity within the price limit|:
+    input = UnvalidatedOrder record {
+      id = "A-2", quantity = 800
+    }
+    expect prelude.isRight (placeOrder input) = true
+  end example
+  example "|the first quantity over the price limit|:
+    input = UnvalidatedOrder record {
+      id = "A-3", quantity = 801
+    }
+    expect prelude.isRight (placeOrder input) = false
+  end example
+end law
+
+law "|validation accepts exactly the valid orders| is
+  definition:
+    for all (input :: UnvalidatedOrder) =>
+      (first matching case of validateOrder input:
+        when Left e then false
+        when Right v then true
+      end case) = (first matching case of input:
+        when UnvalidatedOrder record {
+        id = id, quantity = quantity
+      } then prelude.length id > 0 && quantity >= 1 && quantity <= 1000
+      end case)
+    end for all
+  end definition
+  example "|the largest valid quantity is accepted|:
+    input = UnvalidatedOrder record {
+      id = "A-4", quantity = 1000
+    }
+    expect prelude.isRight (validateOrder input) = true
+  end example
+  example "|a quantity above the declared range is rejected|:
+    input = UnvalidatedOrder record {
+      id = "A-5", quantity = 1001
+    }
+    expect prelude.isRight (validateOrder input) = false
+  end example
+  example "|zero is not a unit quantity|:
+    input = UnvalidatedOrder record {
+      id = "A-6", quantity = 0
+    }
+    expect prelude.isRight (validateOrder input) = false
+  end example
+end law
+
+law "|validation errors keep their identity| is
+  definition:
+    placeOrder (UnvalidatedOrder record {
+    id = "", quantity = 1
+  }) = Left InvalidOrderId and placeOrder (UnvalidatedOrder record {
+    id = "", quantity = 0
+  }) = Left InvalidOrderId and placeOrder (UnvalidatedOrder record {
+    id = "X", quantity = 0
+  }) = Left InvalidQuantity
+  end definition
+end law
+
+law "|the valid order reaches pricing| is
+  definition:
+    placeOrder (UnvalidatedOrder record {
+    id = "X", quantity = 801
+  }) = Left PriceTooHigh and placeOrder (UnvalidatedOrder record {
+    id = "X", quantity = 800
+  }) = Right (PricedOrder record {
+    id = "X", quantity = 800, total = 20000
+  })
+  end definition
+end law
+
+end unit

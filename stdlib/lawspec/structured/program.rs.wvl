@@ -255,6 +255,16 @@ struct RowData
     values: Text
 }
 
+// A typed sequential workflow owns a chain of unary adapters. The
+// generated body calls each adapter exactly once on the path reaching it.
+// It is effectful just like the adapters and never a total model function.
+struct Sequence
+{
+    entry: Signature,
+    stages: Functions,
+    current: Text
+}
+
 // Both readers accept a leading function with ::. Only the older
 // scalar grammar requires a quoted law application in every definition.
 // Inspect code tokens so examples in comments and descriptions cannot
@@ -529,11 +539,22 @@ fn opaqueDeclaration(c: Cursor, s: State, d: TypeDef) -> Progress
 
 fn external(c: Cursor, s: State, n: Text) -> Progress
 {
+    if n == "workflow" && at(c, 1) != "::" && at(c, 1) != "of"
+    {
+        workflow(take(c, 1), s)
+    }
+    else
+    {
+        otherExternal(c, s, n)
+    }
+}
+
+fn otherExternal(c: Cursor, s: State, n: Text) -> Progress
+{
     if (
         n == "actor" || n == "supervisor" || n == "protocol" || n == "scenario"
-            || n == "workflow" || n == "mapping" || n == "property"
-            || n == "model" || n == "mailbox" || n == "harness"
-            || n == "resource"
+            || n == "mapping" || n == "property" || n == "model"
+            || n == "mailbox" || n == "harness" || n == "resource"
     ) && at(c, 1) != "::" && at(c, 1) != "of"
     {
         error(c, cat(n, " declarations currently support conversion only"))
@@ -5272,4 +5293,250 @@ fn listValue(s: Text, start: Int, end: Int, seed: Text, out: Text) -> Text
         seed,
         call("List_Int32_push", comma(out, cat("val", key)))
     )
+}
+
+fn workflow(c: Cursor, s: State) -> Progress
+{
+    let n = next(c);
+    let u = State_scope(s);
+    let input = readType(u, fieldType(checkedName(c)));
+    let resultAt = want(ReadType_rest(input), "->");
+    if hasName(u, n)
+    {
+        error(c, cat("duplicate declaration ", n))
+    }
+    else
+    {
+        if next(resultAt) == "Either" && at(resultAt, 1) == "_"
+        {
+            error(
+                resultAt,
+                "workflow declarations currently support conversion only with\
+| inferred error types"
+            )
+        }
+        else
+        {
+            workflowResult(s, n, ReadType_ty(input), readType(u, resultAt))
+        }
+    }
+}
+
+fn oneArgument(t: Text) -> Fields
+{
+    Fields_push(Fields_empty(), Field("arg1", t))
+}
+
+fn workflowResult(s: State, n: Text, t: Text, out: ReadType) -> Progress
+{
+    let c = want(ReadType_rest(out), "is");
+    let target = join(
+        "model_workflow_",
+        decimal(Units_len(State_previous(s))),
+        cat("_", n)
+    );
+    let entry = Signature(n, oneArgument(t), ReadType_ty(out), target);
+    if !ok(c)
+    {
+        error(c, "expected unary workflow type")
+    }
+    else
+    {
+        stages(c, s, Sequence(entry, Functions_empty(), t))
+    }
+}
+
+fn stages(c: Cursor, s: State, w: Sequence) -> Progress
+{
+    let pos = if next(c) == "then"
+    {
+        take(c, 1)
+    }
+    else
+    {
+        c
+    };
+    let n = next(pos);
+    if !ok(c)
+    {
+        error(c, "invalid workflow")
+    }
+    else
+    {
+        if next(c) == "end"
+        {
+            workflowDone(c, s, w)
+        }
+        else
+        {
+            if !name(n)
+                || !(
+                at(pos, 1) == "::"
+                    || (at(pos, 1) == "of" && at(pos, 2) == "type")
+            )
+            {
+                error(pos, cat("unsupported workflow stage or policy ", n))
+            }
+            else
+            {
+                if n == Signature_name(Sequence_entry(w))
+                    || hasName(State_scope(s), n)
+                {
+                    error(pos, cat("duplicate workflow step ", n))
+                }
+                else
+                {
+                    stageInput(
+                        s,
+                        w,
+                        n,
+                        readType(State_scope(s), fieldType(checkedName(pos)))
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn stageInput(s: State, w: Sequence, n: Text, input: ReadType) -> Progress
+{
+    let c = ReadType_rest(input);
+    if !ok(c) || ReadType_ty(input) != Sequence_current(w)
+    {
+        error(c, cat("wrong workflow input to ", n))
+    }
+    else
+    {
+        stageOutput(s, w, n, readType(State_scope(s), want(c, "->")))
+    }
+}
+
+fn stageOutput(s: State, w: Sequence, n: Text, out: ReadType) -> Progress
+{
+    let t = ReadType_ty(out);
+    let target = Signature_result(Sequence_entry(w));
+    let c = ReadType_rest(out);
+    let fallible = prefix(t, "Either_");
+    if !ok(c) || next(c) == "->"
+    {
+        error(c, "expected unary workflow step")
+    }
+    else
+    {
+        if fallible
+            && (!prefix(target, "Either_") || firstType(target) != firstType(t))
+        {
+            error(c, cat("incompatible workflow error from ", n))
+        }
+        else
+        {
+            cases(
+                register(s, n, oneArgument(Sequence_current(w)), out),
+                MoreDeclarations(rest, more), continueWorkflow(
+                    rest,
+                    more,
+                    w,
+                    n,
+                    successType(t)
+                ),
+                Completed(done), Completed(done)
+            )
+        }
+    }
+}
+
+fn successType(t: Text) -> Text
+{
+    if prefix(t, "Either_")
+    {
+        secondType(t)
+    }
+    else
+    {
+        t
+    }
+}
+
+fn continueWorkflow(c: Cursor, s: State, w: Sequence, n: Text, t: Text) ->
+    Progress
+{
+    let nextStep = signature(State_scope(s), n);
+    let chain = Functions_push(Sequence_stages(w), nextStep);
+    stages(c, s, Sequence(Sequence_entry(w), chain, t))
+}
+
+fn workflowDone(c: Cursor, s: State, w: Sequence) -> Progress
+{
+    let n = Sequence_entry(w);
+    let out = Signature_result(n);
+    let fs = Sequence_stages(w);
+    let rest = want(take(c, 1), "workflow");
+    if !ok(rest) || Functions_len(fs) == 0
+    {
+        error(rest, "expected a complete workflow with at least one step")
+    }
+    else
+    {
+        if Sequence_current(w) != successType(out)
+        {
+            error(c, "wrong final workflow result")
+        }
+        else
+        {
+            concreteModel(
+                s,
+                n,
+                Term(rest, out, composeSteps(fs, 0, out, local("arg1"))),
+                rest,
+                State_scope(s)
+            )
+        }
+    }
+}
+
+fn composeSteps(fs: Functions, i: Int, out: Text, x: Text) -> Text
+{
+    if i == Functions_len(fs)
+    {
+        if prefix(out, "Either_")
+        {
+            call(cat("Right_", out), x)
+        }
+        else
+        {
+            x
+        }
+    }
+    else
+    {
+        composeOne(fs, i, out, x, Functions_get(fs, i))
+    }
+}
+
+fn composeOne(fs: Functions, i: Int, out: Text, x: Text, f: Signature) -> Text
+{
+    let t = Signature_result(f);
+    let sent = call(Signature_target(f), x);
+    let failure = cat("failure", decimal(i));
+    let value = cat("step", decimal(i));
+    if prefix(t, "Either_")
+    {
+        join(
+            join("cases(", sent, ","),
+            join(
+                call(cat("Left_", t), failure),
+                ",",
+                call(cat("Left_", out), failure)
+            ),
+            join(
+                join(",", call(cat("Right_", t), value), ","),
+                composeSteps(fs, i + 1, out, value),
+                ")"
+            )
+        )
+    }
+    else
+    {
+        composeSteps(fs, i + 1, out, sent)
+    }
 }

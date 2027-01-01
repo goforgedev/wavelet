@@ -223,7 +223,13 @@ end unit
 end workflow
 '''
     whole = header + steps + trivial
-    unsupported(roundtrip('workflow', whole), 'workflow')
+    roundtrip('workflow', whole)
+    inferred = tmp / 'inferred.lawspec'
+    inferred.write_text(header + '''workflow submit :: Int32 -> Either _ Int32 is
+  stage :: Int32 -> Either Text Int32
+end workflow
+''' + trivial)
+    unsupported(inferred, 'workflow')
     for d in views:
         shown = tmp / ('workflow-' + d) / ('workflow' + suffix(d))
         for op in ('>>= right', '>>= check', '<$> project', '?? fallbackValue'):

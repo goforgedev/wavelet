@@ -1767,12 +1767,13 @@ fn setFunction(n: Text) -> Bool
 
 fn preludeName(n: Text) -> Bool
 {
-    setFunction(n) || spec_listTransform(n) || n == "contains"
-        || n == "sameItems" || n == "textOf" || n == "setOf" || n == "keyValOf"
-        || n == "insert" || n == "put" || n == "lookup" || n == "delete"
-        || n == "take" || n == "drop" || n == "foldLeft" || n == "fromMaybe"
-        || n == "rem" || n == "member" || n == "textContains" || n == "join"
-        || n == "at" || n == "length" || n == "isEmpty" || n == "concat"
+    n == "isLeft" || n == "isRight" || setFunction(n) || spec_listTransform(n)
+        || n == "contains" || n == "sameItems" || n == "textOf" || n == "setOf"
+        || n == "keyValOf" || n == "insert" || n == "put" || n == "lookup"
+        || n == "delete" || n == "take" || n == "drop" || n == "foldLeft"
+        || n == "fromMaybe" || n == "rem" || n == "member"
+        || n == "textContains" || n == "join" || n == "at" || n == "length"
+        || n == "isEmpty" || n == "concat"
 }
 
 fn definedLater(c: Cursor, n: Text) -> Bool
@@ -2427,7 +2428,12 @@ fn inspectCase(env: Context, c: Cursor, hint: Text) -> Term
                 }
                 else
                 {
-                    bad(pos, cat("unsupported case input ", Term_ty(x)))
+                    recordMatch(
+                        state,
+                        pos,
+                        Term_ty(x),
+                        kind(Context_unit(env), Term_ty(x))
+                    )
                 }
             }
             else
@@ -3771,6 +3777,46 @@ fn listItem(env: Context, t: Text, prior: Text, x: Term) -> Term
 fn preludeCall(env: Context, c: Cursor, hint: Text) -> Term
 {
     let n = next(c);
+    if n == "isLeft" || n == "isRight"
+    {
+        whichSide(n, atom(env, take(c, 1), ""))
+    }
+    else
+    {
+        ordinaryPrelude(env, c, hint, n)
+    }
+}
+
+fn whichSide(n: Text, x: Term) -> Term
+{
+    let t = Term_ty(x);
+    let tag = cat(
+        if n == "isLeft"
+        {
+            "Left_"
+        }
+        else
+        {
+            "Right_"
+        },
+        t
+    );
+    if !prefix(t, "Either_")
+    {
+        bad(Term_rest(x), cat(n, " requires Either"))
+    }
+    else
+    {
+        Term(
+            Term_rest(x),
+            "Bool",
+            join("cases(", Term_code(x), join(",", tag, "(_),true,_,false)"))
+        )
+    }
+}
+
+fn ordinaryPrelude(env: Context, c: Cursor, hint: Text, n: Text) -> Term
+{
     if n == "saturating"
     {
         saturation(hint, atom(env, take(c, 1), "Integer"))
@@ -5873,4 +5919,110 @@ fn setBody(worker: Text, n: Text, t: Text, merge: Bool) -> Text
     let step = call(worker, cat("xs,ys,i+1,", item));
     let begin = join("if i==", t, "_len(xs) { out } else { ");
     join(begin, step, " }")
+}
+
+// A complete, irrefutable record arm. Reuse the match helper so even
+// an effectful subject is evaluated once before its fields are projected.
+fn recordMatch(s: Cases, c: Cursor, t: Text, d: TypeDef) -> Term
+{
+    let env = Cases_env(s);
+    let head = want(
+        want(want(want(c, "when"), TypeDef_source(d)), "record"),
+        "{"
+    );
+    let initial = Pattern(
+        head,
+        env,
+        "",
+        0,
+        values(Context_locals(env), 0, ""),
+        "",
+        "",
+        "",
+        0,
+        ""
+    );
+    if TypeDef_shape(d) != "record"
+    {
+        bad(c, cat("unsupported case input ", t))
+    }
+    else
+    {
+        finishRecordMatch(
+            s,
+            patternFields(
+                initial,
+                t,
+                Names_empty(),
+                Fields_len(TypeDef_fields(d))
+            )
+        )
+    }
+}
+
+fn finishRecordMatch(s: Cases, p: Pattern) -> Term
+{
+    if ok(Pattern_rest(p))
+    {
+        matchHelper(s, hit(s, p))
+    }
+    else
+    {
+        bad(Pattern_rest(p), "invalid record pattern")
+    }
+}
+
+fn patternFields(p: Pattern, t: Text, seen: Names, left: Int) -> Pattern
+{
+    let c = Pattern_rest(p);
+    let n = next(c);
+    let u = Context_unit(Pattern_env(p));
+    let ty = fieldAt(u, t, n);
+    let pos = want(checkedName(c), "=");
+    let code = call(join(native(t), "_", n), "subject");
+    if !ok(c) || left == 0
+    {
+        with_Pattern_rest(p, want(c, "}"))
+    }
+    else
+    {
+        if ty == "" || contains(seen, n, 0) || !name(next(pos))
+            && next(pos) != "_"
+        {
+            with_Pattern_rest(
+                p,
+                fail(c, "expected a distinct record field and binder")
+            )
+        }
+        else
+        {
+            moreRecordFields(
+                captureValue(with_Pattern_rest(p, pos), ty, code),
+                t,
+                Names_push(seen, n),
+                left - 1
+            )
+        }
+    }
+}
+
+fn moreRecordFields(p: Pattern, t: Text, seen: Names, left: Int) -> Pattern
+{
+    let c = Pattern_rest(p);
+    patternFields(
+        with_Pattern_rest(
+            p,
+            if left > 0
+            {
+                want(c, ",")
+            }
+            else
+            {
+                c
+            }
+        ),
+        t,
+        seen,
+        left
+    )
 }

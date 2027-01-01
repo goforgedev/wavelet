@@ -1,0 +1,106 @@
+module Bindings
+
+export
+    Data_UnvalidatedOrder,
+    Data_ValidatedOrder,
+    Data_PricedOrder,
+    Data_OrderError,
+    bind_validateOrder,
+    bind_priceOrder,
+    Either_10_OrderError_ValidatedOrder,
+    Either_10_OrderError_PricedOrder
+
+struct Data_UnvalidatedOrder
+{
+    id: Text,
+    quantity: Int
+}
+
+struct Data_ValidatedOrder
+{
+    id: Text,
+    quantity: Int
+}
+
+struct Data_PricedOrder
+{
+    id: Text,
+    quantity: Int,
+    total: Int
+}
+
+enum Data_OrderError
+{
+    Tag_InvalidOrderId,
+    Tag_InvalidQuantity,
+    Tag_PriceTooHigh
+}
+
+enum Either_10_OrderError_ValidatedOrder
+{
+    Left_Either_10_OrderError_ValidatedOrder(value: Data_OrderError),
+    Right_Either_10_OrderError_ValidatedOrder(value: Data_ValidatedOrder)
+}
+
+enum Either_10_OrderError_PricedOrder
+{
+    Left_Either_10_OrderError_PricedOrder(value: Data_OrderError),
+    Right_Either_10_OrderError_PricedOrder(value: Data_PricedOrder)
+}
+
+fn bind_validateOrder(v_arg1: Data_UnvalidatedOrder) ->
+    Either_10_OrderError_ValidatedOrder
+{
+    implement_bind_validateOrder(v_arg1)
+}
+
+fn bind_priceOrder(v_arg1: Data_ValidatedOrder) ->
+    Either_10_OrderError_PricedOrder
+{
+    implement_bind_priceOrder(v_arg1)
+}
+
+fn implement_bind_validateOrder(x: Data_UnvalidatedOrder) ->
+    Either_10_OrderError_ValidatedOrder
+{
+    let id = Data_UnvalidatedOrder_id(x);
+    let q = Data_UnvalidatedOrder_quantity(x);
+    if id == ""
+    {
+        Left_Either_10_OrderError_ValidatedOrder(Tag_InvalidOrderId())
+    }
+    else
+    {
+        if q < 1 || q > 1000
+        {
+            Left_Either_10_OrderError_ValidatedOrder(Tag_InvalidQuantity())
+        }
+        else
+        {
+            Right_Either_10_OrderError_ValidatedOrder(
+                Data_ValidatedOrder(id, q)
+            )
+        }
+    }
+}
+
+fn implement_bind_priceOrder(x: Data_ValidatedOrder) ->
+    Either_10_OrderError_PricedOrder
+    requires
+    {
+        Data_ValidatedOrder_id(x) != "" && Data_ValidatedOrder_quantity(x) >= 1
+            && Data_ValidatedOrder_quantity(x) <= 1000
+    }
+{
+    let id = Data_ValidatedOrder_id(x);
+    let q = Data_ValidatedOrder_quantity(x);
+    let total = q * 25;
+    if total > 20000
+    {
+        Left_Either_10_OrderError_PricedOrder(Tag_PriceTooHigh())
+    }
+    else
+    {
+        Right_Either_10_OrderError_PricedOrder(Data_PricedOrder(id, q, total))
+    }
+}
