@@ -5,7 +5,7 @@ and print all eligible work. The graph retains the earlier Wavelet and
 Atlas nodes. A checked item records its stated scope. Each new stage
 links to executable evidence or the published artifact inventory. Public
 installation requires a separate registry check after a release is built.
-See the [beta.13 work and evidence](beta13.md), [beta.12 verification record](beta12.md) and
+See the [beta.13 release verification](beta13.md), [beta.12 verification record](beta12.md) and
 [release instructions](../release.md).
 
 See [current resource, type and proof checks](../guarantees.md) for the executable evidence and open dependencies.

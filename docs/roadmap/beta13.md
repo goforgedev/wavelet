@@ -1,4 +1,6 @@
-# Wavelet and LawSpec beta.13 development record
+# Wavelet and LawSpec 0.25.0-beta.13
+
+[Install the verified release](#publication) · [Source](https://github.com/goforgedev/wavelet/tree/v0.25.0-beta.13) · [Release files](https://github.com/goforgedev/wavelet/releases/tag/v0.25.0-beta.13)
 
 This record compares work since [beta.12](beta12.md) with the
 [combined feature review](reference/features.md). The comparisons identify
@@ -185,9 +187,10 @@ for a successful list comparison. The runtime tests also check contents.
 
 At Atlas commit `46f9f31c5`, all seven views of the 147-file
 `wavelet` directory built the [classic page directly](../../tests/convert/atlas.sh).
-Every page had SHA-256
+An earlier development build produced this SHA-256 in every view.
 `62112bc009200cbd0fe670410ff7a4784213979c20d9a83cf2c51e8b38b0094d`
-with esbuild 0.28.2 and the original camera dependency. All six alternate
+
+It used esbuild 0.28.2 and the original camera dependency. All six alternate
 trees converted back to identical Rust-style Wavelet sources. Using the
 prepared data snapshot, the Python-style build passed the Atlas reader,
 history and scroll checks in Chrome. These checks cover selected
@@ -246,7 +249,96 @@ x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication
 
-No beta.13 registry or release verification is recorded here yet. Check
-the [release procedure](../release.md) and the
-[public registry verifier](../../tools/npm/verify-public.sh) before
-recommending a version to another project.
+[Release source](https://github.com/goforgedev/wavelet/commit/b4c7451e20ef73313efaef16fa85346769be7133)
+passed [GitHub Actions](https://github.com/goforgedev/wavelet/actions/runs/53133121608) and the 30 groups of the acceptance run. These include 39 project
+checks, 56 target matrix outcomes, 126 adverse cases, nine separate
+artifact runs, 49 Wavelet and 64 LawSpec conversion pairs. The compiler
+was bootstrapped from the pinned beta.12 package. Two successive
+self-builds matched. The SHA-256 of the executable is
+
+`651e4e74651f7c09ba93b276713ccb58968dc49c637c463f611709c66b4a5de9`
+
+The [release assets](https://github.com/goforgedev/wavelet/releases/tag/v0.25.0-beta.13)
+matched all five local files after download. The two npm archives installed together
+from an empty offline cache. The installed CLI ran the 64 conversion
+pairs, compiler projects, two volume proofs, the Atlas law example and
+the Hegel list tests, including counterexample replay. There were 1,833
+identical files shared by the Wavelet npm and ZIP archives.
+
+### Install from the GitHub release
+
+Use Node 26 and npm in an empty directory. The following commands use
+the GitHub CLI to obtain the two matched archives. Public registry
+installation remains unverified in this record.
+
+```sh
+v=0.25.0-beta.13
+gh release download "v$v" --repo goforgedev/wavelet
+shasum -a 256 -c SHA256SUMS
+npm install --prefix "$PWD" --ignore-scripts --offline \
+  "./wavelet-$v.tgz" "./goforgedev-lawspec-$v.tgz"
+export PATH="$PWD/node_modules/.bin:$PATH"
+wvl --version
+lawspec --version
+wvl doctor --check
+lawspec project rules
+```
+
+### Library results from the tagged tree
+
+| Suite | Modules | Hegel laws | Comparisons with Go |
+| --- | ---: | ---: | ---: |
+| Archives | 8 | 63 | 28,720 |
+| Binary | 5 | 30 | 84,423 |
+| Scalar | 13 | 83 | 160,523 |
+| Service | 11 | 87 | 37,265 |
+| Streams | 8 | 45 | 66,736 |
+| Text | 14 | 82 | 290,354 |
+| All | 59 | 390 | 668,021 |
+
+Each module passed its standalone suite. The comparisons exercise
+specific inputs against Go. They exclude the additional live HTTP and
+grant trials. See [the library record](../beta13/library.md) for limits.
+
+### External checks
+
+The [reference probe](../../tools/parity/lawspec.py) against `7f8df819`
+accepted 286 of 424 paths and 164 of 253 distinct inputs. All individual
+results matched the final development baseline. This is syntax conversion
+evidence. A successful conversion alone says nothing about a law's truth.
+
+The final executable built all seven views of the 147 Atlas sources at
+`46f9f31c5914beb7cf05e77aa08f5f9e03f8c763`. The six reverse conversions
+matched the direct Rust-style sources, and all seven classic pages were
+byte-identical at 1,904,276 bytes. The SHA-256 was
+
+`28d433847038a0aede9ae9dc319ed268a3e7fe939aa1ef55ac604e75652f6419`
+
+Run the [page check](../../tests/convert/atlas.sh) from the directory
+containing the archived `wavelet/` folder. Pass `"$PWD/wavelet"` to the
+script and use esbuild 0.28.2. The relative path in the generated comment
+affects the digest. The earlier page also had different collection
+helpers and older ByteView and JsonStream code. These checks verify the
+build. They leave product-level parity with the original app open.
+
+At Atlas revision `4a292bae7638723d79b270a089f6af7c8931d823`, all
+141 specifications in `lawspec/frontend/laws` converted to Python, Rust,
+ML, Elixir, Lisp, Logo and the LawSpec-flavored view. Each of the seven
+restored directories matched the directly converted canonical directory.
+All 141 original file hashes were unchanged.
+
+For each entry, copy the named unit and its transitive imports into a
+separate directory. Run `lawspec check` and `lawspec generate --target
+wavelet` with that directory as `--units`. The 141 units have 620 direct
+imports. All 140 law-bearing entries checked and generated, with a
+contiguous function sequence matching each reported law count. Their
+14,271 case occurrences include repeated dependencies. The remaining
+unit, `atlas.exploration_model`, declares six handles. Checking it alone
+reported a missing law and generation reported no exportable model,
+type or law.
+
+For `atlas.map_app_region_events`, the installed CLI emitted 812 distinct
+binding names. All occurred in the generated scaffold, comprising 655
+adapters, 92 handles and 65 equality functions. This check measures
+generation. It does not supply those application implementations or
+execute the 317 cases.

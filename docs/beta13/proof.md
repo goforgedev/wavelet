@@ -437,9 +437,17 @@ The gate also replays unmodified models with `Text`, `Bool`, `Int32`,
 The source check fixes both reads at the same cursor on the correct
 operands. For nominal elements it requires a local two-argument
 Boolean comparison. Direct `Exact` and floating comparisons, nested
-lists and models requiring handle bindings retain their unannotated
-comparison paths. Independent replay of nominal types is limited to
-the element layouts described above.
+lists and models importing their layouts from `Bindings` retain
+unannotated comparisons. Independent replay of nominal types is
+limited to the element layouts described above.
+
+An external declaration anywhere in a unit can move all generated
+data into `Bindings`. The generator therefore waits until the unit
+is complete to select the contracts on equality, membership, `any`
+and `all`. The [segments example](../../tests/lawspec/examples/segments.lawspec)
+compares lists of imported records. The paired test runs that
+example, then adds a late external declaration to the application
+model and compares all four loop bodies byte for byte.
 
 ```sh
 bash tests/verify/paired.sh wvl
@@ -509,8 +517,8 @@ Out-of-range starting positions fail the runtime precondition.
 These obligations do not characterize every item of an arbitrary
 suffix or establish that the predicate terminates. The source match
 and the translation of signed bounds remain trusted. The generator
-limits these contracts to models without handles and eligible
-same-type, two-argument local predicates. Other signatures retain
+limits these contracts to model-owned data and eligible same-type,
+two-argument local predicates. Other signatures retain
 the unannotated path. Replay requires a supported element layout.
 
 ```sh

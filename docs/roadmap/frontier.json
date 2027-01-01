@@ -1680,7 +1680,9 @@
       "distributedPorts",
       "liveVersion",
       "liveRestart",
-      "replyPoll"
+      "replyPoll",
+      "beta13",
+      "registry13"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -3272,5 +3274,32 @@
     "done": true,
     "note": "Use the same annotation reader for guided sampling and type checking. Explicit harness choices override only the named fields.",
     "evidence": "tests/property/guards.sh checks byte-identical Hegel manifests for both spellings, then selects start explicitly while stop and focus retain their inferred bounds. The narrow offset law passed standalone at seed 42 and count 32."
+  },
+  {
+    "group": "Wavelet",
+    "key": "beta13",
+    "title": "Verify the paired beta.13 GitHub release",
+    "needs": [
+      "beta",
+      "drawSpelling",
+      "memberReads",
+      "partitionPreview",
+      "schemaRead",
+      "deliveryFrame"
+    ],
+    "done": true,
+    "note": "Bootstrap the tagged source, validate both archives and both npm packages, compare public downloads and test a clean installation.",
+    "evidence": "docs/roadmap/beta13.md records the executable checksum, conversion and target checks, linked artifacts and fresh installation. Physical Linux hardware and wider feature parity remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "registry13",
+    "title": "Verify the beta.13 packages on the public npm registry",
+    "needs": [
+      "beta13"
+    ],
+    "done": false,
+    "note": "Verify public versions, metadata, tarball identity and fresh installation with tools/npm/verify-public.sh after browser approval.",
+    "evidence": "The GitHub release was verified separately. The public registry requires its own receipt."
   }
 ]
