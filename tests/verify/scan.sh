@@ -9,19 +9,20 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 # Keep the actual signature and body. Isolate the helper because
 # ordinary bootstrap and independent replay use different module scopes.
 awk -f tests/verify/scan.awk stdlib/lawspec/dialects.rs.wvl > "$tmp/first.rs.wvl"
+awk -f tests/verify/ascii.awk compiler/interfaces/literals.rs.wvl > "$tmp/ascii.rs.wvl"
 "$wvl" compile ScanReceipt.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,vector}.rs.wvl \
     tests/verify/scan_receipt.rs.wvl -o "$tmp/check.cjs"
 cd "$tmp"
 kernel() {
     local got
-    got=$(node --stack-size=4000 check.cjs < "$1")
+    got=$({ printf "%s" "${3:-W}"; cat "$1"; } | node --stack-size=4000 check.cjs)
     test "$got" = "$2" || { echo "$1 replayed as $got, expected $2" >&2; exit 1; }
 }
 "$wvl" web LawDialects first.rs.wvl -o checked.mjs
 kernel first.rs.wvl 42
 refuse() {
-    if "$wvl" web LawDialects "$1" -o bad.mjs >log 2>&1; then
+    if "$wvl" web "${2:-LawDialects}" "$1" -o bad.mjs >log 2>&1; then
         echo "accepted $1" >&2; exit 1
     fi
     test ! -e bad.mjs
@@ -66,18 +67,54 @@ for name in byte_at byte_len; do
     grep -Fq 'expected function' log || { cat log; exit 1; }
     kernel "$name.rs.wvl" 1
 done
+# The compiler caller requests i+10 and can reach the end before
+# that limit. Neither upper bound can replace the other.
+"$wvl" web InterfaceLiterals ascii.rs.wvl -o ascii.mjs
+kernel ascii.rs.wvl 42 A
+rejectAscii() {
+    sed "$2" ascii.rs.wvl > "$1.rs.wvl"
+    refuse "$1.rs.wvl" InterfaceLiterals
+    kernel "$1.rs.wvl" 1 A
+}
+rejectAscii noinput 's/i >= byte_len(src) || //'
+rejectAscii noend 's/i >= limit || //'
+rejectAscii short 's/i >= byte_len(src)/i > byte_len(src)/'
+rejectAscii reordered 's/i >= byte_len(src) || byte_at(src, i) > 127/byte_at(src, i) > 127 || i >= byte_len(src)/'
+rejectAscii badinput 's/i <= byte_len(src)/i <= byte_len(src) + 1/'
+rejectAscii badlimit 's/i <= limit/i >= limit/'
+rejectAscii length 's/i >= byte_len(src)/i >= byte_len(utf8(""))/'
+rejectAscii outside 's/byte_at(src, i)/byte_at(src, i + 1)/'
+rejectAscii pastend 's/^        i$/        limit/'
+rejectAscii leap 's/i + 1/i + 2/'
+rejectAscii shifted 's/i + 1, limit/i + 1, limit + 1/'
+rejectAscii strictinput 's/result <= byte_len(src)/result < byte_len(src)/'
+rejectAscii strictend 's/result <= limit/result < limit/'
+rejectAscii looser 's/ \&\& result <= byte_len(src)//'
+rejectAscii vacuous 's/0 <= i/0 <= i \&\& i < 0/'
+# Run the actual broken functions after removing all contracts.
+for bad in noinput noend; do
+    sed '/^    requires$/,/^    }$/d;/^    proves$/,/^    }$/d' "$bad.rs.wvl" >"$bad-open.rs.wvl"
+    "$wvl" web InterfaceLiterals "$bad-open.rs.wvl" -o "$bad.mjs"
+done
 mkdir src
-cp first.rs.wvl endpoint.rs.wvl skip.rs.wvl src/
+cp first.rs.wvl endpoint.rs.wvl skip.rs.wvl ascii.rs.wvl noend.rs.wvl noinput.rs.wvl src/
 for view in rs py ml ex logo lisp law; do
     "$wvl" convert src --to "$view" -o "$view" >log
     "$wvl" web LawDialects "$view/first.$view.wvl" -o "$view.mjs"
     cmp checked.mjs "$view.mjs"
     refuse "$view/endpoint.$view.wvl"
     refuse "$view/skip.$view.wvl"
+    "$wvl" web InterfaceLiterals "$view/ascii.$view.wvl" -o "$view-ascii.mjs"
+    cmp ascii.mjs "$view-ascii.mjs"
+    refuse "$view/noend.$view.wvl" InterfaceLiterals
+    refuse "$view/noinput.$view.wvl" InterfaceLiterals
 done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import { first } from './checked.mjs'
+import { asciiEnd } from './ascii.mjs'
+import { asciiEnd as noEnd } from './noend.mjs'
+import { asciiEnd as noInput } from './noinput.mjs'
 let count=0
 function run(xs){
     const b=Uint8Array.from(xs)
@@ -96,4 +133,28 @@ for(const [i,end] of [[-1n,0n],[1n,0n],[0n,129n],[-(2n**63n),128n],[0n,2n**63n-1
     assert.throws(()=>first(b,i,end),/requires failed/)
 }
 console.log(count,'bounded byte windows passed')
+assert.equal(noEnd(b,0n,1n),128n)
+assert.throws(()=>noInput(b,0n,129n),/index/)
+let clipped=0
+const max=2n**63n-1n
+function ascii(xs){
+    const bytes=Uint8Array.from(xs)
+    for(let i=0;i<=bytes.length;i++){
+        const ends=[max,BigInt(i+10)]
+        for(let j=i;j<=bytes.length+1;j++) ends.push(BigInt(j))
+        for(const end of ends){
+            let expected=i
+            while(expected<end && expected<bytes.length && bytes[expected]<128) expected++
+            assert.equal(asciiEnd(bytes,BigInt(i),end),BigInt(expected))
+            clipped++
+        }
+    }
+    if(xs.length<4) for(const c of [0,65,127,128,255]) ascii([...xs,c])
+}
+ascii([])
+assert.equal(asciiEnd(b,0n,max),128n)
+for(const [i,end] of [[-1n,0n],[1n,0n],[0n,-1n],[129n,max],[max,max],[0n,-(2n**63n)]]){
+    assert.throws(()=>asciiEnd(b,i,end),/requires failed/)
+}
+console.log(clipped,'requested and input bounds passed, including oversize requests')
 JS

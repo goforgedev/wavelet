@@ -477,10 +477,52 @@ The source guard, arithmetic correspondence and abstraction of byte
 tests as arbitrary decisions are trusted. The receipt binds the
 ordered tested literals so a changed predicate requires a new receipt.
 The theorem establishes the bounds. The stopping byte remains an
-execution property. No general
-source `Fin` declaration, stack bound or arbitrary recursion rule is
-provided. A limit beyond the input, as permitted by the compiler's
-`asciiEnd` helper, requires a different guard.
+execution property. No general source `Fin` declaration, stack bound
+or arbitrary recursion rule is provided.
+
+### Scanning to the earlier of two limits
+
+The compiler's [escape reader](../../compiler/interfaces/literals.rs.wvl)
+calls `asciiEnd(src, i, i + 10)`. Its requested end can exceed the
+buffer length. The checked helper therefore bounds the starting cursor
+against both ends independently.
+
+```rust
+fn asciiEnd(src: Bytes, i: Int, limit: Int) -> Int
+    requires { 0 <= i && i <= limit && i <= byte_len(src) }
+    proves { i <= result && result <= limit && result <= byte_len(src) }
+{
+    if i >= limit || i >= byte_len(src) || byte_at(src, i) > 127
+    {
+        i
+    }
+    else
+    {
+        asciiEnd(src, i + 1, limit)
+    }
+}
+```
+
+The compiler checks that both bounds precede the byte read. The
+recursive branch is reachable only below both limits. Advancing by
+one therefore preserves both inequalities without signed overflow.
+The stopping threshold must be a byte literal.
+
+Replay binds two arbitrary naturals, `r = limit - i` and
+`b = byte_len(src) - i`. A kernel term computes their minimum by
+natural elimination, returning zero if either input is zero and
+consuming one successor from each otherwise. The previous endpoint
+proof is applied to the resulting length.
+
+```text
+(r : Nat) → (b : Nat) → Vec Bool (min r b) → Position (min r b)
+```
+
+The trusted translation relates the signed source guard to these
+two distances. It abstracts the threshold test to a sequence of
+decisions, binding the tested literal to the receipt. The theorem
+covers the helper with its stated guard. Caller arithmetic such as
+`i + 10` and subsequent escape decoding are outside the proof.
 
 ### Classifying signed byte reads
 
@@ -1024,6 +1066,17 @@ cover both bounds, byte identity, the guard order, a missing proof,
 shadowed primitives, false postconditions and invalid recursive calls.
 The seven views must agree on emitted bytes and reject an endpoint
 read or a two-byte step.
+
+The same gate checks the original `asciiEnd` body over 21,924
+windows, including requests ten bytes ahead and the largest signed
+integer. Six invalid calls cover negative or reversed intervals and
+a starting cursor beyond the input. Fifteen mutations exercise the
+two guards, postcondition, recursive call and byte read. Removing the
+requested-end guard from a contract-free copy returns 128 for a limit
+of 1 on 128 ASCII bytes. Removing the input guard instead attempts an
+out-of-range read at 128. Kernel tests exercise both orders of the
+minimum, equal and empty lengths, and reject vectors of the wrong
+length. All seven views must refuse either missing upper bound.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12

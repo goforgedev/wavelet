@@ -75,24 +75,83 @@ fn examples(f: Term) -> Bool needs { State }
     )
 }
 
+// The kernel must compute both orders of min and accept exactly
+// that many decisions. Checking only the function result would miss
+// an index that differed from the window size.
+fn clipped(f: Term) -> Bool needs { State }
+{
+    let nat = atom("Nat");
+    let bit = atom("Bool");
+    let z = atom("zero");
+    let n = one("succ", z);
+    let k = one("succ", n);
+    let single = three("Eq", nat, z, z);
+    let pair = two("sum", single, single);
+    let triple = two("sum", single, pair);
+    let done = two("refl", nat, z);
+    let nil = one("nil", bit);
+    let go = four("cons", bit, z, atom("true"), nil);
+    let both = four("cons", bit, n, atom("true"), go);
+    let a = ap(ap(f, k), n);
+    let b = ap(ap(f, n), k);
+    observe(ap(ap(ap(f, k), z), nil), done, single, pair)
+        && observe(ap(ap(ap(f, z), k), nil), done, single, pair)
+        && observe(ap(a, go), two("inr", pair, done), pair, triple)
+        && observe(ap(b, go), two("inr", pair, done), pair, triple)
+        && observe(
+        ap(ap(ap(f, k), k), both),
+        two("inr", triple, two("inr", pair, done)),
+        triple,
+        pair
+    ) && Answer_error(check(ap(a, both), pair, 500000)) != ""
+        && Answer_error(check(ap(b, both), pair, 500000)) != ""
+        && Answer_error(check(ap(a, nil), pair, 500000)) != ""
+}
+
 fn main() -> Int needs { Input, State }
 {
-    let src = read_source(buffer_new());
-    let r = certify(src, "LawDialects", "first", "Bytes");
-    let ok = recheck(r, src, "LawDialects", "first", "Bytes", 500000);
+    let raw = read_source(buffer_new());
+    let ascii = byte_at(raw, 0) == 65;
+    let src = byte_slice(raw, 1, byte_len(raw));
+    let owner = if ascii
+    {
+        "InterfaceLiterals"
+    }
+    else
+    {
+        "LawDialects"
+    };
+    let key = if ascii
+    {
+        "asciiEnd"
+    }
+    else
+    {
+        "first"
+    };
+    let r = certify(src, owner, key, "Bytes");
+    let ok = recheck(r, src, owner, key, "Bytes", 500000);
     if !ok && Receipt_trust(r) == "rejected"
     {
         1
     }
     else
     {
-        if ok && examples(Receipt_proof(r))
-            && !recheck(r, src, "LawDialects", "first", "Bytes", 4)
+        if ok && (
+            if ascii
+            {
+                clipped(Receipt_proof(r))
+            }
+            else
+            {
+                examples(Receipt_proof(r))
+            }
+        ) && !recheck(r, src, owner, key, "Bytes", 4)
             && !recheck(
             with_Receipt_claim(r, atom("Nat")),
             src,
-            "LawDialects",
-            "first",
+            owner,
+            key,
             "Bytes",
             500000
         )

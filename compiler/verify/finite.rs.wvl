@@ -2158,6 +2158,18 @@ fn sliceGuard(v: Vector, n: Node) -> Bool
 
 fn halfOpen(n: Node, src: Text, start: Text, stop: Text, length: Text) -> Bool
 {
+    intervalGuard(n, src, start, stop, length, stop)
+}
+
+fn intervalGuard(
+    n: Node,
+    src: Text,
+    start: Text,
+    stop: Text,
+    length: Text,
+    bound: Text
+) -> Bool
+{
     if pairOp(n, "and") && pairOp(operand(n, 0), "and")
         && pairOp(operand(n, 1), "<=")
     {
@@ -2167,7 +2179,7 @@ fn halfOpen(n: Node, src: Text, start: Text, stop: Text, length: Text) -> Bool
             && pairOp(operand(operand(n, 0), 1), "<=")
             && variableIs(operand(operand(operand(n, 0), 1), 0), start)
             && variableIs(operand(operand(operand(n, 0), 1), 1), stop)
-            && variableIs(operand(operand(n, 1), 0), stop)
+            && variableIs(operand(operand(n, 1), 0), bound)
             && unaryClause(operand(operand(n, 1), 1), "call")
             && Node_value(operand(operand(n, 1), 1)) == length
             && variableIs(operand(operand(operand(n, 1), 1), 0), src)
@@ -2604,14 +2616,61 @@ fn scanAgain(n: Node, name: Text, b: Text, i: Text, stop: Text) -> Bool
         && constantIs(operand(operand(n, 1), 1), "1")
 }
 
+// The requested end can be past the buffer. The starting cursor must
+// be in both closed intervals. Test both upper bounds before reading,
+// then advance only if strict inequality holds against both.
+fn scanEdge(n: Node, op: Text, b: Text, i: Text) -> Bool
+{
+    pairOp(n, op) && variableIs(operand(n, 0), i)
+        && unaryClause(operand(n, 1), "call")
+        && Node_value(operand(n, 1)) == "byte_len"
+        && variableIs(operand(operand(n, 1), 0), b)
+}
+
+fn scanStop(n: Node, b: Text, i: Text, stop: Text) -> Bool
+{
+    if pairOp(n, "or") && pairOp(operand(n, 0), "or")
+        && pairOp(operand(n, 1), ">")
+    {
+        pairOp(operand(operand(n, 0), 0), ">=")
+            && variableIs(operand(operand(operand(n, 0), 0), 0), i)
+            && variableIs(operand(operand(operand(n, 0), 0), 1), stop)
+            && scanEdge(operand(operand(n, 0), 1), ">=", b, i)
+            && byteCall(operand(operand(n, 1), 0), b, i)
+            && Node_tag(operand(operand(n, 1), 1)) == "literal"
+            && constant(operand(operand(n, 1), 1)) >= 0
+            && constant(operand(operand(n, 1), 1)) <= 255
+    }
+    else
+    {
+        false
+    }
+}
+
+fn scanBoth(n: Node, body: Node, b: Text, i: Text, stop: Text) -> Bool
+{
+    let claim = operand(operand(n, 5), 0);
+    intervalGuard(operand(operand(n, 4), 0), b, i, stop, "byte_len", i)
+        && pairOp(claim, "and") && scanPost(operand(claim, 0), i, stop)
+        && scanEdge(operand(claim, 1), "<=", b, "result")
+        && scanStop(operand(body, 0), b, i, stop)
+        && variableIs(operand(body, 1), i)
+        && scanAgain(operand(body, 2), Node_value(n), b, i, stop)
+}
+
 fn scanBody(n: Node, b: Text, i: Text, stop: Text) -> Bool
 {
     let body = operand(operand(n, 6), 0);
     b != i && b != stop && i != stop && Node_value(n) != i
-        && Node_value(n) != stop && Node_value(n) != b
-        && halfOpen(operand(operand(n, 4), 0), b, i, stop, "byte_len")
+        && Node_value(n) != stop && Node_value(n) != b && Node_tag(body) == "if"
+        && size(body) == 3
+        && (scanSingle(n, body, b, i, stop) || scanBoth(n, body, b, i, stop))
+}
+
+fn scanSingle(n: Node, body: Node, b: Text, i: Text, stop: Text) -> Bool
+{
+    halfOpen(operand(operand(n, 4), 0), b, i, stop, "byte_len")
         && scanPost(operand(operand(n, 5), 0), i, stop)
-        && Node_tag(body) == "if" && size(body) == 3
         && pairOp(operand(body, 0), "and")
         && pairOp(operand(operand(body, 0), 0), "<")
         && variableIs(operand(operand(operand(body, 0), 0), 0), i)

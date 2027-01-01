@@ -3001,9 +3001,39 @@ fn scanWitness() -> Derivation
     )
 }
 
-// Interpret the postcondition as the complete set of offsets in
-// [0,limit-i]. Take arbitrary decisions at the successive positions.
-// The Boolean on the head chooses between stopping and advancing.
+// Natural minimum, by induction on the requested length. At a
+// successor the inductive hypothesis computes min(k, _). Inspect
+// the input length: zero stops, a successor consumes a byte.
+fn smaller(requested: Term, available: Term) -> Term
+{
+    let nat = atom("Nat");
+    let z = atom("zero");
+    let f = pi_ty(nat, nat);
+    let more = lam(nat, lam(nat, successor(ap(variable(3), variable(1)))));
+    let rest = four("natElim", lam(nat, nat), z, more, variable(0));
+    let step = lam(nat, lam(f, lam(nat, rest)));
+    let lower = four("natElim", lam(nat, f), lam(nat, z), step, requested);
+    ap(lower, available)
+}
+
+fn clippedWitness() -> Derivation
+{
+    let nat = atom("Nat");
+    let n = smaller(variable(1), variable(0));
+    let width = smaller(variable(2), variable(1));
+    let scan = Derivation_proof(scanWitness());
+    let end = ap(ap(scan, width), variable(0));
+    quantify(
+        nat,
+        quantify(
+            nat,
+            quantify(family(bit(), n), derived(end, positions(width)))
+        )
+    )
+}
+
+// Check the source predicate separately from the endpoint theorem.
+// The ordered literals remain part of the receipt identity.
 fn byteValue(s: Text, i: Int, v: Int) -> Bool
 {
     if i == text_len(s)
@@ -3033,6 +3063,16 @@ fn listTests(left: Text, right: Text) -> Text
     }
 }
 
+fn readsCode(n: Node, src: Text, i: Text) -> Bool
+{
+    count(n) == 2 && Node_tag(arg(n, 0)) == "call"
+        && Node_value(arg(n, 0)) == "byte_at" && count(arg(n, 0)) == 2
+        && sameVar(arg(arg(n, 0), 0), src) && sameVar(arg(arg(n, 0), 1), i)
+        && Node_tag(arg(n, 1)) == "literal" && Node_value(arg(n, 1)) != ""
+        && text_len(Node_value(arg(n, 1))) <= 10
+        && byteValue(Node_value(arg(n, 1)), 0, 0)
+}
+
 fn scanTest(n: Node, src: Text, i: Text) -> Text
 {
     if count(n) == 2 && Node_tag(n) == "or"
@@ -3041,12 +3081,7 @@ fn scanTest(n: Node, src: Text, i: Text) -> Text
     }
     else
     {
-        if equals(n) && Node_tag(arg(n, 0)) == "call"
-            && Node_value(arg(n, 0)) == "byte_at" && count(arg(n, 0)) == 2
-            && sameVar(arg(arg(n, 0), 0), src) && sameVar(arg(arg(n, 0), 1), i)
-            && Node_tag(arg(n, 1)) == "literal"
-            && text_len(Node_value(arg(n, 1))) <= 10
-            && byteValue(Node_value(arg(n, 1)), 0, 0)
+        if equals(n) && readsCode(n, src, i)
         {
             Node_value(arg(n, 1))
         }
@@ -3063,19 +3098,23 @@ fn orderedNames(n: Node, x: Text, y: Text) -> Bool
         && sameVar(arg(n, 1), y)
 }
 
-fn scanGuard(n: Node, src: Text, i: Text, limit: Text) -> Bool
+fn scanUpper(n: Node, src: Text, position: Text) -> Bool
+{
+    count(n) == 2 && Node_tag(n) == "<=" && sameVar(arg(n, 0), position)
+        && count(arg(n, 1)) == 1 && Node_tag(arg(n, 1)) == "call"
+        && Node_value(arg(n, 1)) == "byte_len"
+        && sameVar(arg(arg(n, 1), 0), src)
+}
+
+fn scanGuard(n: Node, src: Text, i: Text, limit: Text, position: Text) -> Bool
 {
     count(n) == 2 && Node_tag(n) == "and" && count(arg(n, 0)) == 2
         && Node_tag(arg(n, 0)) == "and" && count(arg(arg(n, 0), 0)) == 2
         && Node_tag(arg(arg(n, 0), 0)) == "<="
         && exactZero(arg(arg(arg(n, 0), 0), 0))
         && sameVar(arg(arg(arg(n, 0), 0), 1), i)
-        && orderedNames(arg(arg(n, 0), 1), i, limit) && count(arg(n, 1)) == 2
-        && Node_tag(arg(n, 1)) == "<=" && sameVar(arg(arg(n, 1), 0), limit)
-        && count(arg(arg(n, 1), 1)) == 1
-        && Node_tag(arg(arg(n, 1), 1)) == "call"
-        && Node_value(arg(arg(n, 1), 1)) == "byte_len"
-        && sameVar(arg(arg(arg(n, 1), 1), 0), src)
+        && orderedNames(arg(arg(n, 0), 1), i, limit)
+        && scanUpper(arg(n, 1), src, position)
 }
 
 fn scanCall(n: Node, name: Text, src: Text, i: Text, limit: Text) -> Bool
@@ -3107,15 +3146,67 @@ fn scanned(key: Text) -> Derivation
     }
 }
 
+fn scanEnds(n: Node, src: Text, i: Text, limit: Text) -> Bool
+{
+    count(n) == 2 && Node_tag(n) == "or" && count(arg(n, 0)) == 2
+        && Node_tag(arg(n, 0)) == ">=" && sameVar(arg(arg(n, 0), 0), i)
+        && sameVar(arg(arg(n, 0), 1), limit) && Node_tag(arg(n, 1)) == ">="
+        && byteTest(arg(n, 1), src, i, false)
+}
+
+fn scanClipped(n: Node, body: Node, src: Text, i: Text, limit: Text) ->
+    Derivation
+{
+    let post = arg(arg(n, 5), 0);
+    let guard = arg(body, 0);
+    if scanGuard(arg(arg(n, 4), 0), src, i, limit, i) && count(post) == 2
+        && Node_tag(post) == "and" && scanClaim(arg(post, 0), i, limit)
+        && scanUpper(arg(post, 1), src, "result") && sameVar(arg(body, 1), i)
+        && scanCall(arg(body, 2), Node_value(n), src, i, limit)
+        && count(guard) == 2 && Node_tag(guard) == "or"
+        && scanEnds(arg(guard, 0), src, i, limit)
+        && Node_tag(arg(guard, 1)) == ">" && readsCode(arg(guard, 1), src, i)
+    {
+        with_Derivation_payload(
+            clippedWitness(),
+            text_concat("scan/min/gt/", Node_value(arg(arg(guard, 1), 1)))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn scanProof(n: Node, src: Text, i: Text, limit: Text) -> Derivation
 {
     let name = Node_value(n);
     let body = arg(arg(n, 6), 0);
     if src != i && src != limit && i != limit && byteBinder(src)
         && byteBinder(i) && byteBinder(limit) && name != src && name != i
-        && name != limit && scanGuard(arg(arg(n, 4), 0), src, i, limit)
-        && scanClaim(arg(arg(n, 5), 0), i, limit) && count(body) == 3
-        && Node_tag(body) == "if" && sameVar(arg(body, 2), i)
+        && name != limit && count(body) == 3 && Node_tag(body) == "if"
+    {
+        if Node_tag(arg(body, 0)) == "or"
+        {
+            scanClipped(n, body, src, i, limit)
+        }
+        else
+        {
+            scanDirect(n, body, src, i, limit)
+        }
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn scanDirect(n: Node, body: Node, src: Text, i: Text, limit: Text) ->
+    Derivation
+{
+    let name = Node_value(n);
+    if scanGuard(arg(arg(n, 4), 0), src, i, limit, limit)
+        && scanClaim(arg(arg(n, 5), 0), i, limit) && sameVar(arg(body, 2), i)
         && scanCall(arg(body, 1), name, src, i, limit)
         && count(arg(body, 0)) == 2 && Node_tag(arg(body, 0)) == "and"
         && count(arg(arg(body, 0), 0)) == 2
