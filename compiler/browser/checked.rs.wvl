@@ -46,7 +46,8 @@ struct Context
 fn runtime(fs: Files) -> Text
 {
     let a = join(
-        "const $wvChecked = (()=>{\n  const containers = new Map([",
+        "export let $wavelet;\nconst $wvChecked = (()=>{\n  const containers =\
+| new Map([",
         carriers(fs, 0, ""),
         "]);\n"
     );
@@ -97,7 +98,8 @@ fn runtime(fs: Files) -> Text
     );
     let q = cat(p, "    }}\n    throw TypeError('expected Wavelet '+t);\n \
 | }\n");
-    let r = cat(q, "  return (fn,args,result)=>{\n");
+    let wire = cat(q, dataRuntime(fs));
+    let r = cat(wire, "  return (fn,args,result)=>{\n");
     let s = cat(
         r,
         "    const signature=Object.freeze({args:Object.freeze(args),result});\\
@@ -594,4 +596,250 @@ fn selectUnit(fs: Files, name: Text, i: Int, out: Text, s: Source) -> Result
 fn checkedWeb(fs: Files, name: Text) -> Result
 {
     units(fs, name, 0, "")
+}
+
+// Include field and constructor names. A positional payload alone cannot
+// distinguish a reordered record, a renamed field or a new enum case.
+fn fieldNames(c: Context, n: Node, i: Int, out: Text) -> Text
+{
+    if i == shape(n)
+    {
+        out
+    }
+    else
+    {
+        nextField(c, n, i, out)
+    }
+}
+
+fn variants(c: Context, n: Node, i: Int, out: Text) -> Text
+{
+    if i == shape(n)
+    {
+        out
+    }
+    else
+    {
+        nextVariant(c, n, i, out)
+    }
+}
+
+fn layout(c: Context, n: Node) -> Text
+{
+    let kind = collection(n);
+    if kind != ""
+    {
+        containerLayout(c, n, kind)
+    }
+    else
+    {
+        if Node_tag(n) == "enum"
+        {
+            join("'enum',[", variants(c, n, 0, ""), "]")
+        }
+        else
+        {
+            join("'struct',[", fieldNames(c, n, 0, ""), "]")
+        }
+    }
+}
+
+fn schema(c: Context, i: Int, out: Text) -> Text
+{
+    let s = Context_src(c);
+    if i == declarations(s)
+    {
+        out
+    }
+    else
+    {
+        schema(c, i + 1, schemaItem(c, i, at(s, i), out))
+    }
+}
+
+fn schemaItem(c: Context, i: Int, n: Node, out: Text) -> Text
+{
+    if named(Context_src(c), Node_value(n), i)
+    {
+        schemaRow(c, n, out)
+    }
+    else
+    {
+        out
+    }
+}
+
+fn schemaRow(c: Context, n: Node, out: Text) -> Text
+{
+    let desc = layout(c, n);
+    let id = quote(qualify(Context_owner(c), Node_value(n)));
+    let row = join("[", id, join(",[", desc, "]]"));
+    if invalid(desc, 0)
+    {
+        out
+    }
+    else
+    {
+        append(out, row)
+    }
+}
+
+fn schemas(fs: Files, i: Int, out: Text) -> Text
+{
+    if i == Files_len(fs)
+    {
+        out
+    }
+    else
+    {
+        nextFile(fs, i, out)
+    }
+}
+
+fn nextField(c: Context, n: Node, i: Int, out: Text) -> Text
+{
+    let fieldName = quote(Node_value(child(n, i)));
+    let desc = append(fieldName, field(c, n, i));
+    fieldNames(c, n, i + 1, append(out, join("[", desc, "]")))
+}
+
+fn nextVariant(c: Context, n: Node, i: Int, out: Text) -> Text
+{
+    let item = child(n, i);
+    let fields = join("[", fieldNames(c, item, 0, ""), "]");
+    let desc = append(quote(Node_value(item)), fields);
+    variants(c, n, i + 1, append(out, join("[", desc, "]")))
+}
+
+fn containerLayout(c: Context, n: Node, kind: Text) -> Text
+{
+    let first = descriptor(c, Node_value(child(n, 1)));
+    let types = if kind == "Map"
+    {
+        append(first, descriptor(c, Node_value(child(n, 2))))
+    }
+    else
+    {
+        first
+    };
+    append(quote(kind), types)
+}
+
+fn nextFile(fs: Files, i: Int, out: Text) -> Text
+{
+    let s = Files_get(fs, i);
+    let c = Context(fs, s, unit_name(s), true);
+    schemas(fs, i + 1, schema(c, 0, out))
+}
+
+fn dataRuntime(fs: Files) -> Text
+{
+    let table = join("  const types=new Map([", schemas(fs, 0, ""), "]);\n");
+    cat(table, join(reflectData(), transferData(), dataApi()))
+}
+
+fn reflectData() -> Text
+{
+    let j0 = cat(
+        "",
+        "  function bad(){throw TypeError('invalid Wavelet data')}\n"
+    );
+    let j1 = cat(j0, "  function freeze(x){\n");
+    let j2 = cat(j1, "    if(Array.isArray(x))x.forEach(freeze)\n");
+    let j3 = cat(j2, "    return Object.freeze(x)\n");
+    let j4 = cat(j3, "  }\n");
+    let j5 = cat(j4, "  function describe(t){\n");
+    let j6 = cat(j5, "    const seen=new Map()\n");
+    let j7 = cat(j6, "    function visit(key){\n");
+    let j8 = cat(j7, "      if(seen.has(key))return\n");
+    let j9 = cat(
+        j8,
+        "      if(['Int','Char','Bool','Text','Unit'].includes(key))return\n"
+    );
+    let j10 = cat(j9, "      const s=types.get(key)\n");
+    let j11 = cat(j10, "      if(!s)bad()\n");
+    let j12 = cat(j11, "      seen.set(key,s)\n");
+    let j13 = cat(j12, "      const fields=fs=>fs.forEach(f=>visit(f[1]))\n");
+    let j14 = cat(j13, "      if(s[0]==='struct')fields(s[1])\n");
+    let j15 = cat(
+        j14,
+        "      else if(s[0]==='enum')s[1].forEach(v=>fields(v[1]))\n"
+    );
+    let j16 = cat(j15, "      else s.slice(1).forEach(visit)\n");
+    let j17 = cat(j16, "    }\n");
+    let j18 = cat(j17, "    visit(t)\n");
+    let j19 = cat(j18, "    return freeze([1,t,[...seen]])\n");
+    let j20 = cat(j19, "  }\n");
+    j20
+}
+
+fn transferData() -> Text
+{
+    let j0 = cat("", "  function value(t,x,read,d){\n");
+    let j1 = cat(j0, "    if(d>128)bad()\n");
+    let j2 = cat(j1, "    const recur=(k,y)=>value(k,y,read,d+1)\n");
+    let j3 = cat(j2, "    const s=types.get(t)\n");
+    let j4 = cat(j3, "    if(!s){\n");
+    let j5 = cat(j4, "      if(t!=='Int')return cross(t,x,false)\n");
+    let j6 = cat(j5, "      if(!read)return String(cross(t,x,false))\n");
+    let j7 = cat(j6, "      if(typeof x!=='string'||x.length>20||\n");
+    let j8 = cat(j7, "         !/^(0|-?[1-9][0-9]*)$/.test(x))bad()\n");
+    let j9 = cat(j8, "      return cross(t,BigInt(x),false)\n");
+    let j10 = cat(j9, "    }\n");
+    let j11 = cat(j10, "    const [kind,a,b]=s\n");
+    let j12 = cat(j11, "    if(!read&&(kind==='Map'||kind==='Set'))x=[...x]\n");
+    let j13 = cat(j12, "    if(!Array.isArray(x))bad()\n");
+    let j14 = cat(
+        j13,
+        "    if(kind==='Vec')return Object.freeze(x.map(y=>recur(a,y)))\n"
+    );
+    let j15 = cat(j14, "    if(kind==='Map'||kind==='Set'){\n");
+    let j16 = cat(j15, "      const entries=x.map(y=>{\n");
+    let j17 = cat(j16, "        if(kind==='Set')return recur(a,y)\n");
+    let j18 = cat(j17, "        if(!Array.isArray(y)||y.length!==2)bad()\n");
+    let j19 = cat(j18, "        return [recur(a,y[0]),recur(b,y[1])]\n");
+    let j20 = cat(j19, "      })\n");
+    let j21 = cat(j20, "      if(!read)return entries\n");
+    let j22 = cat(
+        j21,
+        "      const table=kind==='Set'?new Set(entries):new Map(entries)\n"
+    );
+    let j23 = cat(j22, "      if(table.size!==entries.length)bad()\n");
+    let j24 = cat(j23, "      return table\n");
+    let j25 = cat(j24, "    }\n");
+    let j26 = cat(j25, "    const i=x[0]\n");
+    let j27 = cat(j26, "    if(!Number.isSafeInteger(i)||i<0)bad()\n");
+    let j28 = cat(
+        j27,
+        "    const fields=kind==='enum'?a[i]?.[1]:i===0?a:null\n"
+    );
+    let j29 = cat(j28, "    if(!fields||x.length!==fields.length+1)bad()\n");
+    let j30 = cat(j29, "    const vs=fields.map((f,n)=>recur(f[1],x[n+1]))\n");
+    let j31 = cat(j30, "    return Object.freeze([i,...vs])\n");
+    let j32 = cat(j31, "  }\n");
+    j32
+}
+
+fn dataApi() -> Text
+{
+    let j0 = cat("", "  function encode(t,x){\n");
+    let j1 = cat(j0, "    const id=describe(t)\n");
+    let j2 = cat(
+        j1,
+        "    return JSON.stringify([id,value(t,cross(t,x,false),false,0)])\n"
+    );
+    let j3 = cat(j2, "  }\n");
+    let j4 = cat(j3, "  function decode(t,text){\n");
+    let j5 = cat(j4, "    const id=describe(t)\n");
+    let j6 = cat(j5, "    if(typeof text!=='string')bad()\n");
+    let j7 = cat(j6, "    const pair=JSON.parse(text)\n");
+    let j8 = cat(j7, "    if(!Array.isArray(pair)||pair.length!==2||\n");
+    let j9 = cat(
+        j8,
+        "       JSON.stringify(pair[0])!==JSON.stringify(id))bad()\n"
+    );
+    let j10 = cat(j9, "    return cross(t,value(t,pair[1],true,0),true)\n");
+    let j11 = cat(j10, "  }\n");
+    let j12 = cat(j11, "  $wavelet=Object.freeze({describe,encode,decode})\n");
+    j12
 }

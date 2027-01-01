@@ -13,6 +13,7 @@ for view in rs py ml ex law logo lisp; do
     "$wvl" web bundle --checked "$out/$view/"*."$view".wvl \
         -o "$out/$view.mjs"
     node tests/browser/checked/values.mjs "$out/$view.mjs"
+    node tests/browser/checked/transfer.mjs "$out/$view.mjs" "$out/rs.mjs"
 done
 cd "$out"
 "$wvl" web Catalog source/catalog.rs.wvl --checked -o catalog.mjs

@@ -202,7 +202,27 @@ A private weak map associates the handle with the underlying Wavelet
 value and its declaring module and type. Another import of the same
 artifact URL shares those handles. A separate instance or worker has its
 own table. A copied signature, object or array cannot recreate a handle.
-Use a separate wire format for messages that cross workers.
+Use the checked module's `$wavelet` methods to send data to a different
+worker or process. Both peers choose the expected type locally.
+
+```js
+import { $wavelet } from './shop.mjs'
+const schema = $wavelet.describe('Cart.Line')
+const text = $wavelet.encode('Cart.Line', line)
+// In the other process using its own checked module
+const received = $wavelet.decode('Cart.Line', text)
+console.log(Cart.quote(received))
+```
+
+The frozen descriptor includes the version, qualified root and reachable
+layouts in declaration order. Decoding checks the complete descriptor,
+field count, enum tags, collection entries, Unicode and signed integers.
+Integers use canonical decimal strings. Duplicate keys and nesting beyond
+128 levels fail. The receiving instance allocates fresh handles. Aliases
+and object identity do not survive a transfer. This API reflects supported
+public data only. A peer can construct any valid data, just as a local
+caller can. Check message size, authority and application invariants at
+the transport boundary. Never use a serialized record as proof of access.
 
 A public `Vec`, `Map` or `Set` declaration also exposes its checked
 operations. Use the constructors to create an empty collection and

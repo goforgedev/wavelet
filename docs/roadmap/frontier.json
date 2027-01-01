@@ -2413,9 +2413,9 @@
       "typedWire",
       "checkedWeb"
     ],
-    "done": false,
+    "done": true,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
-    "evidence": "Int, Bool and Char traverse Wasm and OTP. Linked public JavaScript APIs preserve nominal records, variants, vectors, sets and maps within one module instance. Cross-process structured identity and general reflection remain open.",
+    "evidence": "tests/browser/checked/check.sh passes all seven views. Independent processes validate reachable type layouts before constructing records, variants and collections. Cross-module calls, wrong brands, malformed frames, width and Unicode failures tested. tests/targets/live/check.sh passes BEAM and Wasm scalar calls. Reflection covers checked public data. Handles are local to a process.",
     "start": [
       "tests/browser/checked/check.sh",
       "tests/targets/live/check.sh"
