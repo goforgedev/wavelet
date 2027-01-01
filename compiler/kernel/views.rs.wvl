@@ -17,24 +17,38 @@ import Formatter (
 export
     proofSource
 
-// Never issue evidence for a Unicode replacement of malformed input.
-fn encoded(src: Bytes, i: Int) -> Bool
+// Stop at the first scalar boundary at or beyond the requested byte.
+// If a split lands inside a scalar the left scan consumes the whole
+// scalar. Its successor starts there, never on a continuation byte.
+// A negative cursor propagates malformed input through every split.
+fn encodedEnd(src: Bytes, i: Int, stop: Int) -> Int
 {
-    let n = width(src, i);
-    if i == byte_len(src)
+    if i < 0 || i >= stop
     {
-        true
+        i
     }
     else
     {
-        if n > 0
+        if stop - i > 64
         {
-            encoded(src, i + n)
+            encodedEnd(src, encodedEnd(src, i, i + (stop - i) / 2), stop)
         }
         else
         {
-            false
+            checkedWidth(src, i, stop, width(src, i))
         }
+    }
+}
+
+fn checkedWidth(src: Bytes, i: Int, stop: Int, n: Int) -> Int
+{
+    if n > 0 && n <= byte_len(src) - i
+    {
+        encodedEnd(src, i + n, stop)
+    }
+    else
+    {
+        -1
     }
 }
 
@@ -78,7 +92,7 @@ fn converted(input: Text, view: Text) -> Bytes needs { State }
 // Never fall back to parsing a rejected view as another syntax.
 fn proofSource(src: Bytes, view: Text) -> Bytes needs { State }
 {
-    if supported(view) && encoded(src, 0)
+    if supported(view) && encodedEnd(src, 0, byte_len(src)) == byte_len(src)
     {
         translate(decode_utf8(src), view)
     }

@@ -184,6 +184,38 @@ check() {
     result=$(node --stack-size=4000 check.cjs --grants allow.json)
     test "$result" = "$4" || { echo "view $2 source $3 got $result expected $4" >&2; exit 1; }
 }
+# A real library module can exceed the JS recursion limit. Force an
+# exact midpoint inside a scalar in a comment, then corrupt either
+# side and the final byte. No malformed source may acquire evidence.
+node --input-type=module <<'JS'
+import fs from 'node:fs'
+const source=Buffer.alloc(65536,32)
+const flag=fs.readFileSync('src/flag.rs.wvl')
+flag.copy(source)
+for(let i=512;i<source.length;i+=64){
+    source.write('//',i)
+    source[i+63]=10
+}
+const mid=source.length/2
+source.write('🐢π日',mid-1)
+fs.writeFileSync('large',source)
+for(const [name,pos,bytes] of [
+    ['overlong',1026,[192,128]],
+    ['surrogate',mid+3,[237,160,128]],
+    ['continuation',mid,[192]],
+    ['outofrange',mid-1,[244,144,128,128]],
+    ['truncated',source.length-1,[225]]
+]){
+    const invalid=Buffer.from(source)
+    invalid.set(bytes,pos)
+    fs.writeFileSync(name,invalid)
+}
+JS
+check B rs large 42
+for input in overlong surrogate continuation outofrange truncated; do
+    check B rs "$input" 1
+done
+echo 'Checked a 64 KiB module across a split scalar and five invalid UTF-8 controls'
 for view in rs py ml ex lisp law logo; do
     "$wvl" convert src --to "$view" -o "$view" >log
     check B "$view" "$view/flag.$view.wvl" 42
