@@ -1,0 +1,68 @@
+module DeadlineTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Claim,
+    Claims,
+    modelQueue,
+    assign,
+    generation,
+    observeDeadline
+)
+
+export
+    main,
+    missing
+
+fn main() -> Int
+{
+    let owner = modelQueue(11, 2, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 1);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let q = State_queue(active);
+    let xs = Queue_claims(q);
+    let ids = Claims_put(xs, 1, Claim(generation(t), 41, 11));
+    let next = with_Queue_claims(q, ids);
+    let ready = with_State_queue(active, next);
+    let ticking = observeDeadline(ready, 1, 40);
+    let early = invoke(ticking, Resume());
+    let a = State_last(early);
+    let qa = State_queue(early);
+    let ma = Queue_claims(qa);
+    let ca = Claims_get(ma, 1);
+    let rollback = observeDeadline(early, 1, 39);
+    let late = invoke(rollback, Resume());
+    let b = State_last(late);
+    let qb = State_queue(late);
+    let mb = Queue_claims(qb);
+    let cb = Claims_get(mb, 1);
+    let before = Claims_get(ids, 1);
+    if Report_status(a) == "pending" && Report_status(b) == "expired"
+        && Report_held(b) == 1 && !Report_stopped(b)
+        && Claim_observed(before) == 11 && Claim_observed(ca) == 40
+        && Claim_observed(cb) == 41 && Claim_deadline(cb) == 41
+        && Claim_generation(cb) == generation(t)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn missing() -> Int
+{
+    let owner = modelQueue(11, 2, 2);
+    let s = invoke(owner, Resume());
+    let ticking = observeDeadline(s, 1, 40);
+    let after = invoke(ticking, Resume());
+    Report_held(State_last(after))
+}

@@ -3015,7 +3015,14 @@ fn finishWrite(
     }
     else
     {
-        lower_expr(env, operand_at(n, 2), b)
+        if rowWrite(env, n)
+        {
+            writeRow(env, operand_at(n, 2), b)
+        }
+        else
+        {
+            lower_expr(env, operand_at(n, 2), b)
+        }
     };
     let fields = operandsSince(
         State_code(value),
@@ -3060,6 +3067,79 @@ fn finishWrite(
     else
     {
         s
+    }
+}
+
+// A row update with two already evaluated variable operands can
+// emit the original fields and one replacement directly. No extra
+// binding may intervene between a history key and its field roots.
+fn rowWrite(env: Plan, x: Node) -> Bool
+{
+    Node_tag(x) == "call" && arity(x) == 3 && stampOperation(env, x) == "put"
+        && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+        && simpleReplacement(env, operand_at(x, 2))
+        && integerRow(env, operand_at(x, 2))
+}
+
+fn integerRow(env: Plan, x: Node) -> Bool
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(x));
+    let fields = productFields(Plan_records(env), result_type(sig));
+    Names_len(fields) > 0 && intLanes(fields, 0)
+        && Ty_name(Args_get(Ty_args(sig), 1)) == "Int"
+        && selector(env, x) < Names_len(fields)
+}
+
+fn intLanes(fields: Names, i: Int) -> Bool
+{
+    i == Names_len(fields)
+        || (Names_get(fields, i) == "Int" && intLanes(fields, i + 1))
+}
+
+fn writeRow(env: Plan, x: Node, s: State) -> State
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(x));
+    let fields = productFields(Plan_records(env), result_type(sig));
+    let base = Node_value(operand_at(x, 0));
+    let value = scalarLocal(env, Node_value(operand_at(x, 1)));
+    writeFields(
+        advance(s, 3),
+        base,
+        value,
+        selector(env, x),
+        Names_len(fields),
+        0
+    )
+}
+
+fn writeFields(s: State, base: Text, value: Text, at: Int, count: Int, i: Int)
+    -> State
+{
+    if i == count
+    {
+        s
+    }
+    else
+    {
+        writeFields(
+            stampVar(
+                s,
+                if i == at
+                {
+                    value
+                }
+                else
+                {
+                    lane(base, i)
+                }
+            ),
+            base,
+            value,
+            at,
+            count,
+            i + 1
+        )
     }
 }
 
@@ -5064,8 +5144,10 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let out = result_type(sig);
-    (Args_len(args) == 2 || vectorTransition(r, args) || boolTransition(args))
-        && arity(n) >= Args_len(args) + 4 && arity(n) <= 16
+    (
+        Args_len(args) == 2 || vectorTransition(r, args)
+            || controlTransition(args)
+    ) && arity(n) >= Args_len(args) + 4 && arity(n) <= 16
         && Names_len(Ty_needs(sig)) == 0
         && Node_tag(operand_at(n, Args_len(args))) == "result"
         && Node_tag(operand_at(n, arity(n) - 1)) == "body"
@@ -5080,18 +5162,21 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
                 && Ty_name(Args_get(args, 1)) == "Int"
         )
             || (
-            (Args_len(args) == 2 || boolTransition(args))
+            (Args_len(args) == 2 || controlTransition(args))
                 && receiptType(r, Args_get(args, 1))
                 && !Ty_once(Args_get(args, 1)) && plainInputs(r, args, 1)
         )
     ) && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
 }
 
-fn boolTransition(args: Args) -> Bool
+fn controlTransition(args: Args) -> Bool
 {
     Args_len(args) == 3 && Ty_kind(Args_get(args, 0)) == "name"
         && Ty_kind(Args_get(args, 2)) == "name"
-        && Ty_name(Args_get(args, 2)) == "Bool"
+        && (
+        Ty_name(Args_get(args, 2)) == "Bool"
+            || Ty_name(Args_get(args, 2)) == "Int"
+    )
 }
 
 fn vectorTransition(r: Records, args: Args) -> Bool
@@ -5245,25 +5330,47 @@ fn priorChange(env: Plan, n: Node, x: Node) -> Bool
 
 fn localWrite(env: Plan, n: Node, x: Node) -> Bool
 {
-    arity(x) == 3 && stampOperation(env, x) == "put" && directWrite(env, n, x)
+    arity(x) == 3 && stampOperation(env, x) == "put"
+        && (directWrite(env, n, x) || rowWrite(env, x))
 }
 
 fn checkedElement(env: Plan, x: Node) -> Bool
 {
     arity(x) == 2 && stampOperation(env, x) == "get"
         && Node_tag(operand_at(x, 0)) == "var"
-        && Node_tag(operand_at(x, 1)) == "literal"
-        && Names_len(
-        localFields(
-            Plan_records(env),
-            Args_get(
-                Ty_args(
-                    Globals_get(World_globals(Plan_world(env)), Node_value(x))
-                ),
-                0
-            )
+        && (
+        (
+            Node_tag(operand_at(x, 1)) == "var"
+                && Names_len(
+                productFields(
+                    Plan_records(env),
+                    result_type(
+                        Globals_get(
+                            World_globals(Plan_world(env)),
+                            Node_value(x)
+                        )
+                    )
+                )
+            ) > 0
         )
-    ) == 2
+            || (
+            Node_tag(operand_at(x, 1)) == "literal"
+                && Names_len(
+                localFields(
+                    Plan_records(env),
+                    Args_get(
+                        Ty_args(
+                            Globals_get(
+                                World_globals(Plan_world(env)),
+                                Node_value(x)
+                            )
+                        ),
+                        0
+                    )
+                )
+            ) == 2
+        )
+    )
 }
 
 fn nestedReplacement(env: Plan, x: Node) -> Bool
@@ -5498,7 +5605,10 @@ fn leafInputs(env: Plan, n: Node, base: Node, value: Node) -> Int
     else
     {
         if (Node_tag(base) == "var" || transitionVector(env, n, base))
-            && (Node_tag(value) == "var" || Node_tag(value) == "literal")
+            && (
+            Node_tag(value) == "var" || Node_tag(value) == "literal"
+                || localDecision(env, value)
+        )
         {
             0
         }

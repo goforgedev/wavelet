@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts 52 of the 61 slices. The unchanged module
+Wasm now accepts at least 53 of the 61 slices. The unchanged module
 first fails at `ResourcePool.delegate` with an invalid H19 block.
 
 | Group | Accepted functions |
@@ -462,7 +462,7 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
-| Claim readers | `claimed`, `timedOut` |
+| Claim readers | `claimed`, `timedOut`, `observeDeadline` |
 | Returning a slot | `quarantine`, `give` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
@@ -554,6 +554,13 @@ exercise exact deadline, clock rollback, unhealthy completion, and
 two immutable snapshots with different deadlines. A changed projected
 field changes the answer. Scalar lowering refuses a guard whose key
 differs from its lookup.
+
+[Observation](../../tests/resources/portable/watch.rs.wvl) updates
+one integer field on a previously checked row. Its variable operands
+are already evaluated. The pending and expired reports keep the lease
+held, including after a backwards clock sample. The older snapshot
+keeps the prior observation. A different destination field changes the
+answer and an absent claim traps before mutation.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 settlement and the full ownership API still require more

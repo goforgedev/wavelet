@@ -435,6 +435,7 @@ source "$base/closequeue.sh"
 source "$base/retire.sh"
 source "$base/give.sh"
 source "$base/claimview.sh"
+source "$base/watch.sh"
 for target do
     request_probes
     status_probes
@@ -472,6 +473,7 @@ for target do
     retire_probes
     give_probes
     view_probes
+    watch_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42
