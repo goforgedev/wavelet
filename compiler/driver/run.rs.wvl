@@ -122,7 +122,7 @@ fn sourcePath(s: Text) -> Bool
 }
 
 // Both source profiles accept the default target or explicit JavaScript.
-// Additional targets and runtime arguments use the reference runner.
+// The target transport separates program values before source discovery.
 fn options(args: Names, i: Int, o: Options) -> Options
 {
     if i >= Names_len(args)

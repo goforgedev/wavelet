@@ -1,5 +1,9 @@
 module TargetCompiler
 
+import RunArguments (
+    Prepared,
+    applyValues
+)
 import GoBindings (
     Plan,
     emptyPlan,
@@ -101,6 +105,7 @@ export
     Product,
     compileTo,
     compileSources,
+    runValues,
     compile
 
 struct Product
@@ -155,8 +160,28 @@ fn emitProgram(t: Text, entry: Text, fs: Procedures, i: Int, bindings: Plan) ->
     }
 }
 
-fn compileGraph(rt: Runtime, t: Text, p: Inputs, g: Graph, bindings: Plan) ->
-    Product needs { State }
+fn compileGraph(
+    values: Names,
+    rt: Runtime,
+    t: Text,
+    p: Inputs,
+    g: Graph,
+    bindings: Plan
+) -> Product needs { State }
+{
+    let invocation = applyValues(g, Inputs_entry(p), values);
+    let entry = Prepared_entry(invocation);
+    called(
+        rt,
+        t,
+        with_Inputs_entry(p, entry),
+        Prepared_graph(invocation),
+        bindings
+    )
+}
+
+fn called(rt: Runtime, t: Text, p: Inputs, g: Graph, bindings: Plan) -> Product
+    needs { State }
 {
     let entry = Inputs_entry(p);
     if Graph_error(g) != ""
@@ -187,6 +212,7 @@ fn snapshot(paths: Names, readSource: ReadSource, i: Int, out: Blobs) -> Blobs
 }
 
 fn resolve(
+    values: Names,
     rt: Runtime,
     t: Text,
     args: Names,
@@ -196,11 +222,11 @@ fn resolve(
 {
     if Names_get(args, 0) == "exec"
     {
-        named(rt, t, args, readSource)
+        named(values, rt, t, args, readSource)
     }
     else
     {
-        flat(rt, t, args, readSource, siblings)
+        flat(values, rt, t, args, readSource, siblings)
     }
 }
 
@@ -524,6 +550,7 @@ fn namedProduct(
 }
 
 fn structured(
+    values: Names,
     rt: Runtime,
     t: Text,
     req: Request,
@@ -539,10 +566,11 @@ fn structured(
         "",
         ""
     );
-    normalizedTarget(rt, t, moduleViews(p))
+    normalizedTarget(values, rt, t, moduleViews(p))
 }
 
-fn normalizedTarget(rt: Runtime, t: Text, p: Inputs) -> Product needs { State }
+fn normalizedTarget(values: Names, rt: Runtime, t: Text, p: Inputs) -> Product
+    needs { State }
 {
     if Inputs_problem(p) != ""
     {
@@ -550,15 +578,17 @@ fn normalizedTarget(rt: Runtime, t: Text, p: Inputs) -> Product needs { State }
     }
     else
     {
-        checkedTarget(rt, t, p)
+        checkedTarget(values, rt, t, p)
     }
 }
 
-fn checkedTarget(rt: Runtime, t: Text, p: Inputs) -> Product needs { State }
+fn checkedTarget(values: Names, rt: Runtime, t: Text, p: Inputs) -> Product
+    needs { State }
 {
     if t == "go"
     {
         goGraph(
+            values,
             rt,
             p,
             prepare(Profile(Runtime_plain(rt), Runtime_standard(rt)), p)
@@ -567,6 +597,7 @@ fn checkedTarget(rt: Runtime, t: Text, p: Inputs) -> Product needs { State }
     else
     {
         compileGraph(
+            values,
             rt,
             t,
             p,
@@ -576,8 +607,13 @@ fn checkedTarget(rt: Runtime, t: Text, p: Inputs) -> Product needs { State }
     }
 }
 
-fn named(rt: Runtime, t: Text, args: Names, readSource: ReadSource) -> Product
-    needs { State }
+fn named(
+    values: Names,
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource
+) -> Product needs { State }
 {
     let req = plan(args);
     let paths = Request_files(req);
@@ -587,11 +623,12 @@ fn named(rt: Runtime, t: Text, args: Names, readSource: ReadSource) -> Product
     }
     else
     {
-        structured(rt, t, req, paths, readSource)
+        structured(values, rt, t, req, paths, readSource)
     }
 }
 
 fn flatProgram(
+    values: Names,
     rt: Runtime,
     t: Text,
     paths: Names,
@@ -608,6 +645,7 @@ fn flatProgram(
     else
     {
         compileGraph(
+            values,
             rt,
             t,
             p,
@@ -622,6 +660,7 @@ fn flatProgram(
 }
 
 fn flat(
+    values: Names,
     rt: Runtime,
     t: Text,
     args: Names,
@@ -636,7 +675,7 @@ fn flat(
     }
     else
     {
-        flatProgram(rt, t, paths, readSource, siblings)
+        flatProgram(values, rt, t, paths, readSource, siblings)
     }
 }
 
@@ -650,10 +689,47 @@ fn targetRequest(
     siblings: ListSources
 ) -> Product needs { State }
 {
+    withValues(Names_empty(), rt, t, args, readSource, header, list, siblings)
+}
+
+fn runValues(
+    values: Names,
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource,
+    header: ReadSource,
+    list: ListSources,
+    siblings: ListSources
+) -> Product needs { State }
+{
+    if t == "js" || t == "ts" || t == "wasm" || t == "arm64-macos"
+        || t == "x86_64-linux" || t == "jvm" || t == "clr" || t == "go"
+        || t == "beam"
+    {
+        withValues(values, rt, t, args, readSource, header, list, siblings)
+    }
+    else
+    {
+        failure(cat("expected a runnable target, got ", t))
+    }
+}
+
+fn withValues(
+    values: Names,
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource,
+    header: ReadSource,
+    list: ListSources,
+    siblings: ListSources
+) -> Product needs { State }
+{
     let cmd = command(args, header, list);
     if Invocation_problem(cmd) == ""
     {
-        resolve(rt, t, Invocation_args(cmd), readSource, siblings)
+        resolve(values, rt, t, Invocation_args(cmd), readSource, siblings)
     }
     else
     {
@@ -661,7 +737,8 @@ fn targetRequest(
     }
 }
 
-fn goGraph(rt: Runtime, p: Inputs, linked: Linked) -> Product needs { State }
+fn goGraph(values: Names, rt: Runtime, p: Inputs, linked: Linked) -> Product
+    needs { State }
 {
     let bindings = goPlan(Inputs_paths(p), linked);
     let profile = Linked_profile(linked);
@@ -673,6 +750,7 @@ fn goGraph(rt: Runtime, p: Inputs, linked: Linked) -> Product needs { State }
     else
     {
         compileGraph(
+            values,
             runtime,
             "go",
             p,

@@ -33,7 +33,7 @@ See [distribution and release checks](distribution.md) for platform commands, ru
 
 ## Supported programs
 
-All nine targets support signed 64-bit Int, Bool, Unit, Unicode Char values, checked arithmetic, bindings, direct calls, recursion, short-circuiting, conditionals, contracts and integer Console output. Supply a public entry with no arguments or a flat main. Use explicit files to constrain sibling discovery. Every selected function must fit the target profile. The native emitter allows 64 parameters and 4,040 total frame slots per function. Stack limits vary by runtime.
+All nine targets support signed 64-bit Int, Bool, Unit, Unicode Char values, checked arithmetic, bindings, direct calls, recursion, short-circuiting, conditionals, contracts and integer Console output. Supply a public entry or a flat main. For `run`, put [typed argument values](check.md#run-with-typed-arguments) after `--`. A standalone application `build` requires a nullary entry. Use explicit files to constrain sibling discovery. Every selected function must fit the target profile. The native emitter allows 64 parameters and 4,040 total frame slots per function. Stack limits vary by runtime.
 
 The development compiler after beta.11 supports [opaque ResourceId
 values](resources.md#fresh-identities) on all nine application targets.
@@ -73,7 +73,7 @@ The current source extends the beta.7 profile. **Every target** supports Char li
 | `char_code(c)`, `char_of(n)` | Conversion between Char and its scalar number, excluding surrogates |
 | `char_text(c)` | One-scalar Text |
 
-A combining mark counts separately. An astral character such as 🐢 counts once. Invalid scalar numbers and out-of-range indices trap before narrowing to host indices. [Go's typed imports](go.md) also expose 56 functions. Their own byte-index operations keep Go semantics.
+A combining mark counts separately. An astral character such as 🐢 counts once. Invalid scalar numbers and out-of-range indices trap before narrowing to host indices. [Go's typed imports](go.md) also expose 67 functions in eight standard packages. Their own byte-index operations keep Go semantics.
 
 ```sh
 wvl run --target ts tests/targets/text/runes.rs.wvl

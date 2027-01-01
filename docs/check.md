@@ -120,3 +120,30 @@ executable for those invocations. Check `wvl doctor --json` for the
 configured path. Delegation writes a notice to stderr, forwards the
 arguments, clears this variable for the child and preserves its exit
 status. Leave it unset to reject unsupported commands and profiles.
+
+## Run with typed arguments
+
+Supply values in the entry function's parameter order. A single `--`
+separates compiler options from values. For example, this calls
+`main(84, 2)` and prints the operands followed by 42.
+
+```sh
+wvl run examples/conformance/trace.rs.wvl -- 84 2
+wvl run --target go examples/conformance/trace.rs.wvl -- 84 2
+wvl run examples/boolean/flip.rs.wvl -- true
+```
+
+The compiler checks the selected public entry and builds a temporary
+call with typed literal arguments. The normal target checks, effects
+and preconditions still apply. No source file is generated for the
+call. The values can appear in compiled code. Keep secrets out of the
+command line. `build` continues to take a nullary program entry.
+
+* Use decimal integers in the signed 64-bit range. A minus sign is
+  allowed. Use a single zero for zero and omit leading zeros.
+* Use `true` or `false` for Bool.
+* An argument to a Text parameter is one shell argument, even if it
+  looks like an option or a filename. Use a single Unicode scalar for
+  Char. The chosen backend must support the input and result types.
+* You can supply a directory or select a module with `--entry`. Unused
+  declarations in the input must also satisfy the target's type profile.

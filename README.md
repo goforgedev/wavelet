@@ -101,7 +101,7 @@ wvl run examples/armboot/six.rs.wvl
 wvl run examples/armboot
 ```
 
-For a single flat file, `wvl run` follows calls from the selected file to sibling functions. Pass several files explicitly to restrict the search. Passing a directory selects all its immediate Wavelet source files in sorted order. Use `wvl project . runner` for a named target in a project manifest. See [packaged targets](docs/targets.md) for the development compiler’s nine explicit targets and required platform tools. The default runner still uses the optional reference toolchain for program arguments after `--`.
+For a single flat file, `wvl run` follows calls from the selected file to sibling functions. Pass several files explicitly to restrict the search. Passing a directory selects all its immediate Wavelet source files in sorted order. Use `wvl project . runner` for a named target in a project manifest. See [packaged targets](docs/targets.md) for the development compiler’s nine explicit targets and required platform tools. Pass [typed arguments](docs/check.md#run-with-typed-arguments) after `--`, for example `wvl run examples/conformance/trace.rs.wvl -- 84 2`.
 
 Build and run commands [format local sources](docs/format.md) to 80 columns. Run `wvl convert --to py` to [convert the current source tree](docs/convert.md) into a new directory. Run `wvl format` on a directory tree or pass one file. Run `wvl format --install-hook` in a Git checkout to format staged Wavelet sources before every commit. Use `wvl format --check` in automation.
 

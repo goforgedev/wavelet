@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call. | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
 | BloodLang, Go, Erlang/OTP | [Recovery tests](../../tests/resources/outbox/README.md) exercise durable request identity, admission, restart, fairness, acknowledgement and safe pruning. | Checked local SQLite stores and a trusted route. |

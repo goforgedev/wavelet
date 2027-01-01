@@ -903,7 +903,8 @@
       "sourceReview",
       "seedGuard",
       "kernelCommand",
-      "explicitReference"
+      "explicitReference",
+      "typedArguments"
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
@@ -2322,5 +2323,17 @@
     "done": false,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
     "evidence": "tests/targets/live/check.sh enforces scalar signatures on import-free Wasm. General records, sum types and user reflection remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "typedArguments",
+    "title": "Pass typed arguments to a checked entry point",
+    "note": "Parse arguments after -- as data and apply the public entry with its checks and capability requirements.",
+    "needs": [
+      "explicitReference",
+      "nativeArgs"
+    ],
+    "done": true,
+    "evidence": "tests/targets/arguments.sh"
   }
 ]

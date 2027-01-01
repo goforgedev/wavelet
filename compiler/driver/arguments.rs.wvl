@@ -1,0 +1,434 @@
+module RunArguments
+
+import BuildGraph (
+    Graph
+)
+import BuildFiles (
+    cat,
+    join
+)
+import BuildLinks (
+    public,
+    item
+)
+import ResolveImports (
+    Files,
+    Source,
+    declarations,
+    unit_name
+)
+import Syntax (
+    Children,
+    Node,
+    one,
+    two,
+    empty,
+    attach
+)
+import TypeData (
+    Names
+)
+import JsonWrite (
+    quote,
+    decimal
+)
+
+export
+    Prepared,
+    applyValues
+
+// Trusted compiler nodes only. The spelling of an argument never enters
+// the parser. A private entry or a missing capability still fails checking.
+struct Prepared
+{
+    entry: Text,
+    graph: Graph
+}
+
+struct Call
+{
+    args: Children,
+    error: Text
+}
+
+fn label() -> Text
+{
+    "@invocation"
+}
+
+fn literal(s: Text, column: Int) -> Node
+{
+    Node("literal", s, 0, column, empty())
+}
+
+fn validDigits(s: Text, top: Text, i: Int, cmp: Int) -> Bool
+{
+    if i == text_len(s)
+    {
+        cmp <= 0
+    }
+    else
+    {
+        another(s, top, i, cmp, char_code(text_at(s, i)))
+    }
+}
+
+fn another(s: Text, top: Text, i: Int, cmp: Int, n: Int) -> Bool
+{
+    n >= 48 && n <= 57 && validDigits(
+        s,
+        top,
+        i + 1,
+        if cmp != 0
+        {
+            cmp
+        }
+        else
+        {
+            n - char_code(text_at(top, i))
+        }
+    )
+}
+
+fn integer(s: Text, negative: Bool, i: Int) -> Node
+{
+    let top = if negative
+    {
+        "9223372036854775808"
+    }
+    else
+    {
+        "9223372036854775807"
+    };
+    let n = text_len(s);
+    if n == 0 || n > 19 || (n > 1 && text_at(s, 0) == '0')
+        || !validDigits(s, top, 0, n - 19)
+    {
+        literal("", i)
+    }
+    else
+    {
+        if negative
+        {
+            negativeValue(s, i)
+        }
+        else
+        {
+            literal(s, i)
+        }
+    }
+}
+
+// The minimum signed value has no positive representable magnitude.
+fn negativeValue(s: Text, i: Int) -> Node
+{
+    if s == "9223372036854775808"
+    {
+        Node(
+            "-",
+            "",
+            0,
+            i,
+            two(
+                Node("neg", "", 0, i, one(literal("9223372036854775807", i))),
+                literal("1", i)
+            )
+        )
+    }
+    else
+    {
+        Node("neg", "", 0, i, one(literal(s, i)))
+    }
+}
+
+fn character(s: Text, encoded: Text) -> Text
+{
+    if text_len(s) != 1
+    {
+        ""
+    }
+    else
+    {
+        if s == "'"
+        {
+            "'\\''"
+        }
+        else
+        {
+            join("'", text_slice(encoded, 1, text_len(encoded) - 1), "'")
+        }
+    }
+}
+
+fn value(s: Text, ty: Text, i: Int) -> Node
+{
+    if ty == "Int" && text_len(s) > 0
+    {
+        if text_at(s, 0) == '-'
+        {
+            integer(text_slice(s, 1, text_len(s)), true, i)
+        }
+        else
+        {
+            integer(s, false, i)
+        }
+    }
+    else
+    {
+        if ty == "Text"
+        {
+            literal(quote(s), i)
+        }
+        else
+        {
+            if ty == "Char"
+            {
+                literal(character(s, quote(s)), i)
+            }
+            else
+            {
+                literal(
+                    if ty == "Bool" && (s == "true" || s == "false")
+                    {
+                        s
+                    }
+                    else
+                    {
+                        ""
+                    },
+                    i
+                )
+            }
+        }
+    }
+}
+
+fn accept(n: Node, ty: Text, i: Int, args: Children) -> Call
+{
+    if Node_tag(n) == "literal" && Node_value(n) == ""
+    {
+        Call(
+            args,
+            join("invalid argument ", decimal(i), cat(", expected ", ty))
+        )
+    }
+    else
+    {
+        Call(Children_push(args, n), "")
+    }
+}
+
+fn argument(argv: Names, field: Node, i: Int, c: Call) -> Call
+{
+    let ty = Node_value(Children_get(Node_children(field), 0));
+    accept(value(Names_get(argv, i), ty, i + 1), ty, i + 1, Call_args(c))
+}
+
+fn arguments(argv: Names, xs: Children, i: Int, c: Call) -> Call
+{
+    if Call_error(c) != ""
+    {
+        c
+    }
+    else
+    {
+        if i == Names_len(argv)
+        {
+            if Node_tag(Children_get(xs, i)) == "result"
+            {
+                c
+            }
+            else
+            {
+                Call(empty(), "too few program arguments")
+            }
+        }
+        else
+        {
+            if Node_tag(Children_get(xs, i)) != "field"
+            {
+                Call(empty(), "too many program arguments")
+            }
+            else
+            {
+                arguments(
+                    argv,
+                    xs,
+                    i + 1,
+                    argument(argv, Children_get(xs, i), i, c)
+                )
+            }
+        }
+    }
+}
+
+fn effect(xs: Children, i: Int, f: Node) -> Node
+{
+    if i < Children_len(xs) && Node_tag(Children_get(xs, i)) == "effect"
+    {
+        effect(xs, i + 1, attach(f, Children_get(xs, i)))
+    }
+    else
+    {
+        f
+    }
+}
+
+fn caller(n: Node, i: Int, c: Call) -> Node
+{
+    let xs = Node_children(n);
+    let f = Node("fn", label(), 0, 0, one(Children_get(xs, i)));
+    let call = Node("call", Node_value(n), 0, 0, Call_args(c));
+    attach(effect(xs, i + 1, f), Node("body", "", 0, 0, one(call)))
+}
+
+fn exported(n: Node) -> Node
+{
+    if Node_tag(n) == "export"
+    {
+        attach(n, Node("name", label(), 0, 0, empty()))
+    }
+    else
+    {
+        n
+    }
+}
+
+fn extend(src: Source, i: Int, xs: Children, f: Node) -> Children
+{
+    if i == declarations(src)
+    {
+        Children_push(xs, f)
+    }
+    else
+    {
+        extend(src, i + 1, Children_push(xs, exported(item(src, i))), f)
+    }
+}
+
+fn replace(files: Files, i: Int, at: Int, src: Source, out: Files) -> Files
+{
+    if i == Files_len(files)
+    {
+        out
+    }
+    else
+    {
+        replace(
+            files,
+            i + 1,
+            at,
+            src,
+            Files_push(
+                out,
+                if i == at
+                {
+                    src
+                }
+                else
+                {
+                    Files_get(files, i)
+                }
+            )
+        )
+    }
+}
+
+fn fail(g: Graph, message: Text) -> Prepared
+{
+    Prepared("", with_Graph_error(g, message))
+}
+
+fn prepare(g: Graph, index: Int, src: Source, n: Node, count: Int, c: Call) ->
+    Prepared
+{
+    if Call_error(c) != ""
+    {
+        fail(g, Call_error(c))
+    }
+    else
+    {
+        Prepared(
+            join(unit_name(src), ".", label()),
+            with_Graph_files(
+                g,
+                replace(
+                    Graph_files(g),
+                    0,
+                    index,
+                    with_Source_tree(
+                        src,
+                        extend(src, 0, empty(), caller(n, count, c))
+                    ),
+                    Files_empty()
+                )
+            )
+        )
+    }
+}
+
+fn locate(src: Source, name: Text, i: Int) -> Int
+{
+    if i == declarations(src)
+    {
+        -1
+    }
+    else
+    {
+        if Node_tag(item(src, i)) == "fn"
+            && join(unit_name(src), ".", Node_value(item(src, i))) == name
+            && public(src, Node_value(item(src, i)), 0)
+        {
+            i
+        }
+        else
+        {
+            locate(src, name, i + 1)
+        }
+    }
+}
+
+fn choose(g: Graph, index: Int, entry: Text, argv: Names, src: Source) ->
+    Prepared
+{
+    let i = locate(src, entry, 0);
+    if i < 0
+    {
+        search(g, index + 1, entry, argv)
+    }
+    else
+    {
+        prepare(
+            g,
+            index,
+            src,
+            item(src, i),
+            Names_len(argv),
+            arguments(argv, Node_children(item(src, i)), 0, Call(empty(), ""))
+        )
+    }
+}
+
+fn search(g: Graph, i: Int, entry: Text, argv: Names) -> Prepared
+{
+    if i == Files_len(Graph_files(g))
+    {
+        fail(g, cat("expected an exported function ", entry))
+    }
+    else
+    {
+        choose(g, i, entry, argv, Files_get(Graph_files(g), i))
+    }
+}
+
+fn applyValues(g: Graph, entry: Text, argv: Names) -> Prepared
+{
+    if Graph_error(g) != "" || Names_len(argv) == 0
+    {
+        Prepared(entry, g)
+    }
+    else
+    {
+        search(g, 0, entry, argv)
+    }
+}

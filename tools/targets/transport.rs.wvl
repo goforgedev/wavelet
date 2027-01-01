@@ -85,17 +85,18 @@ fn help() -> Text
     let line1 = text_concat(
         line0,
         "    console.log('wvl run [--target TARGET] [--entry Module.main]\
-| FILE... | DIR\\nwvl build --target TARGET [--entry Module.main] FILE... | DIR\
-| -o FILE\\n  Targets: js, ts, go, beam, jvm, clr, wasm, arm64-macos,\
-| x86_64-linux.\\n  Use an exported zero-argument entry or a flat main. Imports\
-| resolve from explicit files, siblings and the standard library. A directory\
-| selects immediate sources in all seven views.\\n  Explicit targets run\
-| without the reference toolchain. The common profile supports Int, Bool, Unit\
-| and internal Char values. JS, TS, Go, BEAM, JVM and CLR also support Text and\
-| Char entry results. Go accepts typed Go imports.\\n  Build-only beam-lib:\
-| --entry Module.function -o name.erl exports name:call/N.\\n  Build-only\
-| wasm-lib: one pure Int, Bool or Char export, no imports.\\n  Build-only live:\
-| --entry Module.function -o name creates matched Wasm and BEAM libraries.');\n"
+| FILE... | DIR [-- VALUE...]\\nwvl build --target TARGET [--entry Module.main]\
+| FILE... | DIR -o FILE\\n  Targets: js, ts, go, beam, jvm, clr, wasm,\
+| arm64-macos, x86_64-linux.\\n  Use an exported zero-argument entry or a flat\
+| main. Imports resolve from explicit files, siblings and the standard library.\
+| A directory selects immediate sources in all seven views.\\n  Explicit\
+| targets run without the reference toolchain. The common profile supports Int,\
+| Bool, Unit and internal Char values. JS, TS, Go, BEAM, JVM and CLR also\
+| support Text and Char entry results. Go accepts typed Go imports.\\n \
+| Build-only beam-lib: --entry Module.function -o name.erl exports\
+| name:call/N.\\n  Build-only wasm-lib: one pure Int, Bool or Char export, no\
+| imports.\\n  Build-only live: --entry Module.function -o name creates matched\
+| Wasm and BEAM libraries.');\n"
     );
     let line2 = text_concat(line1, "    return 0\n");
     let line3 = text_concat(line2, "  }\n");
@@ -199,8 +200,8 @@ fn live() -> Text
 fn compileRequest() -> Text
 {
     let line0 =
-        "  if(['run','build'].includes(args[0])&&args.includes('--target')&&(ar\
-|gs.indexOf('--')<0||args.indexOf('--target')<args.indexOf('--'))){\n";
+        "  if((args[0]==='run'&&args.includes('--'))||(['run','build'].includes\
+|(args[0])&&args.includes('--target'))){\n";
     let line1 = text_concat(
         line0,
         "    const path=require('node:path'),os=require('node:os'),spawn=requir\
@@ -208,7 +209,9 @@ fn compileRequest() -> Text
     );
     let line2 = text_concat(
         line1,
-        "    const build=args[0]==='build',options=args.slice(1);\n"
+        "    const build=args[0]==='build',options=args.slice(1);\n    const\
+| values=!build&&options.includes('--')?options.splice(options.indexOf('--')).s\
+|lice(1):[];\n"
     );
     let line3 = text_concat(line2, "    function take(keys) {\n");
     let line4 = text_concat(
@@ -224,13 +227,13 @@ fn compileRequest() -> Text
     let line7 = text_concat(line6, "    }\n");
     let line8 = text_concat(
         line7,
-        "    const target=take(['--target']),output=build?take(['-o','--output'\
-|]):null;\n"
+        "    const target=build||options.includes('--target')?take(['--target']\
+|):'js',output=build?take(['-o','--output']):null;\n"
     );
     let line9 = text_concat(
         line8,
         "    if(options.includes('--')||options.includes('--target'))throw\
-| Error('expected one target and no program arguments');\n"
+| Error('expected one target and program arguments only on run');\n"
     );
     let line10 = text_concat(
         line9,
@@ -244,9 +247,10 @@ fn compileRequest() -> Text
     );
     let line12 = text_concat(
         line11,
-        "    const [,source,data,runtime,entry,ty,error]=M['TargetCompiler.comp\
-|ileSources'](rt,target,request,selected,header,allViews,paths=>sourceFiles(pat\
-|hs,false,true),output?path.basename(output):'');\n"
+        "    const inputs=[rt,target,request,selected,header,allViews,paths=>so\
+|urceFiles(paths,false,true)];\n    const [,source,data,runtime,entry,ty,error]\
+|=values.length?M['TargetCompiler.runValues'](values,...inputs):M['TargetCompil\
+|er.compileSources'](...inputs,output?path.basename(output):'');\n"
     );
     let line13 = text_concat(
         line12,

@@ -689,7 +689,9 @@ fn bootstrap() -> Names
     let list99 = Names_push(list98, "compiler/kernel/views.rs.wvl");
     let list100 = Names_push(list99, "compiler/kernel/boolean_views.rs.wvl");
     let list101 = Names_push(list100, "compiler/kernel/vector_views.rs.wvl");
-    Names_push(list101, "compiler/kernel/command.rs.wvl")
+    let list102 = Names_push(list101, "compiler/kernel/command.rs.wvl");
+    let list103 = Names_push(list102, "stdlib/encoding/json_write.rs.wvl");
+    Names_push(list103, "compiler/driver/arguments.rs.wvl")
 }
 
 fn modelFiles() -> Names
