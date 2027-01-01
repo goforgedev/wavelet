@@ -706,9 +706,9 @@ both canonical truth tables. Equivalent spellings can share evidence.
 This rule adds no precondition to the caller and admits no other
 unbounded arithmetic.
 
-### Contracts on the shipped encoding library
+### Contracts on shipped encoding and I/O functions
 
-Twelve functions carry their contracts in the library itself.
+Thirteen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -719,6 +719,7 @@ The normal project builds check them before running the callers.
 | [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
 | [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
+| [Bufio.prefixLast](../../stdlib/io/bufio.rs.wvl) | Read the final byte of a nonempty input prefix | Removing a carriage return before a line feed |
 | [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
@@ -727,7 +728,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all twelve proofs.
+compiler, but cannot itself check all thirteen proofs.
 The parser, number grammar and complete path policy remain outside
 these ten claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -1043,6 +1044,7 @@ wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
 wvl verify --entry Shapefile.order stdlib/encoding/shapefile.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
 wvl verify --entry BinaryHex.digit stdlib/encoding/binary_hex.rs.wvl
+wvl verify --entry Bufio.prefixLast stdlib/io/bufio.rs.wvl
 bash tests/verify/affine.sh wvl
 bash tests/verify/affine.sh wvl --oracle
 ```
@@ -1099,6 +1101,47 @@ between source syntax and the generated proposition. It does not
 supply general dependent function types, arbitrary table decoding,
 or an inference rule for the contents of a dynamically supplied
 collection.
+
+### A read bounded by a dynamic prefix length
+
+[Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) passes a nonempty buffer
+and its actual size to this private reader.
+
+```rust
+fn prefixLast(data: Bytes, n: Int) -> Int
+    requires { n > 0 && n <= byte_len(data) }
+    proves { result == byte_at(data, n - 1) }
+{
+    byte_at(data, n - 1)
+}
+```
+
+The source rule accepts one or two immutable byte arguments followed
+by a signed prefix length. The precondition must join a scalar guard
+on that length with an upper bound by the selected buffer's length.
+Both conjunct orders and both orientations of the upper comparison
+are supported. The source checker verifies unique typed parameters,
+the same buffer for the length and both reads, and identical affine
+index syntax. An empty domain, an unsafe intermediate or an index
+outside the prefix fails.
+
+The independent elaborator resolves the three buffer references
+to argument positions. The kernel checks agreement of those
+positions and the affine obligations on each interval. For an
+admitted length `n`, the index must be nonnegative and strictly below
+`n`. The trusted translation uses the supplied premise
+`n <= byte_len(data)` to extend that result to the full buffer.
+Checking the smallest allowed buffer suffices because the index
+depends only on `n`. The checker does not sample buffer contents.
+
+The gate passes unequal buffers and an empty unused one, switches
+the length owner independently of the reads, changes the returned
+position, shadows the length primitive and introduces signed
+overflow before cancellation. Two functions selecting different
+parameters can each pass but cannot exchange receipts. The
+[Bufio law gate](../../tests/library/check.sh) still mutates the
+carriage return comparison. The call precondition remains checked
+at runtime. The rest of the scanner has separate tests.
 
 ### UTF-8 continuation payloads
 

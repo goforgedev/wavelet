@@ -141,6 +141,69 @@ valid "requires{x>=0 && x<=63}
 invalid "requires{x>=0 && x<=63}
     proves{result==byte_at(b\"${table}a\",x)} {byte_at(b\"${table}a\",x)}" \
     'unsupported proof fragment'
+# Prefix evidence names a formal Bytes slot. Supplying the same
+# runtime data twice must not make different slots interchangeable.
+bufio=stdlib/io/bufio.rs.wvl
+replay B "$bufio" 42
+"$wvl" web Bufio "$bufio" -o "$tmp/bufio.mjs"
+sed 's/n > 0 && n <= byte_len/n >= 0 \&\& n <= byte_len/' "$bufio" > "$tmp/empty.rs.wvl"
+reject B Bufio "$tmp/empty.rs.wvl" 'byte index out of bounds for n=0'
+sed 's/byte_at(data, n - 1)/byte_at(data, n)/' "$bufio" > "$tmp/end.rs.wvl"
+reject B Bufio "$tmp/end.rs.wvl" 'byte index out of bounds for n='
+
+prefixLine() {
+    cat > "$tmp/prefix.rs.wvl" <<WVL
+module Line
+export apply
+fn apply(a:Bytes,b:Bytes,n:Int)->Int
+    requires{$1}
+    proves{result==byte_at($2)}
+{byte_at($3)}
+WVL
+}
+prefixValid() {
+    prefixLine "$2" "$3" "$3"
+    "$wvl" web Line "$tmp/prefix.rs.wvl" -o "$tmp/$1.mjs"
+    replay A "$tmp/prefix.rs.wvl" 42
+}
+prefixInvalid() {
+    prefixLine "$2" "$3" "$4"
+    reject A Line "$tmp/prefix.rs.wvl" "$1"
+}
+a='n>0 && n<=byte_len(a)'
+b='n>0 && n<=byte_len(b)'
+prefixValid headA "$a" 'a,n-1'
+cp "$tmp/prefix.rs.wvl" "$tmp/saved.rs.wvl"
+prefixValid headB "$b" 'b,n-1'
+if "$wvl" verify --entry Line.apply "$tmp/saved.rs.wvl" \
+    --against "$tmp/prefix.rs.wvl" >"$tmp/log" 2>&1; then
+    echo 'Replayed the first parameter receipt for the second' >&2; exit 1
+fi
+grep -Fq 'kernel replay rejected' "$tmp/log" || { cat "$tmp/log"; exit 1; }
+prefixValid back 'byte_len(b)>=n && n>=2' 'b,n-2'
+prefixValid descending '(n>=3 && n<=5) && n<=byte_len(a)' 'a,5-n'
+prefixValid upper 'n>=9223372036854775806 && n<=byte_len(a)' 'a,n-1'
+why='same Bytes input'
+prefixInvalid "$why" "$b" 'a,n-1' 'a,n-1'
+prefixInvalid "$why" "$a" 'a,n-1' 'b,n-1'
+prefixInvalid "$why" "$a" 'b,n-1' 'a,n-1'
+prefixInvalid "$why" "$a" 'a,n-2' 'a,n-1'
+prefixInvalid "$why" 'n>0 && n>=byte_len(a)' 'a,n-1' 'a,n-1'
+prefixInvalid "$why" 'n>0 && n<10' 'a,n-1' 'a,n-1'
+prefixInvalid 'proof requires a nonempty domain' \
+    '(n>0 && n<0) && n<=byte_len(a)' 'a,n-1' 'a,n-1'
+prefixInvalid 'byte index out of bounds for n=1' "$a" 'a,n-2' 'a,n-2'
+prefixInvalid 'signed overflow in byte index for n=9223372036854775807' \
+    "$a" 'a,(n+1)-2' 'a,(n+1)-2'
+sed 's/b: Bytes/a: Bytes/' "$tmp/saved.rs.wvl" > "$tmp/duplicate.rs.wvl"
+reject A Line "$tmp/duplicate.rs.wvl" 'shadowed'
+prefixLine "$a" 'a,n-1' 'a,n-1'
+echo 'fn byte_len(data:Bytes)->Int {3}' >> "$tmp/prefix.rs.wvl"
+reject A Line "$tmp/prefix.rs.wvl" 'ambiguous'
+sed '2i\
+import Override (byte_len)
+' "$tmp/saved.rs.wvl" > "$tmp/length.rs.wvl"
+replay A "$tmp/length.rs.wvl" 1
 valid 'requires{x>=1} proves{result>0} {1}' first
 cp "$tmp/line.rs.wvl" "$tmp/first.rs.wvl"
 valid 'requires{x>=2} proves{result>0} {1}' second
@@ -162,6 +225,27 @@ import {apply as scale} from './scale.mjs'
 import {apply as wide} from './wide.mjs'
 import {apply as minus} from './minus.mjs'
 import {apply as identity} from './identity.mjs'
+import {dropCR} from './bufio.mjs'
+import {apply as headA} from './headA.mjs'
+import {apply as headB} from './headB.mjs'
+import {apply as back} from './back.mjs'
+import {apply as descending} from './descending.mjs'
+const left=Uint8Array.of(20,21,22,23,13)
+const right=Uint8Array.of(30,31,32)
+const empty=new Uint8Array()
+assert.deepEqual(dropCR(left),left.slice(0,-1))
+assert.deepEqual(dropCR(right),right)
+assert.deepEqual(dropCR(empty),empty)
+assert.deepEqual(dropCR(Uint8Array.of(13)),empty)
+assert.equal(headA(left,empty,5n),13n)
+assert.equal(headB(empty,right,3n),32n)
+assert.equal(back(empty,right,2n),30n)
+assert.equal(descending(left,empty,3n),22n)
+for (const n of [-1n,0n,6n,9223372036854775807n]) {
+    assert.throws(()=>headA(left,right,n),/requires failed/)
+}
+assert.throws(()=>headB(left,right,4n),/requires failed/)
+assert.throws(()=>back(left,right,1n),/requires failed/)
 const min=-(2n**63n), max=-min-1n
 for (const n of [min,min+1n,-1n,0n,1n,max/2n,max/2n+1n,max]) {
     assert.equal(identity(n),n)
@@ -194,7 +278,7 @@ assert.throws(()=>scale(max/4n+1n),/requires failed/)
 assert.throws(()=>scale(min/4n-1n),/requires failed/)
 JS
 )
-echo 'Signed affine bounds, four shipped functions, 27 refused declarations and stale replay passed'
+echo 'Signed affine bounds, five shipped functions, 40 refused declarations and stale replay passed'
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
 sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, fromWord/' \

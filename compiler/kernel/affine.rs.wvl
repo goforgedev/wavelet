@@ -65,6 +65,12 @@ struct Evidence
     term: Term
 }
 
+struct Prefix
+{
+    guard: Node,
+    index: Node
+}
+
 fn part(n: Node, i: Int) -> Node
 {
     Children_get(Node_children(n), i)
@@ -1640,16 +1646,15 @@ fn build(n: Node, g: Grid) -> Term
     }
 }
 
-fn analyze(n: Node, flag: Text) -> Term
+fn initialGrid(key: Text, flag: Text) -> Grid
 {
     let start = Span(-9223372036854775807 - 1, 9223372036854775807);
-    let g = Grid(
-        Node_value(part(n, 0)),
-        flag,
-        Cells_push(Cells_empty(), start),
-        Thresholds_empty(),
-        10
-    );
+    Grid(key, flag, Cells_push(Cells_empty(), start), Thresholds_empty(), 10)
+}
+
+fn analyze(n: Node, flag: Text) -> Term
+{
+    let g = initialGrid(Node_value(part(n, 0)), flag);
     let pre = part(n, len(n) - 3);
     let p = if Node_tag(pre) == "requires"
     {
@@ -1679,36 +1684,53 @@ fn field(n: Node, k: Text) -> Bool
         && Node_value(n) != "result"
 }
 
-fn importSafe(d: Node, i: Int) -> Bool
+fn importSafe(d: Node, i: Int, length: Bool) -> Bool
 {
     i == len(d)
         || (
         shape(part(d, i), "name", 0) && Node_value(part(d, i)) != "byte_at"
-            && Node_value(part(d, i)) != "byte" && importSafe(d, i + 1)
+            && Node_value(part(d, i)) != "byte"
+            && (
+            !length
+                || (
+                Node_value(part(d, i)) != "byte_len"
+                    && Node_value(part(d, i)) != "Bytes"
+                    && Node_value(part(d, i)) != "Int"
+            )
+        ) && importSafe(d, i + 1, length)
     )
 }
 
-fn unshadowed(d: Node) -> Bool
+fn unshadowed(d: Node, length: Bool) -> Bool
 {
     let tag = Node_tag(d);
     if tag == "import"
     {
-        importSafe(d, 0)
+        importSafe(d, 0, length)
     }
     else
     {
         tag == "export"
             || (
             Node_value(d) != "byte_at"
-                && (tag == "fn" || (tag == "struct" && Node_value(d) != "byte"))
+                && (
+                !length
+                    || (
+                    Node_value(d) != "byte_len" && Node_value(d) != "Bytes"
+                        && Node_value(d) != "Int"
+                )
+            ) && (tag == "fn" || (tag == "struct" && Node_value(d) != "byte"))
         )
     }
 }
 
-fn trustedScope(ns: Children, i: Int) -> Bool
+fn trustedScope(ns: Children, i: Int, length: Bool) -> Bool
 {
     i == Children_len(ns)
-        || (unshadowed(Children_get(ns, i)) && trustedScope(ns, i + 1))
+        || (
+        unshadowed(Children_get(ns, i), length)
+            && trustedScope(ns, i + 1, length)
+    )
 }
 
 fn lookupBranch(n: Node) -> Bool
@@ -1731,7 +1753,7 @@ fn scoped(n: Node, ns: Children, flag: Text) -> Term
         || (
         flag != "byte_at" && Node_value(part(n, 0)) != "byte_at"
             && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
-            && trustedScope(ns, 1)
+            && trustedScope(ns, 1, false)
     )
     {
         analyze(n, flag)
@@ -1742,7 +1764,7 @@ fn scoped(n: Node, ns: Children, flag: Text) -> Term
     }
 }
 
-fn affineGoal(n: Node, ns: Children) -> Term
+fn signedGoal(n: Node, ns: Children) -> Term
 {
     if len(n) >= 4 && field(part(n, 0), "Int")
     {
@@ -1766,5 +1788,235 @@ fn affineGoal(n: Node, ns: Children) -> Term
     else
     {
         bad()
+    }
+}
+
+// A dynamic lookup uses a prefix length n as the independent affine
+// variable. Every concrete source satisfying the length premise has
+// at least n bytes, so prove 0 <= index < n. The other conjunct is
+// the scalar guard. It has to leave at least one possible length.
+fn prefixCell(p: Prefix, key: Text, c: Span) -> Evidence
+{
+    let a = Span_left(c);
+    let b = Span_right(c);
+    let t = Trial(key, fromWord(a), invalid(), false);
+    let pick = armIndex(t, Prefix_guard(p));
+    let term = if pick == 1
+    {
+        conjunction(
+            indexProof(t, Prefix_index(p), a),
+            if a == b
+            {
+                bit(true)
+            }
+            else
+            {
+                indexProof(with_Trial_value(t, fromWord(b)), Prefix_index(p), b)
+            }
+        )
+    }
+    else
+    {
+        bit(true)
+    };
+    Evidence(pick == 1, selected(predicate(t, Prefix_guard(p)), pick, term))
+}
+
+fn prefixCells(p: Prefix, g: Grid, i: Int, j: Int) -> Evidence
+{
+    let mid = (i + j) / 2;
+    if i + 1 == j
+    {
+        prefixCell(p, Grid_name(g), Cells_get(Grid_cells(g), i))
+    }
+    else
+    {
+        join(prefixCells(p, g, i, mid), prefixCells(p, g, mid, j))
+    }
+}
+
+// Resolve only declared Bytes parameters. A second parameter is
+// allowed so that swapping length authority has observable evidence.
+fn slot(n: Node, x: Node) -> Int
+{
+    if named(x, Node_value(part(n, 0)))
+    {
+        0
+    }
+    else
+    {
+        if len(n) == 7 && named(x, Node_value(part(n, 1)))
+        {
+            1
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn sizeOf(n: Node, x: Node) -> Int
+{
+    if shape(x, "call", 1) && Node_value(x) == "byte_len"
+    {
+        slot(n, part(x, 0))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn lengthSlot(n: Node, key: Text, guard: Node) -> Int
+{
+    if shape(guard, "<=", 2) && named(part(guard, 0), key)
+    {
+        sizeOf(n, part(guard, 1))
+    }
+    else
+    {
+        if shape(guard, ">=", 2) && named(part(guard, 1), key)
+        {
+            sizeOf(n, part(guard, 0))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn sameInput(arity: Int, source: Int, body: Int, claim: Int) -> Term
+{
+    let links = conjunction(
+        equalBit(source == 0, body == 0),
+        equalBit(body == 0, claim == 0)
+    );
+    if source < 0 || body < 0 || claim < 0 || source > 1 || body > 1
+        || claim > 1
+    {
+        bad()
+    }
+    else
+    {
+        // A single Bytes parameter only admits slot zero. Keep
+        // that constraint in the receipt as part of the signature.
+        if arity == 6
+        {
+            conjunction(bit(source == 0), links)
+        }
+        else
+        {
+            links
+        }
+    }
+}
+
+fn prefixTerms(n: Node, key: Text, pre: Node, body: Node, claim: Node) -> Term
+{
+    let a = lengthSlot(n, key, part(pre, 0));
+    let source = if a >= 0
+    {
+        a
+    }
+    else
+    {
+        lengthSlot(n, key, part(pre, 1))
+    };
+    let lower = part(
+        pre,
+        if a >= 0
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    );
+    let auth = sameInput(
+        len(n),
+        source,
+        slot(n, part(body, 0)),
+        slot(n, part(claim, 0))
+    );
+    let g = condition(initialGrid(key, ""), lower);
+    let index = part(body, 1);
+    if good(auth) && Grid_remaining(g) >= 0 && affine(g, index, false)
+        && sameTree(index, part(claim, 1))
+    {
+        conclusion(
+            g,
+            join(
+                Evidence(false, auth),
+                prefixCells(
+                    Prefix(lower, index),
+                    g,
+                    0,
+                    Cells_len(Grid_cells(g))
+                )
+            )
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn prefixShape(n: Node, k: Int) -> Term
+{
+    let pre = part(part(n, k + 1), 0);
+    let post = part(part(n, k + 2), 0);
+    let body = part(part(n, k + 3), 0);
+    if shape(pre, "and", 2) && tableClaim(post) && atByte(body)
+    {
+        prefixTerms(n, Node_value(part(n, k - 1)), pre, body, part(post, 1))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn clearName(n: Node) -> Bool
+{
+    Node_value(n) != "byte_at" && Node_value(n) != "byte_len"
+}
+
+fn prefixDecl(n: Node, ns: Children, k: Int) -> Term
+{
+    let x = part(n, 0);
+    let y = part(n, 1);
+    let i = part(n, k - 1);
+    if signature(n, k) && field(x, "Bytes") && field(i, "Int") && clearName(x)
+        && clearName(y) && clearName(i) && Node_value(x) != Node_value(i)
+        && (
+        k == 2
+            || (
+            field(y, "Bytes") && Node_value(x) != Node_value(y)
+                && Node_value(y) != Node_value(i)
+        )
+    ) && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
+        && trustedScope(ns, 1, true)
+    {
+        prefixShape(n, k)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn affineGoal(n: Node, ns: Children) -> Term
+{
+    if (len(n) == 6 || len(n) == 7) && field(part(n, 0), "Bytes")
+    {
+        prefixDecl(n, ns, len(n) - 4)
+    }
+    else
+    {
+        signedGoal(n, ns)
     }
 }

@@ -78,7 +78,14 @@ fn main() -> Int needs { Input, State }
                 }
                 else
                 {
-                    verdict(src, "Line", "apply")
+                    if tag == 66
+                    {
+                        verdict(src, "Bufio", "prefixLast")
+                    }
+                    else
+                    {
+                        verdict(src, "Line", "apply")
+                    }
                 }
             }
         }

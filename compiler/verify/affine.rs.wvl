@@ -643,9 +643,8 @@ fn indexMatch(a: Node, b: Node) -> Bool
         && (arity(a) < 2 || indexMatch(node(a, 1), node(b, 1)))
 }
 
-fn address(t: Point, body: Node, offset: Value) -> Outcome
+fn address(t: Point, size: Int, offset: Value) -> Outcome
 {
-    let size = text_len(Node_value(node(body, 0))) - 3;
     if !Value_ok(offset)
     {
         failed(t, "signed overflow in byte index for ")
@@ -671,7 +670,11 @@ fn selectedResult(t: Point, post: Node, body: Node) -> Outcome
             && Node_value(node(body, 0)) == Node_value(node(node(post, 1), 0))
             && indexMatch(node(body, 1), node(node(post, 1), 1))
         {
-            address(t, body, eval(t, node(body, 1)))
+            address(
+                t,
+                text_len(Node_value(node(body, 0))) - 3,
+                eval(t, node(body, 1))
+            )
         }
         else
         {
@@ -770,30 +773,48 @@ fn shape(n: Node, k: Int) -> Bool
         && single(node(n, arity(n) - 1), "body")
 }
 
-fn importsClear(n: Node, i: Int) -> Bool
+fn importsClear(n: Node, i: Int, length: Bool) -> Bool
 {
     i == arity(n)
         || (
         Node_tag(node(n, i)) == "name" && Node_value(node(n, i)) != "byte_at"
-            && Node_value(node(n, i)) != "byte" && importsClear(n, i + 1)
+            && Node_value(node(n, i)) != "byte"
+            && (
+            !length
+                || (
+                Node_value(node(n, i)) != "byte_len"
+                    && Node_value(node(n, i)) != "Bytes"
+                    && Node_value(node(n, i)) != "Int"
+            )
+        ) && importsClear(n, i + 1, length)
     )
 }
 
-fn noOverride(n: Node) -> Bool
+fn noOverride(n: Node, length: Bool) -> Bool
 {
     let tag = Node_tag(n);
     Node_value(n) != "byte_at"
         && (
+        !length
+            || (
+            Node_value(n) != "byte_len" && Node_value(n) != "Bytes"
+                && Node_value(n) != "Int"
+        )
+    )
+        && (
         tag == "fn" || tag == "export"
             || (tag == "struct" && Node_value(n) != "byte")
-            || (tag == "import" && importsClear(n, 0))
+            || (tag == "import" && importsClear(n, 0, length))
     )
 }
 
-fn clearModule(ns: Children, i: Int) -> Bool
+fn clearModule(ns: Children, i: Int, length: Bool) -> Bool
 {
     i == Children_len(ns)
-        || (noOverride(Children_get(ns, i)) && clearModule(ns, i + 1))
+        || (
+        noOverride(Children_get(ns, i), length)
+            && clearModule(ns, i + 1, length)
+    )
 }
 
 fn reads(n: Node) -> Bool
@@ -816,18 +837,18 @@ fn clearRead(n: Node, k: Int, ns: Children, free: Bool) -> Bool
         free && Node_value(node(n, 0)) != "byte_at"
             && (k == 1 || Node_value(node(n, 1)) != "byte_at")
             && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
-            && clearModule(ns, 1)
+            && clearModule(ns, 1, false)
     )
+}
+
+fn startPlan(key: Text, flag: Text) -> Plan
+{
+    Plan(key, flag, Cuts_push(Cuts_push(Cuts_empty(), bottom()), top()), true)
 }
 
 fn plan(n: Node, k: Int, flag: Text, ns: Children, free: Bool) -> Text
 {
-    let p = Plan(
-        Node_value(node(n, 0)),
-        flag,
-        Cuts_push(Cuts_push(Cuts_empty(), bottom()), top()),
-        true
-    );
+    let p = startPlan(Node_value(node(n, 0)), flag);
     let q = if arity(n) == k + 4
     {
         guard(p, node(node(n, k + 1), 0))
@@ -848,7 +869,7 @@ fn plan(n: Node, k: Int, flag: Text, ns: Children, free: Bool) -> Text
     }
 }
 
-fn checkAffine(n: Node, ns: Children, free: Bool) -> Text
+fn signed(n: Node, ns: Children, free: Bool) -> Text
 {
     if arity(n) >= 4 && hasType(node(n, 0), "Int")
     {
@@ -872,5 +893,149 @@ fn checkAffine(n: Node, ns: Children, free: Bool) -> Text
     else
     {
         ""
+    }
+}
+
+// A prefix of length n can end right at the end of its source.
+// Proving index < n therefore covers every admissible byte length.
+// Guard and index mention only n, so the existing cuts suffice.
+fn prefixAt(t: Point, lower: Node, index: Node) -> Outcome
+{
+    if matches(t, lower)
+    {
+        address(t, Point_x(t), eval(t, index))
+    }
+    else
+    {
+        Outcome(false, "")
+    }
+}
+
+fn prefixVisits(p: Plan, lower: Node, index: Node, i: Int) -> Outcome
+{
+    if i == Cuts_len(Plan_cuts(p))
+    {
+        Outcome(false, "")
+    }
+    else
+    {
+        both(
+            prefixAt(
+                Point(Plan_key(p), "", Cuts_get(Plan_cuts(p), i), false, 0),
+                lower,
+                index
+            ),
+            prefixVisits(p, lower, index, i + 1)
+        )
+    }
+}
+
+fn lengthOf(n: Node, src: Text) -> Bool
+{
+    single(n, "call") && Node_value(n) == "byte_len" && isName(node(n, 0), src)
+}
+
+fn upper(n: Node, key: Text, src: Text) -> Bool
+{
+    (bin(n, "<=") && isName(node(n, 0), key) && lengthOf(node(n, 1), src))
+        || (
+        bin(n, ">=") && isName(node(n, 1), key) && lengthOf(node(n, 0), src)
+    )
+}
+
+fn prefixReads(key: Text, receiver: Text, pre: Node, actual: Node, claim: Node)
+    -> Text
+{
+    let left = upper(node(pre, 0), key, receiver);
+    let lower = node(
+        pre,
+        if left
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    );
+    let p = guard(startPlan(key, ""), lower);
+    let index = node(actual, 1);
+    if (left || upper(node(pre, 1), key, receiver)) && Plan_ok(p)
+        && line(p, index, false) && isName(node(claim, 0), receiver)
+        && indexMatch(index, node(claim, 1))
+    {
+        summary(prefixVisits(p, lower, index, 0))
+    }
+    else
+    {
+        "expected a matching affine read and prefix length on the same Bytes\
+| input"
+    }
+}
+
+fn prefixParts(n: Node, k: Int, pre: Node, post: Node, body: Node) -> Text
+{
+    let key = Node_value(node(n, k - 1));
+    if bin(pre, "and") && readClaim(post) && lookup(body)
+        && (
+        isName(node(body, 0), Node_value(node(n, 0)))
+            || (k == 3 && isName(node(body, 0), Node_value(node(n, 1))))
+    )
+    {
+        prefixReads(key, Node_value(node(body, 0)), pre, body, node(post, 1))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn boundName(f: Node) -> Bool
+{
+    Node_value(f) != "byte_len" && Node_value(f) != "byte_at"
+}
+
+fn bytePrefix(n: Node, k: Int, ns: Children) -> Text
+{
+    let first = node(n, 0);
+    let second = node(n, 1);
+    let index = node(n, k - 1);
+    if shape(n, k) && single(node(n, k + 1), "requires")
+        && hasType(first, "Bytes") && hasType(index, "Int") && boundName(first)
+        && boundName(second) && boundName(index)
+        && Node_value(first) != Node_value(index)
+        && (
+        k == 2
+            || (
+            hasType(second, "Bytes") && Node_value(second) != Node_value(first)
+                && Node_value(second) != Node_value(index)
+        )
+    ) && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
+        && clearModule(ns, 1, true)
+    {
+        prefixParts(
+            n,
+            k,
+            node(node(n, k + 1), 0),
+            node(node(n, k + 2), 0),
+            node(node(n, k + 3), 0)
+        )
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn checkAffine(n: Node, ns: Children, free: Bool, lengthFree: Bool) -> Text
+{
+    if free && lengthFree && (arity(n) == 6 || arity(n) == 7)
+        && hasType(node(n, 0), "Bytes")
+    {
+        bytePrefix(n, arity(n) - 4, ns)
+    }
+    else
+    {
+        signed(n, ns, free)
     }
 }

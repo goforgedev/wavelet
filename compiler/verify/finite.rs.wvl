@@ -3399,7 +3399,12 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
                 n,
                 i,
                 ns,
-                checkAffine(n, ns, !Globals_has(Context_locals(c), "byte_at"))
+                checkAffine(
+                    n,
+                    ns,
+                    !Globals_has(Context_locals(c), "byte_at"),
+                    !Globals_has(Context_locals(c), "byte_len")
+                )
             )
         }
         else

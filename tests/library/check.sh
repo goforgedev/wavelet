@@ -448,7 +448,7 @@ if "$wvl" build --target js --entry WindowProbe.main stdlib/io/{read,grant_read,
 fi
 grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 test ! -e "$work/bad.cjs"
-verify io bufio Bufio 's/n - 1) == 13/n - 1) == 14/' \
+verify io bufio Bufio 's/prefixLast(data, n) == 13/prefixLast(data, n) == 14/' \
     'A newline consumes the optional carriage return'
 "$wvl" format --check stdlib/io/lines.rs.wvl "$d/io/granted.rs.wvl"
 scan=("$wvl" build --target js --entry ScanFile.main stdlib/io/{bufio,lines}.rs.wvl)

@@ -72,10 +72,23 @@ fn lineEnd(data: Bytes, lo: Int, hi: Int) -> Int
     seek(data, lo, hi)
 }
 
+fn prefixLast(data: Bytes, n: Int) -> Int
+    requires
+    {
+        n > 0 && n <= byte_len(data)
+    }
+    proves
+    {
+        result == byte_at(data, n - 1)
+    }
+{
+    byte_at(data, n - 1)
+}
+
 fn dropCR(data: Bytes) -> Bytes
 {
     let n = byte_len(data);
-    if n > 0 && byte_at(data, n - 1) == 13
+    if n > 0 && prefixLast(data, n) == 13
     {
         byte_slice(data, 0, n - 1)
     }
