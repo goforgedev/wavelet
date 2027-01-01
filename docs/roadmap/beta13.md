@@ -11,6 +11,9 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
+| Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |
+| Idris 2, Lean 4, Rattle | [Digit and sign proofs](../../tests/verify/nibble.sh) cover a decoder and its caller across seven syntax views. | Scanner output still needs tests. |
 | Go, Go+/XGo, Rattle, Erlang/OTP | [Native Hegel](../hegel.md#a-variable-list-inside-a-record) checks a variable list nested in a record. Python, Rust, Go, Java and .NET shrank and replayed the same false law. | One list with up to 32 items and 1–32 fixed Int32 fields. |
 | Go, Erlang/OTP, Unison | [Worker sampling](../beta13/library.md#pcg-worker-sampling) partitions the same Go PCG stream across 16 workers. [Timestamps](../beta13/library.md#fixed-offset-timestamps) preserve an explicitly supplied offset and check calendar dates. | Reproducible sampling only. No time-zone database or implicit clock. |
 | Idris 2, Lean 4, Rattle | [Dynamic reads](../beta13/proof.md#a-read-bounded-by-a-dynamic-prefix-length) bind the proof to the buffer supplying its length. | The checked index must fit the affine prefix rule. |

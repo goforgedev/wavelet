@@ -119,6 +119,23 @@ shrinks to `[0,0,1,0,0]` with seed 42 in all five runtimes. Use
 The [layout gate](../tests/property/direct/layout.sh) rejects an unused
 Int64 leaf and 33 draws, and checks the metadata for 32.
 
+### Named list inputs
+
+Pass `--harness PLAN.lawspec` alongside a single comparison law over
+`List Int32` and a binding in Java, C#, Go, Python or Rust. The
+[plan syntax](lawspec.md#select-inputs-with-a-harness) is the same as for
+JS. Each bound integer is drawn once by the native Hegel engine. A row
+such as `[x, y, x]` uses the same value at both ends, including during
+shrinking. The emitted `laws.json` records the numeric draw plan.
+
+Run the [five-runtime test](../tests/property/direct/strategies.sh) to
+see how changing only the plan exposes a faulty size function. Two
+three-item rows pass. Adding `[x, x]` falsifies the law at `[0,0]`.
+All five tools replay that case with Node absent from PATH. The JVM
+and .NET also replay the Hegel blob with a changed seed. Explicit case
+replay tests the law directly, even for values outside the sampling plan.
+
+
 ### A variable list inside a record
 
 [Batch](../tests/property/direct/batch.lawspec) checks a record with an

@@ -1,0 +1,330 @@
+module NativeDraws
+
+import FormatTokens (
+    decimal
+)
+import TypeData (
+    Names
+)
+
+export
+    sequence
+
+// Consume LawHarness's checked numeric plan. Names and expressions
+// from the specification never enter a target program here.
+fn cat(a: Text, b: Text) -> Text
+{
+    text_concat(a, b)
+}
+
+fn wrap(a: Text, b: Text, c: Text) -> Text
+{
+    cat(a, cat(b, c))
+}
+
+fn add(s: Text, v: Text) -> Text
+{
+    if s == ""
+    {
+        v
+    }
+    else
+    {
+        wrap(s, ", ", v)
+    }
+}
+
+fn split(s: Text, sep: Int, start: Int, i: Int, xs: Names) -> Names
+{
+    if i == text_len(s)
+    {
+        Names_push(xs, text_slice(s, start, i))
+    }
+    else
+    {
+        if char_code(text_at(s, i)) == sep
+        {
+            split(s, sep, i + 1, i + 1, Names_push(xs, text_slice(s, start, i)))
+        }
+        else
+        {
+            split(s, sep, start, i + 1, xs)
+        }
+    }
+}
+
+fn bounds(t: Text, lo: Text, hi: Text, key: Text) -> Text
+{
+    let args = wrap(lo, ", ", hi);
+    if lo == hi
+    {
+        lo
+    }
+    else
+    {
+        if t == "python"
+        {
+            wrap("tc.draw(hegel.generators.integers(", args, "))")
+        }
+        else
+        {
+            if t == "go"
+            {
+                wrap("int32(hegel.Draw(ht, hegel.Integers(", args, ")))")
+            }
+            else
+            {
+                if t == "rust"
+                {
+                    wrap(
+                        "tc.draw(generators::integers::<i32>().min_value(",
+                        wrap(lo, ").max_value(", hi),
+                        "))"
+                    )
+                }
+                else
+                {
+                    if t == "java"
+                    {
+                        wrap(
+                            "tc.draw(Generators.integers().min(",
+                            wrap(lo, ").max(", hi),
+                            "))"
+                        )
+                    }
+                    else
+                    {
+                        wrap(
+                            "tc.Draw(Generators.Integers().Min(",
+                            wrap(lo, ").Max(", hi),
+                            wrap("), \"", key, "\")")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn array(t: Text, body: Text, rows: Bool) -> Text
+{
+    if t == "rust" || t == "python"
+    {
+        wrap(
+            if !rows && t == "rust"
+            {
+                "vec!["
+            }
+            else
+            {
+                "["
+            },
+            body,
+            "]"
+        )
+    }
+    else
+    {
+        if t == "go"
+        {
+            wrap(
+                if rows
+                {
+                    "[][]int32{"
+                }
+                else
+                {
+                    "[]int32{"
+                },
+                body,
+                "}"
+            )
+        }
+        else
+        {
+            wrap(
+                if rows
+                {
+                    "new int[][]{"
+                }
+                else
+                {
+                    "new int[]{"
+                },
+                body,
+                "}"
+            )
+        }
+    }
+}
+
+fn choose(t: Text, values: Text, rows: Bool, n: Int, key: Text) -> Text
+{
+    let index = bounds(t, "0", decimal(n - 1), key);
+    let end = if t != "rust"
+    {
+        "]"
+    }
+    else
+    {
+        if rows
+        {
+            " as usize].clone()"
+        }
+        else
+        {
+            " as usize]"
+        }
+    };
+    wrap(array(t, values, rows), "[", cat(index, end))
+}
+
+fn items(xs: Names, prefix: Text, i: Int, out: Text) -> Text
+{
+    if i >= Names_len(xs)
+    {
+        out
+    }
+    else
+    {
+        items(xs, prefix, i + 1, add(out, cat(prefix, Names_get(xs, i))))
+    }
+}
+
+fn source(t: Text, s: Text, name: Text) -> Text
+{
+    let xs = split(s, 58, 0, 0, Names_empty());
+    if Names_get(xs, 0) == "one"
+    {
+        choose(t, items(xs, "", 1, ""), false, Names_len(xs) - 1, name)
+    }
+    else
+    {
+        bounds(t, Names_get(xs, 0), Names_get(xs, 1), name)
+    }
+}
+
+fn rows(t: Text, xs: Names, i: Int, out: Text) -> Text
+{
+    if i >= Names_len(xs)
+    {
+        out
+    }
+    else
+    {
+        moreRows(t, xs, i, out)
+    }
+}
+
+fn moreRows(t: Text, xs: Names, i: Int, out: Text) -> Text
+{
+    let tokens = split(Names_get(xs, i), 58, 0, 0, Names_empty());
+    let row = array(t, items(tokens, "v", 1, ""), false);
+    rows(t, xs, i + 1, add(out, row))
+}
+
+fn block(t: Text, names: Text, setup: Text, result: Text) -> Text
+{
+    if t == "python"
+    {
+        cat(wrap("(lambda ", names, ": "), wrap(result, ")(", cat(setup, ")")))
+    }
+    else
+    {
+        if t == "rust"
+        {
+            wrap("{ ", cat(setup, result), " }")
+        }
+        else
+        {
+            nonPython(t, setup, result)
+        }
+    }
+}
+
+fn nonPython(t: Text, setup: Text, result: Text) -> Text
+{
+    let body = wrap(setup, "return ", result);
+    if t == "go"
+    {
+        wrap("func() []int32 { ", body, " }()")
+    }
+    else
+    {
+        if t == "java"
+        {
+            wrap(
+                "((java.util.function.Supplier<int[]>) () -> { ",
+                body,
+                "; }).get()"
+            )
+        }
+        else
+        {
+            wrap("((System.Func<int[]>)(() => { ", body, "; }))()")
+        }
+    }
+}
+
+fn build(t: Text, xs: Names, i: Int, names: Text, setup: Text) -> Text
+{
+    let s = Names_get(xs, i);
+    if s == "pick"
+    {
+        finish(t, xs, i, names, setup)
+    }
+    else
+    {
+        more(t, xs, i, names, setup, s)
+    }
+}
+
+fn finish(t: Text, xs: Names, i: Int, names: Text, setup: Text) -> Text
+{
+    let values = rows(t, xs, i + 1, "");
+    let n = Names_len(xs) - i - 1;
+    block(t, names, setup, choose(t, values, true, n, "row"))
+}
+
+fn more(t: Text, xs: Names, i: Int, names: Text, setup: Text, s: Text) -> Text
+{
+    let name = cat("v", decimal(i));
+    let value = source(t, s, name);
+    let binding = if t == "go"
+    {
+        cat(name, " := ")
+    }
+    else
+    {
+        if t == "rust"
+        {
+            wrap("let ", name, ":i32 = ")
+        }
+        else
+        {
+            wrap("int ", name, " = ")
+        }
+    };
+    let end = if t == "go"
+    {
+        wrap("; _ = ", name, "; ")
+    }
+    else
+    {
+        "; "
+    };
+    let next = if t == "python"
+    {
+        add(setup, value)
+    }
+    else
+    {
+        cat(setup, wrap(binding, value, end))
+    };
+    build(t, xs, i + 1, add(names, name), next)
+}
+
+fn sequence(t: Text, plan: Text) -> Text
+{
+    build(t, split(plan, 126, 0, 0, Names_empty()), 0, "", "")
+}

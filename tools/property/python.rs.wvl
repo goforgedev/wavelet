@@ -3,6 +3,7 @@ module PythonHegel
 export
     direct,
     structured,
+    planned,
     main,
     manifest
 
@@ -80,7 +81,7 @@ fn checker() -> Text
     s15
 }
 
-fn setup(local: Bool, many: Bool) -> Text
+fn setup(local: Bool, many: Bool, plan: Bool) -> Text
 {
     let s0 = "def main():\n";
     let s1 = text_concat(s0, "    import hegel\n");
@@ -106,17 +107,24 @@ fn setup(local: Bool, many: Bool) -> Text
         "    cases = hegel.generators.integers(-(2**31), 2**31 - 1)\n"
     );
     let s10 = text_concat(s9, "\n");
-    if many
+    if plan
     {
-        text_concat(
-            s10,
-            "    cases = hegel.generators.lists(cases, min_size=WIDTH,\
-| max_size=MAXIMUM)\n"
-        )
+        s8
     }
     else
     {
-        s10
+        if many
+        {
+            text_concat(
+                s10,
+                "    cases = hegel.generators.lists(cases, min_size=WIDTH,\
+| max_size=MAXIMUM)\n"
+            )
+        }
+        else
+        {
+            s10
+        }
     }
 }
 
@@ -232,7 +240,7 @@ fn results() -> Text
 fn main() -> Text
 {
     let head = text_concat(imports(), checker());
-    let body = text_concat(setup(false, false), property(false, false));
+    let body = text_concat(setup(false, false, false), property(false, false));
     let tail = text_concat(settings(), results());
     text_concat(head, text_concat(body, tail))
 }
@@ -281,15 +289,20 @@ fn source() -> Text
 
 fn direct() -> Text
 {
-    runner(false)
+    runner(false, false)
 }
 
 fn structured() -> Text
 {
-    runner(true)
+    runner(true, false)
 }
 
-fn runner(many: Bool) -> Text
+fn planned() -> Text
+{
+    runner(true, true)
+}
+
+fn runner(many: Bool, plan: Bool) -> Text
 {
     let start = if many
     {
@@ -300,7 +313,7 @@ fn runner(many: Bool) -> Text
         source()
     };
     let head = text_concat(start, numbers());
-    let body = text_concat(setup(true, many), property(true, many));
+    let body = text_concat(setup(true, many, plan), property(true, many));
     text_concat(head, text_concat(body, text_concat(settings(), results())))
 }
 

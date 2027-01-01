@@ -696,7 +696,11 @@ fn bootstrap() -> Names
     let list106 = Names_push(list105, "compiler/kernel/affine.rs.wvl");
     let list107 = Names_push(list106, "compiler/driver/scalars.rs.wvl");
     let list108 = Names_push(list107, "compiler/driver/deduce.rs.wvl");
-    Names_push(list108, "stdlib/lawspec/structured/harness.rs.wvl")
+    let list109 = Names_push(
+        list108,
+        "stdlib/lawspec/structured/harness.rs.wvl"
+    );
+    Names_push(list109, "compiler/driver/draws.rs.wvl")
 }
 
 fn modelFiles() -> Names

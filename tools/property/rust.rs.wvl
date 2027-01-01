@@ -3,6 +3,7 @@ module RustHegel
 export
     direct,
     structured,
+    planned,
     main,
     manifest
 
@@ -157,14 +158,21 @@ fn setup(local: Bool, many: Bool) -> Text
     s18
 }
 
-fn property(local: Bool, many: Bool) -> Text
+fn property(local: Bool, many: Bool, plan: Bool) -> Text
 {
     let s0 = "        Hegel::new(|tc: TestCase| {\n";
     let s1 = text_concat(
         s0,
         if many
         {
-            vectorDraw()
+            if plan
+            {
+                "            let x = @DRAW@;\n"
+            }
+            else
+            {
+                vectorDraw()
+            }
         }
         else
         {
@@ -272,7 +280,7 @@ fn main() -> Text
 {
     let head = text_concat(imports(), settings());
     let body = text_concat(checker(), setup(false, false));
-    let tail = text_concat(property(false, false), results());
+    let tail = text_concat(property(false, false, false), results());
     text_concat(head, text_concat(body, tail))
 }
 
@@ -339,18 +347,23 @@ fn source(many: Bool) -> Text
 
 fn direct() -> Text
 {
-    runner(false)
+    runner(false, false)
 }
 
 fn structured() -> Text
 {
-    runner(true)
+    runner(true, false)
 }
 
-fn runner(many: Bool) -> Text
+fn planned() -> Text
+{
+    runner(true, true)
+}
+
+fn runner(many: Bool, plan: Bool) -> Text
 {
     let head = text_concat(source(many), settings());
-    let body = text_concat(setup(true, many), property(true, many));
+    let body = text_concat(setup(true, many), property(true, many, plan));
     text_concat(head, text_concat(body, results()))
 }
 

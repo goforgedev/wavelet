@@ -189,6 +189,37 @@ function nativeLayout(fields, value) {
 }
 
 function dispatchHegel(job) {
+  const prefix = 'List_Int32:seq~'
+  const one = job.laws.length === 1 && job.laws[0]
+  if (one && one.types.length === 1 && one.types[0].startsWith(prefix)) {
+    const strategy = one.types[0].slice(prefix.length)
+    const sites = {
+      java: ['JavaHegel.direct','structured(tc, type)'],
+      clr: ['ClrHegel.direct','tc.Draw(Generators.Arrays(Generators.Integers()), label)'],
+      go: ['GoProperty.direct',"hegelStructured(ht,n,kind[len(kind)-1]=='+')"],
+      python: ['PythonHegel.structured','tc.draw(cases)'],
+      rust: ['RustHegel.structured','@DRAW@']
+    }
+    if (!sites[job.target] || !job.unit || job.bindings.length !== 1)
+      throw Error('native strategy requires a single bound List Int32 law')
+    const [api,site] = sites[job.target]
+    const draw = M['NativeDraws.sequence'](job.target,strategy)
+    let used = false
+    const replace = (part,entry) => {
+      if (api !== entry) return job.emit(part,entry)
+      const planned = ['rust','python'].includes(part)
+      const template = job.emit(part,planned ? entry.replace('.structured','.planned') : entry)
+      if (used || !draw || template.split(site).length !== 2)
+        throw Error('unexpected native strategy template')
+      used = true
+      return template.replace(site, () => draw)
+    }
+    dispatchHegel({...job,emit:replace,laws:[{...one,types:['List_Int32'],strategy}]})
+    if (!used) throw Error('native strategy was not applied')
+    return
+  }
+  if (job.laws.some(law=>law.types.some(t=>t.includes(':'))))
+    throw Error('unsupported native draw plan')
   const {target,unit,code,laws,bindings,seed,count,emit,put}=job
   if(target==='clr'&&(!unit||laws.length!==1||laws[0].types.length!==1||
       /^(Bool|Text|U?Int(8|16|32|64))$/.test(laws[0].types[0])))return nativeClr(job)

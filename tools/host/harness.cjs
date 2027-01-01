@@ -19,9 +19,11 @@ module.exports = source => {
 ${opts}`)
   swap('  if(!units)formatModels([file,...models]);',
     `  if(harness){
-    if(!['test','hegel','check'].includes(verb)||units||native||
-       !file.endsWith('.lawspec')||!['js','browser'].includes(target))
-      throw Error('harness requires one LawSpec unit with check, test or JS Hegel');
+    const direct=native&&opts[10].length===1&&
+      ['java','go','clr','python','rust'].includes(target);
+    if(!['test','hegel','check'].includes(verb)||units||
+       !file.endsWith('.lawspec')||(!direct&&(native||!['js','browser'].includes(target))))
+      throw Error('harness requires one LawSpec unit with check, test or supported Hegel bindings');
     if(!fs.lstatSync(harness).isFile())throw Error('expected a regular harness file');
   }
   if(!units)formatModels([file,...models,...(harness?[harness]:[])]);`)

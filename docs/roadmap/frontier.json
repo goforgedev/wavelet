@@ -1438,7 +1438,8 @@
       "nativeNested",
       "nestedGuard",
       "nativeArguments",
-      "nativeBatch"
+      "nativeBatch",
+      "nativeSequences"
     ],
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
@@ -2741,5 +2742,74 @@
     "done": true,
     "note": "Read the actual request field in the synchronous handler. Set Vary only on access. Reject unacceptable media types and clear access after return.",
     "evidence": "docs/beta13/library.md covers 7171 MIME checks, eight laws and 32 HTTP cases with HEAD, missing or empty values, request isolation and malformed inputs."
+  },
+  {
+    "group": "LawSpec",
+    "key": "nativeSequences",
+    "title": "Reuse named list draws across direct native properties",
+    "needs": [
+      "boundLists",
+      "nativeBatch"
+    ],
+    "done": true,
+    "note": "Draw each binder once in Hegel. Preserve references to that draw while shrinking lists of signed integers.",
+    "evidence": "tests/property/direct/strategies.sh runs 128 cases on Python, Rust, Go, Java and .NET with Node off PATH. Adding repeated pairs falsified size at [0,0]. All five replay it. Java and .NET replay a Hegel blob under a different seed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "signedOrder",
+    "title": "Join immutable vectors and search duplicate runs",
+    "needs": [
+      "textOrder",
+      "vectorValue"
+    ],
+    "done": true,
+    "note": "Enforce nominal vector identity on concatenation and reserve generated names during proof replay. Search signed 64-bit vectors in the JS profile.",
+    "evidence": "tests/library/math/vectors/check.sh, tests/library/math/int_order.lawspec and docs/beta13/library.md cover 11,393 Go comparisons, eight laws, mutation controls and five million-element inputs."
+  },
+  {
+    "group": "Wavelet",
+    "key": "decoderResult",
+    "title": "Check a byte classifier and its use in a decoder",
+    "needs": [
+      "digitReplay",
+      "proofNames"
+    ],
+    "done": true,
+    "note": "Replay the signed result of the digit function through a validity test. Check both producer and caller at their declarations.",
+    "evidence": "tests/verify/nibble.sh checks 65,536 byte pairs, a second octal classifier, five mutations and stale evidence. The claim stops before buffer writes."
+  },
+  {
+    "group": "Wavelet",
+    "key": "queueObserver",
+    "title": "Observe the first grant after three late cancellations",
+    "needs": [
+      "queuedPair"
+    ],
+    "done": true,
+    "note": "Keep operation bounds visible during nested observer evaluation.",
+    "evidence": "tests/resources/portable/observer-boundary.sh covers all nine targets and records the explicit limits of the complete JS schedule elsewhere."
+  },
+  {
+    "group": "Wavelet",
+    "key": "guardedQuotient",
+    "title": "Verify quotient bounds over the signed domain",
+    "needs": [
+      "prefixProof"
+    ],
+    "done": true,
+    "note": "Partition nonnegative inputs by quotient and remainder after a sign test, for power-of-two divisors 2 through 256.",
+    "evidence": "tests/verify/quotient.sh checks the BinaryHex.decodedLen body in a test copy across all seven views. Twelve alterations and a stale receipt fail."
+  },
+  {
+    "group": "Wavelet",
+    "key": "stableChunks",
+    "title": "Preserve text order and adjacent equivalence across chunks",
+    "needs": [
+      "signedOrder"
+    ],
+    "done": true,
+    "note": "Compare stable ordering, compaction and both searches on Unicode keys with Go.",
+    "evidence": "tests/library/text/order/scale.mjs checks three distributions, including 131072-item runs. Seven Hegel laws passed. Three broken implementations failed."
   }
 ]

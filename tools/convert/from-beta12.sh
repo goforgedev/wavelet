@@ -14,7 +14,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     stdlib/encoding/json_write.rs.wvl compiler/driver/arguments.rs.wvl \
     compiler/verify/affine.rs.wvl compiler/kernel/affine.rs.wvl \
     compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
-    stdlib/lawspec/structured/harness.rs.wvl \
+    stdlib/lawspec/structured/harness.rs.wvl compiler/driver/draws.rs.wvl \
     -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'
@@ -72,8 +72,11 @@ updated=updated.replace('All source reads and artifact writes use H8 grants.',
 fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS
-"$tmp/first" rebuild -o "$tmp/again"
-cmp "$tmp/first" "$tmp/again"
+# The old compiler does not generate Vec concatenation for its internal
+# aliases. Compare both stages built with the new frontend.
+"$tmp/first" rebuild -o "$tmp/current"
+"$tmp/current" rebuild -o "$tmp/again"
+cmp "$tmp/current" "$tmp/again"
 node tools/host/bootstrap.cjs inspect "$tmp/again" >/dev/null
-(set -C; cat "$tmp/first" > "$out")
+(set -C; cat "$tmp/current" > "$out")
 chmod +x "$out"
