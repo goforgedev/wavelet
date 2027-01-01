@@ -1,0 +1,75 @@
+module Bindings
+
+import PortableBits (
+    LeadingZeros64,
+    TrailingZeros64,
+    Len64,
+    OnesCount64,
+    Reverse64,
+    ReverseBytes64,
+    RotateLeft64,
+    Reverse8
+)
+
+export
+    bind_leading,
+    bind_trailing,
+    bind_length,
+    bind_ones,
+    bind_turned,
+    bind_backwards,
+    bind_top,
+    bind_byte
+
+fn word(hi: Int, lo: Int) -> Int
+{
+    hi * 4294967296 + if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    }
+}
+
+fn bind_leading(hi: Int, lo: Int) -> Int
+{
+    LeadingZeros64(word(hi, lo))
+}
+
+fn bind_trailing(hi: Int, lo: Int) -> Int
+{
+    TrailingZeros64(word(hi, lo))
+}
+
+fn bind_length(hi: Int, lo: Int) -> Int
+{
+    Len64(word(hi, lo))
+}
+
+fn bind_ones(hi: Int, lo: Int) -> Int
+{
+    OnesCount64(word(hi, lo))
+}
+
+fn bind_turned(hi: Int, lo: Int, k: Int) -> Int
+{
+    OnesCount64(RotateLeft64(word(hi, lo), k))
+}
+
+fn bind_backwards(hi: Int, lo: Int) -> Bool
+{
+    let x = word(hi, lo);
+    Reverse64(Reverse64(x)) == x && ReverseBytes64(ReverseBytes64(x)) == x
+}
+
+fn bind_top(k: Int) -> Bool
+{
+    RotateLeft64(1, k) == -9223372036854775807 - 1
+}
+
+fn bind_byte(x: Int) -> Int
+{
+    Reverse8(x)
+}

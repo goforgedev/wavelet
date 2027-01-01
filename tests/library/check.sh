@@ -40,6 +40,15 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     if [[ "$module" == TextList* ]]; then targets=js; fi
+    if [[ "$module" == PortableBits ]]; then
+        targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
+        if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
+            targets+=" arm64-macos x86_64-linux"
+        fi
+        sed 's/import PortableBits/import GoBits/' "$test.rs.wvl" >"$work/go_bits.rs.wvl"
+        [[ $("$wvl" run --target go stdlib/go/bits.rs.wvl "$work/go_bits.rs.wvl") == 42 ]]
+        echo 'GoBits import control passed'
+    fi
     for target in $targets; do
         if [[ $("$wvl" run --target "$target" "$@" "$src" "$test.rs.wvl") != 42 ]]; then
             echo "$name failed on $target" >&2
@@ -95,3 +104,5 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify math bits PortableBits 's/4611686018427387904/0/' \
+    'The sign bit belongs to the unsigned pattern'

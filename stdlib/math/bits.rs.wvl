@@ -1,0 +1,323 @@
+module PortableBits
+
+export
+    LeadingZeros8,
+    LeadingZeros16,
+    LeadingZeros32,
+    LeadingZeros64,
+    TrailingZeros8,
+    TrailingZeros16,
+    TrailingZeros32,
+    TrailingZeros64,
+    Len8,
+    Len16,
+    Len32,
+    Len64,
+    OnesCount8,
+    OnesCount16,
+    OnesCount32,
+    OnesCount64,
+    Reverse8,
+    Reverse16,
+    Reverse32,
+    Reverse64,
+    ReverseBytes16,
+    ReverseBytes32,
+    ReverseBytes64,
+    RotateLeft8,
+    RotateLeft16,
+    RotateLeft32,
+    RotateLeft64
+
+// Match the GoBits casts. A narrower result is always nonnegative.
+// Int carries a 64-bit pattern unchanged, including its sign bit.
+fn minimum() -> Int
+{
+    -9223372036854775807 - 1
+}
+
+fn narrow(x: Int, radix: Int) -> Int
+{
+    let r = x % radix;
+    if r < 0
+    {
+        r + radix
+    }
+    else
+    {
+        r
+    }
+}
+
+// For a negative Int the unsigned quotient includes the high bit shifted
+// down one place. Subtracting the signed minimum leaves 63 positive bits.
+fn halfWord(x: Int) -> Int
+{
+    if x < 0
+    {
+        (x - minimum()) / 2 + 4611686018427387904
+    }
+    else
+    {
+        x / 2
+    }
+}
+
+fn bitLength(x: Int) -> Int
+{
+    if x == 0
+    {
+        0
+    }
+    else
+    {
+        if x < 0
+        {
+            64
+        }
+        else
+        {
+            1 + bitLength(x / 2)
+        }
+    }
+}
+
+fn trailing(x: Int, width: Int) -> Int
+{
+    if x == 0
+    {
+        width
+    }
+    else
+    {
+        if x % 2 != 0
+        {
+            0
+        }
+        else
+        {
+            1 + trailing(halfWord(x), width - 1)
+        }
+    }
+}
+
+fn population(x: Int) -> Int
+{
+    if x == 0
+    {
+        0
+    }
+    else
+    {
+        population(halfWord(x)) + if x % 2 == 0
+        {
+            0
+        }
+        else
+        {
+            1
+        }
+    }
+}
+
+// Reverse one bit or one byte per step. Only the final append can
+// set bit 63. Rebase it before multiplying to stay inside signed Int.
+fn reverse(x: Int, radix: Int, remaining: Int, acc: Int) -> Int
+{
+    let quotient = if x < 0
+    {
+        (x - minimum()) / radix + 9223372036854775807 / radix + 1
+    }
+    else
+    {
+        x / radix
+    };
+    let base = if acc > 9223372036854775807 / radix
+    {
+        minimum() + (acc - 9223372036854775807 / radix - 1) * radix
+    }
+    else
+    {
+        acc * radix
+    };
+    let next = base + narrow(x, radix);
+    if remaining == 1
+    {
+        next
+    }
+    else
+    {
+        reverse(quotient, radix, remaining - 1, next)
+    }
+}
+
+fn rotate(x: Int, top: Int, right: Int) -> Int
+{
+    if right == 0
+    {
+        x
+    }
+    else
+    {
+        rotate(
+            halfWord(x) + if x % 2 == 0
+            {
+                0
+            }
+            else
+            {
+                top
+            },
+            top,
+            right - 1
+        )
+    }
+}
+
+fn rotateDistance(k: Int, width: Int) -> Int
+{
+    let step = k % width;
+    if step <= 0
+    {
+        0 - step
+    }
+    else
+    {
+        width - step
+    }
+}
+
+fn LeadingZeros8(x: Int) -> Int
+{
+    8 - bitLength(narrow(x, 256))
+}
+
+fn LeadingZeros16(x: Int) -> Int
+{
+    16 - bitLength(narrow(x, 65536))
+}
+
+fn LeadingZeros32(x: Int) -> Int
+{
+    32 - bitLength(narrow(x, 4294967296))
+}
+
+fn LeadingZeros64(x: Int) -> Int
+{
+    64 - bitLength(x)
+}
+
+fn TrailingZeros8(x: Int) -> Int
+{
+    trailing(narrow(x, 256), 8)
+}
+
+fn TrailingZeros16(x: Int) -> Int
+{
+    trailing(narrow(x, 65536), 16)
+}
+
+fn TrailingZeros32(x: Int) -> Int
+{
+    trailing(narrow(x, 4294967296), 32)
+}
+
+fn TrailingZeros64(x: Int) -> Int
+{
+    trailing(x, 64)
+}
+
+fn Len8(x: Int) -> Int
+{
+    bitLength(narrow(x, 256))
+}
+
+fn Len16(x: Int) -> Int
+{
+    bitLength(narrow(x, 65536))
+}
+
+fn Len32(x: Int) -> Int
+{
+    bitLength(narrow(x, 4294967296))
+}
+
+fn Len64(x: Int) -> Int
+{
+    bitLength(x)
+}
+
+fn OnesCount8(x: Int) -> Int
+{
+    population(narrow(x, 256))
+}
+
+fn OnesCount16(x: Int) -> Int
+{
+    population(narrow(x, 65536))
+}
+
+fn OnesCount32(x: Int) -> Int
+{
+    population(narrow(x, 4294967296))
+}
+
+fn OnesCount64(x: Int) -> Int
+{
+    population(x)
+}
+
+fn Reverse8(x: Int) -> Int
+{
+    reverse(narrow(x, 256), 2, 8, 0)
+}
+
+fn Reverse16(x: Int) -> Int
+{
+    reverse(narrow(x, 65536), 2, 16, 0)
+}
+
+fn Reverse32(x: Int) -> Int
+{
+    reverse(narrow(x, 4294967296), 2, 32, 0)
+}
+
+fn Reverse64(x: Int) -> Int
+{
+    reverse(x, 2, 64, 0)
+}
+
+fn ReverseBytes16(x: Int) -> Int
+{
+    reverse(narrow(x, 65536), 256, 2, 0)
+}
+
+fn ReverseBytes32(x: Int) -> Int
+{
+    reverse(narrow(x, 4294967296), 256, 4, 0)
+}
+
+fn ReverseBytes64(x: Int) -> Int
+{
+    reverse(x, 256, 8, 0)
+}
+
+fn RotateLeft8(x: Int, k: Int) -> Int
+{
+    rotate(narrow(x, 256), 128, rotateDistance(k, 8))
+}
+
+fn RotateLeft16(x: Int, k: Int) -> Int
+{
+    rotate(narrow(x, 65536), 32768, rotateDistance(k, 16))
+}
+
+fn RotateLeft32(x: Int, k: Int) -> Int
+{
+    rotate(narrow(x, 4294967296), 2147483648, rotateDistance(k, 32))
+}
+
+fn RotateLeft64(x: Int, k: Int) -> Int
+{
+    rotate(x, minimum(), rotateDistance(k, 64))
+}

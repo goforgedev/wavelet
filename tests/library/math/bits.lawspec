@@ -1,0 +1,52 @@
+unit library.bits
+
+leading of type Int32 -> Int32 -> Int32
+trailing of type Int32 -> Int32 -> Int32
+length of type Int32 -> Int32 -> Int32
+ones of type Int32 -> Int32 -> Int32
+turned of type Int32 -> Int32 -> Int32 -> Int32
+backwards of type Int32 -> Int32 -> Bool
+top of type Int32 -> Bool
+byte of type UInt8 -> UInt8
+
+law "|The sign bit belongs to the unsigned pattern| is
+  definition:
+    ones -1 -1 = 64 and length -1 0 = 64 and leading -1 0 = 0 and trailing -1 0
+      = 32 and top 63 and top -1
+  end definition
+end law
+
+law "|Bit length complements the leading zero count| is
+  definition:
+    for all (hi of type Int32) (lo of type Int32) =>
+      length hi lo + leading hi lo = 64 and ones hi lo <= length hi lo and ones
+        hi lo >= 0
+    end for all
+  end definition
+end law
+
+law "|Reversing twice restores the original word| is
+  definition:
+    for all (hi of type Int32) (lo of type Int32) =>
+      backwards hi lo
+    end for all
+  end definition
+end law
+
+law "|Rotation preserves the population count| is
+  definition:
+    for all (hi of type Int32) (lo of type Int32) (k of type Int32) =>
+      turned hi lo k = ones hi lo
+    end for all
+  end definition
+end law
+
+law "|Reversal only sees the low byte| is
+  definition:
+    for all (x of type UInt8) =>
+      byte (byte x) = x
+    end for all
+  end definition
+end law
+
+end unit

@@ -38,6 +38,11 @@ Go `Index` and related search functions return **byte offsets**, including −1 
 
 The fixed-width bit functions take the low 8, 16, 32 or 64 bits of an Int. Results narrower than 64 bits are nonnegative. A 64-bit result preserves its bit pattern in a signed Int. For example, `OnesCount64(-1)` is 64 and `RotateLeft64(1, 63)` is the smallest signed Int. Signed rotation distances wrap modulo the width.
 
+For the same 27 word operations on every target, import
+[PortableBits](../stdlib/math/bits.rs.wvl) and include its Wavelet source.
+The [library suite](beta13/library.md#fixed-width-words) checks the same
+program against both modules.
+
 ## Declare a smaller interface
 
 Place a declaration in a sibling `.rs.wvl` file, then import `SmallBits` by name. Package and member names are case-sensitive.

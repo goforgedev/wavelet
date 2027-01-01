@@ -57,10 +57,29 @@ byte strings are outside the portable Text interface.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
+| RotateLeft, Reverse, ReverseBytes | [Go word permutations](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L337-L656) | Rotation distances are signed modulo the width. ReverseBytes has 16, 32 and 64-bit forms. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Fixed-width words
+
+Import PortableBits with the same 27 names and signatures as
+[GoBits](../go.md). Include stdlib/math/bits.rs.wvl in the build.
+Narrow operations keep only the low bits and produce nonnegative values.
+The 64-bit forms use the signed Int carrying the same pattern.
+A logical right shift restores the sign bit at the next lower position.
+Reversal rebases the final append before a multiplication can overflow.
+Rotation takes the remainder before any negation, including for the
+smallest signed distance. The implementation makes no timing guarantees.
+
+The [smoke program](../../tests/library/math/bits.rs.wvl) imports all
+27 operations. The runner compiles it a second time with the Go foreign
+module and compares both runs to the expected result. It also checks the
+portable web artifact against individual Go calls on every byte, signed
+limits, powers of two, large distances and seeded 64-bit samples.
 
 ### Positions and splitting
 
@@ -151,7 +170,15 @@ The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
-executables currently lack Text. Set `WVL_LIBRARY_TARGETS=js` for a
+executables currently lack Text. PortableBits also runs on Wasm.
+To include both native runners on Apple Silicon with the local
+[Podman toolchain](../targets.md), set the image before running the suite.
+
+```sh
+export WVL_AMD64_IMAGE=localhost/lawspec-native-toolchain:ghc-9.14.1-amd64
+```
+
+The Linux x86-64 check uses emulation on this host. Set `WVL_LIBRARY_TARGETS=js` for a
 shorter local iteration. Set `WVL_LIBRARY_HEGEL=1` to execute the same
 laws with Hegel as well. This uses the local npm cache for the pinned
 @hegeldev/hegel 0.6.11 package.
@@ -169,6 +196,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextListCase | [3 laws](../../tests/library/text/list_case.lawspec) | Uppercase every scalar instead of the initial one | [648](../../tests/library/oracle/list_case.go) |
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
+| PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
 Float and slice Cap. Integer conversion has the fallback

@@ -1,0 +1,74 @@
+module BitChecks
+
+import PortableBits (
+    LeadingZeros8,
+    LeadingZeros16,
+    LeadingZeros32,
+    LeadingZeros64,
+    TrailingZeros8,
+    TrailingZeros16,
+    TrailingZeros32,
+    TrailingZeros64,
+    Len8,
+    Len16,
+    Len32,
+    Len64,
+    OnesCount8,
+    OnesCount16,
+    OnesCount32,
+    OnesCount64,
+    Reverse8,
+    Reverse16,
+    Reverse32,
+    Reverse64,
+    ReverseBytes16,
+    ReverseBytes32,
+    ReverseBytes64,
+    RotateLeft8,
+    RotateLeft16,
+    RotateLeft32,
+    RotateLeft64
+)
+
+export
+    main
+
+fn narrowWords() -> Bool
+{
+    LeadingZeros8(256) == 8 && LeadingZeros16(-65536) == 16
+        && LeadingZeros32(4294967297) == 31 && TrailingZeros8(-256) == 8
+        && TrailingZeros16(-2) == 1 && TrailingZeros32(-2147483648) == 31
+        && Len8(-1) == 8 && Len16(65535) == 16 && Len32(4294967296) == 0
+        && OnesCount8(-1) == 8 && OnesCount16(-2) == 15 && OnesCount32(-1) == 32
+        && Reverse8(257) == 128 && Reverse16(1) == 32768
+        && Reverse32(1) == 2147483648 && ReverseBytes16(-2) == 65279
+        && ReverseBytes32(255) == 4278190080 && RotateLeft8(-255, -1) == 128
+        && RotateLeft16(1, 17) == 2 && RotateLeft32(1, -1) == 2147483648
+}
+
+fn wideWords() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    LeadingZeros64(lo) == 0 && LeadingZeros64(0) == 64
+        && TrailingZeros64(lo) == 63 && TrailingZeros64(0) == 64
+        && Len64(hi) == 63 && Len64(lo) == 64 && OnesCount64(-1) == 64
+        && OnesCount64(lo) == 1 && Reverse64(1) == lo && Reverse64(-1) == -1
+        && Reverse64(hi) == -2 && Reverse64(lo) == 1
+        && ReverseBytes64(lo) == 128 && ReverseBytes64(-1) == -1
+        && ReverseBytes64(128) == lo && RotateLeft64(1, -1) == lo
+        && RotateLeft64(lo, 1) == 1 && RotateLeft64(lo, lo) == lo
+        && RotateLeft64(1, hi) == lo
+}
+
+fn main() -> Int
+{
+    if narrowWords() && wideWords()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
