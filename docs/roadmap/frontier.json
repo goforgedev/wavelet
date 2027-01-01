@@ -14,7 +14,7 @@
     "needs": [
       "beta"
     ],
-    "note": "Public archive and clean npm install verified. Both latest tags resolve to 0.25.0-beta.11. The browser table, rules, counter and resource checks passed.",
+    "note": "Public archive and clean npm install verified. At release both latest tags resolved to 0.25.0-beta.11. The browser table, rules, counter and resource checks passed.",
     "done": true
   },
   {
@@ -1325,9 +1325,9 @@
       "nativeUnary",
       "pairBuild"
     ],
-    "note": "Publish Wavelet first. Verify latest metadata, both tarballs, clean installation and execution with tools/npm/verify-public.sh. Check the release record for public evidence.",
+    "note": "GitHub tag and all five assets verified. Publish Wavelet, check public metadata and compare its archive before publishing LawSpec. Run tools/npm/verify-public.sh for both tools before marking this task complete.",
     "done": false,
-    "evidence": "",
+    "evidence": "docs/roadmap/beta12.md",
     "stage": 0
   },
   {
