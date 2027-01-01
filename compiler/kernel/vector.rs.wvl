@@ -1601,6 +1601,184 @@ fn guardedResult(s: Scope, src: Text, claim: Node, n: Node, i: Int, mode: Int)
     }
 }
 
+// Define addition by iteration on the unconsumed input, returning
+// a function of the accumulator length. Thus more n 0 reduces to n,
+// and more n (succ k) reduces to more (succ n) k by conversion.
+fn moreLength(n: Term, k: Term) -> Term
+{
+    let nat = atom("Nat");
+    let f = pi_ty(nat, nat);
+    let step = lam(
+        nat,
+        lam(f, lam(nat, ap(variable(1), successor(variable(0)))))
+    );
+    ap(four("natElim", lam(nat, f), lam(nat, variable(0)), step, k), n)
+}
+
+// For every destination length n and destination vector, the result
+// contains the previous n elements plus k unconsumed source elements.
+fn appendFamily(a: Term, k: Term) -> Term
+{
+    pi_ty(
+        atom("Nat"),
+        pi_ty(
+            family(raiseIndex(a, 1), variable(0)),
+            family(raiseIndex(a, 2), moreLength(variable(1), raiseIndex(k, 2)))
+        )
+    )
+}
+
+// The six bindings in scope in the step body are remaining length,
+// next item, remaining vector, induction hypothesis, destination
+// length and destination. Recur on the tail with a longer destination.
+fn appendStep(a: Term) -> Term
+{
+    let pushed = four(
+        "cons",
+        raiseIndex(a, 6),
+        variable(1),
+        variable(4),
+        variable(0)
+    );
+    let apply = ap(ap(variable(2), successor(variable(1))), pushed);
+    let run = lam(
+        atom("Nat"),
+        lam(family(raiseIndex(a, 5), variable(0)), apply)
+    );
+    let bound = lam(appendFamily(raiseIndex(a, 3), variable(2)), run);
+    let tail = lam(family(raiseIndex(a, 2), variable(1)), bound);
+    lam(atom("Nat"), lam(raiseIndex(a, 1), tail))
+}
+
+fn appendWitness(a: Term, out: Vector, remaining: Vector) -> Derivation
+{
+    let n = Vector_index(out);
+    let k = Vector_index(remaining);
+    let nat = atom("Nat");
+    let v = family(raiseIndex(a, 1), variable(0));
+    let motive = lam(nat, lam(v, appendFamily(raiseIndex(a, 2), variable(1))));
+    let empty = lam(nat, lam(v, variable(0)));
+    let loop = six(
+        "vecElim",
+        a,
+        motive,
+        empty,
+        appendStep(a),
+        k,
+        Vector_element(remaining)
+    );
+    derived(ap(ap(loop, n), Vector_element(out)), family(a, moreLength(n, k)))
+}
+
+// This is the only recursive shape elaborated here. The input binder
+// denotes its unread suffix in processing order, and the destination
+// binder uses the usual latest-first representation. The cursor is
+// the length of the omitted source prefix. No other use of either the
+// original source or the cursor is allowed.
+fn cursorBound(s: Scope, src: Text, lo: Node, hi: Node) -> Bool
+{
+    let index = Scope_point(s);
+    let direct = Node_tag(lo) == ">=";
+    count(lo) == 2 && (direct || Node_tag(lo) == "<=")
+        && sameVar(
+        arg(
+            lo,
+            if direct
+            {
+                0
+            }
+            else
+            {
+                1
+            }
+        ),
+        index
+    ) && Node_tag(
+        arg(
+            lo,
+            if direct
+            {
+                1
+            }
+            else
+            {
+                0
+            }
+        )
+    ) == "literal" && Node_value(
+        arg(
+            lo,
+            if direct
+            {
+                1
+            }
+            else
+            {
+                0
+            }
+        )
+    ) == "0" && Node_tag(hi) == "<=" && count(hi) == 2
+        && sameVar(arg(hi, 0), index) && lengthIs(s, arg(hi, 1), src)
+}
+
+fn additionClaim(s: Scope, src: Text, dst: Text, claim: Node) -> Bool
+{
+    equals(claim) && lengthIs(s, arg(claim, 0), "result")
+        && Node_tag(arg(claim, 1)) == "+" && count(arg(claim, 1)) == 2
+        && lengthIs(s, arg(arg(claim, 1), 0), dst)
+        && Node_tag(arg(arg(claim, 1), 1)) == "-"
+        && count(arg(arg(claim, 1), 1)) == 2
+        && lengthIs(s, arg(arg(arg(claim, 1), 1), 0), src)
+        && sameVar(arg(arg(arg(claim, 1), 1), 1), Scope_point(s))
+}
+
+fn recursiveCall(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == f && count(n) == 3
+        && call(s, arg(n, 0), "_push", 2) && sameVar(arg(arg(n, 0), 0), dst)
+        && reads(s, arg(arg(n, 0), 1), src) && sameVar(arg(n, 1), src)
+        && Node_tag(arg(n, 2)) == "+" && count(arg(n, 2)) == 2
+        && sameVar(arg(arg(n, 2), 0), Scope_point(s))
+        && Node_tag(arg(arg(n, 2), 1)) == "literal"
+        && Node_value(arg(arg(n, 2), 1)) == "1"
+}
+
+fn loopBody(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3
+        && (Node_tag(arg(n, 0)) == "==" || Node_tag(arg(n, 0)) == ">=")
+        && count(arg(n, 0)) == 2 && sameVar(arg(arg(n, 0), 0), Scope_point(s))
+        && lengthIs(s, arg(arg(n, 0), 1), src) && sameVar(arg(n, 1), dst)
+        && recursiveCall(s, src, dst, f, arg(n, 2))
+}
+
+fn loopClaim(s: Scope, src: Text, guard: Node, claim: Node, n: Node) ->
+    Derivation
+{
+    let dst = Node_value(arg(n, 0));
+    if count(n) == 7 && Node_tag(arg(n, 3)) == "result"
+        && Node_value(arg(n, 3)) == Scope_alias(s)
+        && Node_value(arg(n, 1)) == src
+        && Node_value(arg(n, 2)) == Scope_point(s)
+        && Scope_point(s) == Scope_last(s) && !visible(s, Node_value(n))
+        && Node_tag(guard) == "and" && count(guard) == 2
+        && cursorBound(s, src, arg(guard, 0), arg(guard, 1))
+        && additionClaim(s, src, dst, claim) && Node_tag(arg(n, 6)) == "body"
+        && count(arg(n, 6)) == 1
+        && loopBody(s, src, dst, Node_value(n), arg(arg(n, 6), 0))
+    {
+        appendWitness(
+            element(s),
+            bound(s, dst, Scope_alias(s)),
+            bound(s, src, Scope_alias(s))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
 {
     let src = findName(guard, "", true);
@@ -1608,7 +1786,16 @@ fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
         && Slot_kind(Slots_get(Scope_locals(s), src)) == Scope_alias(s)
         && indexParameter(s, Scope_point(s)) && indexParameter(s, Scope_last(s))
     {
-        guardedResult(s, src, claim, n, i, classifyAll(s, src, guard, 0, 0))
+        if i == 6 && Node_tag(guard) == "and" && count(guard) == 2
+            && Node_tag(arg(guard, 1)) == "<=" && count(arg(guard, 1)) == 2
+            && lengthIs(s, arg(arg(guard, 1), 1), src)
+        {
+            loopClaim(s, src, guard, claim, n)
+        }
+        else
+        {
+            guardedResult(s, src, claim, n, i, classifyAll(s, src, guard, 0, 0))
+        }
     }
     else
     {

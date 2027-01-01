@@ -1809,6 +1809,108 @@ fn vectorParameter(g: Globals, n: Node, i: Int, end: Int, t: Text) -> Text
     }
 }
 
+// A guarded suffix append is a structural recursion on len(src)-i.
+// The zero branch returns the destination unchanged. Every recursive
+// branch adds exactly one element and decreases the remaining count
+// by one while preserving the source and both cursor bounds.
+fn pairOp(n: Node, op: Text) -> Bool
+{
+    Node_tag(n) == op && size(n) == 2
+}
+
+fn constantIs(n: Node, x: Text) -> Bool
+{
+    Node_tag(n) == "literal" && Node_value(n) == x
+}
+
+fn appendField(p: Node, t: Text) -> Bool
+{
+    Node_tag(p) == "field" && size(p) == 1 && Node_value(operand(p, 0)) == t
+        && Node_value(p) != "result"
+}
+
+fn cursorBounds(v: Vector, lo: Node, hi: Node) -> Bool
+{
+    let p = Vector_point(v);
+    (
+        (
+            pairOp(lo, ">=") && variableIs(operand(lo, 0), p)
+                && constantIs(operand(lo, 1), "0")
+        )
+            || (
+            pairOp(lo, "<=") && variableIs(operand(lo, 1), p)
+                && constantIs(operand(lo, 0), "0")
+        )
+    ) && pairOp(hi, "<=") && variableIs(operand(hi, 0), p)
+        && lengthOfName(v, operand(hi, 1), Vector_origin(v))
+}
+
+fn sumClaim(v: Vector, total: Node, dst: Text) -> Bool
+{
+    pairOp(total, "+") && lengthOfName(v, operand(total, 0), dst)
+        && pairOp(operand(total, 1), "-")
+        && lengthOfName(v, operand(operand(total, 1), 0), Vector_origin(v))
+        && variableIs(operand(operand(total, 1), 1), Vector_point(v))
+}
+
+fn cursorStep(v: Vector, n: Node, name: Text, dst: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && size(n) == 3
+        && generatedOp(v, operand(n, 0), "_push", 2)
+        && variableIs(operand(operand(n, 0), 0), dst)
+        && guardedRead(v, operand(operand(n, 0), 1), Vector_origin(v))
+        && variableIs(operand(n, 1), Vector_origin(v))
+        && pairOp(operand(n, 2), "+")
+        && variableIs(operand(operand(n, 2), 0), Vector_point(v))
+        && constantIs(operand(operand(n, 2), 1), "1")
+}
+
+fn suffixAppend(
+    v: Vector,
+    dst: Text,
+    name: Text,
+    guard: Node,
+    claim: Node,
+    expr: Node
+) -> Bool
+{
+    let src = Vector_origin(v);
+    let p = Vector_point(v);
+    dst != src && p != dst && p != src && name != dst && name != src
+        && name != p && pairOp(guard, "and")
+        && cursorBounds(v, operand(guard, 0), operand(guard, 1))
+        && pairOp(claim, "==") && lengthOfName(v, operand(claim, 0), "result")
+        && sumClaim(v, operand(claim, 1), dst) && Node_tag(expr) == "if"
+        && size(expr) == 3
+        && (pairOp(operand(expr, 0), "==") || pairOp(operand(expr, 0), ">="))
+        && variableIs(operand(operand(expr, 0), 0), p)
+        && lengthOfName(v, operand(operand(expr, 0), 1), src)
+        && variableIs(operand(expr, 1), dst)
+        && cursorStep(v, operand(expr, 2), name, dst)
+}
+
+fn appendProof(v: Vector, n: Node) -> Bool
+{
+    let k = Vector_name(v);
+    size(n) == 7 && appendField(operand(n, 0), k)
+        && appendField(operand(n, 1), k) && appendField(operand(n, 2), "Int")
+        && Node_tag(operand(n, 3)) == "result" && Node_value(operand(n, 3)) == k
+        && Node_tag(operand(n, 4)) == "requires" && size(operand(n, 4)) == 1
+        && Node_tag(operand(n, 5)) == "proves" && size(operand(n, 5)) == 1
+        && Node_tag(operand(n, 6)) == "body" && size(operand(n, 6)) == 1
+        && suffixAppend(
+        with_Vector_point(
+            with_Vector_origin(v, Node_value(operand(n, 1))),
+            Node_value(operand(n, 2))
+        ),
+        Node_value(operand(n, 0)),
+        Node_value(n),
+        operand(operand(n, 4), 0),
+        operand(operand(n, 5), 0),
+        operand(operand(n, 6), 0)
+    )
+}
+
 fn indexed(c: Context, n: Node, i: Int) -> Context
 {
     let globals = World_globals(Context_world(c));
@@ -1848,7 +1950,14 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     }
     else
     {
-        fail_at(c, operand(n, i), "unsupported proof fragment")
+        if guard && elementType(t) && !shadowed(c, k) && appendProof(base, n)
+        {
+            c
+        }
+        else
+        {
+            fail_at(c, operand(n, i), "unsupported proof fragment")
+        }
     }
 }
 

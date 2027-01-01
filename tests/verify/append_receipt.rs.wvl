@@ -1,0 +1,141 @@
+module AppendReceipt
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two,
+    four,
+    same,
+    ap
+)
+import Kernel (
+    Answer,
+    infer,
+    normalize
+)
+
+export
+    main
+
+fn isResult(a: Answer, want: Term) -> Bool needs { State }
+{
+    Answer_error(a) == ""
+        && same(Answer_value(a), want, stack_push(stack_new(), 500000))
+}
+
+// Instantiate the polymorphic proof with Bool. The accumulator begins
+// with true. The unread suffix arrives as true, false. The output is
+// newest first, so reducing the witness must give false, true, true.
+fn observe(f: Term) -> Bool needs { State }
+{
+    let a = atom("Bool");
+    let zero = atom("zero");
+    let n = one("succ", zero);
+    let k = one("succ", n);
+    let empty = one("nil", a);
+    let dst = four("cons", a, zero, atom("true"), empty);
+    let tail = four("cons", a, zero, atom("false"), empty);
+    let unread = four("cons", a, n, atom("true"), tail);
+    let pushed = four("cons", a, n, atom("true"), dst);
+    let expected = four("cons", a, k, atom("false"), pushed);
+    let step = ap(ap(ap(f, a), n), dst);
+    let done = ap(ap(ap(step, zero), empty), n);
+    let loop = ap(ap(ap(step, k), unread), n);
+    isResult(infer(done, 500000), two("Vec", a, n))
+        && isResult(normalize(done, 500000), dst)
+        && isResult(infer(loop, 500000), two("Vec", a, one("succ", k)))
+        && isResult(normalize(loop, 500000), expected)
+}
+
+fn checkProof(src: Bytes, owner: Text, name: Text, alias: Text, inspect: Bool)
+    -> Int needs { State }
+{
+    let r = certify(src, owner, name, alias);
+    let ok = recheck(r, src, owner, name, alias, 500000);
+    if Receipt_trust(r) == "rejected" && !ok
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && ok
+            && !recheck(r, src, owner, name, alias, 1)
+            && !recheck(
+            with_Receipt_proof(r, atom("true")),
+            src,
+            owner,
+            name,
+            alias,
+            500000
+        )
+            && !recheck(
+            with_Receipt_claim(r, atom("Bool")),
+            src,
+            owner,
+            name,
+            alias,
+            500000
+        ) && (!inspect || observe(Receipt_proof(r)))
+        {
+            42
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+// Prefix the source with one byte selecting its expected declaration.
+fn main() -> Int needs { State, Input }
+{
+    let b = read_source(buffer_new());
+    let c = byte_at(b, 0);
+    let src = byte_slice(b, 1, byte_len(b));
+    if c == 49
+    {
+        checkProof(src, "RunSources", "append", "Names", true)
+    }
+    else
+    {
+        if c == 50
+        {
+            checkProof(src, "WaveletKit", "bindSources", "Names", true)
+        }
+        else
+        {
+            if c == 51
+            {
+                checkProof(src, "TypeState", "appendNames", "Names", true)
+            }
+            else
+            {
+                if c == 52
+                {
+                    checkProof(
+                        src,
+                        "LawModel",
+                        "lawAppend_List_Text",
+                        "List_Text",
+                        true
+                    )
+                }
+                else
+                {
+                    checkProof(src, "SMT", "combine", "Words", c == 53)
+                }
+            }
+        }
+    }
+}

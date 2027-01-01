@@ -44,15 +44,15 @@ seven Wavelet source views.
   symbolic length. A branch join keeps each added value only if both
   branches agree on it. A conditional index can select different
   lengths using a Boolean parameter.
-* Lengths normalize to a constant or a parameter's length plus a
+* Straight-line lengths normalize to a constant or a parameter's length plus a
   nonnegative literal offset. Accumulated offsets must stay at or
   below 1,000,000,000. This bound applies to offsets, not input lengths.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup of a known element must have an index in the added
   suffix. An input read needs a guard establishing valid bounds.
-* The checker rejects unsupported operations, including recursive calls,
-  even in a dead branch. Arbitrary arithmetic and arbitrary index
-  expressions remain outside this fragment.
+* The only recognized recursive call is the suffix append below.
+  Unsupported operations fail even in dead branches. General arithmetic
+  and arbitrary index expressions remain outside this fragment.
 
 A postcondition is checked when a function is compiled. The emitted
 program also checks it at runtime. The proof concerns the behavior on
@@ -60,6 +60,49 @@ normal return, assuming well-typed values, immutable vectors and the
 specified primitive operations. Host values that violate the interface,
 resource exhaustion and correctness of machine code are outside this
 claim.
+
+## A length indexed by two inputs and a cursor
+
+[SMT.combine](../../compiler/verify/smt.rs.wvl) copies an unread
+suffix onto a destination. The [append test](../../tests/verify/append.sh)
+adds these contracts to a temporary copy.
+
+```rust
+fn combine(a: Words, b: Words, i: Int) -> Words
+    requires { i >= 0 && i <= Words_len(b) }
+    proves { Words_len(result) == Words_len(a) + (Words_len(b) - i) }
+{
+    if i == Words_len(b) { a }
+    else { combine(Words_push(a, Words_get(b, i)), b, i + 1) }
+}
+```
+
+Both vector lengths and the starting cursor can vary independently within
+the guard. At the upper bound the destination already has the required
+length. Otherwise the cursor is a valid read position. Pushing one item
+and advancing by one preserves the required sum and decreases the number
+of unread items. The checker also accepts `0 <= i` for the lower bound
+and `i >= Words_len(b)` as the stopping condition.
+
+[Independent replay][evidence] reads the declaration again. It checks
+the source and destination identities, both bounds, sum, stop test,
+base case, indexed read and direct recursive call. The source is split
+at the cursor. The skipped prefix contributes only its length. The
+remaining `k` elements form a vector in processing order. The destination
+of length `n` is represented newest first. This representation is sound
+for the exact loop because the body cannot inspect the skipped prefix.
+
+The kernel computes the result length by natural number elimination.
+Its two conversion rules are `more n 0 = n` and
+`more n (succ k) = more (succ n) k`. Vector elimination on the unread
+suffix constructs a function accepting **any** destination length `n`
+and vector of that length, returning a vector of length `more n k`.
+The base returns the destination. The step uses the induction hypothesis
+at `succ n` with the head added to the destination. The kernel checks
+these terms. The interpretation of the source cursor and primitive
+vector operations remains part of the trusted translation. An arbitrary
+recursive program, general subtraction and a proof of machine resource
+bounds remain outside this rule.
 
 ## A return type indexed by a choice
 
@@ -434,6 +477,7 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
+| Append | [Idris 2 vector concatenation][idappend], [Lean 4 Vector.append][leanappend] | The checked cursor loop computes a sum of two variable lengths. The kernel checks a structural recurrence on the unread suffix. Arbitrary vector concatenation expressions remain open. |
 | Boolean-indexed return | [Idris 2 first-class types][idchoice], [Lean 4 Boolean recursor][leanchoice] | The witness uses a dependent Boolean motive and a vector family whose length can branch and nest. General computation over source types remains open. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
@@ -469,6 +513,7 @@ bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
+bash tests/verify/append.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -508,6 +553,18 @@ The conditional index gate checks nested choices, distinct vector
 lengths, all five payload types and twelve invalid implementations or
 clauses. It rejects replacing a proof with one from an independently
 valid declaration controlled by another parameter.
+The append gate extracts the signatures and bodies of
+[RunSources.append](../../compiler/driver/run.rs.wvl),
+[WaveletKit.bindSources](../../compiler/driver/kit.rs.wvl),
+[TypeState.appendNames](../../compiler/types/state.rs.wvl),
+[SMT.combine](../../compiler/verify/smt.rs.wvl) and the append helper
+generated from [LawSpec lists](../../tests/lawspec/units/lists.lawspec).
+It adds contracts only in scratch and also runs the full SMT module
+there. Independent replay checks the five standalone declarations,
+specializes their witnesses and rejects tampered receipts. Fourteen
+mutations cover guards, length arithmetic, control flow, source identity,
+read indices and recursion. Runtime tests exercise every cursor in
+vectors of lengths 0, 1, 3, 8 and 64, including shared inputs.
 Syntax coverage does not imply runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
@@ -542,3 +599,5 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [iddistinct]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L248-L252
 [idchoice]: https://idris2.readthedocs.io/en/latest/tutorial/typesfuns.html#first-class-types
 [leanchoice]: https://lean-lang.org/doc/reference/latest/The-Type-System/Inductive-Types/
+[idappend]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L178-L186
+[leanappend]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L213-L218
