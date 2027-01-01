@@ -566,7 +566,8 @@ fn proofCommand() -> Text
     );
     let s22 = text_concat(
         s21,
-        "    const [owner,name,...extra]=entry.split('.')\n"
+        "    const parts=entry.split('.'),name=parts.pop(),owner=parts.join('.'\
+|)\n"
     );
     let s23 = text_concat(
         s22,
@@ -576,8 +577,8 @@ fn proofCommand() -> Text
     let s24 = text_concat(s23, "    const file=opts[0], other=against||file\n");
     let s25 = text_concat(
         s24,
-        "    if(opts.length!==1||file.startsWith('-')||extra.length||!word(owne\
-|r)||!word(name)||\n"
+        "    if(opts.length!==1||file.startsWith('-')||!parts.length||!parts.ev\
+|ery(word)||!word(name)||\n"
     );
     let s26 = text_concat(
         s25,
