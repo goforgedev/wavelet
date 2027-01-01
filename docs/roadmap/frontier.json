@@ -493,11 +493,12 @@
       "queuedPair",
       "queueSchedule",
       "poolObserver",
-      "liveQueueOriginal"
+      "liveQueueOriginal",
+      "realTask"
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
-    "evidence": "The full QueueReference schedule, timed variant, LiveQueue and PoolSmoke passed all nine targets. TaskChecks remains open."
+    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery still exceeds the transient limit."
   },
   {
     "group": "Wavelet",
@@ -3035,5 +3036,41 @@
     "done": true,
     "note": "Prove the composition for a shared signed cut and the same source using the actual generated helper declarations.",
     "evidence": "tests/verify/rejoin.sh exercises seven views, imported pair records, 490 runtime splits and 13 altered programs. The proof establishes length. Element order is tested separately."
+  },
+  {
+    "group": "Wavelet",
+    "key": "remotePreview",
+    "title": "Recompute partial-page counts without committing filters",
+    "needs": [
+      "partialPreview",
+      "checkedWeb",
+      "liveReplace"
+    ],
+    "done": true,
+    "note": "Keep a separate Wavelet reply cursor for proposed filters. Use the paired Beam calculation when the page is incomplete or Wasm is absent. Drop late replies and revoke pending work on disconnect.",
+    "evidence": "tests/live/phoenix/check.sh checked 27 remote proposals, 162 alternate counts, malformed requests, reordered and duplicate replies on a two-row page. Apply owns URL changes. This is a six-part loopback fixture."
+  },
+  {
+    "group": "Wavelet",
+    "key": "realTask",
+    "title": "Run the original task handoff on all nine targets",
+    "needs": [
+      "liveQueueOriginal",
+      "poolWorker"
+    ],
+    "done": true,
+    "note": "Preserve the singleton scan bounds, predicate and final contract. Resolve worker delegation in its declaring module.",
+    "evidence": "tests/resources/portable/real-tasks.sh checks TaskChecks.main with duplicate, cyclic, trapping and malformed scan controls. QueueDelivery still exceeds the transient limit."
+  },
+  {
+    "group": "Wavelet",
+    "key": "adjacentJSON",
+    "title": "Advance between JSON values by source byte offset",
+    "needs": [
+      "byteWindow"
+    ],
+    "done": true,
+    "note": "Read consecutive raw values and track consumed source bytes, including multibyte text. Refuse a malformed middle record.",
+    "evidence": "tests/library exercises 8797 Go comparisons, eight LawSpec laws, two mutations and a one MiB input limit on JS. Streaming and grant-backed input are separate work."
   }
 ]

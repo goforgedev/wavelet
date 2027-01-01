@@ -11,6 +11,8 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Erlang/OTP, Unison, BloodLang, Go+/XGo | [Partial pages](../beta13/live.md#working-with-part-of-a-result) request remote counts before Apply. The browser rejects stale replies. | One LiveView, six synthetic rows. |
+| Go, Go+/XGo, Erlang/OTP | [JSON iteration](../beta13/library.md) preserves byte offsets between adjacent values and rejects truncated input. | Bounded JS input. |
 | Erlang/OTP, BloodLang, Go, Go+/XGo, Unison | [Finite weighted inputs](../../examples/lawspec/views/py/harness/weighted.py.lawspec) preserve multiplicities. Seven Hegel projects reproduce a failure at 9. | Exact plans of up to 32 slots. |
 | Go, Erlang/OTP | [USTAR output](../../tests/library/oracle/tar_writer.go) preserves all four extracted LawSpec package payloads, modes and order. | Header padding can differ from npm. |
 | Lean 4, Idris 2, Rattle | [Split reconstruction](../../tests/verify/rejoin.sh) proves the length of take followed by drop and append. | 490 runtime examples separately test contents. |
@@ -22,7 +24,7 @@ dependencies for production qualification.
 | Lean 4, Idris 2, Rattle | [Nested quantifiers](../../examples/lawspec/views/py/quantifiers.py.lawspec) keep their own bindings and check the next condition even after an empty domain. | Booleans and payload-free enums only. |
 | Go, Lean 4, Unison, Rattle | [Checked JavaScript exports](../browser.md#checked-javascript-exports) carry record and variant identities across modules. All seven views reject a lookalike type. | Opt-in. Handles are local to one linked instance. |
 | Go, Go+/XGo, Rattle | The [text pipeline](../../tests/library/text/pipeline/check.sh) processes 131,072 Unicode pieces and matches Go. | JS collection operations with bounded input. |
-| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The Wasm plan fell from 3,830 to 2,089 operations. The [original live queue](../../tests/resources/portable/real-queue.sh) also runs on nine targets. TaskChecks remains open. |
+| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The Wasm plan fell from 3,830 to 2,089 operations. The [original live queue](../../tests/resources/portable/real-queue.sh) also runs on nine targets. TaskChecks also passed on all nine. QueueDelivery exceeds the compiler budget. |
 | Go, Go+/XGo, Rattle, Erlang/OTP | [Integer strategies](../../tests/property/direct/ranges.sh) shrank to 9 and replayed in seven direct Hegel runners. | One quantified Int32 input and one binding. |
 | Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
 | Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |

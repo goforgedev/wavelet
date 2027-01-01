@@ -62,9 +62,20 @@ infer counts over an unloaded population.
 
 Open `/?limit=2` in the [Phoenix example](../../tests/live/phoenix).
 The service sends the first two matching rows and the counts for
-the whole catalog. Select M8. While the query is changing the old
-option counts disappear. Apply sends the filters to the service,
-which finds three matches. Load all rows restores local previews.
+the whole catalog. Select M8. The old option counts disappear while the
+server computes all six alternatives. Three rows match M8, including
+two in stainless steel. The URL and the two visible rows stay put.
+Apply commits the query. Load all rows restores local previews.
+
+A preview carries only a deployment revision, epoch, serial number and
+the proposed filter values. The service validates the exact field set
+and values, then calls the same compiled BEAM functions used for the
+initial render. The preview uses a separate Wavelet session from stock.
+Changing an input cancels the pending proposal. A three-second timeout
+restores the Apply prompt. The Chrome test holds the M6 response and
+delivers it twice after M8 completes. Neither delivery replaces the
+newer counts. It also checks 27 proposals and all 162 option counts
+on a page where four of the six rows have never reached the browser.
 
 [LiveChannel.previewSite](../../stdlib/live/channel.rs.wvl) selects
 a local calculation only for a current deployment, a usable module

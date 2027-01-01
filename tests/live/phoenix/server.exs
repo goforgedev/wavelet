@@ -71,6 +71,14 @@ defmodule Parts do
     if params == [], do: "/", else: "/?" <> URI.encode_query(Enum.sort(params))
   end
 
+  defp counts(q) do
+    for {{_, _, choices}, axis} <- Enum.with_index(@fields),
+        {n, _} <- choices,
+        into: %{} do
+      {{axis, n}, Enum.count(@parts, &candidate(q, axis, n, &1))}
+    end
+  end
+
   def mount(_params, _session, socket) do
     {:ok,
      assign(socket,
@@ -92,11 +100,6 @@ defmodule Parts do
     id =
       Enum.find(Enum.filter(ids, &(&1 in visible)), 0, &(Integer.to_string(&1) == params["id"]))
 
-    counts =
-      for {{_, _, choices}, axis} <- socket.assigns.fields, {n, _} <- choices, into: %{} do
-        {{axis, n}, Enum.count(@parts, &candidate(q, axis, n, &1))}
-      end
-
     {:noreply,
      assign(socket,
        q: q,
@@ -105,7 +108,7 @@ defmodule Parts do
        size: length(@parts),
        ids: ids,
        id: id,
-       counts: counts,
+       counts: counts(q),
        ticket: nil
      )}
   end
@@ -116,6 +119,39 @@ defmodule Parts do
 
   # Reject unknown keys and never use a client-supplied quantity or price.
   @revision CatalogBuild.revision()
+  # Proposed filters never change the applied query or the stock ticket.
+  def handle_event(
+        "preview",
+        %{
+          "revision" => @revision,
+          "epoch" => e,
+          "serial" => s,
+          "filters" => %{"d" => d, "m" => m, "l" => l} = proposed
+        } = payload,
+        socket
+      )
+      when map_size(payload) == 4 and map_size(proposed) == 3 and
+             e in 1..2_147_483_647 and s in 1..2_147_483_647 do
+    q = query(proposed)
+
+    if Enum.map([q["d"], q["m"], q["l"]], &Integer.to_string/1) == [d, m, l] do
+      options = for {{axis, n}, count} <- counts(q), into: %{}, do: {"#{axis}.#{n}", count}
+
+      reply = %{
+        ok: true,
+        epoch: e,
+        serial: s,
+        revision: @revision,
+        total: Enum.count(@parts, &filter(q, &1)),
+        options: options
+      }
+
+      {:reply, reply, socket}
+    else
+      {:reply, %{ok: false}, socket}
+    end
+  end
+
   def handle_event(
         "stock",
         %{"id" => id, "epoch" => e, "serial" => s, "revision" => @revision} = p,

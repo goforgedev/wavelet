@@ -26,7 +26,46 @@ const get = id => document.getElementById(id);
 const Catalog = {
   mounted() {
     this.cursor = S.openChannel(1n, 1n);
+    this.counts = S.openChannel(2n, 1n);
+    this.remoteCounts = keys => {
+      this.counts = S.begin(this.counts);
+      if (!S.pending(this.counts)) return;
+      const addr = S.address(this.counts);
+      const epoch = Number(S.Address_epoch(addr));
+      const serial = Number(S.Address_serial(addr));
+      const filters = Object.fromEntries(keys.map(k => [k, get(k).value]));
+      const base = S.revision(this.counts);
+      const next = BigInt(serial);
+      get("local").textContent = "Calculating on the server…";
+      const finish = answer => {
+        if (!S.readyFor(this.counts, addr, base, next) ||
+            this.el.dataset.revision !== revision ||
+            keys.some(k => get(k).value !== filters[k])) return;
+        clearTimeout(this.expiry);
+        const options = keys.flatMap((key, axis) =>
+          Array.from(get(key).querySelectorAll("option[data-label]"),
+            opt => [opt, axis + "." + opt.value]));
+        const valid = n => Number.isSafeInteger(n) && n >= 0 &&
+          n <= Number(this.el.dataset.size);
+        if (answer?.ok !== true || answer.revision !== revision ||
+            answer.epoch !== epoch || answer.serial !== serial ||
+            !valid(answer.total) || !options.every(([,k]) =>
+              valid(answer.options?.[k]))) {
+          this.counts = S.cancel(this.counts);
+          get("local").textContent = "Apply to calculate on the server.";
+          return;
+        }
+        this.counts = S.commit(this.counts, addr, base, next);
+        for (const [opt,key] of options)
+          opt.textContent = opt.dataset.label + " (" + answer.options[key] + ")";
+        get("local").textContent = answer.total + " on the server";
+      };
+      this.expiry = setTimeout(() => finish(null), 3000);
+      this.pushEvent("preview", {revision, epoch, serial, filters}, finish);
+    };
     this.preview = () => {
+      clearTimeout(this.expiry);
+      this.counts = S.cancel(this.counts);
       const current = this.el.dataset.revision === revision;
       const reload = get("reload");
       reload.hidden = current;
@@ -56,6 +95,7 @@ const Catalog = {
         get("local").textContent = !current ? "Catalog updated. Reload to preview."
           : site === 2n ? "Apply to calculate on the server."
           : "Connect to calculate on the server.";
+        if (current && site === 2n && !unchanged) this.remoteCounts(keys);
         return;
       }
       const fields = keys.map(key => BigInt(get(key).value));
@@ -113,18 +153,22 @@ const Catalog = {
     this.preview();
   },
   disconnected() {
+    this.counts = S.disconnect(this.counts);
     this.cursor = S.disconnect(this.cursor);
     get("stock-result").textContent = "";
     get("local").dataset.online = "no";
     this.preview();
   },
   reconnected() {
+    this.counts = S.reconnect(this.counts);
     this.cursor = S.reconnect(this.cursor);
     this.updateSelection();
     this.preview();
     get("local").dataset.online = "yes";
   },
   destroyed() {
+    clearTimeout(this.expiry);
+    this.counts = S.disconnect(this.counts);
     get("filters")?.removeEventListener("change", this.preview);
     get("stock")?.removeEventListener("click", this.request);
   }

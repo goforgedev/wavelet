@@ -171,10 +171,66 @@ async function test(browser, origin) {
   assert.deepEqual(await rows(), ["row-1", "row-2"]);
   const submit = "Apply to calculate on the server.";
   await wait("#local", submit);
+  const request = payload => page.evaluate(data => new Promise(resolve =>
+    window.view.pushEvent("preview", data, resolve)), payload);
+  const filters = {d:"6",m:"0",l:"0"};
+  for (const bad of [
+    {filters:{...filters,d:6}}, {filters:{...filters,d:"99"}},
+    {filters:{...filters,x:"0"}}, {filters:{d:"8",m:"1"}},
+    {epoch:0}, {serial:1.0e10}, {epoch:"1"}, {revision:"stale"},
+    {calculation:"Other"}, {answer:12}
+  ]) assert.deepEqual(await request(
+    {revision, filters, epoch:1, serial:1, ...bad}), {ok:false});
+  // The partial page never received the last four records. Check every
+  // server proposal against the same independent six-row oracle.
+  let proposal = 0;
+  for (const d of [0, 6, 8]) for (const m of [0, 1, 2]) {
+    for (const l of [0, 12, 20]) {
+      const q = [d, m, l];
+      const fields = {d:String(d), m:String(m), l:String(l)};
+      const n = ++proposal;
+      const answer = await request({revision, epoch:9, serial:n, filters:fields});
+      const options = {};
+      for (const [axis,pair] of [[6,8],[1,2],[12,20]].entries()) {
+        for (const replacement of pair) {
+          options[axis + "." + replacement] = data.filter(r => q.every((v,k) =>
+            k === axis ? replacement === r[k] : !v || v === r[k])).length;
+        }
+      }
+      const total = data.filter(r => q.every((v,k) => !v || r[k] === v)).length;
+      assert.deepEqual(answer, {revision, epoch:9, serial:n, ok:true, options, total});
+    }
+  }
+  console.log("27 remote totals and 162 option counts matched on a two-row page");
+  // Delay actual service replies in the test hook. Deliver the older
+  // result after a second proposal has committed on the same socket.
+  await page.evaluate(() => {
+    const v = window.view;
+    const push = v.pushEvent.bind(v);
+    v.pushEvent = (event, payload, callback) => {
+      if (event !== "preview" || payload.filters.d !== "6")
+        return push(event,payload,callback);
+      return push(event,payload,answer => {
+        window.releasePreview = () => callback(answer);
+      });
+    };
+  });
   const limited = events();
-  await page.selectOption("#d", "8");
-  assert.equal(events(), limited);
+  await page.selectOption("#d", "6");
+  await page.waitForFunction(() => typeof window.releasePreview === "function");
   assert.equal(await text('#m option[value="2"]'), "Stainless");
+  await page.selectOption("#d", "8");
+  await wait("#local", "3 on the server");
+  assert.equal(events(), limited + 2);
+  await page.evaluate(() => {
+    window.releasePreview();
+    window.releasePreview();
+  });
+  assert.equal(await text('#m option[value="2"]'), "Stainless (2)");
+  assert.equal(await text("#matched"), "6 matches");
+  assert.deepEqual(await rows(), ["row-1", "row-2"]);
+  assert.equal(page.url(), origin + "/?limit=2");
+  console.log("Remote proposals, invalid requests and reordered replies passed");
   await page.click("button:has-text('Apply')");
   await wait("#matched", "3 matches");
   assert.deepEqual(await rows(), ["row-4", "row-5"]);
@@ -212,7 +268,10 @@ async function test(browser, origin) {
     await fallback.goto(origin + "/");
     await fallback.waitForSelector("#local[data-online=yes]");
     await fallback.selectOption("#m", "2");
-    assert.equal(await fallback.innerText("#local"), submit);
+    await fallback.waitForFunction(() =>
+      document.getElementById("local").textContent === "3 on the server");
+    assert.equal(await fallback.innerText('#d option[value="8"]'), "M8 (2)");
+    assert.equal(await fallback.innerText("#matched"), "6 matches");
     await fallback.click("button:has-text('Apply')");
     await fallback.locator("#matched").filter({hasText:"3 matches"}).waitFor();
     assert.equal(await fallback.innerText('#d option[value="8"]'), "M8 (2)");
