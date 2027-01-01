@@ -161,8 +161,12 @@ through the other. The origin walk now follows this identity across the
 type change when checking a transfer or overlapping arguments.
 [The alias probes](../../tests/resources/aliases/arena.sh) cover direct,
 indirect and conditional ownership, two independent arenas and reacquisition
-from the returned value. Runtime checks still enforce owner generations
-and lease validity. This change does not establish general memory safety.
+from the returned value. Ending a writer also retires the named lease
+when the Arena result is observed inside an expression. A helper that
+borrows an Arena, obtains and ends a private writer, and returns a scalar
+leaves the caller's Arena live. Ending a supplied WriteLease consumes it,
+including through a forwarded callback. These are separate summary facts.
+Runtime checks still enforce generations and lease validity.
 
 ## Arena release and spent checkpoints
 

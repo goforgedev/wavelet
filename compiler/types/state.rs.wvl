@@ -1724,7 +1724,23 @@ fn origins(c: Context, n: Node, t: Ty, names: Names) -> Names
     if Node_tag(n) == "var" && Globals_has(locals, k)
         && sameOwner(Globals_get(locals, k), t)
     {
-        localSources(c, k, names)
+        // The arena returned by ending a writer is usable immediately.
+        // Keep its caller-visible origins but do not attach the ended
+        // writer's own local name to the new value.
+        if Ty_name(t) == "Arena"
+            && Ty_name(Globals_get(locals, k)) == "WriteLease"
+            && NameSet_has(Context_stopped(c), k)
+        {
+            appendNames(
+                names,
+                rights(c, localSources(c, k, Names_empty()), 0, Names_empty()),
+                0
+            )
+        }
+        else
+        {
+            localSources(c, k, names)
+        }
     }
     else
     {
@@ -2400,6 +2416,44 @@ fn alternatives(
     }
 }
 
+// w?i means a WriteLease argument was ended. This differs from
+// releasing its Arena. Creating a temporary writer inside a helper
+// and returning the arena must not end the caller's underlying arena.
+fn retireWriter(c: Context, k: Text) -> Context
+{
+    let locals = Context_locals(c);
+    if Globals_has(locals, k) && Ty_name(Globals_get(locals, k)) == "WriteLease"
+    {
+        stopOne(c, k, false)
+    }
+    else
+    {
+        if starts(k, "?") && Calls_survey(Context_calls(c))
+        {
+            with_Context_requested(
+                c,
+                NameSet_insert(Context_requested(c), text_concat("w", k))
+            )
+        }
+        else
+        {
+            c
+        }
+    }
+}
+
+fn endWriters(c: Context, names: Names, i: Int) -> Context
+{
+    if i == Names_len(names)
+    {
+        c
+    }
+    else
+    {
+        endWriters(retireWriter(c, Names_get(names, i)), names, i + 1)
+    }
+}
+
 fn unaryGrant(c: Context, n: Node, k: Text, t: Ty, result: Ty, offset: Int) ->
     Context
 {
@@ -2417,7 +2471,14 @@ fn unaryGrant(c: Context, n: Node, k: Text, t: Ty, result: Ty, offset: Int) ->
     }
     else
     {
-        requireRight(c, n, literalRight(c, n, k, result, offset))
+        if k == "arena_end" && ty == "WriteLease" && Ty_name(result) == "Arena"
+        {
+            endWriters(c, origins(c, operand(n, offset), t, Names_empty()), 0)
+        }
+        else
+        {
+            requireRight(c, n, literalRight(c, n, k, result, offset))
+        }
     }
 }
 
@@ -2648,7 +2709,25 @@ fn applyOne(c: Context, n: Node, args: Args, ends: NameSet, i: Int, offset: Int)
     {
         c
     };
-    applyStops(next, n, args, ends, i + 1, offset)
+    let checked = if Ty_name(Args_get(args, i)) == "WriteLease"
+        && NameSet_has(ends, text_concat("w", key))
+    {
+        endWriters(
+            next,
+            origins(
+                next,
+                operand(n, i + offset),
+                Args_get(args, i),
+                Names_empty()
+            ),
+            0
+        )
+    }
+    else
+    {
+        next
+    };
+    applyStops(checked, n, args, ends, i + 1, offset)
 }
 
 fn namedCall(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
