@@ -16,7 +16,7 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
     tests/verify/kernel_views.rs.wvl -o "$tmp/check.cjs"
 mkdir "$tmp/src"
 cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"
-# Express both checked recursive loops under the very same
+# Express all three checked recursive loops under the very same
 # module, operation, vector alias and element type. Each proves a
 # different length law, so the kernel must refuse a swapped receipt.
 {
@@ -40,6 +40,14 @@ cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"
 } >"$tmp/src/concat.rs.wvl"
 sed 's/Levels_get(old, Levels_len(acc))/Levels_get(old, depth)/' \
     "$tmp/src/trim.rs.wvl" > "$tmp/src/past.rs.wvl"
+"$wvl" spec generate tests/verify/projection.lawspec --target wavelet \
+    -o "$tmp/model.rs.wvl"
+{
+    printf 'module Lexer\nexport trim\ntype Levels = Vec<Int>\n'
+    sed -n '/^fn lawCopy_List_Int32(/,/^}/p' "$tmp/model.rs.wvl" |
+        sed 's/lawCopy_List_Int32/trim/g;s/List_Int32/Levels/g'
+} > "$tmp/src/range.rs.wvl"
+sed 's/stop - i/i - stop/' "$tmp/src/range.rs.wvl" > "$tmp/src/backward.rs.wvl"
 cd "$tmp"
 sed 's/!denied/denied/' src/flag.rs.wvl >src/false.rs.wvl
 sed 's/result == (left && !right)/result == left/;s/!denied/left/' src/flag.rs.wvl >src/changed.rs.wvl
@@ -52,7 +60,7 @@ sed 's/i != j/i < j/' src/other_index.rs.wvl >src/ordered.rs.wvl
 echo '{"version":1,"readers":{"input":"pair"}}' >allow.json
 check() {
     local base=flag result
-    if [[ $1 == C ]]; then base=trim; fi
+    if [[ $1 == C ]]; then base=${5:-trim}; fi
     if [[ $1 == V ]]; then base=vector_values; fi
     if [[ $1 == R ]]; then base=other_index; fi
     { printf '%s%s\0' "$1" "$2"; cat "src/$base.rs.wvl"; printf '\0'; cat "$3"; } >pair
@@ -73,6 +81,10 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/trim.$view.wvl" 42
     check C "$view" "$view/past.$view.wvl" 1
     check C "$view" "$view/concat.$view.wvl" 2
+    check C "$view" "$view/range.$view.wvl" 42 range
+    check C "$view" "$view/backward.$view.wvl" 1 range
+    check C "$view" "$view/trim.$view.wvl" 2 range
+    check C "$view" "$view/concat.$view.wvl" 2 range
     echo "$view replayed Boolean, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1

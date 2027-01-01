@@ -638,12 +638,12 @@ in both directions for all seven views. It covers Boolean, vector
 and scalar results. It rejects false declarations and checks that
 independently valid changes invalidate old receipts. In particular,
 replacing `i != j` with `i < j` proves a new scalar read claim with
-a narrower domain. The view gate also presents both recursive copies
+a narrower domain. The view gate also presents all three recursive copies
 as `Lexer.trim` with the same vector alias and element type. Each
 function independently certifies. A receipt for one must fail against
-the other in both directions. A third version attempts to read the
-element at `depth`, which may be one past the end, and must fail to
-certify in every view.
+each of the others in both directions. Invalid variants read the
+element at `depth`, which may be one past the end, or reverse the
+subtraction in a slice. Both must fail to certify in every view.
 The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls on vector results and eight on scalar reads
 for bounds, empty guards, index identity, unrelated vectors, unsupported
@@ -689,7 +689,8 @@ The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,
 including maximum unsigned values, repeated bits, and signed boundaries.
 It checks both private helpers on four list types, rejects a skipped element
-before generating code, and runs four LawSpec units in JS and Chrome.
+before generating code, and runs six LawSpec units in JS and Chrome, including list patterns
+and compound fallbacks.
 The native scalar targets still reject vector signatures.
 
 ```sh
