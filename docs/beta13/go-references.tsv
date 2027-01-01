@@ -8,6 +8,7 @@ io	ReadBlock,SectionReader	Exact, minimum and size-limited whole reads over byte
 io/fs	SlashPath	ValidPath for slash paths
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/url	EscapedText	Query value and path component escaping
+os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors
 path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching
 slices	TextSlice,TextOrder	Reslicing, Clip, stable sort, adjacent compaction and binary search
 strconv	Strconv,TextQuote,TextUnquote,FloatParse	Integer and Boolean conversion, binary64 parsing and shortest formatting, and Go literals

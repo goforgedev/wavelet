@@ -1,0 +1,105 @@
+module GrantFile
+grants
+
+import ReadBlock (
+    Block,
+    windowError,
+    indexed
+)
+import GrantRead (
+    readFull
+)
+
+export
+    readAt
+
+// Consume a prefix without buffering it. A negative result signals EOF.
+fn step(r: Reader, left: Int) -> Int needs { Streams }
+{
+    let count = if left > 65536
+    {
+        65536
+    }
+    else
+    {
+        left
+    };
+    let n = byte_len(read_some(r, count));
+    if n == 0
+    {
+        -1
+    }
+    else
+    {
+        left - n
+    }
+}
+
+fn skip(r: Reader, left: Int, budget: Int) -> Int needs { Streams }
+{
+    if left <= 0
+    {
+        left
+    }
+    else
+    {
+        if budget == 1
+        {
+            step(r, left)
+        }
+        else
+        {
+            skip(r, skip(r, left, budget / 2), budget - budget / 2)
+        }
+    }
+}
+
+fn portion(r: Reader, offset: Int, count: Int) -> Block needs { Streams, State }
+{
+    let left = if count == 0
+    {
+        0
+    }
+    else
+    {
+        skip(r, offset, offset)
+    };
+    if left < 0
+    {
+        Block(b"", "EOF")
+    }
+    else
+    {
+        readFull(r, count)
+    }
+}
+
+fn opened(d: Directory, path: Text, offset: Int, count: Int) -> Block needs {
+    Files, Streams, State }
+{
+    let own = open_source(d, path);
+    let result = portion(own, offset, count);
+    let closed = close_reader(own);
+    indexed(Block_data(result), count)
+}
+
+// Each request opens a fresh forward-only cursor on a granted source.
+// It retains no handle and does not reposition another reader. Access is
+// linear in offset plus count and may observe changes between requests.
+fn readAt(d: Directory, path: Text, offset: Int, count: Int) -> Block needs {
+    Files, Streams, State }
+    requires
+    {
+        count >= 0
+    }
+{
+    let error = windowError(offset, count);
+    if error != ""
+    {
+        Block(b"", error)
+    }
+    else
+    {
+        opened(d, path, offset, count)
+    }
+}

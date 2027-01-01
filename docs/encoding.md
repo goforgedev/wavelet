@@ -52,6 +52,14 @@ WVL_LIBRARY_LAND="$PWD/ne_110m_land.zip" WVL_LIBRARY_TARGETS=js \
     bash tests/library/check.sh /absolute/path/to/wvl
 ```
 
+The optional runner also uses `unzip` to stage just the two named
+files from the digest-checked archive. The [window probe](../tests/library/encoding/land_windows.rs.wvl)
+requests index entries for records 127, 1 and 64 and reads the first
+52 bytes of each geometry record. The corresponding point counts
+are 132, 13 and 9. Truncating the last record interrupts only the
+first lookup. These [file windows](beta13/library.md#independent-file-windows)
+consume the bytes preceding each request without retaining them.
+
 ## Write and read JSON
 
 [JsonWrite](../stdlib/encoding/json_write.rs.wvl) emits JSON string, signed integer and Boolean tokens. Use `quote(text)`, `decimal(n)` and `boolean(flag)`. The string writer escapes control characters, quotes and backslashes. The [turtle example](../tools/studio/json.rs.wvl) shows how to compose those tokens into a record and read it with [JsonStream](../stdlib/encoding/json_stream.rs.wvl).

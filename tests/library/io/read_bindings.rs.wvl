@@ -4,14 +4,18 @@ import ReadBlock (
     Block,
     minimum,
     exact,
-    bounded
+    bounded,
+    windowError,
+    indexed
 )
 
 export
     bind_status,
     bind_taken,
     bind_complete,
-    bind_within
+    bind_within,
+    bind_window,
+    bind_partial
 
 fn bind_status(s: Text, n: Int, need: Int) -> Text
 {
@@ -38,4 +42,18 @@ fn bind_within(s: Text) -> Bool
     Block_error(ok) == "" && decode_utf8(Block_data(ok)) == s
         && Block_error(bad) == "input too long"
         && byte_len(Block_data(bad)) == 0
+}
+
+fn bind_window(offset: Int, count: Int) -> Text
+{
+    windowError(offset, count)
+}
+
+fn bind_partial(s: Text) -> Bool
+{
+    let source = utf8(s);
+    let n = byte_len(source);
+    let part = indexed(source, n + 1);
+    Block_error(part) == "EOF" && decode_utf8(Block_data(part)) == s
+        && Block_error(indexed(source, n)) == ""
 }

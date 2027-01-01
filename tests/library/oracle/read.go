@@ -25,6 +25,10 @@ func readCases() {
 			b := make([]byte, size)
 			n, err := io.ReadFull(bytes.NewReader(data), b)
 			test(invoke("exact", rawBytes(data), size), n, b, err)
+			if size > 0 {
+				k, e := bytes.NewReader(data).ReadAt(b, 0)
+				test(invoke("indexed", rawBytes(b[:k]), size), k, b, e)
+			}
 			for min := 0; min <= 17; min++ {
 				k, e := io.ReadAtLeast(bytes.NewReader(data), b, min)
 				test(invoke("minimum", rawBytes(data), size, min), k, b, e)

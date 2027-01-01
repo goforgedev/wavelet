@@ -4,6 +4,8 @@ status of type Text -> Int32 -> Int32 -> Text
 taken of type Text -> Int32 -> Int32 -> Int32
 complete of type Text -> Bool
 within of type Text -> Bool
+window of type Int32 -> Int32 -> Text
+partial of type Text -> Bool
 
 law "|A short destination prevents all transfer| is
   definition:
@@ -36,6 +38,22 @@ law "|Bounded documents never return a truncated success| is
   definition:
     for all (s of type Text) =>
       within s
+    end for all
+  end definition
+end law
+
+law "|A directory window can reach the exact stream boundary| is
+  definition:
+    window 33554428 4 = "" and window 33554428 5 = "read exceeds grant window"
+      and window 0 1048576 = "" and window 0 1048577 =
+      "read exceeds grant window" and window -1 1 = "negative offset"
+  end definition
+end law
+
+law "|Short indexed reads retain all bytes and report EOF| is
+  definition:
+    for all (s of type Text) =>
+      partial s
     end for all
   end definition
 end law

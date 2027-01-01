@@ -4,7 +4,9 @@ export
     Block,
     minimum,
     exact,
-    bounded
+    bounded,
+    windowError,
+    indexed
 
 struct Block
 {
@@ -83,5 +85,47 @@ fn bounded(src: Bytes, limit: Int) -> Block
     else
     {
         Block(src, "")
+    }
+}
+
+// Match the stream's 32 MiB budget and cap retained payloads at 1 MiB.
+// Avoid forming offset + count before checking signed bounds.
+fn windowError(offset: Int, count: Int) -> Text
+    requires
+    {
+        count >= 0
+    }
+{
+    if offset < 0
+    {
+        "negative offset"
+    }
+    else
+    {
+        if count > 1048576 || offset > 33554432 - count
+        {
+            "read exceeds grant window"
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+// A short positioned request returns all bytes read alongside EOF.
+fn indexed(bytes: Bytes, count: Int) -> Block
+    requires
+    {
+        count >= byte_len(bytes)
+    }
+{
+    if byte_len(bytes) < count
+    {
+        Block(bytes, "EOF")
+    }
+    else
+    {
+        Block(bytes, "")
     }
 }

@@ -1,0 +1,71 @@
+module WindowProbe
+grants
+
+import ReadBlock (
+    Block
+)
+import GrantFile (
+    readAt
+)
+
+export
+    main,
+    large,
+    outside
+
+fn emit(w: Writer, b: Block) -> Int needs { Streams }
+{
+    let payload = Block_data(b);
+    let header = write_all(w, utf8(text_concat(Block_error(b), "\n")));
+    let count = write_all(w, pack_uint(to_uint(byte_len(payload)), 4, true));
+    count + header + write_all(w, payload)
+}
+
+fn sample(d: Directory, w: Writer, offset: Int, count: Int) -> Int needs {\
+| Files,
+    Streams, State }
+{
+    emit(w, readAt(d, "sample", offset, count))
+}
+
+fn main() -> Int needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let w = writer("result");
+    let existing = open_source(d, "sample");
+    let first = write_all(w, read_some(existing, 1));
+    let a = sample(d, w, 2, 5);
+    let b = sample(d, w, 0, 1);
+    let c = sample(d, w, 13, 4);
+    let e = sample(d, w, 40, 0);
+    let f = sample(d, w, 0, 0);
+    let g = sample(d, w, -1, 1);
+    let h = sample(d, w, 7, 7);
+    let j = sample(d, w, 3, 100);
+    let k = sample(d, w, 0, 3);
+    let m = sample(d, w, 9223372036854775807, 4);
+    let n = sample(d, w, 0, 1048577);
+    let last = write_all(w, read_some(existing, 1));
+    let closed = close_reader(existing);
+    let done = close_writer(w);
+    let retired = revoke_directory(d);
+    42
+}
+
+fn large() -> Int needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let w = writer("result");
+    let final = sample(d, w, 33554428, 4);
+    let beyond = sample(d, w, 33554428, 5);
+    let done = close_writer(w);
+    let retired = revoke_directory(d);
+    42
+}
+
+fn outside() -> Int needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let bad = readAt(d, "../sample", 0, 1);
+    byte_len(Block_data(bad))
+}

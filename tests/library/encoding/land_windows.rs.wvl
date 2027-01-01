@@ -1,0 +1,80 @@
+module LandWindows
+grants
+
+import ByteView (
+    Word,
+    View,
+    u32be,
+    u32le,
+    view
+)
+import ReadBlock (
+    Block
+)
+import GrantFile (
+    readAt
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+fn be(v: View, i: Int) -> Int
+{
+    Word_value(u32be(v, i))
+}
+
+fn le(v: View, i: Int) -> Int
+{
+    Word_value(u32le(v, i))
+}
+
+// This fixture uses XY polygons. The record prefix contains the shape
+// type, bounding box, part count and point count. Vertex data is skipped.
+fn inspect(tree: Directory, id: Int, entry: View) -> Int needs { Files, Streams,
+    State }
+{
+    let offset = 2 * be(entry, 0);
+    let words = be(entry, 4);
+    let prefix = readAt(tree, "ne_110m_land.shp", offset, 52);
+    let shape = view(Block_data(prefix));
+    let parts = le(shape, 44);
+    let points = le(shape, 48);
+    if Block_error(prefix) == "" && be(shape, 0) == id && be(shape, 4) == words
+        && le(shape, 8) == 5 && 44 + 4 * parts + 16 * points == 2 * words
+    {
+        points
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn points(tree: Directory, id: Int) -> Text needs { Files, Streams, State }
+{
+    let entry = readAt(tree, "ne_110m_land.shx", 100 + (id - 1) * 8, 8);
+    if Block_error(entry) != ""
+    {
+        "-1"
+    }
+    else
+    {
+        itoa(inspect(tree, id, view(Block_data(entry))))
+    }
+}
+
+fn main() -> Text needs { Files, Streams, State }
+{
+    let tree = directory("map");
+    let last = points(tree, 127);
+    let first = points(tree, 1);
+    let middle = points(tree, 64);
+    let retired = revoke_directory(tree);
+    text_concat(
+        last,
+        text_concat(" ", text_concat(first, text_concat(" ", middle)))
+    )
+}

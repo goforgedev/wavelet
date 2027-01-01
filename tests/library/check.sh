@@ -64,6 +64,12 @@ verify() {
         reject_mutation js 'Field positions use physical lines and one-based byte columns' \
             "${law[@]}" --bindings "$offsets"
     fi
+    if [[ "$module" == ReadBlock ]]; then
+        local narrower="$work/narrower.rs.wvl"
+        sed 's/offset > 33554432/offset >= 33554432/' "$src" >"$narrower"
+        reject_mutation js 'A directory window can reach the exact stream boundary' \
+            "${law[@]}" --bindings "$narrower"
+    fi
     if [[ "$module" == FloatParse ]]; then
         local bad="$work/decimal.rs.wvl"
         sed 's/power >= 6/power >= 7/' "$src" >"$bad"
@@ -223,6 +229,23 @@ for entry in negative broken; do
 done
 verify io read ReadBlock 's/if need > capacity/if need >= capacity/' \
     'An empty request succeeds without taking available data'
+"$wvl" format --check stdlib/io/file.rs.wvl "$d/io/windows.rs.wvl"
+mkdir "$work/windows"
+for entry in main outside large; do
+    "$wvl" build --target js --entry "WindowProbe.$entry" \
+        stdlib/io/{read,grant_read,file}.rs.wvl "$d/io/windows.rs.wvl" \
+        -o "$work/windows/$entry.cjs"
+done
+go run "$d/io/windows/check.go" "$work/windows"
+sed 's/let a = sample/let revoked = revoke_directory(d); let a = sample/' \
+    "$d/io/windows.rs.wvl" >"$work/revoked.rs.wvl"
+if "$wvl" build --target js --entry WindowProbe.main stdlib/io/{read,grant_read,file}.rs.wvl \
+    "$work/revoked.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
+    echo 'Read accepted a revoked directory' >&2
+    exit 1
+fi
+grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+test ! -e "$work/bad.cjs"
 verify io bufio Bufio 's/n - 1) == 13/n - 1) == 14/' \
     'A newline consumes the optional carriage return'
 "$wvl" format --check stdlib/io/lines.rs.wvl "$d/io/granted.rs.wvl"
@@ -254,7 +277,7 @@ verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, 
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     tests/encoding/shapefile.rs.wvl) == 42 ]]
-"$wvl" format --check "$d"/encoding/{land,shape_index}.rs.wvl
+"$wvl" format --check "$d"/encoding/{land,land_windows,shape_index}.rs.wvl
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     stdlib/io/section.rs.wvl "$d/encoding/shape_index.rs.wvl") == 42 ]]
 if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
@@ -262,6 +285,9 @@ if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
         stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl \
         stdlib/io/{read,grant_read,section}.rs.wvl "$d"/encoding/{shape_index,land}.rs.wvl \
         -o "$work/land.cjs"
+    "$wvl" build --target js --entry LandWindows.main stdlib/text/strconv.rs.wvl \
+        stdlib/io/{read,grant_read,file}.rs.wvl stdlib/encoding/byte_view.rs.wvl \
+        "$d/encoding/land_windows.rs.wvl" -o "$work/land_windows.cjs"
     cp "$WVL_LIBRARY_LAND" "$work/land.zip"
     (
         cd "$work"
@@ -272,6 +298,19 @@ SUM
         counts=$(node --stack-size=4000 land.cjs --grants grants.json)
         echo "Natural Earth records, parts, vertices = $counts"
         [[ $counts == '127 128 5143' ]]
+        mkdir map
+        for suffix in shx shp; do
+            unzip -p land.zip "ne_110m_land.$suffix" >"map/ne_110m_land.$suffix"
+        done
+        echo '{"version":1,"directories":{"map":"map"}}' >map.json
+        points=$(node land_windows.cjs --grants map.json --audit-grants 2>stats)
+        echo "Natural Earth records 127, 1 and 64 have $points vertices"
+        [[ $points == '132 13 9' ]]
+        node -e 'require("node:assert/strict").deepEqual(JSON.parse(require("node:fs").readFileSync("stats","utf8")),
+            {schema:"wavelet.grants.audit.1",opened:6,closed:6,automatic:0,reads:13,writes:0,launched:0,active:0})'
+        head -c 87370 map/ne_110m_land.shp >short.shp
+        mv short.shp map/ne_110m_land.shp
+        [[ $(node land_windows.cjs --grants map.json) == '-1 13 9' ]]
         head -c 100001 /dev/zero >land.zip
         [[ $(node land.cjs --grants grants.json) == 'input too long' ]]
     )
