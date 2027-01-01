@@ -19,7 +19,9 @@ for mode in ('infer', 'normalize'):
         [compiler, 'kernelcheck', '--' + mode, *inputs], cwd=reference))
     if report['trust'] != 'kernel-checked':
         raise ValueError(report['trust'])
-    for path, entry in zip(inputs, report['declarations'], strict=True):
+    if len(inputs) != len(report['declarations']):
+        raise ValueError('incomplete kernel report')
+    for path, entry in zip(inputs, report['declarations']):
         term, claim = declarations.read_declaration(reference / path)
         kernel.check(term, claim)
         expected = json.loads(json.dumps(getattr(kernel, mode)(term)))
