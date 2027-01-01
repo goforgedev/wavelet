@@ -64,12 +64,38 @@ fn vectorCase(tag: Int) -> VectorCase
     }
 }
 
+fn classifier(tag: Int) -> Text
+{
+    if tag == 68
+    {
+        "digit"
+    }
+    else
+    {
+        if tag == 80
+        {
+            "op_pair"
+        }
+        else
+        {
+            if tag == 77
+            {
+                "comment"
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
 fn issue(data: Bytes, view: Text, tag: Int) -> Receipt needs { State }
 {
     let target = vectorCase(tag);
-    if tag == 68
+    if classifier(tag) != ""
     {
-        certifyBoolean(data, view, "Octets", "digit")
+        certifyBoolean(data, view, "Octets", classifier(tag))
     }
     else
     {
@@ -94,9 +120,9 @@ fn accept(r: Receipt, data: Bytes, view: Text, tag: Int, f: Int) -> Bool needs {
     State }
 {
     let target = vectorCase(tag);
-    if tag == 68
+    if classifier(tag) != ""
     {
-        recheckBoolean(r, data, view, "Octets", "digit", f)
+        recheckBoolean(r, data, view, "Octets", classifier(tag), f)
     }
     else
     {
@@ -164,7 +190,7 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
     }
 }
 
-// Tags B flag, D digit, V vector, R scalar, C copy, O byte.
+// B flag, D digit, M comment, P operator, V vector, R scalar, C copy, O byte.
 // Tag, view name, NUL, rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
@@ -176,7 +202,8 @@ fn main() -> Int needs { State, Streams }
     if k >= byte_len(b) || end >= byte_len(b)
         || (
         byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
-            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79 && byte_at(b, 0) != 68
+            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79
+            && classifier(byte_at(b, 0)) == ""
     )
     {
         0

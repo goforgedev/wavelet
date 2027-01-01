@@ -857,8 +857,11 @@ a missing byte with a zero byte. For the digit classifier the same
 receipt must work with either open or closed equivalent bounds. Adding
 negative inputs to the implementation only must fail. Narrowing both
 the claim and implementation produces a valid, different receipt.
-The gate checks that independently valid changes invalidate old
-receipts. In particular,
+The marker tests check both typed parameters and their order. A
+changed comment style and a single mismatched operator literal fail.
+Changing the operator literal on both sides or swapping the two
+parameter declarations produces a fresh valid receipt. Old receipts
+fail in both directions. For the scalar guard,
 replacing `i != j` with `i < j` proves a new scalar read claim with
 a narrower domain. The view gate also presents all three recursive copies
 as `Lexer.trim` with the same vector alias and element type. Each
