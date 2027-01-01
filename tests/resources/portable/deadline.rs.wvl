@@ -1,0 +1,96 @@
+module CheckDeadlineTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Claim,
+    Claims,
+    modelQueue,
+    assign,
+    generation,
+    seal,
+    checkDeadline
+)
+
+export
+    main,
+    staleTicket,
+    untaken
+
+fn main() -> Int
+{
+    let owner = modelQueue(11, 2, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 1);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let q = State_queue(active);
+    let xs = Queue_claims(q);
+    let ids = Claims_put(xs, 1, Claim(generation(t), 41, 11));
+    let next = with_Queue_claims(q, ids);
+    let ready = with_State_queue(active, next);
+    let held = seal(ready);
+    let ticking = checkDeadline(held, t, 41);
+    let late = invoke(ticking, Resume());
+    let b = State_last(late);
+    let qb = State_queue(late);
+    let mb = Queue_claims(qb);
+    let cb = Claims_get(mb, 1);
+    let before = Claims_get(ids, 1);
+    if Report_status(b) == "expired" && Report_held(b) == 1
+        && !Report_stopped(b) && Claim_observed(before) == 11
+        && Claim_observed(cb) == 41 && staleTicket() == 42 && untaken() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn staleTicket() -> Int
+{
+    let owner = modelQueue(11, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let prior = seal(s);
+    let checked = checkDeadline(prior, t, 42);
+    let done = invoke(checked, Resume());
+    let r = State_last(done);
+    if Report_status(r) == "stale" && Report_held(r) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn untaken() -> Int
+{
+    let owner = modelQueue(11, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let unclaimed = seal(active);
+    let checked = checkDeadline(unclaimed, t, 42);
+    let done = invoke(checked, Resume());
+    let r = State_last(done);
+    if Report_status(r) == "unassigned" && Report_held(r) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

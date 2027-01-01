@@ -5171,8 +5171,7 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 
 fn controlTransition(args: Args) -> Bool
 {
-    Args_len(args) == 3 && Ty_kind(Args_get(args, 0)) == "name"
-        && Ty_kind(Args_get(args, 2)) == "name"
+    Args_len(args) == 3 && Ty_kind(Args_get(args, 2)) == "name"
         && (
         Ty_name(Args_get(args, 2)) == "Bool"
             || Ty_name(Args_get(args, 2)) == "Int"
@@ -5310,16 +5309,24 @@ fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
     directArmCall(n, x)
         && (
         transitionValue(env, x) || localVectorPath(env, x)
-            || (i == 3 && forwardsReceipt(env, n, x))
-            || nestedReplacement(env, x) || transitionVector(env, n, x)
+            || (
+            Node_tag(operand_at(n, i - 1)) == "result"
+                && forwardsReceipt(env, n, x)
+        ) || nestedReplacement(env, x) || transitionVector(env, n, x)
             || localFilterCall(env, x) || localDecision(env, x)
             || checkedElement(env, x) || localWrite(env, n, x)
-            || priorChange(env, n, x)
+            || priorChange(env, n, x) || localDecisionRead(env, n, i, x)
     )
 }
 
 // An already verified writer may precede a choice. Its single
 // relocatable update runs before the test, exactly once.
+fn localDecisionRead(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    i > 0 && Node_tag(operand_at(n, i - 1)) == "let" && readsArgument(env, x, 0)
+        && readsDecision(env, n, operand_at(n, i - 1), x)
+}
+
 fn priorChange(env: Plan, n: Node, x: Node) -> Bool
 {
     arity(x) > 1 && registeredArm(env, n, x)
@@ -5454,6 +5461,12 @@ fn transitionChildren(env: Plan, x: Node, i: Int) -> Bool
     )
 }
 
+fn directView(env: Plan, x: Node) -> Bool
+{
+    viewTarget(env, x) && arity(x) == 2 && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+}
+
 fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
 {
     if left == 0
@@ -5462,7 +5475,11 @@ fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
     }
     else
     {
-        if Node_tag(x) == "if" && transitionValue(env, operand_at(x, 0))
+        if Node_tag(x) == "if"
+            && (
+            transitionValue(env, operand_at(x, 0))
+                || directView(env, operand_at(x, 0))
+        )
         {
             choiceCost(
                 env,
@@ -5594,6 +5611,19 @@ fn simpleLeaf(env: Plan, n: Node, x: Node) -> Int
     }
 }
 
+fn statusArgument(env: Plan, x: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(x);
+    Node_tag(x) == "call" && arity(x) == 1
+        && Node_tag(operand_at(x, 0)) == "var"
+        && NamesByOp_has(Plan_links(env), k) && Globals_has(g, k)
+        && Names_len(Ty_needs(Globals_get(g, k))) == 0
+        && Args_len(Ty_args(Globals_get(g, k))) == 1
+        && Ty_name(Args_get(Ty_args(Globals_get(g, k)), 0)) == "Int"
+        && Ty_name(result_type(Globals_get(g, k))) == "Text"
+}
+
 fn leafInputs(env: Plan, n: Node, base: Node, value: Node) -> Int
 {
     if Node_tag(base) == "var" && scanCall(env, n, arity(n) - 1, value)
@@ -5607,7 +5637,7 @@ fn leafInputs(env: Plan, n: Node, base: Node, value: Node) -> Int
         if (Node_tag(base) == "var" || transitionVector(env, n, base))
             && (
             Node_tag(value) == "var" || Node_tag(value) == "literal"
-                || localDecision(env, value)
+                || localDecision(env, value) || statusArgument(env, value)
         )
         {
             0
@@ -5681,7 +5711,7 @@ fn transitionColumn(env: Plan, x: Node, s: State) -> State
 {
     let links = Plan_links(env);
     let k = Node_value(x);
-    if localVectorPath(env, x) || strictAppend(env, x)
+    if localVectorPath(env, x) || strictAppend(env, x) || lookupCall(env, x)
         || (Node_tag(x) == "var" && vectorLocal(s, x))
     {
         collectionStatement(env, x, transitionItem(x, s), s)
@@ -5815,9 +5845,14 @@ fn transitionBinding(env: Plan, n: Node, i: Int, s: State, item: Node) -> State
     }
     else
     {
-        if transitionVector(env, n, x)
+        if transitionVector(env, n, x) || localDecisionRead(env, n, i, x)
         {
-            transitionProducer(env, x, s, Node_value(item))
+            bindExpanded(
+                env,
+                item,
+                x,
+                transitionProducer(env, x, s, Node_value(item))
+            )
         }
         else
         {
@@ -5975,11 +6010,35 @@ fn transitionArm(
     shieldRoots(expanded, Roots_len(State_roots(s)), left, s, flag)
 }
 
+// Preserve a checked short circuit inside the correct arm. A claim
+// lookup is performed only after its enclosing receipt check passes.
+fn decisionFlag(env: Plan, x: Node, s: State, flag: Text) -> State
+{
+    if directView(env, x)
+    {
+        nameFlag(applyView(env, transitionItem(x, s), x, s), flag)
+    }
+    else
+    {
+        stampRoot(lower_expr(env, x, s), flag)
+    }
+}
+
+fn nameFlag(s: State, label: Text) -> State
+{
+    let xs = State_roots(s);
+    let last = Roots_len(xs) - 1;
+    with_State_roots(
+        s,
+        Roots_set(xs, last, with_Root_name(Roots_get(xs, last), label))
+    )
+}
+
 fn chooseTransition(env: Plan, x: Node, s: State, label: Text, fields: Names) ->
     State
 {
     let flag = scanName(s, "branch");
-    let ready = stampRoot(lower_expr(env, operand_at(x, 0), s), flag);
+    let ready = decisionFlag(env, operand_at(x, 0), s, flag);
     let yes = transitionArm(env, operand_at(x, 1), ready, fields, flag, true);
     let no = transitionArm(env, operand_at(x, 2), yes, fields, flag, false);
     let w = Names_len(fields);

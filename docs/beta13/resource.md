@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 53 of the 61 slices. The unchanged module
+Wasm now accepts at least 54 of the 61 slices. The unchanged module
 first fails at `ResourcePool.delegate` with an invalid H19 block.
 
 | Group | Accepted functions |
@@ -462,7 +462,7 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
-| Claim readers | `claimed`, `timedOut`, `observeDeadline` |
+| Claim readers | `claimed`, `timedOut`, `observeDeadline`, `checkDeadline` |
 | Returning a slot | `quarantine`, `give` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
@@ -561,6 +561,13 @@ are already evaluated. The pending and expired reports keep the lease
 held, including after a backwards clock sample. The older snapshot
 keeps the prior observation. A different destination field changes the
 answer and an absent claim traps before mutation.
+
+[Deadline checks](../../tests/resources/portable/deadline.rs.wvl)
+validate the ticket before checking the claim. An unassigned slot
+returns its own status, an obsolete ticket returns stale and a valid
+claim at the exact deadline expires with the slot still held. The
+scalar profile requires a variable for the final time argument to the
+nested transition.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 settlement and the full ownership API still require more

@@ -436,6 +436,7 @@ source "$base/retire.sh"
 source "$base/give.sh"
 source "$base/claimview.sh"
 source "$base/watch.sh"
+source "$base/deadline.sh"
 for target do
     request_probes
     status_probes
@@ -474,6 +475,7 @@ for target do
     give_probes
     view_probes
     watch_probes
+    deadline_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42
