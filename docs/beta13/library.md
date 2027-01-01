@@ -530,10 +530,11 @@ string. This is a caller-supplied batch timestamp. The [audit](../../tests/libra
 checks it with [Rfc3339](#fixed-offset-timestamps) before writing any
 records. Omit the field for the original output. A valid timestamp
 is normalized and appears as `props.observed` on every delivered
-record. It counts against the line and delivery budgets. Four more cases bring
-the total to 25. Ordinary and escaped duplicate names in a reply fail
+record. It counts against the line and delivery budgets. Seven more cases bring
+the total to 28. Ordinary and escaped duplicate names in a reply fail
 without writing its event. Nested names belong to their own object.
-A repeated setting fails before any event. The audit uses
+A repeated setting fails before any event. Decimal, exponent and
+overflowing integer spellings in the layer count fail. The audit uses
 [`parseUnique`](#indexing-json-members) for both records and settings.
 This changes no grant interfaces or successful service response bytes.
 
@@ -614,7 +615,13 @@ rejects repeated names at the top level. Above 256 immediate members
 or 1 MiB of input, fail without exposing a partial index.
 
 Use `WVL_LIBRARY_GROUP=service` with the [runner](../../tests/library/check.sh).
-The two mutations lose a repeat count and permit a first duplicate.
+The mutations lose a repeat count, permit a first duplicate and
+accept integer-valued decimal tokens. The audit used to log a query for
+`"layers":1e0`. Its reader now uses `signedInteger` for layer counts
+and header settings. The [Go signed integer branch](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/decode.go#L1002-L1009)
+requires integer spelling and range. The oracle decodes into `*int64` to
+distinguish null. It compares both signed boundaries, overflow, large
+numbers beyond precise binary64, negative zero and powers of two.
 Set `WVL_LIBRARY_JSON_LARGE=1` to include [exact and over-limit views](../../tests/library/encoding/json_object/limits.mjs)
 on a 256 KiB stack. The grant tests above are separate from the table of
 in-memory comparisons.
@@ -2129,7 +2136,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 58 modules have 377 laws and 665,008 direct comparisons altogether.
+The 58 modules have 379 laws and 665,572 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2239,7 +2246,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 58 | 377 |
+| JS | 58 | 379 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2270,7 +2277,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |
 | JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |
-| JsonObject | [8 laws](../../tests/library/encoding/json_object.lawspec) | Forget an occurrence or accept a second name in unique mode | [1,992](../../tests/library/oracle/json_object.go) |
+| JsonObject | [10 laws](../../tests/library/encoding/json_object.lawspec) | Forget a repeat, allow duplicate names or accept decimals for integer fields | [2,556](../../tests/library/oracle/json_object.go) |
 | JsonDecoder | [8 laws](../../tests/library/encoding/json_decoder.lawspec) | Consume numeric lookahead or exceed the byte budget by one | [8,797](../../tests/library/oracle/json_decoder.go) |
 | JsonFormat | [6 laws](../../tests/library/encoding/json_format.lawspec) | Accept an extra byte or discard trailing whitespace in Indent | [2,241](../../tests/library/oracle/json_format.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |

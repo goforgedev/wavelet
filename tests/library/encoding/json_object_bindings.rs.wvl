@@ -15,14 +15,16 @@ import JsonObject (
     occurrences,
     has,
     rawValue,
-    lookup
+    lookup,
+    signedInteger
 )
 import JsonStream (
     field,
     start,
     isNull,
     isEnd,
-    isObject
+    isObject,
+    Integer
 )
 
 export
@@ -33,7 +35,9 @@ export
     bind_nested,
     bind_invalid,
     bind_budget,
-    bind_first
+    bind_first,
+    bind_signed,
+    bind_bounds
 
 fn rejected(o: ObjectIndex) -> Bool
 {
@@ -107,4 +111,29 @@ fn bind_first() -> Bool
 {
     let b = utf8("{\"a\":null,\"a\":0}");
     isNull(field(start(b), "a")) && !isNull(lookup(parse(view(b), 2), "a"))
+}
+
+fn signed(token: Text) -> Integer
+{
+    let s = text_concat("{\"n\":", text_concat(token, "}"));
+    signedInteger(parse(view(utf8(s)), 1), "n")
+}
+
+fn bind_signed() -> Bool
+{
+    Integer_error(signed("1.0")) != "" && Integer_error(signed("1e0")) != ""
+        && Integer_error(signed("\"0\"")) != ""
+        && Integer_error(signed("null")) != ""
+        && Integer_error(signed("-0")) == "" && Integer_value(signed("-0")) == 0
+}
+
+fn bind_bounds() -> Bool
+{
+    let minimum = signed("-9223372036854775808");
+    let maximum = signed("9223372036854775807");
+    Integer_error(minimum) == "" && Integer_error(maximum) == ""
+        && Integer_value(minimum) == -9223372036854775807 - 1
+        && Integer_value(maximum) == 9223372036854775807
+        && Integer_error(signed("-9223372036854775809")) != ""
+        && Integer_error(signed("9223372036854775808")) != ""
 }

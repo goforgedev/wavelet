@@ -264,6 +264,10 @@ verify() {
         sed 's/if unique && seen > 0/if unique \&\& seen > 1/' "$src" >"$duplicate"
         reject_mutation js 'Unique objects reject escaped duplicate keys' \
             "${law[@]}" --bindings "$duplicate"
+        local decimal="$work/object-decimal.rs.wvl"
+        sed 's/digits(v, start)/true/' "$src" >"$decimal"
+        reject_mutation js 'Integer fields reject decimals and exponent notation' \
+            "${law[@]}" --bindings "$decimal"
         "$wvl" web ObjectProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonDecoder ]]; then
         local extra="$work/decoder-budget.rs.wvl"

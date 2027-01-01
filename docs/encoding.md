@@ -395,6 +395,12 @@ A missing name yields ObjectEnd. A present null yields NullValue.
 `rawValue(o, key)` returns the original bytes of the selected value as
 a view, empty for a missing name. The index retains the underlying input.
 
+For a required signed integer member use `signedInteger(o, key)` and
+check `Integer_error(result)` before reading `Integer_value(result)`.
+Accept the full Int64 range and negative zero. Reject `1.0`, `1e0`,
+quoted digits, missing and null values. This leaves the separate exact
+decimal conversion in `JsonStream.integer` unchanged.
+
 The member limit ranges from 0 to 256 and counts repeats. The entire
 view must fit in 1,048,576 bytes. Maximum depth is 10,000 containers.
 Reject invalid UTF-8, unpaired surrogate escapes and extra input beyond

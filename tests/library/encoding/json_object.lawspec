@@ -8,6 +8,8 @@ nested of type () -> Bool
 invalid of type () -> Bool
 budget of type Int32 -> Bool
 first of type () -> Bool
+signed of type () -> Bool
+bounds of type () -> Bool
 
 law "|Last value wins and names retain occurrence counts| is
   definition:
@@ -56,6 +58,18 @@ end law
 law "|Streaming field lookup still chooses the first match| is
   definition:
     first ()
+  end definition
+end law
+
+law "|Integer fields reject decimals and exponent notation| is
+  definition:
+    signed ()
+  end definition
+end law
+
+law "|Signed limits include both endpoints and reject overflow| is
+  definition:
+    bounds ()
   end definition
 end law
 

@@ -5,7 +5,8 @@ import ByteView (
     Cursor,
     view,
     valid,
-    window
+    window,
+    octet
 )
 import JsonStream (
     Stream,
@@ -17,7 +18,10 @@ import JsonStream (
     textValue,
     isObject,
     isKey,
-    isEnd
+    isEnd,
+    isNumber,
+    Integer,
+    integer
 )
 
 export
@@ -30,7 +34,8 @@ export
     occurrences,
     has,
     rawValue,
-    lookup
+    lookup,
+    signedInteger
 
 // Only immediate object members are indexed. The token and span
 // share the input bytes. The value last seen under a decoded name
@@ -109,6 +114,36 @@ fn lookup(o: ObjectIndex, key: Text) -> Stream
     else
     {
         ObjectIndex_cursor(o)
+    }
+}
+
+// The stream validates JSON syntax. Signed decoding also requires
+// integer spelling so 1e0 and 1.0 cannot enter an Int field.
+fn digits(v: View, i: Int) -> Bool
+{
+    let c = octet(v, i);
+    i == View_length(v) || (c >= 48 && c <= 57 && digits(v, i + 1))
+}
+
+fn signedInteger(o: ObjectIndex, key: Text) -> Integer
+{
+    let s = lookup(o, key);
+    let v = rawValue(o, key);
+    let start = if octet(v, 0) == 45
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    if isNumber(s) && View_length(v) <= 20 && digits(v, start)
+    {
+        integer(s)
+    }
+    else
+    {
+        Integer(0, "expected JSON integer")
     }
 }
 

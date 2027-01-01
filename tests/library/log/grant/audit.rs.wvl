@@ -15,13 +15,13 @@ import JsonObject (
     ObjectIndex,
     parseUnique,
     issue,
-    lookup
+    lookup,
+    signedInteger
 )
 import JsonStream (
     Stream,
     Kind,
     Integer,
-    integer,
     isString,
     isEnd,
     textValue
@@ -65,7 +65,7 @@ fn booleanField(s: Stream) -> Bool
 fn query(s: ObjectIndex, i: Int) -> Event
 {
     let key = textValue(lookup(s, "key"));
-    let layers = Integer_value(integer(lookup(s, "layers")));
+    let layers = Integer_value(signedInteger(s, "layers"));
     let e = intAttr(event(0, "query"), "index", i);
     let label = textAttr(e, "key", key);
     let count = intAttr(label, "layers", layers);
@@ -87,7 +87,7 @@ fn request(s: ObjectIndex, i: Int) -> Event
 
 fn validReply(s: ObjectIndex) -> Bool
 {
-    let layers = integer(lookup(s, "layers"));
+    let layers = signedInteger(s, "layers");
     let empty = lookup(s, "empty");
     issue(s) == ""
         && (
@@ -199,10 +199,10 @@ fn settings(minimum: Int, limit: Int) -> Policy
 fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
 {
     let config = parseUnique(view(utf8(Row_text(header))), 256);
-    let minimum = integer(lookup(config, "minimum"));
-    let limit = integer(lookup(config, "line"));
-    let size = integer(lookup(config, "total"));
-    let stop = integer(lookup(config, "cancel"));
+    let minimum = signedInteger(config, "minimum");
+    let limit = signedInteger(config, "line");
+    let size = signedInteger(config, "total");
+    let stop = signedInteger(config, "cancel");
     let when = lookup(config, "observed");
     let stamp = if isString(when)
     {

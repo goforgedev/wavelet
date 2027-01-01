@@ -16,11 +16,13 @@ import JsonObject (
     occurrences,
     has,
     rawValue,
-    lookup
+    lookup,
+    signedInteger
 )
 import JsonStream (
     isEnd,
-    isNull
+    isNull,
+    Integer
 )
 
 export
@@ -31,7 +33,9 @@ export
     names,
     frequency,
     state,
-    raw
+    raw,
+    signedOk,
+    signedValue
 
 fn readObject(data: Bytes, limit: Int, strict: Bool) -> ObjectIndex
 {
@@ -98,6 +102,16 @@ fn raw(o: ObjectIndex, key: Text) -> Bytes
     let v = rawValue(o, key);
     let i = View_start(v);
     byte_slice(View_bytes(v), i, i + View_length(v))
+}
+
+fn signedOk(o: ObjectIndex) -> Bool
+{
+    Integer_error(signedInteger(o, "n")) == ""
+}
+
+fn signedValue(o: ObjectIndex) -> Int
+{
+    Integer_value(signedInteger(o, "n"))
 }
 
 fn main() -> Int

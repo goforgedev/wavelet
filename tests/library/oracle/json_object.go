@@ -65,7 +65,29 @@ func objectCase(s string, limit int, nonScalar bool, keys ...string) {
 	}
 }
 
+func signedField(raw string) {
+	var n *int64
+	err := json.Unmarshal([]byte(raw), &n)
+	ok := err == nil && n != nil
+	var expected int64
+	if ok {
+		expected = *n
+	}
+	o := invoke("readObject", zlibWrap([]byte(`{"n":`+raw+"}")), 1, true)
+	check("signedOk", ok, o)
+	check("signedValue", integer(expected), o)
+}
+
 func objectCases() {
+	for _, raw := range []string{"null", "true", "false", "[]", "{}", `"123"`, "0", "-0", "-1", "1.0", "1.00e0", "1E0", "3.14", "-0e+1", "1e-32768", "9007199254740993", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551616", strings.Repeat("1", 64)} {
+		signedField(raw)
+	}
+	for i := 0; i <= 64; i++ {
+		for _, v := range []string{"", "-"} {
+			signedField(v + fmt.Sprint(uint64(1)<<i-1))
+			signedField(v + fmt.Sprint(uint64(1)<<i))
+		}
+	}
 	for _, s := range []string{
 		`{}`, `null`, `[]`, `1`, `""`, `{"a":1} true`, `{"a":1,}`, `{"a":1,"b":}`,
 		`{"a":[1e9999,-0.00e-00],"b":null}`,
