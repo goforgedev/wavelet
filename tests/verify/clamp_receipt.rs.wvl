@@ -21,6 +21,7 @@ import KernelTerm (
 )
 import Kernel (
     Answer,
+    check,
     infer,
     normalize
 )
@@ -34,9 +35,94 @@ fn answer(a: Answer, want: Term) -> Bool needs { State }
         && same(Answer_value(a), want, stack_push(stack_new(), 500000))
 }
 
-// Instantiate both projected proofs on a split of [true,false,true]
-// after its second item. Input pieces are in processing order. An
-// accumulator is newest first, including the returned vector.
+// Negative counts have no second test. Non-negative counts select
+// either an excess above the upper bound or a split at the cut.
+fn branch(proof: Term, kind: Text, below: Bool, above: Bool) -> Term
+{
+    let f = if below
+    {
+        ap(proof, atom("true"))
+    }
+    else
+    {
+        ap(
+            ap(proof, atom("false")),
+            if above
+            {
+                atom("true")
+            }
+            else
+            {
+                atom("false")
+            }
+        )
+    };
+    if kind == "List_Bool"
+    {
+        f
+    }
+    else
+    {
+        ap(f, atom("Bool"))
+    }
+}
+
+fn agrees(call: Term, size: Term, want: Term, wrong: Term) -> Bool needs {\
+| State }
+{
+    let a = atom("Bool");
+    answer(infer(call, 500000), two("Vec", a, size))
+        && answer(normalize(call, 500000), want)
+        && Answer_error(check(call, two("Vec", a, wrong), 500000)) != ""
+}
+
+// The alternative postcondition would ask for the length selected
+// by the opposite region, using the very same copy function.
+fn outside(proof: Term, kind: Text, take: Bool, below: Bool) -> Bool needs {
+    State }
+{
+    let a = atom("Bool");
+    let zero = atom("zero");
+    let n = one("succ", zero);
+    let p = one("succ", n);
+    let empty = one("nil", a);
+    let first = four("cons", a, zero, atom("true"), empty);
+    let second = four("cons", a, zero, atom("false"), empty);
+    let xs = four("cons", a, n, atom("true"), second);
+    let rev = four("cons", a, n, atom("false"), first);
+    let f = branch(proof, kind, below, !below);
+    let all = take != below;
+    let size = if all
+    {
+        p
+    }
+    else
+    {
+        zero
+    };
+    let wrong = if all
+    {
+        zero
+    }
+    else
+    {
+        p
+    };
+    let expected = if all
+    {
+        rev
+    }
+    else
+    {
+        empty
+    };
+    agrees(ap(ap(ap(f, zero), p), xs), size, expected, wrong)
+        && agrees(ap(ap(ap(f, p), p), xs), size, expected, wrong)
+        && agrees(ap(ap(ap(f, zero), zero), empty), zero, empty, p)
+}
+
+// The middle branch receives both pieces. Test an interior cut,
+// both equalities and their intersection at an empty input.
 fn observed(proof: Term, kind: Text, take: Bool) -> Bool needs { State }
 {
     let a = atom("Bool");
@@ -49,27 +135,25 @@ fn observed(proof: Term, kind: Text, take: Bool) -> Bool needs { State }
     let oneBit = four("cons", a, zero, x, empty);
     let left = four("cons", a, n, x, four("cons", a, zero, y, empty));
     let leftRev = four("cons", a, n, y, oneBit);
-    let f = if kind == "List_Bool"
+    let f = branch(proof, kind, false, false);
+    let some = ap(ap(f, p), left);
+    let none = ap(ap(f, zero), empty);
+    let size = if take
     {
-        proof
+        p
     }
     else
     {
-        ap(proof, a)
+        n
     };
-    let application = ap(ap(ap(ap(f, p), left), n), oneBit);
-    let shape = two(
-        "Vec",
-        a,
-        if take
-        {
-            p
-        }
-        else
-        {
-            n
-        }
-    );
+    let wrong = if take
+    {
+        n
+    }
+    else
+    {
+        p
+    };
     let want = if take
     {
         leftRev
@@ -78,8 +162,61 @@ fn observed(proof: Term, kind: Text, take: Bool) -> Bool needs { State }
     {
         oneBit
     };
-    answer(infer(application, 500000), shape)
-        && answer(normalize(application, 500000), want)
+    agrees(ap(ap(some, n), oneBit), size, want, wrong)
+        && agrees(ap(ap(none, zero), empty), zero, empty, p)
+        && agrees(
+        ap(ap(none, n), oneBit),
+        if take
+        {
+            zero
+        }
+        else
+        {
+            n
+        },
+        if take
+        {
+            empty
+        }
+        else
+        {
+            oneBit
+        },
+        if take
+        {
+            n
+        }
+        else
+        {
+            zero
+        }
+    ) && agrees(
+        ap(ap(some, zero), empty),
+        if take
+        {
+            p
+        }
+        else
+        {
+            zero
+        },
+        if take
+        {
+            leftRev
+        }
+        else
+        {
+            empty
+        },
+        if take
+        {
+            zero
+        }
+        else
+        {
+            p
+        }
+    ) && outside(proof, kind, take, true) && outside(proof, kind, take, false)
 }
 
 fn score(src: Bytes, kind: Text, take: Bool) -> Int needs { State }

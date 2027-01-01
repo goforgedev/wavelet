@@ -186,10 +186,21 @@ again. A renamed, later declaration works. A missing helper, imported
 signature or unchecked replacement supplies no evidence.
 
 Independent replay also reads both declarations and reconstructs the
-callee witness. The source translation checks the three count regions
-and represents an input at the cut as a prefix of length `p` and a
-suffix of length `q`, both arbitrary. Choosing the prefix or suffix
-applies the actual copy term to that part and an empty destination.
+callee witness. Two dependent Boolean eliminations distinguish three
+regions. Each branch quantifies over all of its natural parameters.
+
+| Encoded count | Input | Required lengths for take and drop |
+| --- | --- | --- |
+| `-(1+t)` | One vector of length `L` | `0` and `L` |
+| `p` where `L=p+q` | Adjacent pieces of lengths `p` and `q` | `p` and `q` |
+| `L+1+t` | One vector of length `L` | `L` and `0` |
+
+The first test selects a negative count or a second test. Only the
+second test can select an overshoot. The two outside branches build
+the forced empty piece. The middle branch allows either piece to be
+empty. The postcondition chooses the expected length independently of
+the call arguments. Each branch applies the actual copy term to the
+selected part and an empty destination.
 Its resulting length is `more 0 k`, where `k` is `p` or `q`. This length
 does not reduce to a variable `k` by conversion. Natural induction
 proves `more (succ n) k = succ (more n k)` for all `n`. A second induction
@@ -725,6 +736,9 @@ projection fixture. It replays four payload types, normalizes concrete
 prefix and suffix results, and runs both functions at the signed limits
 and around every split of vectors with lengths 0 through 9. It rejects
 changed clamps, wrong calls and unverified or incorrect helper bodies.
+The receipt test instantiates all three dependent branches, including
+empty inputs, both equalities and two outside distances. It checks
+normalized contents and rejects incorrect lengths in the kernel.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,

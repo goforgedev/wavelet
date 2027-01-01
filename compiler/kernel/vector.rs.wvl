@@ -2204,76 +2204,169 @@ fn freshLength(k: Term) -> Term
     four("natElim", motive, two("refl", nat, zero), step, k)
 }
 
-// Let p be the clamped count and q the remaining length. The caller
-// has no other use of the signed count. Both pieces are arbitrary,
-// including p=0 and q=0. Apply the callee's checked term to the
-// selected piece and an empty destination.
-fn taking(a: Term, f: Term, prefix: Bool) -> Derivation
+// Apply the checked copy term to a particular partition. The
+// postcondition's expected length is supplied separately from the
+// call. Even a valid copy of the wrong part fails to inhabit it.
+fn taking(
+    a: Term,
+    f: Term,
+    left: Vector,
+    right: Vector,
+    prefix: Bool,
+    expected: Term
+) -> Derivation
 {
     let zero = atom("zero");
     let empty = one("nil", a);
-    let k = if prefix
-    {
-        variable(3)
-    }
-    else
-    {
-        variable(1)
-    };
     let chosen = if prefix
     {
-        variable(2)
+        left
     }
     else
     {
-        variable(0)
+        right
     };
+    let k = Vector_index(chosen);
     let before = if prefix
     {
-        zero
+        Vector(empty, zero)
     }
     else
     {
-        variable(3)
+        left
     };
     let after = if prefix
     {
-        variable(1)
+        right
     }
     else
     {
-        zero
+        Vector(empty, zero)
     };
-    let inputSlice = ap(ap(ap(ap(f, k), chosen), before), after);
-    let run = ap(ap(inputSlice, zero), empty);
-    let value = ap(
-        ap(
-            run,
-            if prefix
-            {
-                empty
-            }
-            else
-            {
-                variable(2)
-            }
-        ),
-        if prefix
+    let copying = ap(ap(f, k), Vector_element(chosen));
+    let slice = ap(ap(copying, Vector_index(before)), Vector_index(after));
+    let run = ap(ap(slice, zero), empty);
+    let value = ap(ap(run, Vector_element(before)), Vector_element(after));
+    let familyAt = lam(atom("Nat"), family(raiseIndex(a, 1), variable(0)));
+    derived(
+        three("transport", familyAt, freshLength(k), value),
+        family(a, expected)
+    )
+}
+
+// Interior including both equalities: count=p, length=p+q.
+fn withinCount(a: Term, f: Term, take: Bool, prefix: Bool) -> Derivation
+{
+    let nat = atom("Nat");
+    let left = Vector(variable(2), variable(3));
+    let right = Vector(variable(0), variable(1));
+    let expected = if take
+    {
+        variable(3)
+    }
+    else
+    {
+        variable(1)
+    };
+    let goal = taking(raiseIndex(a, 4), f, left, right, prefix, expected);
+    let tail = quantify(
+        nat,
+        quantify(family(raiseIndex(a, 3), variable(0)), goal)
+    );
+    quantify(nat, quantify(family(raiseIndex(a, 1), variable(0)), tail))
+}
+
+// Below zero, count=-(1+t). Above length n, count=n+1+t. In each
+// case quantify over every distance t and every whole input vector.
+// One of the arguments to the copy must now be the empty vector.
+fn outsideCount(a: Term, f: Term, take: Bool, prefix: Bool, below: Bool) ->
+    Derivation
+{
+    let nat = atom("Nat");
+    let element = raiseIndex(a, 3);
+    let empty = Vector(one("nil", element), atom("zero"));
+    let xs = Vector(variable(0), variable(1));
+    let expected = if take == below
+    {
+        atom("zero")
+    }
+    else
+    {
+        variable(1)
+    };
+    let goal = taking(
+        element,
+        f,
+        if below
         {
-            variable(0)
+            empty
+        }
+        else
+        {
+            xs
+        },
+        if below
+        {
+            xs
         }
         else
         {
             empty
-        }
+        },
+        prefix,
+        expected
     );
-    let familyAt = lam(atom("Nat"), family(raiseIndex(a, 1), variable(0)));
-    derived(three("transport", familyAt, freshLength(k), value), family(a, k))
+    quantify(
+        nat,
+        quantify(nat, quantify(family(raiseIndex(a, 2), variable(0)), goal))
+    )
 }
 
-fn clampWitness(kind: Text, proof: Term, prefix: Bool) -> Derivation
+// Both alternatives are closed and have the same universe. The result
+// type of the eliminator depends on which region is being checked.
+fn regionCase(rank: Int, yes: Derivation, no: Derivation) -> Derivation
 {
-    let a = if kind == "Bool"
+    let goal = four(
+        "boolElim",
+        lam(bit(), universe(rank)),
+        Derivation_claim(no),
+        Derivation_claim(yes),
+        variable(0)
+    );
+    let body = four(
+        "boolElim",
+        lam(bit(), goal),
+        Derivation_proof(no),
+        Derivation_proof(yes),
+        variable(0)
+    );
+    quantify(bit(), derived(body, goal))
+}
+
+fn asFamily(kind: Text, goal: Derivation) -> Derivation
+{
+    if kind == "Bool"
+    {
+        goal
+    }
+    else
+    {
+        quantify(universe(0), goal)
+    }
+}
+
+fn clampWitness(kind: Text, proof: Term, take: Bool, prefix: Bool) -> Derivation
+{
+    let concrete = kind == "Bool";
+    let rank = if concrete
+    {
+        0
+    }
+    else
+    {
+        1
+    };
+    let a = if concrete
     {
         bit()
     }
@@ -2281,8 +2374,15 @@ fn clampWitness(kind: Text, proof: Term, prefix: Bool) -> Derivation
     {
         variable(0)
     };
-    let nat = atom("Nat");
-    let f = if kind == "Bool"
+    let outer = if concrete
+    {
+        proof
+    }
+    else
+    {
+        ap(proof, variable(3))
+    };
+    let inner = if concrete
     {
         proof
     }
@@ -2290,23 +2390,10 @@ fn clampWitness(kind: Text, proof: Term, prefix: Bool) -> Derivation
     {
         ap(proof, variable(4))
     };
-    let goal = taking(raiseIndex(a, 4), f, prefix);
-    let tail = quantify(
-        nat,
-        quantify(family(raiseIndex(a, 3), variable(0)), goal)
-    );
-    let whole = quantify(
-        nat,
-        quantify(family(raiseIndex(a, 1), variable(0)), tail)
-    );
-    if kind == "Bool"
-    {
-        whole
-    }
-    else
-    {
-        quantify(universe(0), whole)
-    }
+    let low = asFamily(kind, outsideCount(a, outer, take, prefix, true));
+    let high = asFamily(kind, outsideCount(a, outer, take, prefix, false));
+    let middle = asFamily(kind, withinCount(a, inner, take, prefix));
+    regionCase(rank, low, regionCase(rank, high, middle))
 }
 
 fn exactZero(n: Node) -> Bool
@@ -2391,7 +2478,7 @@ fn sliceLocal(ns: Children, key: Text, i: Int, seen: Int) -> Int
     }
 }
 
-fn checkedCopy(s: Scope, n: Node, prefix: Bool) -> Derivation
+fn checkedCopy(s: Scope, n: Node, take: Bool, prefix: Bool) -> Derivation
 {
     let alias = Scope_alias(s);
     let kind = Scope_payload(s);
@@ -2404,6 +2491,7 @@ fn checkedCopy(s: Scope, n: Node, prefix: Bool) -> Derivation
             clampWitness(
                 kind,
                 Derivation_proof(specialize(alias, kind, n)),
+                take,
                 prefix
             ),
             text_concat(
@@ -2444,7 +2532,12 @@ fn clipBody(s: Scope, ns: Children, n: Node, claim: Node, run: Node) ->
         && call(s, arg(run, 3), "_empty", 0)
         && clipMode(s, arg(claim, 1), run, size, cut)
     {
-        checkedCopy(s, Children_get(ns, index), Node_tag(arg(claim, 1)) != "-")
+        checkedCopy(
+            s,
+            Children_get(ns, index),
+            Node_tag(arg(claim, 1)) != "-",
+            exactZero(arg(run, 1))
+        )
     }
     else
     {
