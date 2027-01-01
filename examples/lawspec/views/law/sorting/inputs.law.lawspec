@@ -1,0 +1,19 @@
+harness example.duplicates for example.order is
+    strategy small :: (n :: Int32 where n >= -20 and n <= 20) is
+        any
+    end strategy
+    strategy edge :: Int32 is
+        one of 0, 1, -1
+    end strategy
+    strategy rows :: List Int32 is
+        bind x :: Int32 from small is
+          bind y :: Int32 from edge is
+            -- The two occurrences of x must shrink together.
+            one of [], [x], [x, x], [y, x, x], [x, y, x]
+          end bind
+        end bind
+    end strategy
+    for_law "Sorting preserves every occurrence":
+        use rows for xs
+    end for law
+end harness

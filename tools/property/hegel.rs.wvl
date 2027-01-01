@@ -208,7 +208,14 @@ fn runner(ts: Bool, direct: Bool) -> Text
     let s11 = text_concat(s10, "  if(type===\"Bool\")return g.booleans();\n");
     let s12 = text_concat(s11, "  if(type===\"Text\")return g.text();\n");
     let s13 = text_concat(
-        s12,
+        if direct
+        {
+            s12
+        }
+        else
+        {
+            text_concat(s12, boundLists())
+        },
         if direct
         {
             "  if(type.startsWith(\"List_\"))return g.arrays(generator(type.sli\
@@ -418,4 +425,35 @@ fn intervals() -> Text
         "    return g.bigIntegers({minValue:BigInt(lo),maxValue:BigInt(hi)});\n\
 |";
     text_concat(text_concat(text_concat(a, items), b), text_concat(c, "  }\n"))
+}
+
+fn boundLists() -> Text
+{
+    let p0 = "";
+    let p1 = text_concat(p0, "  if(type.startsWith(\"List_Int32:seq~\")){\n");
+    let p2 = text_concat(
+        p1,
+        "    const [bindings,templates]=type.slice(\"List_Int32:seq~\".length).\
+|split(\"~pick~\");\n"
+    );
+    let p3 = text_concat(
+        p2,
+        "    const inputs=bindings.split(\"~\").map(s=>generator(\"Int32:\"+s,p\
+|ath));\n"
+    );
+    let p4 = text_concat(
+        p3,
+        "    const rows=templates.split(\"~\").map(s=>s.split(\":\").slice(1).m\
+|ap(Number));\n"
+    );
+    let p5 = text_concat(p4, "    return g.composite(tc=>{\n");
+    let p6 = text_concat(
+        p5,
+        "      const values=inputs.map(input=>tc.draw(input));\n"
+    );
+    let p7 = text_concat(p6, "      const row=tc.draw(g.sampledFrom(rows));\n");
+    let p8 = text_concat(p7, "      return row.map(i=>values[i]);\n");
+    let p9 = text_concat(p8, "    });\n");
+    let p10 = text_concat(p9, "  }\n");
+    p10
 }

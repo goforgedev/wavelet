@@ -16,10 +16,12 @@ import LawUnit (
     name,
     path,
     unitName,
-    phraseName
+    phraseName,
+    prefix
 )
 import FormatTokens (
     cat,
+    decimal,
     join
 )
 import TypeData (
@@ -62,6 +64,16 @@ struct Bound
     rest: Cursor,
     value: Int,
     spelling: Text
+}
+
+// Draw each named value once. Rows refer to slots, so repetitions in a
+// row stay equal during generation and shrinking. A serialized selection
+// contains only checked numeric domains and indices, never source names.
+struct ListPlan
+{
+    id: Text,
+    names: Names,
+    plan: Text
 }
 
 fn blankHarness() -> Harness
@@ -131,13 +143,24 @@ fn strategy(c: Cursor, h: Harness) -> Harness
         }
         else
         {
-            alternatives(
-                want(want(want(want(body, "Int32"), "is"), "one"), "of"),
-                h,
-                id,
-                "one",
-                0
-            )
+            if next(body) == "List"
+            {
+                listBindings(
+                    want(want(take(body, 1), "Int32"), "is"),
+                    h,
+                    ListPlan(id, Names_empty(), "seq")
+                )
+            }
+            else
+            {
+                alternatives(
+                    want(want(want(want(body, "Int32"), "is"), "one"), "of"),
+                    h,
+                    id,
+                    "one",
+                    0
+                )
+            }
         }
     }
 }
@@ -347,10 +370,17 @@ fn checkFields(xs: Choices, title: Text, fs: Fields, i: Int) -> Text
     else
     {
         if Selection_title(Choices_get(xs, i)) == title
-            && !intField(fs, Selection_field(Choices_get(xs, i)), 0)
+            && !matchesInput(fs, Choices_get(xs, i), 0)
         {
             cat(
-                "expected a quantified Int32 input named ",
+                if prefix(Selection_range(Choices_get(xs, i)), "seq~")
+                {
+                    "expected a quantified List Int32 input named "
+                }
+                else
+                {
+                    "expected a quantified Int32 input named "
+                },
                 Selection_field(Choices_get(xs, i))
             )
         }
@@ -361,14 +391,22 @@ fn checkFields(xs: Choices, title: Text, fs: Fields, i: Int) -> Text
     }
 }
 
-fn intField(fs: Fields, k: Text, i: Int) -> Bool
+fn matchesInput(fs: Fields, x: Selection, i: Int) -> Bool
 {
+    let t = if prefix(Selection_range(x), "seq~")
+    {
+        "List_Int32"
+    }
+    else
+    {
+        "Int32"
+    };
     i < Fields_len(fs)
         && (
         (
-            Field_name(Fields_get(fs, i)) == k
-                && Field_ty(Fields_get(fs, i)) == "Int32"
-        ) || intField(fs, k, i + 1)
+            Field_name(Fields_get(fs, i)) == Selection_field(x)
+                && Field_ty(Fields_get(fs, i)) == t
+        ) || matchesInput(fs, x, i + 1)
     )
 }
 
@@ -497,5 +535,155 @@ fn alternatives(c: Cursor, h: Harness, id: Text, s: Text, i: Int) -> Harness
         {
             store(want(want(rest, "end"), "strategy"), h, id, value)
         }
+    }
+}
+
+fn extendPlan(p: ListPlan, s: Text) -> ListPlan
+{
+    with_ListPlan_plan(p, join(ListPlan_plan(p), "~", s))
+}
+
+fn listBindings(c: Cursor, h: Harness, p: ListPlan) -> Harness
+{
+    let names = ListPlan_names(p);
+    if !ok(c) || Names_len(names) > 16
+    {
+        bad(c, h, "expected one to 16 list bindings")
+    }
+    else
+    {
+        if next(c) == "bind"
+        {
+            listBinding(take(c, 1), h, p, at(c, 1), at(c, 5))
+        }
+        else
+        {
+            if Names_len(names) == 0
+            {
+                bad(c, h, "expected a bound Int32 draw")
+            }
+            else
+            {
+                listRow(want(want(c, "one"), "of"), h, extendPlan(p, "pick"), 0)
+            }
+        }
+    }
+}
+
+fn listBinding(c: Cursor, h: Harness, p: ListPlan, key: Text, id: Text) ->
+    Harness
+{
+    let names = ListPlan_names(p);
+    let defs = Harness_strategies(h);
+    let source = want(want(want(take(c, 1), "::"), "Int32"), "from");
+    if !name(key) || contains(names, key, 0)
+    {
+        bad(c, h, "expected a unique draw name")
+    }
+    else
+    {
+        if !Strategies_has(defs, id) || prefix(Strategies_get(defs, id), "seq~")
+        {
+            bad(source, h, "expected a preceding Int32 strategy")
+        }
+        else
+        {
+            listBindings(
+                want(take(source, 1), "in"),
+                h,
+                extendPlan(
+                    with_ListPlan_names(p, Names_push(names, key)),
+                    Strategies_get(defs, id)
+                )
+            )
+        }
+    }
+}
+
+fn slotOf(xs: Names, s: Text, i: Int) -> Int
+{
+    if i >= Names_len(xs) || Names_get(xs, i) == s
+    {
+        i
+    }
+    else
+    {
+        slotOf(xs, s, i + 1)
+    }
+}
+
+fn listRow(c: Cursor, h: Harness, p: ListPlan, n: Int) -> Harness
+{
+    if !ok(c) || n >= 16 || next(c) != "["
+    {
+        bad(c, h, "expected one to 16 list choices")
+    }
+    else
+    {
+        listItems(take(c, 1), h, p, n, "L", 0)
+    }
+}
+
+fn listItems(c: Cursor, h: Harness, p: ListPlan, n: Int, row: Text, i: Int) ->
+    Harness
+{
+    let names = ListPlan_names(p);
+    let slot = slotOf(names, next(c), 0);
+    if next(c) == "]" && i == 0
+    {
+        afterList(take(c, 1), h, extendPlan(p, row), n)
+    }
+    else
+    {
+        if !ok(c) || slot == Names_len(names) || i >= 16
+        {
+            bad(c, h, "expected up to 16 bound names per list")
+        }
+        else
+        {
+            listItem(take(c, 1), h, p, n, join(row, ":", decimal(slot)), i)
+        }
+    }
+}
+
+fn listItem(c: Cursor, h: Harness, p: ListPlan, n: Int, row: Text, i: Int) ->
+    Harness
+{
+    if next(c) == ","
+    {
+        listItems(take(c, 1), h, p, n, row, i + 1)
+    }
+    else
+    {
+        afterList(want(c, "]"), h, extendPlan(p, row), n)
+    }
+}
+
+fn afterList(c: Cursor, h: Harness, p: ListPlan, n: Int) -> Harness
+{
+    if ok(c) && next(c) == ","
+    {
+        listRow(take(c, 1), h, p, n + 1)
+    }
+    else
+    {
+        finishBindings(c, h, p, Names_len(ListPlan_names(p)))
+    }
+}
+
+fn finishBindings(c: Cursor, h: Harness, p: ListPlan, i: Int) -> Harness
+{
+    if i == 0
+    {
+        store(
+            want(want(c, "end"), "strategy"),
+            h,
+            ListPlan_id(p),
+            ListPlan_plan(p)
+        )
+    }
+    else
+    {
+        finishBindings(want(want(c, "end"), "bind"), h, p, i - 1)
     }
 }

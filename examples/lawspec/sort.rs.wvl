@@ -1,0 +1,36 @@
+module Bindings
+
+export
+    bind_sort,
+    List_Int32
+
+type List_Int32 = Vec<Int>
+
+fn insert(out: List_Int32, value: Int, i: Int) -> List_Int32
+{
+    if i <= 0 || List_Int32_get(out, i - 1) <= value
+    {
+        List_Int32_set(out, i, value)
+    }
+    else
+    {
+        insert(List_Int32_set(out, i, List_Int32_get(out, i - 1)), value, i - 1)
+    }
+}
+
+fn ordered(xs: List_Int32, i: Int) -> List_Int32
+{
+    if i == List_Int32_len(xs)
+    {
+        xs
+    }
+    else
+    {
+        ordered(insert(xs, List_Int32_get(xs, i), i), i + 1)
+    }
+}
+
+fn bind_sort(xs: List_Int32) -> List_Int32
+{
+    ordered(xs, 0)
+}

@@ -14,6 +14,8 @@ dependencies for production qualification.
 | Go, Go+/XGo, Rattle, Erlang/OTP | [Native Hegel](../hegel.md#a-variable-list-inside-a-record) checks a variable list nested in a record. Python, Rust, Go, Java and .NET shrank and replayed the same false law. | One list with up to 32 items and 1–32 fixed Int32 fields. |
 | Go, Erlang/OTP, Unison | [Worker sampling](../beta13/library.md#pcg-worker-sampling) partitions the same Go PCG stream across 16 workers. [Timestamps](../beta13/library.md#fixed-offset-timestamps) preserve an explicitly supplied offset and check calendar dates. | Reproducible sampling only. No time-zone database or implicit clock. |
 | Idris 2, Lean 4, Rattle | [Dynamic reads](../beta13/proof.md#a-read-bounded-by-a-dynamic-prefix-length) bind the proof to the buffer supplying its length. | The checked index must fit the affine prefix rule. |
+| Go, Erlang/OTP, Unison | [HTTP content negotiation](../beta13/library.md#mime-media-types) reads Accept only on the active request and emits Vary on use. | Bounded JSON service. No arbitrary header access. |
+| Lean 4, Idris 2, Rattle | [Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) checks the guarded read and resulting length. [Kernel tests](../../tests/verify/kernel.sh) cover universe limits and visible names. | The content of the returned prefix is outside this claim. |
 | Unison, Erlang/OTP, Go, Rattle, Lean 4 | [Typed worker calls](../../tests/live/bridge/bridge_test.erl) check each argument against the registered signature and every reply against the channel owner's expectation. | Private OTP port with Int, Bool and Char. No general reflection. |
 | Go, Go+/XGo, BloodLang, Erlang/OTP, Unison | [Input strategies](../lawspec.md#select-inputs-with-a-harness) select boundary values or inclusive ranges in all eight views. Hegel shrank a false capacity law to 9 and replayed it. | Single-unit Int32 inputs. A narrow campaign can miss a failure. |
 | Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One or two type parameters over Int, Bool and Char. No type classes. |
@@ -55,10 +57,20 @@ negative cases and repeated fixtures. With finite witnesses, the
 and 132 distinct inputs. With numeric titles and review metadata the
 same probe accepts 239 paths and 140 distinct inputs, retaining all
 previous successes. Adding harnesses increased that to 256 paths and 149
-distinct inputs without losing any previous success. These results measure
+distinct inputs without losing any previous success. Binding integer draws into list
+strategies brought the counts to 272 paths and 153 distinct inputs,
+again without losing a previous success. These results measure
 conversion. Both laws from the original rc1 law-metadata
 example ran in the standalone engine. The [review fixture](../../examples/lawspec/views/py/review.py.lawspec)
 also runs in Chrome. Its deliberately false companion fails in all eight views.
+
+For an execution check, use the solution directories in the reference
+archive under `learn/exercises/{sorting,weak-properties,shrinking}`. All
+three original pairs of Tests and Harness files ran with Wavelet sorting
+and deduplication bindings. Each exercise passed three laws in Hegel and
+the standalone runner. The [sorting example](../../examples/lawspec/views/py/sorting)
+uses a separate regression. Hegel shrinks a sorter losing duplicates to
+`[0,0]` and the replay must report the same law.
 
 ```sh
 python3 tools/parity/lawspec.py /path/to/standalone-lawspec /path/to/wvl > results.tsv

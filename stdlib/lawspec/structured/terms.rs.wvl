@@ -1676,12 +1676,12 @@ fn setFunction(n: Text) -> Bool
 
 fn preludeName(n: Text) -> Bool
 {
-    setFunction(n) || spec_listTransform(n) || n == "contains" || n == "textOf"
-        || n == "setOf" || n == "keyValOf" || n == "insert" || n == "put"
-        || n == "lookup" || n == "delete" || n == "take" || n == "drop"
-        || n == "foldLeft" || n == "fromMaybe" || n == "rem" || n == "member"
-        || n == "textContains" || n == "join" || n == "at" || n == "length"
-        || n == "isEmpty" || n == "concat"
+    setFunction(n) || spec_listTransform(n) || n == "contains"
+        || n == "sameItems" || n == "textOf" || n == "setOf" || n == "keyValOf"
+        || n == "insert" || n == "put" || n == "lookup" || n == "delete"
+        || n == "take" || n == "drop" || n == "foldLeft" || n == "fromMaybe"
+        || n == "rem" || n == "member" || n == "textContains" || n == "join"
+        || n == "at" || n == "length" || n == "isEmpty" || n == "concat"
 }
 
 fn definedLater(c: Cursor, n: Text) -> Bool
@@ -3692,9 +3692,9 @@ fn preludeCall(env: Context, c: Cursor, hint: Text) -> Term
         }
         else
         {
-            if n == "contains"
+            if n == "contains" || n == "sameItems"
             {
-                containsItem(env, atom(env, take(c, 1), ""))
+                listPredicate(env, n, atom(env, take(c, 1), ""))
             }
             else
             {
@@ -3717,6 +3717,68 @@ fn preludeCall(env: Context, c: Cursor, hint: Text) -> Term
             }
         }
     }
+}
+
+fn listPredicate(env: Context, n: Text, xs: Term) -> Term
+{
+    if n == "sameItems"
+    {
+        sameItems(
+            Context_unit(env),
+            xs,
+            argument(env, Term_rest(xs), Term_ty(xs))
+        )
+    }
+    else
+    {
+        containsItem(env, xs)
+    }
+}
+
+// Equal length and equal multiplicity for every value in the left list
+// leave no room for an additional value in the right list. Use the same
+// equality as the law, including structural equality on nested elements.
+fn sameItems(u: Scope, xs: Term, ys: Term) -> Term
+{
+    let list = Term_ty(xs);
+    let t = inner(list);
+    let rest = Term_rest(ys);
+    let name = cat("lawBag_", t);
+    let args = cat(comma(Term_code(xs), Term_code(ys)), ",0");
+    if prefix(list, "List_") && list == Term_ty(ys)
+    {
+        Term(
+            support(equality(rest, u, t), name, bagHelpers(name, list, t)),
+            "Bool",
+            call(name, args)
+        )
+    }
+    else
+    {
+        bad(rest, "sameItems expects two lists of the same type")
+    }
+}
+
+fn bagHelpers(name: Text, list: Text, t: Text) -> Text
+{
+    let countKey = cat(name, "_count");
+    let params = join("v:", native(t), join(",xs:", list, ",i:Int"));
+    let same = compareCode(t, "v", cat(list, "_get(xs,i)"));
+    let zero = join("if i == ", list, "_len(xs) { 0 } else { ");
+    let add = join("(if ", same, " { 1 } else { 0 }) + ");
+    let tally = join(zero, add, cat(countKey, "(v,xs,i+1) }"));
+    let pair = join("xs:", list, join(",ys:", list, ",i:Int"));
+    let item = cat(list, "_get(xs,i)");
+    let left = call(countKey, cat(item, ",xs,0"));
+    let right = call(countKey, cat(item, ",ys,0"));
+    let size = join(list, "_len(xs) == ", cat(list, "_len(ys)"));
+    let stop = join(" && (i == ", list, "_len(xs) || (");
+    let step = join(" && ", name, "(xs,ys,i+1)))");
+    let loop = join(join(size, stop, left), " == ", cat(right, step));
+    cat(
+        generated(countKey, params, "Int", tally),
+        generated(name, pair, "Bool", loop)
+    )
 }
 
 fn containsItem(env: Context, xs: Term) -> Term

@@ -159,8 +159,8 @@ lawspec hegel "$unit" --harness "$d/range.py.lawspec" -o campaign \
   --bindings examples/lawspec/bridge.rs.wvl --bindings stdlib/pi/link.rs.wvl
 ```
 
-The plan names the unit, law and quantified Int32 input. Check both files
-together. Each strategy draws from one inclusive literal interval or a
+The plan names the unit, law and quantified input. Check both files
+together. Each Int32 strategy draws from one inclusive literal interval or a
 list of 1 to 32 literal values. The standalone engine visits the list in
 order before sampling. Hegel uses its integer or sampled-value generator.
 The original guard still applies. With no explicit strategy, the standalone
@@ -174,6 +174,28 @@ Hegel shrinks to 9. The [test](../tests/property/harness.sh) replays that
 failure. Harness selection supports one structured unit with JS Hegel
 or the standalone JS and browser runners. Native Hegel, imported unit
 trees and other strategies remain outside this interface.
+
+### Bind a draw once and use it twice
+
+The [sorting law](../examples/lawspec/views/py/sorting/order.py.lawspec)
+checks both ascending order and `sameItems`. The latter compares the
+number of occurrences of each element. Lists with the same set of values
+can have different multiplicities.
+
+```sh
+d=examples/lawspec/views/py/sorting
+lawspec test "$d/order.py.lawspec" --harness "$d/inputs.py.lawspec" \
+  --bindings examples/lawspec/sort.rs.wvl --engine hegel --count 128
+```
+
+The [plan](../examples/lawspec/views/py/sorting/inputs.py.lawspec) binds
+`x` to a small number and `y` to a boundary value. Choosing `[x, y, x]`
+uses the same draw in both positions. Hegel can shrink that draw while
+preserving the equality. A strategy for List Int32 can name 1–16 distinct
+draws from earlier Int32 strategies, then choose among 1–16 lists. Each
+list contains zero to 16 references. The
+[regression](../tests/property/sorting.sh) drops a repeated element and
+checks that both engines catch the loss. Hegel reproduces it at `[0,0]`.
 
 ### Apply a named law
 

@@ -1,0 +1,29 @@
+specification example.order is
+
+  sort :: List Int32 -> List Int32
+
+  function ascending (xs :: List Int32) -> Bool is
+    first matching case of xs:
+      when Nil then true
+      when Cons first rest then (first matching case of rest:
+        when Nil then true
+        when Cons second tail then first <= second and ascending rest
+      end case)
+    end case
+  end function
+
+  law "Sorting preserves every occurrence" is
+    definition:
+      forall (xs :: List Int32):
+        ascending (sort xs) and sameItems xs (sort xs)
+      end for all
+    end definition
+  end law
+
+  law "Order is irrelevant but multiplicity matters" is
+    definition:
+      sameItems [1, 2, 1] [2, 1, 1] and not (sameItems [1, 2, 1] [1, 2, 2])
+    end definition
+  end law
+
+end unit

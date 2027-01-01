@@ -1,0 +1,29 @@
+module example.order = struct
+
+  sort :: List Int32 -> List Int32
+
+  let ascending (xs :: List Int32) -> Bool = begin
+    first matching case of xs:
+      when Nil then true
+      when Cons first rest then (first matching case of rest:
+        when Nil then true
+        when Cons second tail then first <= second and ascending rest
+      end case)
+    end case
+  end
+
+  law "Sorting preserves every occurrence" = begin
+    check = begin
+      forall (xs :: List Int32) = begin
+        ascending (sort xs) and sameItems xs (sort xs)
+      end
+    end
+  end
+
+  law "Order is irrelevant but multiplicity matters" = begin
+    check = begin
+      sameItems [1, 2, 1] [2, 1, 1] and not (sameItems [1, 2, 1] [1, 2, 2])
+    end
+  end
+
+end

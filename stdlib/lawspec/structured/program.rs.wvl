@@ -3860,28 +3860,15 @@ fn sample(h: Harness, title: Text, fs: Fields, i: Int, field: Field) -> Text
     };
     let init = join(join("let ", seed, " = "), prior, ";\n");
     let selection = selectedDomain(h, title, Field_name(field));
-    let before = if prefix(selection, "one:")
+    let index = if i % 2 == 1
     {
-        cat(
-            init,
-            discrete(
-                selection,
-                seed,
-                if i % 2 == 1
-                {
-                    "j"
-                }
-                else
-                {
-                    "i"
-                }
-            )
-        )
+        "j"
     }
     else
     {
-        init
+        "i"
     };
+    let before = cat(init, drawSetup(selection, seed, index));
     let value = join(
         join("let ", local(Field_name(field)), " = "),
         harnessDraw(selection, Field_ty(field), seed, i % 2 == 1),
@@ -4920,7 +4907,7 @@ fn wireType(h: Harness, title: Text, f: Field) -> Text
     }
     else
     {
-        cat("Int32:", range)
+        cat(cat(Field_ty(f), ":"), range)
     }
 }
 
@@ -4947,6 +4934,25 @@ fn harnessDraw(range: Text, t: Text, seed: Text, swap: Bool) -> Text
     {
         "i"
     };
+    if prefix(range, "seq~")
+    {
+        listRows(range, firstRow(range, 4), seed, 0)
+    }
+    else
+    {
+        planScalarDraw(range, t, seed, swap, split, index)
+    }
+}
+
+fn planScalarDraw(
+    range: Text,
+    t: Text,
+    seed: Text,
+    swap: Bool,
+    split: Int,
+    index: Text
+) -> Text
+{
     if range == ""
     {
         drawAt(t, seed, swap)
@@ -4990,7 +4996,11 @@ fn choices(s: Text, start: Int, i: Int) -> Int
 
 fn discrete(s: Text, seed: Text, index: Text) -> Text
 {
-    let count = decimal(choices(s, 4, 0));
+    chooseIndex(decimal(choices(s, 4, 0)), seed, index)
+}
+
+fn chooseIndex(count: Text, seed: Text, index: Text) -> Text
+{
     let random = call(
         "drawRange",
         join("0,", count, join("-1,", index, cat(",", seed)))
@@ -5023,4 +5033,147 @@ fn options(s: Text, start: Int, i: Int, selector: Text) -> Text
             cat(options(s, end + 1, i + 1, selector), " }")
         )
     }
+}
+
+// LawHarness has already resolved binder identities. Decode the numeric
+// plan once while generating the test program. A row can refer to the
+// same draw twice, including after an unrelated source was sampled.
+fn drawSetup(plan: Text, seed: Text, index: Text) -> Text
+{
+    if prefix(plan, "seq~")
+    {
+        bindDraws(plan, 4, seed, seed, index, 0)
+    }
+    else
+    {
+        if prefix(plan, "one:")
+        {
+            discrete(plan, seed, index)
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn planEnd(s: Text, i: Int) -> Int
+{
+    if i >= text_len(s) || char_code(text_at(s, i)) == 126
+    {
+        i
+    }
+    else
+    {
+        planEnd(s, i + 1)
+    }
+}
+
+fn firstRow(s: Text, start: Int) -> Int
+{
+    let end = planEnd(s, start);
+    if end == text_len(s) || text_slice(s, start, end) == "pick"
+    {
+        end + 1
+    }
+    else
+    {
+        firstRow(s, end + 1)
+    }
+}
+
+fn rowCount(s: Text, start: Int) -> Int
+{
+    let end = planEnd(s, start);
+    if end == text_len(s)
+    {
+        1
+    }
+    else
+    {
+        1 + rowCount(s, end + 1)
+    }
+}
+
+fn bindDraws(s: Text, start: Int, seed: Text, prior: Text, index: Text, i: Int)
+    -> Text
+{
+    let end = planEnd(s, start);
+    let part = text_slice(s, start, end);
+    let key = join(seed, "b", decimal(i));
+    if part == "pick"
+    {
+        chooseIndex(decimal(rowCount(s, end + 1)), seed, index)
+    }
+    else
+    {
+        cat(
+            bindOne(part, key, prior, index),
+            bindDraws(s, end + 1, seed, key, index, i + 1)
+        )
+    }
+}
+
+fn bindOne(s: Text, key: Text, prior: Text, index: Text) -> Text
+{
+    let head = join("let ", key, join(" = nextSeed(", prior, ");\n"));
+    let before = if prefix(s, "one:")
+    {
+        discrete(s, key, index)
+    }
+    else
+    {
+        ""
+    };
+    let draw = planScalarDraw(
+        s,
+        "Int32",
+        key,
+        index == "j",
+        separator(s, 0),
+        index
+    );
+    join(head, before, join(join("let val", key, " = "), draw, ";\n"))
+}
+
+fn listRows(s: Text, start: Int, seed: Text, i: Int) -> Text
+{
+    let end = planEnd(s, start);
+    let row = text_slice(s, start, end);
+    let value = listValues(row, 2, seed, "List_Int32_empty()");
+    if end == text_len(s)
+    {
+        value
+    }
+    else
+    {
+        join(
+            join("if choice", seed, cat(" == ", decimal(i))),
+            join(" { ", value, " } else { "),
+            cat(listRows(s, end + 1, seed, i + 1), " }")
+        )
+    }
+}
+
+fn listValues(s: Text, start: Int, seed: Text, out: Text) -> Text
+{
+    if start >= text_len(s)
+    {
+        out
+    }
+    else
+    {
+        listValue(s, start, separator(s, start), seed, out)
+    }
+}
+
+fn listValue(s: Text, start: Int, end: Int, seed: Text, out: Text) -> Text
+{
+    let key = join(seed, "b", text_slice(s, start, end));
+    listValues(
+        s,
+        end + 1,
+        seed,
+        call("List_Int32_push", comma(out, cat("val", key)))
+    )
 }

@@ -768,7 +768,10 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
     );
     if !(
         complete(d)
-            || ((key == "harness" || key == "strategy") && phase(d) == 1)
+            || (
+            (key == "harness" || key == "strategy" || key == "bind")
+                && phase(d) == 1
+        )
     ) || raw(t, end) != key || !closed
     {
         rejected(d, t, i, cat("unmatched or incomplete end ", raw(t, end)))
@@ -1195,7 +1198,7 @@ fn branchToken(d: Draft, t: Tokens, i: Int) -> Draft
 fn inside(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let k = kind(d);
-    if k == "harness" || k == "strategy" || k == "for law"
+    if k == "harness" || k == "strategy" || k == "bind" || k == "for law"
     {
         harnessToken(d, t, i, k, raw(t, i))
     }
@@ -1590,7 +1593,7 @@ fn harnessToken(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
     {
         if phase(d) == 0
         {
-            if x == "is"
+            if (k == "bind" && x == "in") || (k != "bind" && x == "is")
             {
                 transition(d, x, 1, false)
             }
@@ -1601,9 +1604,21 @@ fn harnessToken(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
         }
         else
         {
-            if k == "strategy"
+            if k == "strategy" || k == "bind"
             {
-                written(d, x, margin(d))
+                if x == "bind" && startsWord(following(t, i))
+                {
+                    enter(
+                        written(breakBefore(d, 1), "bind", margin(d)),
+                        "bind",
+                        i,
+                        margin(d) + 2
+                    )
+                }
+                else
+                {
+                    written(d, x, margin(d))
+                }
             }
             else
             {

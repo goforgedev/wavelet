@@ -370,7 +370,7 @@ fn suffix(key: Text, d: Text) -> Text
                         if key == "function" || key == "law" || key == "unit"
                             || key == "type" || key == "refinement"
                             || key == "wrapper" || key == "harness"
-                            || key == "strategy"
+                            || key == "strategy" || key == "bind"
                         {
                             " is"
                         }
@@ -413,7 +413,14 @@ fn canonical(key: Text) -> Header
         }
         else
         {
-            ordinaryHeader(key)
+            if key == "bind"
+            {
+                Header("bind ", " in")
+            }
+            else
+            {
+                ordinaryHeader(key)
+            }
         }
     }
 }
@@ -696,7 +703,15 @@ fn opening(x: Text, context: Text, d: Text) -> Text
         }
         else
         {
-            ordinaryOpening(x, context, d)
+            if (context == "strategy" || context == "bind")
+                && isHeader(x, "bind", d)
+            {
+                "bind"
+            }
+            else
+            {
+                ordinaryOpening(x, context, d)
+            }
         }
     }
 }
@@ -847,7 +862,8 @@ fn indent(p: Page, f: Flow, n: Int) -> Int
     }
     else
     {
-        if k == "type" || k == "refinement" || k == "strategy" || k == "for law"
+        if k == "type" || k == "refinement" || k == "strategy" || k == "bind"
+            || k == "for law"
         {
             n + 4
         }
@@ -1049,7 +1065,7 @@ fn update(r: Rewrite, i: Int, a: Edits) -> Edits
     }
     else
     {
-        if Rewrite_context(r) == "strategy"
+        if (Rewrite_context(r) == "strategy" || Rewrite_context(r) == "bind")
             && ((reading && x == ":") || (!reading && x == "::"))
         {
             span(
@@ -1408,8 +1424,9 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
         text_len(Header_prefix(a)),
         text_len(x) - text_len(Header_suffix(a))
     );
-    let rendered = if key == "strategy" || key == "law" || key == "function"
-        || key == "for all" || key == "exists" || key == "none"
+    let rendered = if key == "strategy" || key == "bind" || key == "law"
+        || key == "function" || key == "for all" || key == "exists"
+        || key == "none"
     {
         translate(f, key, body, true)
     }

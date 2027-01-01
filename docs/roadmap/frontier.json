@@ -489,7 +489,8 @@
       "poolShutdown",
       "receiptCompletion",
       "poolWorker",
-      "queueCompaction"
+      "queueCompaction",
+      "queuedPair"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -1404,11 +1405,12 @@
       "documentaryFields",
       "localTemplates",
       "fencedCases",
-      "harnessRanges"
+      "harnessRanges",
+      "boundLists"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
-    "evidence": "The formatter and views retain wrapper, async and export declarations. Their execution remains open, as do strategies beyond bounded and enumerated Int32 draws.",
+    "evidence": "Scalar and list strategies execute on JS and Chrome. The formatter and views retain wrapper, async and export declarations. Execution of those declarations, weighted strategies, model runs and ability handlers remains open.",
     "stage": 0
   },
   {
@@ -2683,5 +2685,61 @@
     "done": true,
     "note": "Generate Go-compatible PCG streams with logarithmic skip and bounded rejection. Preserve the LawSpec sequence.",
     "evidence": "tests/library/math/pcg covers 11386 Go checks, seven laws on nine targets, 16 out-of-order partitions and 128 positions. DXSM, biased choices and overlapping partition mutations failed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "boundLists",
+    "title": "Preserve repeated draws during list shrinking",
+    "needs": [
+      "harnessRanges"
+    ],
+    "done": true,
+    "note": "Compose previously declared integer strategies using bind. Quantify lists and compare multiplicity with sameItems.",
+    "evidence": "tests/property/sorting.sh exercises all eight views and a duplicate-dropping mutation in Chrome, JS and Hegel. Hegel shrinks to [0,0] and replays it. tests/lawspec/dialects/check.py passed 64 pairs."
+  },
+  {
+    "group": "Wavelet",
+    "key": "prefixCaller",
+    "title": "Verify the guarded call and byte prefix length",
+    "needs": [
+      "prefixProof"
+    ],
+    "done": true,
+    "note": "Check callee, buffer identity, guard, slice and resulting length without trusting a proposed witness.",
+    "evidence": "tests/verify/affine.sh tested two callers on every byte string up to two bytes, 65793 per caller. Thirteen invalid variants failed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "proofNames",
+    "title": "Keep kernel inputs and visible scalar names unambiguous",
+    "needs": [
+      "kernelCommand"
+    ],
+    "done": true,
+    "note": "Reject an unrepresentable universe successor and overlapping scalar identities.",
+    "evidence": "tests/verify/kernel.sh checks the maximum level and its predecessor, name collisions, accepted unrelated declarations and stale replay."
+  },
+  {
+    "group": "Wavelet",
+    "key": "queuedPair",
+    "title": "Carry listener state across nested queue updates",
+    "needs": [
+      "queueCompaction"
+    ],
+    "done": true,
+    "note": "Combine three arrivals, cancellation, prior leases and immutable captures without exceeding the fixed emitted operation bound.",
+    "evidence": "tests/resources/portable/queued-pair.sh and worker tests cover nine backends. The complete QueueReference schedule exceeds the temporary bound and remains open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "acceptValue",
+    "title": "Negotiate JSON through a request-scoped Accept field",
+    "needs": [
+      "problemReplies",
+      "sqlitePage"
+    ],
+    "done": true,
+    "note": "Read the actual request field in the synchronous handler. Set Vary only on access. Reject unacceptable media types and clear access after return.",
+    "evidence": "docs/beta13/library.md covers 7171 MIME checks, eight laws and 32 HTTP cases with HEAD, missing or empty values, request isolation and malformed inputs."
   }
 ]
