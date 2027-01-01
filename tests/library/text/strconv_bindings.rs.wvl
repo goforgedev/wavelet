@@ -18,6 +18,7 @@ export
     bind_read,
     bind_show,
     bind_word,
+    bind_restored,
     bind_recognized,
     bind_flag,
     bind_showFlag
@@ -60,4 +61,26 @@ fn bind_flag(s: Text, b: Bool) -> Bool
 fn bind_showFlag(b: Bool) -> Text
 {
     formatBool(b)
+}
+
+fn word(hi: Int, lo: Int) -> Int
+{
+    hi * 4294967296 + if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    }
+}
+
+fn bind_restored(hi: Int, lo: Int, base: Int) -> Bool
+{
+    let x = word(hi, lo);
+    let signed = formatInt(x, base);
+    let unsigned = formatUint(x, base);
+    validInt(signed, base, 64) && parseInt(signed, base, 64, 0) == x
+        && validUint(unsigned, base, 64)
+        && parseUint(unsigned, base, 64, 0) == x
 }

@@ -220,6 +220,13 @@ For example, `parseInt("-0x_80", 0, 8, 0)` returns −128, and
 conversion divides the unsigned word before multiplying so intermediate
 values stay within the signed representation.
 
+For every base from 2 to 36 and each width from 1 to 64 the oracle checks
+both sides of the signed limits, the unsigned maximum and the first unsigned
+overflow. A quantified law pairs two Int32 draws to generate all 64 bit
+positions and checks both signed and unsigned spellings round-trip.
+The smoke program also checks the minimum signed and maximum unsigned
+values in every base on every text target.
+
 One deliberate exception affects signed one-bit negatives. In Go 1.26.5,
 [ParseInt](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atoi.go#L171-L220)
 can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
@@ -282,7 +289,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 17 modules have 88 laws and 188,892 direct comparisons altogether.
+The 17 modules have 89 laws and 259,292 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -329,8 +336,8 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 17 | 88 |
-| TS, Go, JVM, CLR and BEAM, each | 14 | 75 |
+| JS | 17 | 89 |
+| TS, Go, JVM, CLR and BEAM, each | 14 | 76 |
 | Wasm, arm64-macos and x86_64-linux, each | 2 | 10 |
 
 Go differential comparisons exercise the web export of each module.
@@ -341,7 +348,7 @@ Target counts include the two fixed-width word modules on every target.
 | --- | --- | --- | --- |
 | TextSearch | [7 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [35,943](../../tests/library/oracle/search.go) |
 | TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [10,719](../../tests/library/oracle/replace.go) |
-| Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
+| Strconv | [8 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [89,692](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [9,053](../../tests/library/oracle/escaped.go) |
 | TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -68,8 +69,10 @@ func conversions() {
 			continue
 		}
 		high := uint64(1) << uint(w-1)
-		for _, n := range []uint64{high - 1, high, high + 1, high + high - 1} {
-			for _, b := range []int{2, 3, 10, 16, 36} {
+		overflow := new(big.Int).Lsh(big.NewInt(1), uint(w))
+		for b := 2; b <= 36; b++ {
+			attempt(overflow.Text(b), b, w)
+			for _, n := range []uint64{high - 1, high, high + 1, high + high - 1} {
 				digits := strconv.FormatUint(n, b)
 				attempt(digits, b, w)
 				attempt("-"+digits, b, w)

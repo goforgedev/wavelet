@@ -48,9 +48,17 @@ fn unsigned() -> Bool
         && !validUint("18446744073709551615", 10, 63)
 }
 
+fn boundaries(base: Int) -> Bool
+{
+    let low = -9223372036854775807 - 1;
+    parseInt(formatInt(low, base), base, 64, 0) == low
+        && parseUint(formatUint(-1, base), base, 64, 0) == -1
+        && (base == 36 || boundaries(base + 1))
+}
+
 fn main() -> Int
 {
-    if signed() && unsigned() && parseBool("TRUE", false)
+    if boundaries(2) && signed() && unsigned() && parseBool("TRUE", false)
         && !parseBool("False", true) && !validBool("tRuE")
         && parseBool("bad", true) && formatBool(false) == "false"
     {

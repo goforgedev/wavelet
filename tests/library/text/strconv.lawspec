@@ -4,6 +4,7 @@ signed of type Text -> Int32 -> Int32 -> Bool
 unsigned of type Text -> Int32 -> Int32 -> Bool
 read of type Text -> Int32 -> Int32 -> Int32 -> Int32
 show of type Int32 -> Int32 -> Text
+restored of type Int32 -> Int32 -> Int32 -> Bool
 word of type Text -> Int32 -> Text
 recognized of type Text -> Bool
 flag of type Text -> Bool -> Bool
@@ -59,6 +60,14 @@ law "|Every signed number round trips at each supported radix| is
       let base = 2 + prelude.rem (Int32 b) 35 in
         signed (show n base) base 32 and read (show n base) base 32 0 = n
       end let
+    end for all
+  end definition
+end law
+
+law "|Signed and unsigned spellings recover every bit of the word| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (r of type UInt8) =>
+      restored a b (2 + prelude.rem (Int32 r) 35)
     end for all
   end definition
 end law
