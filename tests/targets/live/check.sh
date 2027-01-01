@@ -54,8 +54,22 @@ cd "$bundle"
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {calculation} from './public/scalar.mjs'
-const mod = new WebAssembly.Module(fs.readFileSync('./public/symbols.wasm'))
+import {calculation, verifiedCalculation} from './public/scalar.mjs'
+const bytes = fs.readFileSync('./public/symbols.wasm')
+const mod = new WebAssembly.Module(bytes)
+const record = JSON.parse(fs.readFileSync('../original'))
+const digest = record.files.find(x => x.file === 'public/symbols.wasm').sha256
+const options = ['Symbols.choose', 'Char Bool Char Char']
+const changed = Buffer.from(bytes)
+const compiled = verifiedCalculation(changed, digest, ...options)
+changed.fill(0)
+assert.equal((await compiled)(true, '🐢', 'β'), '🐢')
+await assert.rejects(verifiedCalculation(changed, digest, ...options), /digest/)
+await assert.rejects(verifiedCalculation(bytes, '', ...options), /SHA-256/)
+await assert.rejects(verifiedCalculation(bytes, digest, 'Wrong.name',
+  options[1]), /export/)
+await assert.rejects(verifiedCalculation(bytes, digest, options[0],
+  'Int Bool Int Int'), /signature/)
 const choose = calculation(mod, 'Symbols.choose', 'Char Bool Char Char')
 assert.equal(choose(true, '🐢', 'β'), '🐢')
 assert.equal(choose(false, '🐢', 'β'), 'β')

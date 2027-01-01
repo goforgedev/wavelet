@@ -220,6 +220,28 @@ an existing file, link or directory. Use a single writer per destination.
   The local example checks internal consistency. A hash supplied by
   the same untrusted sender as the files cannot verify provenance.
 
+To pin a browser preview to that service deployment, pass the service's
+saved Wasm SHA-256 to the shared bridge. The bridge snapshots the supplied
+bytes, checks their digest, and checks the export name and scalar signature
+before returning the function. The digest must come from a trusted source.
+Keep the application and the bridge itself in the trusted deployment.
+
+```js
+import {verifiedCalculation} from "./scalar.mjs"
+const response = await fetch("./alternative.wasm")
+if (!response.ok) throw Error("Preview unavailable")
+const expected = document.querySelector('meta[name="preview-sha256"]').content
+const eligible = await verifiedCalculation(
+  new Uint8Array(await response.arrayBuffer()), expected,
+  "Alternative.eligible", "Bool Int Int Int Int Int Int Int Int"
+)
+const fits = eligible(0n, 6n, 0n, 1n, 12n, 6n, 1n, 12n)
+```
+
+This requires Web Crypto, available in secure browser contexts. The
+[LiveView adapter](../tests/live/phoenix/client.js) uses a request timeout
+and keeps the service path available when loading or checking fails.
+
 The common profile accepts pure first-order functions on Int, Bool and
 Char. All included code must lower to the import-free Wasm profile.
 This is ahead-of-time distribution. It does not serialize closures or

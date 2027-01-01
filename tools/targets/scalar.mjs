@@ -47,3 +47,19 @@ export function calculation(module, name, signature) {
     return unpack(result, fn(...args.map((t, i) => pack(t, values[i]))))
   }
 }
+
+// Match a public preview to the service's trusted deployment record.
+// Keep one private snapshot across both async operations. In particular,
+// Buffer.slice() in Node would leave the validated bytes caller-writable.
+export async function verifiedCalculation(bytes, expected, name, signature) {
+  if (!(bytes instanceof Uint8Array))
+    throw TypeError('expected Wavelet calculation bytes')
+  if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected))
+    throw TypeError('expected SHA-256 from the Wavelet deployment record')
+  const copy = new Uint8Array(bytes)
+  const hash = await globalThis.crypto.subtle.digest('SHA-256', copy)
+  const actual = Array.from(new Uint8Array(hash),
+    b => b.toString(16).padStart(2, '0')).join('')
+  if (actual !== expected) throw Error('Wavelet calculation digest mismatch')
+  return calculation(await WebAssembly.compile(copy), name, signature)
+}

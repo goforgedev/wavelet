@@ -5,19 +5,11 @@ case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
 cd "$(dirname "$0")/../../.."
 root=$PWD
 work=$(mktemp -d)
-pid=
-cleanup() {
-    if [[ -n "$pid" ]]; then
-        kill "$pid" 2>/dev/null || true
-        wait "$pid" || true
-    fi
-    rm -rf "$work"
-}
-trap cleanup EXIT
+trap 'rm -rf "$work"' EXIT
 export WVL_REFERENCE="$work/disabled" WVL_STDLIB="$PWD/stdlib"
 export MIX_REBAR3="${MIX_REBAR3:-$(command -v rebar3)}"
 d=tests/live/phoenix
-cp "$d"/{mix.exs,mix.lock,server.exs,browser.cjs} "$work/"
+cp "$d"/{mix.exs,mix.lock,server.exs,browser.cjs,service.cjs} "$work/"
 mkdir "$work/public"
 cp "$d/client.js" "$work/public"
 "$wvl" format --check examples/live stdlib/live
@@ -85,14 +77,4 @@ fs.mkdirSync("public");
 fs.renameSync("assets", "public/" + id);
 fs.writeFileSync("version", id);
 JS
-elixir -pa . -S mix run server.exs >service.log 2>&1 &
-pid=$!
-for _ in {1..300}; do
-    if [[ -s port ]]; then break; fi
-    if ! kill -0 "$pid" 2>/dev/null; then break; fi
-    sleep 0.1
-done
-if [[ ! -s port ]] || ! node browser.cjs "http://127.0.0.1:$(cat port)"; then
-    tail -60 service.log >&2
-    exit 1
-fi
+node browser.cjs

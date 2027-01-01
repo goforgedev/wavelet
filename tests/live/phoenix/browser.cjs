@@ -229,8 +229,70 @@ async function test(browser, origin) {
   console.log("Mobile, empty set, history, clear, deep link and invalid selection passed");
 }
 
+async function restart(browser, origin, service) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(20000);
+  const sent = [], errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("websocket", ws => ws.on("framesent", ({payload}) => {
+    const [, , , kind, detail] = JSON.parse(payload);
+    if (kind === "event" && detail.event === "stock") sent.push(detail.value);
+  }));
+  const url = origin + "/?d=6&id=1";
+  await page.goto(url);
+  await page.waitForSelector("#local[data-online=yes]");
+  await page.evaluate(() => { window.sameDocument = true; });
+  await page.click("#stock");
+  await page.waitForFunction(() =>
+    document.querySelector("#stock-result").textContent === "Checking…");
+  assert.equal(sent.length, 1);
+  const [old] = sent;
+
+  // Destroy the entire VM with a read outstanding, including its delayed
+  // response. The browser can still preview public data without it.
+  await service.stop("SIGKILL");
+  await page.waitForSelector("#local[data-online=no]");
+  assert.equal(await page.innerText("#stock-result"), "");
+  await page.selectOption("#m", "1");
+  assert.equal(await page.innerText("#local"), "2 locally");
+  await page.click("#stock");
+  assert.equal(sent.length, 1);
+
+  // Same deployment and origin, different availability. Only the committed
+  // address survives, never a draft selection or an outstanding request.
+  assert.equal(await service.start(8), origin);
+  await page.waitForSelector("#local[data-online=yes]");
+  assert.equal(await page.evaluate(() => window.sameDocument), true);
+  assert.equal(page.url(), url);
+  assert.equal(await page.inputValue("#m"), "0");
+  assert.equal(await page.getAttribute("#catalog", "data-selection"), "1");
+  assert.equal(await page.innerText("#stock-result"), "");
+  assert.equal(sent.length, 1);
+  await page.click("#stock");
+  await page.waitForFunction(() =>
+    document.querySelector("#stock-result").textContent === "Checking…");
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].epoch, old.epoch + 1);
+  assert.equal(sent[1].serial, old.serial);
+  await page.evaluate(reply => window.dispatchEvent(
+    new CustomEvent("phx:availability", {detail: reply})), {...old, units: 7});
+  assert.equal(await page.innerText("#stock-result"), "Checking…");
+  await page.click("#release");
+  await page.waitForFunction(() =>
+    document.querySelector("#stock-result").textContent === "2 units · 1");
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("Lost BEAM VM, offline preview, remount and fresh stock passed");
+}
+
 (async () => {
+  const service = require("./service.cjs")();
   const browser = await chromium.launch({channel: "chrome", headless: true});
-  try { await test(browser, process.argv[2]); }
-  finally { await browser.close(); }
+  try {
+    const origin = await service.start(3);
+    await test(browser, origin);
+    await restart(browser, origin, service);
+  } finally {
+    await Promise.all([browser.close(), service.stop()]);
+  }
 })().catch(err => {console.error(err); process.exitCode = 1;});

@@ -1,6 +1,6 @@
 import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
-import {calculation} from "./scalar.mjs";
+import {verifiedCalculation} from "./scalar.mjs";
 import {fits} from "./fit.js";
 import {route, previewSite} from "./channel.js";
 import * as S from "./session.js";
@@ -11,12 +11,9 @@ async function loadPreview() {
     const source = await fetch(new URL("./alternative.wasm", import.meta.url),
       {signal: AbortSignal.timeout(3000)});
     if (!source.ok) return null;
-    const bytes = await source.arrayBuffer();
+    const bytes = new Uint8Array(await source.arrayBuffer());
     const expected = document.querySelector('meta[name="preview-sha256"]')?.content;
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    if (new Uint8Array(digest).toHex() !== expected) return null;
-    const wasm = await WebAssembly.compile(bytes);
-    return calculation(wasm, "Alternative.eligible",
+    return await verifiedCalculation(bytes, expected, "Alternative.eligible",
       "Bool Int Int Int Int Int Int Int Int");
   } catch {
     return null;

@@ -1636,7 +1636,8 @@
       "checkpointFloor",
       "staticPorts",
       "distributedPorts",
-      "liveVersion"
+      "liveVersion",
+      "liveRestart"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -2076,5 +2077,17 @@
     ],
     "done": true,
     "evidence": "tests/property/descriptions.sh executes five cases with Hegel then replays the failed documented expectation. tests/lawspec/dialects/check.py exercises parcels and malformed fences."
+  },
+  {
+    "group": "Wavelet",
+    "key": "liveRestart",
+    "title": "Read recovery across a whole service restart",
+    "needs": [
+      "liveVersion",
+      "actorRuntime"
+    ],
+    "done": true,
+    "note": "Keep the browser preview available and recover the committed address after losing the VM. Refuse stale replies and recompute private availability.",
+    "evidence": "tests/live/phoenix/check.sh replaces the BEAM process on the same origin. Chrome restores a live read in a fresh epoch. tests/targets/live/check.sh checks copied input, digest, export and signature. Same deployment only."
   }
 ]

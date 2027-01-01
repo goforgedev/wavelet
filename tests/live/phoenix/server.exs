@@ -141,8 +141,16 @@ defmodule Parts do
 
   def handle_event(_, _, socket), do: {:reply, %{ok: false}, socket}
 
+  @reserved String.to_integer(System.fetch_env!("EXAMPLE_RESERVED"))
   defp stock,
-    do: %{1 => {10, 3}, 2 => {9, 0}, 3 => {20, 5}, 4 => {24, 2}, 5 => {35, 5}, 6 => {56, 0}}
+    do: %{
+      1 => {10, @reserved},
+      2 => {9, 0},
+      3 => {20, 5},
+      4 => {24, 2},
+      5 => {35, 5},
+      6 => {56, 0}
+    }
 
   def render(assigns) do
     ~H"""
@@ -203,13 +211,13 @@ defmodule Routes do
 end
 
 Application.put_env(:live_interop, Service,
-  secret_key_base: Base.encode64(:crypto.strong_rand_bytes(64)),
+  secret_key_base: System.fetch_env!("EXAMPLE_SIGNING_KEY"),
   render_errors: [formats: [html: Shell], layout: false],
   live_view: [signing_salt: "catalog-example"],
   adapter: Bandit.PhoenixAdapter,
   pubsub_server: Bridge,
   url: [host: "127.0.0.1"],
-  http: [ip: {127, 0, 0, 1}, port: 0],
+  http: [ip: {127, 0, 0, 1}, port: String.to_integer(System.fetch_env!("EXAMPLE_PORT"))],
   check_origin: ["//127.0.0.1"],
   server: true
 )
@@ -230,5 +238,5 @@ end
   )
 
 {:ok, {_, port}} = Service.server_info(:http)
-File.write!("port", Integer.to_string(port))
+IO.puts("LIVE_READY #{port}")
 Process.sleep(:infinity)

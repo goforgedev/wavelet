@@ -186,6 +186,26 @@ zero results, history, malformed requests, a closed and reconnected
 socket, delayed delivery and a previous epoch. A new LiveView process
 exercises remount. Recovery from complete host loss is a different test.
 
+## Recovery after losing the service process
+
+The [browser regression](../../tests/live/phoenix/browser.cjs) also kills
+the whole BEAM VM with an availability read outstanding. A disconnected
+browser still computes preview counts from its complete public snapshot.
+It clears the pending result and sends no stock query while offline.
+
+The replacement starts at the same origin with the same public build
+and ephemeral LiveView signing configuration. Its private stock starts
+with eight reserved units instead of three. Chrome reconnects in the same
+document. The selected part and thread come from the committed URL.
+The draft material choice is discarded. No private request is replayed.
+On an explicit new request, serial 1 is reused in a fresh epoch. A delayed
+seven-unit answer from the prior epoch cannot complete the read. The new
+VM computes two units and the browser accepts that result.
+
+This tests reconnects across a process replacement for the same build.
+Signing-key rotation, live migration of stateful jobs and recovery of
+writes need separate protocols. See the outbox tests for the write path.
+
 ## Revocable ownership on OTP
 
 The separate [owner test](../../tests/live/actor/actor_test.erl) keeps the
