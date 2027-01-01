@@ -1,0 +1,53 @@
+module PendingTrace
+
+import ResourcePool (
+    Access,
+    State,
+    Queue,
+    Requests,
+    modelQueue,
+    pending
+)
+
+export
+    main,
+    length
+
+fn length() -> Int
+{
+    let owner = modelQueue(7, 1, 3);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    Requests_len(xs)
+}
+
+fn main() -> Int
+{
+    let owner = modelQueue(7, 1, 3);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    let y = Requests_push(xs, 20);
+    let z = Requests_push(y, 22);
+    let q = State_queue(s);
+    let both = with_Queue_pending(q, z);
+    let next = with_State_queue(s, both);
+    let current = pending(next);
+    let updated = Requests_set(current, 0, 19);
+    let replacement = with_Queue_pending(both, updated);
+    let last = with_State_queue(next, replacement);
+    let a = pending(s);
+    let b = pending(next);
+    let c = pending(last);
+    let old = Requests_get(b, 0);
+    let value = Requests_get(c, 0);
+    let item = Requests_get(c, 1);
+    if Requests_len(a) == 0 && Requests_len(b) == 2 && Requests_len(c) == 2
+        && value == 19
+    {
+        old + item
+    }
+    else
+    {
+        0
+    }
+}

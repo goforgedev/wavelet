@@ -421,6 +421,7 @@ source "$base/observe.sh"
 source "$base/nested-observer.sh"
 source "$base/terminal.sh"
 source "$base/manual-api.sh"
+source "$base/pending.sh"
 for target do
     request_probes
     status_probes
@@ -444,6 +445,7 @@ for target do
     nested_probes
     terminal_probes
     manual_probes
+    pending_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

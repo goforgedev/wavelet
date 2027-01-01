@@ -55,7 +55,8 @@ export
     Flows,
     flowShape,
     indexFlow,
-    indexLookup
+    indexLookup,
+    vectorProjection
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -3990,7 +3991,92 @@ fn indexLookup(r: Records, n: Node, w: World, links: NamesByOp, path: Text) ->
     }
     else
     {
-        indexBridge(r, n, w, links, path)
+        if arity(n) == 3 && Node_tag(operand_at(n, 0)) == "field"
+            && Node_tag(operand_at(n, 1)) == "result"
+            && Node_tag(operand_at(n, 2)) == "body"
+            && vectorSignature(r, Globals_get(World_globals(w), Node_value(n)))
+        {
+            indexVector(
+                lowerPlan(Environment(w, Args_empty(), true), n, r, links),
+                n,
+                path
+            )
+        }
+        else
+        {
+            indexBridge(r, n, w, links, path)
+        }
+    }
+}
+
+// Store the offset of a pure vector field projection. The namespace
+// cannot collide with source type names. The two local columns are
+// never represented by an ordinary return type.
+fn vectorProjection(r: Records, path: Text) -> Bool
+{
+    FlagsByName_has(Records_offsets(r), text_concat(":vector:", path))
+}
+
+fn vectorSignature(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let out = result_type(sig);
+    Args_len(args) == 1 && Names_len(Ty_needs(sig)) == 0
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && Ty_kind(out) == "name"
+        && NamesByOp_has(Records_maps(r), Ty_name(out))
+        && Names_len(localFields(r, out)) == 2
+}
+
+fn projectionPath(env: Plan, x: Node, source: Node, offset: Int) -> Int
+{
+    if sameLocal(x, source)
+    {
+        offset
+    }
+    else
+    {
+        if arity(x) == 1 && selector(env, x) >= 0
+            && Node_value(x) != Node_value(source)
+        {
+            projectionPath(
+                env,
+                operand_at(x, 0),
+                source,
+                offset + selector(env, x)
+            )
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn indexVector(env: Plan, n: Node, path: Text) -> Records
+{
+    let r = Plan_records(env);
+    let arg = operand_at(n, 0);
+    let offset = projectionPath(env, operand_at(operand_at(n, 2), 0), arg, 0);
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let fields = productFields(r, Args_get(Ty_args(sig), 0));
+    if offset >= 0 && offset + 1 < Names_len(fields)
+        && Names_get(fields, offset) == "@snapshot"
+        && Names_get(fields, offset + 1) == "Int"
+    {
+        with_Records_offsets(
+            r,
+            FlagsByName_put(
+                Records_offsets(r),
+                text_concat(":vector:", path),
+                offset
+            )
+        )
+    }
+    else
+    {
+        r
     }
 }
 
@@ -4234,6 +4320,41 @@ fn collectionStatement(env: Plan, n: Node, item: Node, s: State) -> State
 {
     let k = Node_value(n);
     let links = Plan_links(env);
+    if Node_tag(item) == "let" && Node_tag(n) == "call" && arity(n) == 1
+        && Node_tag(operand_at(n, 0)) == "var" && NamesByOp_has(links, k)
+        && vectorProjection(Plan_records(env), NamesByOp_get(links, k))
+    {
+        projectVector(env, item, n, s, NamesByOp_get(links, k))
+    }
+    else
+    {
+        otherCollection(env, n, item, s, k, links)
+    }
+}
+
+fn projectVector(env: Plan, item: Node, call: Node, s: State, path: Text) ->
+    State
+{
+    let key = text_concat(":vector:", path);
+    let offset = FlagsByName_get(Records_offsets(Plan_records(env)), key);
+    projectedRoot(
+        env,
+        item,
+        call,
+        s,
+        Projection(Node_value(operand_at(call, 0)), offset, 2)
+    )
+}
+
+fn otherCollection(
+    env: Plan,
+    n: Node,
+    item: Node,
+    s: State,
+    k: Text,
+    links: NamesByOp
+) -> State
+{
     let views = Records_lookups(Plan_records(env));
     if Node_tag(n) == "call" && arity(n) == 2
         && Node_tag(operand_at(n, 0)) == "var" && NamesByOp_has(links, k)

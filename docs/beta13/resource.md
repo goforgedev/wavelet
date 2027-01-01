@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts 33 of the 61 slices. The unchanged module
-first fails at `ResourcePool.pending` with an unsupported signature.
-It projects the queue of pending request IDs from the pool state.
+Wasm now accepts at least 34 of the 61 slices. The unchanged module
+first fails at `ResourcePool.event` with an unsupported signature.
+It writes the current request and pending vector into the nested queue.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -461,7 +461,7 @@ It projects the queue of pending request IDs from the pool state.
 | Lease | `issue`, `generation`, `slotOf`, `blank` |
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
-| Local map access | `stamp`, `changed` |
+| Local collection access | `stamp`, `changed`, `pending` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe` |
 | Observers | `inspect`, `inspectState`, `inspectOnce` |
 | Mode checks | `manual`, `queued` |
@@ -540,6 +540,19 @@ a chain. Inlining introduces fresh internal names and retains the
 original receiver's type trace, guard order and caller's snapshot
 history. This run measured 3,511 out of 4,040 frame slots in native
 `main` with the arm64 macOS compiler.
+
+## Projecting a queued request vector
+
+[PendingTrace](../../tests/resources/portable/pending.rs.wvl) reads
+the original `pending` through both the state and its queue. The
+earlier state remains empty, the second contains 20 and 22, and
+replacing index zero produces a third snapshot with 19 and 22.
+A renamed function passes the same checks. Scalar targets lower
+only a chain of generated field selectors from a strict local.
+Changing the function to append a request, adding a precondition
+or passing a computed receiver invalidates the projection. The JS
+controls exercise all three native language behaviors. A vector
+still cannot cross the scalar procedure boundary.
 
 ## Probing a receipt without consuming its slot
 
