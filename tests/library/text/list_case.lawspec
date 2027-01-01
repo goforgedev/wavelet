@@ -1,0 +1,35 @@
+unit library.listcase
+
+upperParts of type Text -> Text
+lowerParts of type Text -> Text
+titleParts of type Text -> Text
+initialParts of type Text -> Text
+upper of type Text -> Text
+lower of type Text -> Text
+title of type Text -> Text
+
+law "|Capitalize each preserves the remainder of each item| is
+  definition:
+    initialParts "ǳgar,,ak,🐢b" = "Ǳgar,,Ak,🐢b"
+  end definition
+end law
+
+law "|Splitting at commas commutes with scalar case conversion| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      upperParts (s ++ "," ++ t) = upper s ++ "," ++ upper t and lowerParts (s
+        ++ "," ++ t) = lower s ++ "," ++ lower t and titleParts (s ++ "," ++ t)
+        = title s ++ "," ++ title t
+    end for all
+  end definition
+end law
+
+law "|Capitalize each stabilizes on the first pass| is
+  definition:
+    for all (s of type Text) =>
+      initialParts (initialParts s) = initialParts s
+    end for all
+  end definition
+end law
+
+end unit

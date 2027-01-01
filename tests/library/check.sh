@@ -39,7 +39,7 @@ verify() {
     "$wvl" web "$module" "$@" "$src" -o "$web"
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList ]]; then targets=js; fi
+    if [[ "$module" == TextList* ]]; then targets=js; fi
     for target in $targets; do
         if [[ $("$wvl" run --target "$target" "$@" "$src" "$test.rs.wvl") != 42 ]]; then
             echo "$name failed on $target" >&2
@@ -89,3 +89,5 @@ go run "$d/generate/case.go" >"$work/case_data.rs.wvl"
 cmp "$work/case_data.rs.wvl" stdlib/text/case_data.rs.wvl
 verify text case TextCase 's/point(titleRows(), c)/point(upperRows(), c)/' \
     'Uppercase and titlecase follow simple mappings' stdlib/text/case_data.rs.wvl
+verify text list_case TextListCase 's/mapped(xs, capitalize)/mapped(xs, toUpper)/' \
+    'Capitalize each preserves the remainder of each item' stdlib/text/{search,replace,parts,list,case_data,case}.rs.wvl

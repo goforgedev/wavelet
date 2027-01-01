@@ -1,0 +1,38 @@
+module ListCaseChecks
+
+import TextList (
+    split,
+    join,
+    mapped
+)
+import TextListCase (
+    upperEach,
+    lowerEach,
+    titleEach,
+    capitalizeEach
+)
+
+export
+    main
+
+fn label(s: Text) -> Text
+{
+    text_concat("#", s)
+}
+
+fn main() -> Int
+{
+    let s = "ǳk,,aä,🐢b";
+    let xs = split(s, ",");
+    if join(upperEach(xs), ",") == "ǱK,,AÄ,🐢B" && join(lowerEach(xs), ",") == s
+        && join(titleEach(xs), ",") == "ǲK,,AÄ,🐢B"
+        && join(capitalizeEach(xs), ",") == "Ǳk,,Aä,🐢b"
+        && join(mapped(xs, label), ":") == "#ǳk:#:#aä:#🐢b" && join(xs, ",") == s
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

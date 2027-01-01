@@ -21,6 +21,8 @@ import TextSearch (
 
 export
     Pieces,
+    Unary,
+    mapped,
     split,
     splitAfter,
     splitN,

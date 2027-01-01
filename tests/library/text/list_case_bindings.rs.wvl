@@ -1,0 +1,61 @@
+module Bindings
+
+import TextList (
+    split,
+    join
+)
+import TextCase (
+    toUpper,
+    toLower,
+    toTitle
+)
+import TextListCase (
+    upperEach,
+    lowerEach,
+    titleEach,
+    capitalizeEach
+)
+
+export
+    bind_upperParts,
+    bind_lowerParts,
+    bind_titleParts,
+    bind_initialParts,
+    bind_upper,
+    bind_lower,
+    bind_title
+
+fn bind_upperParts(s: Text) -> Text
+{
+    join(upperEach(split(s, ",")), ",")
+}
+
+fn bind_lowerParts(s: Text) -> Text
+{
+    join(lowerEach(split(s, ",")), ",")
+}
+
+fn bind_titleParts(s: Text) -> Text
+{
+    join(titleEach(split(s, ",")), ",")
+}
+
+fn bind_initialParts(s: Text) -> Text
+{
+    join(capitalizeEach(split(s, ",")), ",")
+}
+
+fn bind_upper(s: Text) -> Text
+{
+    toUpper(s)
+}
+
+fn bind_lower(s: Text) -> Text
+{
+    toLower(s)
+}
+
+fn bind_title(s: Text) -> Text
+{
+    toTitle(s)
+}

@@ -1,0 +1,38 @@
+module TextListCase
+
+import TextCase (
+    toUpper,
+    toLower,
+    toTitle,
+    capitalize
+)
+import TextList (
+    Pieces,
+    mapped
+)
+
+export
+    upperEach,
+    lowerEach,
+    titleEach,
+    capitalizeEach
+
+fn upperEach(xs: Pieces) -> Pieces
+{
+    mapped(xs, toUpper)
+}
+
+fn lowerEach(xs: Pieces) -> Pieces
+{
+    mapped(xs, toLower)
+}
+
+fn titleEach(xs: Pieces) -> Pieces
+{
+    mapped(xs, toTitle)
+}
+
+fn capitalizeEach(xs: Pieces) -> Pieces
+{
+    mapped(xs, capitalize)
+}
