@@ -416,6 +416,7 @@ for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
 )
 verify encoding json_format JsonFormat 's/n > Write_room(w)/n > Write_room(w) + 1/' \
     'The output budget counts the four bytes of a scalar' stdlib/encoding/{byte_view,json_stream}.rs.wvl
+bash "$d/encoding/json_lines/check.sh" "$wvl" "$work/oracle"
 verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
     'Both member and payload budgets are enforced' stdlib/encoding/{byte_view,archive}.rs.wvl
 bash "$d/encoding/gzip/check.sh" "$wvl"

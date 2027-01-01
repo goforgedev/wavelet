@@ -1,0 +1,33 @@
+module ReadRows
+grants
+
+import JsonLines (
+    Result,
+    copyLines
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+fn report(result: Result) -> Text
+{
+    let records = itoa(Result_records(result));
+    let bytes = itoa(Result_written(result));
+    let pos = itoa(Result_offset(result));
+    let head = text_concat(records, text_concat("/", bytes));
+    let tail = text_concat(pos, text_concat("/", Result_error(result)));
+    text_concat(head, text_concat("/", tail))
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let result = copyLines(r, w, 4096, 1024, 65536);
+    let closed = close_reader(r);
+    let saved = close_writer(w);
+    report(result)
+}

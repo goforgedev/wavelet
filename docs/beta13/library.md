@@ -99,6 +99,7 @@ in this suite only.
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
 | [JsonFormat](../../stdlib/encoding/json_format.rs.wvl) compact, indent, validJson | [Go Compact and Indent](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/indent.go#L39-L188) and [scanner tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/scanner_test.go#L31-L128) | Strict scalar JSON over a ByteView on JS. Preserve token bytes and duplicate keys. Limit output bytes and nesting. |
+| [JsonLines](../../stdlib/encoding/json_lines.rs.wvl) begin, advance, ready, done, copyLines | [JSON Lines](https://jsonlines.org/), [Go ScanLines](https://pkg.go.dev/bufio#ScanLines) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Bounded one-value-per-line reads on JS using the same strict scalar checks as JsonFormat. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
@@ -301,6 +302,35 @@ both the compact and indented representations against Go and refuses a
 manifest containing two JSON values before acquiring an output grant.
 This checks JSON syntax and formatting, without schema validation or
 dependency resolution.
+
+### JSON Lines on granted streams
+
+[JsonLines](../encoding.md#read-json-lines-on-granted-streams) combines
+GrantLines with JsonFormat. Use the cursor when an application needs to
+process one record at a time. `copyLines` transfers complete compact
+records to a Writer, ending each with LF. It checks record count and
+output bytes before writing a row. On invalid input, previously written
+records remain in the destination. A streaming decoder for arbitrary
+JSON values spanning several lines remains outside this profile.
+
+The [granted program](../../tests/library/encoding/json_lines/read.rs.wvl)
+processes up to 1,024 records, with a 4,096-byte line limit and a 65,536
+byte output limit. The [Go comparison](../../tests/library/encoding/json_lines/check.go)
+runs 21 inputs with transfer limits of 1, 7 and 4,096 bytes. It compares
+the full accepted prefix, record count, logical offsets, diagnostics
+and grant cleanup. For one-byte transfers it checks the exact number
+of reads and writes. One input consists of all 648 records emitted by
+the [TextListCase oracle](../../tests/library/oracle/list_case.go).
+These 63 grant runs are separate from the table totals.
+
+The [gate](../../tests/library/encoding/json_lines/check.sh) requires
+four stale Reader or Writer programs to fail before producing a file.
+It also denies a missing input grant and preserves an existing output.
+Run these checks independently with the same local Go and Node tools.
+
+```sh
+bash tests/library/encoding/json_lines/check.sh /absolute/path/to/wvl
+```
 
 ### Copying a prefix
 

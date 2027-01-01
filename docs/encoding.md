@@ -160,3 +160,33 @@ allocate intermediate strings. All three functions reject nesting deeper
 than 10,000 containers, malformed UTF-8 and isolated surrogate escapes.
 See [Go comparison cases](beta13/library.md#formatting-json-data) for
 the Unicode difference and exact whitespace behavior.
+
+## Read JSON Lines on granted streams
+
+Include ByteView, JsonStream, JsonFormat, Bufio, GrantLines and
+[JsonLines](../stdlib/encoding/json_lines.rs.wvl) in a JS grants
+program. Call `begin(reader, lineLimit)` and use `ready(row)` before
+reading `Row_text(row)`. It contains compact JSON without a terminator.
+After processing that value, call `advance(reader, row)`. Keep the
+same Reader throughout and use the returned row for the next operation.
+The scanner can read ahead. The caller owns and closes the grants.
+
+An empty stream is valid. Blank lines, a UTF-8 BOM, unfinished values,
+invalid scalar sequences and multiple values on one line are errors.
+LF and CRLF are supported, and the last value may omit its terminator.
+Each physical line must fit the scanner limit of 1 to 1,048,576 bytes,
+including its terminator. An unterminated last line must be shorter than
+that limit so the scanner can discover EOF. `done(row)` indicates clean
+EOF. On failure check `Row_error(row)`. Record numbers begin at one.
+Byte offsets begin at zero. `Row_start` identifies the start of the
+line. `Row_offset` gives the next logical input position, the parser's
+error position or the start of an overlong line.
+
+For a compacted transfer call `copyLines(reader, writer, lineLimit,
+recordLimit, maxBytes)`. The last two limits range from zero through
+33,554,432. Count one LF per output record. The result reports
+`records`, `written`, `offset` and `error`. A failed record or
+exceeded budget leaves the complete earlier prefix in the Writer.
+Discovering a record count overflow can read one more line. Runtime
+I/O failures can interrupt a write. The [Go differential check](beta13/library.md#json-lines-on-granted-streams)
+exercises real grants and limited transfer sizes.

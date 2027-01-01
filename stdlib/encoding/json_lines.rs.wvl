@@ -1,0 +1,225 @@
+module JsonLines
+grants
+
+import ByteView (
+    view
+)
+import JsonFormat (
+    Formatted,
+    compact
+)
+import GrantLines (
+    Line,
+    lines,
+    nextLine,
+    token,
+    hasLine,
+    issue,
+    inputOffset
+)
+
+export
+    Row,
+    Result,
+    begin,
+    advance,
+    ready,
+    done,
+    copyLines
+
+// One physical line, one complete scalar-valid JSON value. An empty
+// string cannot be a successful compact JSON encoding. The underlying
+// scan can read ahead, so resume with the same Reader and this Row.
+struct Row
+{
+    line: Line,
+    start: Int,
+    number: Int,
+    offset: Int,
+    text: Text,
+    error: Text
+}
+
+struct Result
+{
+    records: Int,
+    written: Int,
+    offset: Int,
+    error: Text
+}
+
+struct Batch
+{
+    current: Row,
+    result: Result
+}
+
+fn ready(row: Row) -> Bool
+{
+    Row_error(row) == "" && Row_text(row) != ""
+}
+
+fn done(row: Row) -> Bool
+{
+    Row_error(row) == "" && Row_text(row) == ""
+}
+
+fn decode(l: Line, pos: Int, n: Int) -> Row
+{
+    let bytes = token(l);
+    let result = compact(view(bytes), byte_len(bytes));
+    if Formatted_error(result) != ""
+    {
+        Row(
+            l,
+            pos,
+            n,
+            pos + Formatted_offset(result),
+            "",
+            Formatted_error(result)
+        )
+    }
+    else
+    {
+        Row(l, pos, n, inputOffset(l), Formatted_text(result), "")
+    }
+}
+
+fn current(l: Line, pos: Int, n: Int) -> Row
+{
+    if hasLine(l)
+    {
+        decode(l, pos, n)
+    }
+    else
+    {
+        Row(l, pos, n, pos, "", issue(l))
+    }
+}
+
+fn begin(r: Reader, limit: Int) -> Row needs { Streams, State }
+    requires
+    {
+        limit >= 1 && limit <= 1048576
+    }
+{
+    current(lines(r, limit), 0, 1)
+}
+
+fn advance(r: Reader, row: Row) -> Row needs { Streams, State }
+    requires
+    {
+        ready(row)
+    }
+{
+    let l = nextLine(r, Row_line(row));
+    current(l, Row_offset(row), Row_number(row) + 1)
+}
+
+fn stop(b: Batch, pos: Int, error: Text) -> Batch
+{
+    let s = Batch_result(b);
+    Batch(
+        Batch_current(b),
+        Result(Result_records(s), Result_written(s), pos, error)
+    )
+}
+
+fn send(r: Reader, w: Writer, b: Batch, raw: Bytes) -> Batch needs { Streams,
+    State }
+{
+    let row = Batch_current(b);
+    let count = write_all(w, raw);
+    let sent = Result_written(Batch_result(b)) + count;
+    let result = Result(Row_number(row), sent, Row_offset(row), "");
+    Batch(advance(r, row), result)
+}
+
+fn checkOutput(r: Reader, w: Writer, b: Batch, maxBytes: Int) -> Batch needs {
+    Streams, State }
+{
+    let row = Batch_current(b);
+    let raw = utf8(text_concat(Row_text(row), "\n"));
+    if byte_len(raw) > maxBytes - Result_written(Batch_result(b))
+    {
+        stop(b, Row_start(row), "JSON Lines output budget exceeded")
+    }
+    else
+    {
+        send(r, w, b, raw)
+    }
+}
+
+fn step(r: Reader, w: Writer, b: Batch, limit: Int, maxBytes: Int) -> Batch
+    needs { Streams, State }
+{
+    let row = Batch_current(b);
+    if Row_number(row) > limit
+    {
+        stop(b, Row_start(row), "JSON Lines record budget exceeded")
+    }
+    else
+    {
+        if Row_error(row) != ""
+        {
+            stop(b, Row_offset(row), Row_error(row))
+        }
+        else
+        {
+            checkOutput(r, w, b, maxBytes)
+        }
+    }
+}
+
+fn walk(r: Reader, w: Writer, b: Batch, limit: Int, maxBytes: Int, n: Int) ->
+    Batch needs { Streams, State }
+{
+    if done(Batch_current(b)) || Result_error(Batch_result(b)) != ""
+    {
+        b
+    }
+    else
+    {
+        if n == 1
+        {
+            step(r, w, b, limit, maxBytes)
+        }
+        else
+        {
+            walk(
+                r,
+                w,
+                walk(r, w, b, limit, maxBytes, n / 2),
+                limit,
+                maxBytes,
+                n - n / 2
+            )
+        }
+    }
+}
+
+// The caller owns and closes both grants. Successful output lines are
+// durable in the destination. An error leaves this complete prefix.
+fn copyLines(
+    r: Reader,
+    w: Writer,
+    lineLimit: Int,
+    recordLimit: Int,
+    maxBytes: Int
+) -> Result needs { Streams, State }
+    requires
+    {
+        lineLimit >= 1 && lineLimit <= 1048576
+    }
+    requires
+    {
+        recordLimit >= 0 && recordLimit <= 33554432
+    }
+    requires
+    {
+        maxBytes >= 0 && maxBytes <= 33554432
+    }
+{
+    let first = Batch(begin(r, lineLimit), Result(0, 0, 0, ""));
+    Batch_result(walk(r, w, first, recordLimit, maxBytes, recordLimit + 1))
+}

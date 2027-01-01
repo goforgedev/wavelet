@@ -24,7 +24,8 @@ can check byte windows as they arrive. [Single-member gzip](beta13/library.md#re
 and [read-only USTAR](beta13/library.md#inspecting-ustar-files) inspect
 the LawSpec package in the optional interoperability check.
 [JSON compaction and indentation](beta13/library.md#formatting-json-data)
-preserve the spelling of its manifest tokens.
+preserve the spelling of its manifest tokens. [JSON Lines](beta13/library.md#json-lines-on-granted-streams)
+reads the real Go comparison stream through bounded grants.
 
 ## What to reuse
 
