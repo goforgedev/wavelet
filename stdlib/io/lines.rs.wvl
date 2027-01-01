@@ -1,0 +1,218 @@
+module GrantLines
+grants
+
+import Bufio (
+    lineEnd,
+    dropCR
+)
+
+export
+    Line,
+    lines,
+    nextLine,
+    hasLine,
+    token,
+    issue,
+    inputOffset
+
+// Only byte snapshots are stored here. The caller owns the Reader,
+// passes it again for the next line, and closes it on every exit.
+struct Line
+{
+    data: Bytes,
+    chunk: Bytes,
+    index: Int,
+    limit: Int,
+    offset: Int,
+    final: Bool,
+    ready: Bool,
+    error: Text
+}
+
+// Do not revisit a scanned prefix on the next transfer. Accumulate at
+// most the configured byte limit, including a possible CR and newline.
+struct Progress
+{
+    chunk: Bytes,
+    start: Int,
+    used: Int,
+    newline: Bool,
+    eof: Bool
+}
+
+fn hasLine(l: Line) -> Bool
+{
+    Line_ready(l)
+}
+
+fn issue(l: Line) -> Text
+{
+    Line_error(l)
+}
+
+fn inputOffset(l: Line) -> Int
+{
+    Line_offset(l)
+}
+
+fn token(l: Line) -> Bytes
+    requires
+    {
+        hasLine(l)
+    }
+{
+    Line_data(l)
+}
+
+fn terminal(limit: Int, offset: Int, error: Text) -> Line
+{
+    Line(b"", b"", 0, limit, offset, true, false, error)
+}
+
+fn smaller(a: Int, b: Int) -> Int
+{
+    if a < b
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+fn transfer(r: Reader, out: Buffer, p: Progress, limit: Int) -> Progress needs {
+    Streams, State }
+{
+    let i = Progress_start(p);
+    let b = Progress_chunk(p);
+    let empty = i == byte_len(b);
+    let room = limit - Progress_used(p);
+    let part = if empty
+    {
+        read_some(r, smaller(4096, room))
+    }
+    else
+    {
+        b
+    };
+    let start = if empty
+    {
+        0
+    }
+    else
+    {
+        i
+    };
+    let stop = smaller(byte_len(part), start + room);
+    let k = lineEnd(part, start, stop);
+    let appended = buffer_append(out, byte_slice(part, start, k));
+    let n = Progress_used(p) + k - start;
+    Progress(part, k, n, k < stop, byte_len(part) == 0)
+}
+
+// A nonterminal step consumes at least one byte. Split the transfer
+// budget in half to keep stack depth logarithmic even on one-byte reads.
+fn collect(r: Reader, out: Buffer, p: Progress, limit: Int, budget: Int) ->
+    Progress needs { Streams, State }
+{
+    if Progress_newline(p) || Progress_eof(p) || Progress_used(p) == limit
+    {
+        p
+    }
+    else
+    {
+        if budget == 1
+        {
+            transfer(r, out, p, limit)
+        }
+        else
+        {
+            collect(
+                r,
+                out,
+                collect(r, out, p, limit, budget / 2),
+                limit,
+                budget - budget / 2
+            )
+        }
+    }
+}
+
+fn fill(r: Reader, b: Bytes, i: Int, limit: Int, offset: Int) -> Line needs {
+    Streams, State }
+{
+    let out = buffer_new();
+    let p = collect(r, out, Progress(b, i, 0, false, false), limit, limit);
+    let n = Progress_used(p);
+    if Progress_newline(p)
+    {
+        Line(
+            dropCR(buffer_freeze(out)),
+            Progress_chunk(p),
+            Progress_start(p) + 1,
+            limit,
+            offset + n + 1,
+            false,
+            true,
+            ""
+        )
+    }
+    else
+    {
+        if n == limit
+        {
+            terminal(limit, offset, "line too long")
+        }
+        else
+        {
+            if n == 0
+            {
+                terminal(limit, offset, "")
+            }
+            else
+            {
+                Line(
+                    dropCR(buffer_freeze(out)),
+                    b"",
+                    0,
+                    limit,
+                    offset + n,
+                    true,
+                    true,
+                    ""
+                )
+            }
+        }
+    }
+}
+
+fn lines(r: Reader, limit: Int) -> Line needs { Streams, State }
+    requires
+    {
+        limit >= 1 && limit <= 1048576
+    }
+{
+    fill(r, b"", 0, limit, 0)
+}
+
+fn nextLine(r: Reader, l: Line) -> Line needs { Streams, State }
+    requires
+    {
+        hasLine(l) && Line_index(l) >= 0
+            && Line_index(l) <= byte_len(Line_chunk(l))
+    }
+    requires
+    {
+        Line_limit(l) >= 1 && Line_limit(l) <= 1048576
+    }
+{
+    if Line_final(l)
+    {
+        terminal(Line_limit(l), Line_offset(l), "")
+    }
+    else
+    {
+        fill(r, Line_chunk(l), Line_index(l), Line_limit(l), Line_offset(l))
+    }
+}

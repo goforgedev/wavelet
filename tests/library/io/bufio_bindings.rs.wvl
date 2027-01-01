@@ -1,0 +1,50 @@
+module Bindings
+
+import Bufio (
+    Split,
+    scanLines,
+    scanBytes
+)
+
+export
+    bind_advance,
+    bind_line,
+    bind_empty,
+    bind_prefix,
+    bind_octet
+
+fn bind_advance(s: Text, eof: Bool) -> Int
+{
+    Split_advance(scanLines(utf8(s), eof))
+}
+
+fn bind_line(s: Text, eof: Bool) -> Text
+{
+    decode_utf8(Split_token(scanLines(utf8(s), eof)))
+}
+
+fn bind_empty(s: Text) -> Bool
+{
+    byte_len(Split_token(scanLines(utf8(s), true))) == 0
+}
+
+fn bind_prefix(s: Text) -> Bool
+{
+    let t = text_concat("t🐢\r\n", s);
+    bind_advance(t, true) == 7 && bind_line(t, false) == "t🐢"
+}
+
+fn bind_octet(s: Text) -> Bool
+{
+    let b = utf8(s);
+    let step = scanBytes(b, false);
+    if byte_len(b) == 0
+    {
+        Split_advance(step) == 0
+    }
+    else
+    {
+        Split_advance(step) == 1 && byte_len(Split_token(step)) == 1
+            && byte_at(Split_token(step), 0) == byte_at(b, 0)
+    }
+}

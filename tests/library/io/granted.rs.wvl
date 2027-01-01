@@ -1,0 +1,67 @@
+module ScanFile
+grants
+
+import GrantLines (
+    Line,
+    lines,
+    nextLine,
+    hasLine,
+    token,
+    issue,
+    inputOffset
+)
+
+export
+    main
+
+fn emit(w: Writer, l: Line) -> Bool needs { Streams }
+{
+    let data = token(l);
+    let a = write_all(w, pack_uint(to_uint(inputOffset(l)), 4, true));
+    let b = write_all(w, pack_uint(to_uint(byte_len(data)), 4, true));
+    let c = write_all(w, data);
+    c == byte_len(data)
+}
+
+fn step(r: Reader, w: Writer, l: Line) -> Line needs { Streams, State }
+{
+    let done = emit(w, l);
+    nextLine(r, l)
+}
+
+fn drain(r: Reader, w: Writer, l: Line, n: Int) -> Line needs { Streams, State }
+{
+    if !hasLine(l)
+    {
+        l
+    }
+    else
+    {
+        if n == 1
+        {
+            step(r, w, l)
+        }
+        else
+        {
+            drain(r, w, drain(r, w, l, n / 2), n - n / 2)
+        }
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let progress = lines(r, 65536);
+    let stop = drain(r, w, progress, 33554432);
+    let closed = close_reader(r);
+    let done = close_writer(w);
+    if hasLine(stop)
+    {
+        "unexpected stop"
+    }
+    else
+    {
+        issue(stop)
+    }
+}

@@ -1,0 +1,33 @@
+module SplitChecks
+
+import Bufio (
+    Split,
+    scanLines,
+    scanBytes
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let first = scanLines(b"hello\r\nmore", false);
+    let pending = scanLines(b"hello\r", false);
+    let last = scanLines(b"hello\r", true);
+    let blank = scanLines(b"\r", true);
+    let empty = scanLines(b"", true);
+    let raw = scanBytes(b"\xff\x00", false);
+    if Split_advance(first) == 7 && decode_utf8(Split_token(first)) == "hello"
+        && Split_advance(pending) == 0 && Split_advance(last) == 6
+        && decode_utf8(Split_token(last)) == "hello"
+        && Split_advance(blank) == 1 && byte_len(Split_token(blank)) == 0
+        && Split_advance(empty) == 0 && Split_advance(raw) == 1
+        && byte_at(Split_token(raw), 0) == 255
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

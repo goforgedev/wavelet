@@ -3,8 +3,14 @@ grants
 
 import TextList (
     Pieces,
-    fields,
     join
+)
+import GrantLines (
+    Line,
+    lines,
+    nextLine,
+    hasLine,
+    token
 )
 import TextOrder (
     Index,
@@ -36,15 +42,20 @@ import Csv (
 export
     main
 
+struct PackageRows
+{
+    names: Pieces,
+    error: Text
+}
+
 fn publicPath(name: Text) -> Bool
 {
     let padded = text_concat("/", text_concat(name, "/"));
     !contains(padded, "/internal/") && !contains(padded, "/vendor/")
 }
 
-fn keep(xs: Pieces, i: Int, out: Pieces) -> Pieces
+fn retain(name: Text, out: Pieces) -> Pieces
 {
-    let name = Pieces_get(xs, i);
     if publicPath(name)
     {
         Pieces_push(out, name)
@@ -55,22 +66,32 @@ fn keep(xs: Pieces, i: Int, out: Pieces) -> Pieces
     }
 }
 
-fn select(xs: Pieces, i: Int, j: Int, out: Pieces) -> Pieces
+fn scanPaths(input: Reader, l: Line, acc: Pieces) -> PackageRows needs {\
+| Streams,
+    State }
 {
-    let h = i + (j - i) / 2;
-    if i == j
+    let name = if hasLine(l)
     {
-        out
+        decode_utf8(token(l))
     }
     else
     {
-        if i + 1 == j
+        ""
+    };
+    if !hasLine(l)
+    {
+        PackageRows(acc, Line_error(l))
+    }
+    else
+    {
+        if name == "" || contains(name, " ") || contains(name, "\t")
+            || contains(name, "\r")
         {
-            keep(xs, i, out)
+            PackageRows(acc, "invalid package path")
         }
         else
         {
-            select(xs, h, j, select(xs, i, h, out))
+            scanPaths(input, nextLine(input, l), retain(name, acc))
         }
     }
 }
@@ -200,15 +221,26 @@ fn save(content: Text) -> Text needs { Streams }
     }
 }
 
-fn main() -> Text needs { Streams }
+fn finish(paths: Pieces) -> Text needs { Streams }
 {
-    let input = reader("packages");
-    let names = fields(decode_utf8(read_all_bytes(input)));
-    let done = close_reader(input);
     let registry = reader("references");
     let rows = openCsv(decode_utf8(read_all_bytes(registry)), 9, 3);
     let closed = close_reader(registry);
-    let paths = select(names, 0, Pieces_len(names), Pieces_empty());
     let namesOnly = compact(sorted(paths));
     publish(namesOnly, validate(namesOnly, rows))
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let input = reader("packages");
+    let names = scanPaths(input, lines(input, 4096), Pieces_empty());
+    let done = close_reader(input);
+    if PackageRows_error(names) != ""
+    {
+        PackageRows_error(names)
+    }
+    else
+    {
+        finish(PackageRows_names(names))
+    }
 }

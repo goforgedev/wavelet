@@ -1,0 +1,46 @@
+unit library.bufio
+
+advance of type Text -> Bool -> Int32
+line of type Text -> Bool -> Text
+empty of type Text -> Bool
+prefix of type Text -> Bool
+octet of type Text -> Bool
+
+law "|A newline consumes the optional carriage return| is
+  definition:
+    advance "abc\r\ndef" false = 5 and line "abc\r\ndef" false = "abc" and line
+      "a\r\r\nb" false = "a\r"
+  end definition
+end law
+
+law "|An unfinished record waits for more data| is
+  definition:
+    advance "abc\r" false = 0 and advance "abc\r" true = 4 and line "abc\r" true
+      = "abc" and line "\rabc" true = "\rabc"
+  end definition
+end law
+
+law "|A blank token and exhausted input have different advances| is
+  definition:
+    advance "" true = 0 and advance "\n" false = 1 and advance "\r\n" true = 2
+      and advance "\r" true = 1 and empty "\r"
+  end definition
+end law
+
+law "|Trailing input cannot affect a complete token| is
+  definition:
+    for all (s of type Text) =>
+      prefix s
+    end for all
+  end definition
+end law
+
+law "|Byte scanning only consumes the first raw octet| is
+  definition:
+    for all (s of type Text) =>
+      octet s
+    end for all
+  end definition
+end law
+
+end unit

@@ -81,7 +81,7 @@ verify() {
     fi
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == RangeCursor ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == Bufio || "$module" == RangeCursor ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -207,6 +207,22 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify io bufio Bufio 's/n - 1) == 13/n - 1) == 14/' \
+    'A newline consumes the optional carriage return'
+"$wvl" format --check stdlib/io/lines.rs.wvl "$d/io/granted.rs.wvl"
+scan=("$wvl" build --target js --entry ScanFile.main stdlib/io/{bufio,lines}.rs.wvl)
+"${scan[@]}" "$d/io/granted.rs.wvl" -o "$work/scan.cjs"
+go run "$d/io/granted.go" "$work/scan.cjs"
+for action in close revoke; do
+    sed "s/let progress = lines/let retired = ${action}_reader(r); let progress = lines/" \
+        "$d/io/granted.rs.wvl" >"$work/early.rs.wvl"
+    if "${scan[@]}" "$work/early.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
+        echo "Scanner accepted a reader after $action" >&2
+        exit 1
+    fi
+    grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+    test ! -e "$work/bad.cjs"
+done
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \

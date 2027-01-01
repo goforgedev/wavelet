@@ -1,0 +1,107 @@
+module Bufio
+
+export
+    Split,
+    scanBytes,
+    scanLines,
+    lineEnd,
+    dropCR
+
+// Positive advance always denotes a token, even for an empty line.
+// Zero means that more bytes are needed, or the input is exhausted at EOF.
+struct Split
+{
+    advance: Int,
+    token: Bytes
+}
+
+fn scanBytes(data: Bytes, eof: Bool) -> Split
+{
+    if byte_len(data) == 0
+    {
+        Split(0, b"")
+    }
+    else
+    {
+        Split(1, byte_slice(data, 0, 1))
+    }
+}
+
+fn seek(data: Bytes, lo: Int, hi: Int) -> Int
+{
+    let half = lo + (hi - lo) / 2;
+    let end = if hi - lo > 64
+    {
+        seek(data, lo, half)
+    }
+    else
+    {
+        lo
+    };
+    if hi - lo > 64
+    {
+        if end < half
+        {
+            end
+        }
+        else
+        {
+            seek(data, half, hi)
+        }
+    }
+    else
+    {
+        if lo == hi || byte_at(data, lo) == 10
+        {
+            lo
+        }
+        else
+        {
+            seek(data, lo + 1, hi)
+        }
+    }
+}
+
+// Stream users can scan only the unread bytes after each short transfer.
+fn lineEnd(data: Bytes, lo: Int, hi: Int) -> Int
+    requires
+    {
+        lo >= 0 && lo <= hi && hi <= byte_len(data)
+    }
+{
+    seek(data, lo, hi)
+}
+
+fn dropCR(data: Bytes) -> Bytes
+{
+    let n = byte_len(data);
+    if n > 0 && byte_at(data, n - 1) == 13
+    {
+        byte_slice(data, 0, n - 1)
+    }
+    else
+    {
+        data
+    }
+}
+
+fn scanLines(data: Bytes, eof: Bool) -> Split
+{
+    let n = byte_len(data);
+    let end = lineEnd(data, 0, n);
+    if end < n
+    {
+        Split(end + 1, dropCR(byte_slice(data, 0, end)))
+    }
+    else
+    {
+        if eof && n > 0
+        {
+            Split(n, dropCR(data))
+        }
+        else
+        {
+            Split(0, b"")
+        }
+    }
+}

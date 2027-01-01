@@ -11,7 +11,8 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local LC_ALL=C
 sourceFile=tests/library/generate/packages.rs.wvl
 "$wvl" format --check "$sourceFile"
 "$wvl" build --target js --entry StandardPackages.main \
-    stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl stdlib/encoding/csv.rs.wvl "$sourceFile" \
+    stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl stdlib/encoding/csv.rs.wvl \
+    stdlib/io/{bufio,lines}.rs.wvl "$sourceFile" \
     -o "$work/packages.cjs"
 go list std >"$work/raw"
 cp docs/beta13/go-references.tsv "$work/references"
@@ -36,6 +37,32 @@ if [[ ${2:-} == --check ]]; then
     printf '%s\n' strings archive/tar strings a/vendor x/internal/foo >>raw
     generate_ledger mixed
     cmp expected mixed
+    # Force arbitrary short reads and splits between CR and LF.
+    sed 's/"version":1/"version":1,"maxTransfer":1/' grants.json >one.json
+    mv grants.json normal.json
+    mv one.json grants.json
+    cp raw valid-input
+    awk '{printf "%s\r\n",$0}' valid-input >raw
+    generate_ledger partial
+    cmp expected partial
+    mv normal.json grants.json
+    for bad in 'two packages' long; do
+        cp valid-input raw
+        if [[ $bad == long ]]; then
+            printf '%04096d\n' 0 >>raw
+            message='line too long'
+        else
+            printf '%s\n' "$bad" >>raw
+            message='invalid package path'
+        fi
+        if generate_ledger rejected 2>error; then
+            echo 'Invalid package input accepted' >&2
+            exit 1
+        fi
+        grep -Fq "$message" error || { cat error >&2; exit 1; }
+        test ! -e output && test ! -e rejected
+    done
+    mv valid-input raw
     # Include quoted tabs, embedded newlines and a quoted path.
     printf '"strings"\t"Name\there"\t"first\r\nsecond"\r\n' >>references
     generate_ledger quoted

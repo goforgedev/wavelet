@@ -1,8 +1,9 @@
 # Portable Go and Go+ library checks
 
 The [sdk work item](../roadmap/frontier.json) tracks library coverage.
-These functions are written in Wavelet. They require no foreign modules,
-network access, files or mutable host capabilities. Host transport and
+These operations are written in Wavelet. The in-memory modules use no
+foreign modules, network access or files. The streaming adapter requires
+an explicit Reader grant. Host transport and
 package distribution still require separate qualification.
 
 ## Reproduce the inventory
@@ -24,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link thirteen public package paths to
-22 of the 24 modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link fourteen public package paths to
+23 of the 25 pure or in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -90,6 +91,7 @@ in this suite only.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
@@ -114,6 +116,41 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Buffered line input
+
+`Bufio.scanLines(bytes, eof)` and `scanBytes` return a `Split`.
+A positive `Split_advance` means a token is ready. A zero value means
+more input is needed or the stream is exhausted at EOF. The byte
+splitter consumes one octet, including invalid UTF-8. Go's
+[SplitFunc contract](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L43-L67)
+excludes empty non-final input. Wavelet returns zero in that case.
+The line splitter drops the newline and one immediately preceding CR.
+It also drops one trailing CR on the final unterminated record.
+
+Use [GrantLines](../../stdlib/io/lines.rs.wvl) in a JS grants program
+with `needs { Streams, State }`. Call `lines(reader, limit)` to read the
+first token. While `hasLine(l)` is true, read `token(l)` and replace
+the cursor with `nextLine(reader, l)`. `inputOffset(l)` counts bytes
+through the line ending, excluding any prefetched bytes. At the end
+check `issue(l)` and close the reader, including after a length error.
+Use the same reader throughout. The cursor contains buffered data,
+so interleaving independent reads or replaying an old cursor can skip
+or duplicate data. The API does not implement seeking or cancellation.
+
+The limit ranges from 1 through 1,048,576 bytes. It includes the LF or
+the space needed to probe for EOF. A 65,536-byte limit accepts 65,535
+bytes plus LF or EOF. A full buffer without LF reports `line too long`.
+Each transfer requests at most 4,096 bytes. The scanner examines each
+new chunk once and uses logarithmic stack depth for repeated short reads.
+
+The [stream comparison](../../tests/library/io/granted.go) runs the
+[Wavelet grants program](../../tests/library/io/granted.rs.wvl) on nine
+inputs with transfers limited to 1, 7 or 4,096 bytes. It compares raw
+tokens, lengths, offsets and failure status with Go Scanner, and checks
+for two explicitly closed streams and zero active grants. The runner also
+rejects scanning after close or revocation at compile time. These 27 file
+runs are separate from the split-function counts below.
 
 ### Byte order
 
@@ -299,7 +336,9 @@ total element copies can be quadratic.
 
 The [ledger generator](../../tests/library/generate/packages.rs.wvl) reads
 the output of `go list std` and the coverage table through two explicit
-reader grants. It filters vendor and internal subtrees, orders and
+reader grants. It scans the package input one line at a time with a
+4,096-byte limit and rejects empty paths and embedded ASCII spaces,
+tabs or carriage returns. It filters vendor and internal subtrees, orders and
 compacts paths, and checks each reference by binary search before
 writing the list through a separate output grant. A missing package,
 module list or scope is reported at the physical line and byte column
@@ -507,7 +546,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 24 modules have 132 laws and 426,274 direct comparisons altogether.
+The 25 modules have 137 laws and 434,562 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -558,7 +597,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 24 | 132 |
+| JS | 25 | 137 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -580,6 +619,7 @@ Target counts include IntRange and three word modules on every target.
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [5 laws](../../tests/library/encoding/byte_view.lawspec) | Swap the byte order on big-endian 32-bit reads | [10,166](../../tests/library/oracle/byte_view.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |

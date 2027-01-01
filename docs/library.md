@@ -11,7 +11,8 @@ run across the nine-target profile. The six text targets support signed and unsi
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
 use the JS vector profile. The package inventory generator uses those
-operations and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
+operations, [grant-backed line scanning](beta13/library.md#buffered-line-input)
+and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
 to validate the coverage table. The shapefile reader uses
 [big-endian and little-endian reads](beta13/library.md#byte-order)
 in the same [geometry records](encoding.md#inspect-the-layer).
@@ -46,7 +47,7 @@ For Wavelet, record compiler seed, generated rule comparison, actual runner, hos
 | --- | --- | --- |
 | Values and containers | Checked Int, Bool and Unit in the nine-target profile. Text, vectors, maps and variants on the richer JS path | Shared representation laws, comparable iteration behavior, checked conversions, allocation limits and equivalent errors on every runner |
 | Formats | ByteView, JsonStream, JsonWrite, Archive, Shapefile, Csv, BinaryVarint and focused tests | Streaming APIs, malformed input corpus, compatibility fixtures, full compression and encoding support |
-| I/O and networking | Node process and shared-library calls, browser asset requests | File handles, bounded reads, cancellation, HTTP server callbacks, TLS through established libraries, SQL drivers, connection lifetime and error mapping |
+| I/O and networking | Node process and shared-library calls, browser asset requests, bounded line scanning on granted readers | Seeking, cancellation, HTTP server callbacks, TLS through established libraries, SQL drivers, connection lifetime and error mapping |
 | Concurrency | Browser event loop and retained application state | Concurrent task and channel semantics, cancellation, backpressure, race tests and deterministic scheduling |
 | Browser | Typed imports, UI data, resource lifetimes, optional JS/TS bundling | Complete Wasm browser support, structured emission for remaining target templates, tested disposal across providers |
 | Testing | Property targets, scalar shrink and replay, LawSpec unit graph, sample and proof commands | Structured generators and shrinking, state machines, fuzz corpus, coverage, benchmarks, race detection and portable test discovery |
