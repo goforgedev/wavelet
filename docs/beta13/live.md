@@ -1,0 +1,144 @@
+# Where a calculation runs
+
+For a public calculation, compile the same checked function into the
+browser and into the service. Let the browser preview an answer from a
+local snapshot. Let the service recompute on commit. Keep privileged
+inputs and effects at the authority that owns them. A change of location
+must never expand a program's permissions.
+
+## What the catalog tells us
+
+The [home page](https://www.mcmaster.com/) separates discovery, orders
+and history. The [screws index](https://www.mcmaster.com/products/screws/)
+narrows a large space by application and shape. The
+[socket-head family](https://www.mcmaster.com/products/socket-head-cap-screws/)
+has further dimensions, and the
+[M6 view](https://www.mcmaster.com/products/socket-head-cap-screws/thread-size~m6-2/)
+has an address of its own. It retains other axes such as thread spacing,
+direction and length. In the observed snapshot, the M6 view showed 1,004
+products and separate groups of 168 steel and 120 stainless socket head
+screws. The two group counts cannot be used to reconstruct the full set.
+Other profiles and uses remain possible. These are observations of public
+pages. They reveal neither the site's internal stack nor its network
+protocol. We used synthetic parts and independent rules in the test.
+
+This suggests three different kinds of state.
+
+* A **query** is a shareable description of the result, including units.
+  Restoring a query should work on a fresh connection without replaying
+  a click history. A part identifier is valid only inside the restored
+  result. A hidden selection can otherwise produce an order for an item
+  the user can no longer see.
+* A **preview** is disposable. For each candidate value in facet F,
+  replace F while retaining the other facets, then count the matching
+  parts. Intersecting with the previous value of F instead makes every
+  alternative appear empty. Separate the count of eligible SKUs from the
+  counts of groups or descriptive tags, which may overlap. Stable row
+  identity preserves keyboard position even when membership changes.
+* A **decision** requiring private data must be revalidated. An
+  availability read can be retried. An order needs a durable request ID,
+  a recorded outcome and reconciliation after interruption. A screen
+  revision cannot substitute for an order ID. See the separate
+  [outbox experiment](../../tests/resources/outbox/README.md).
+
+| Operation | Run it where | What crosses the connection | On interruption |
+| --- | --- | --- | --- |
+| Filter a loaded public subset | Browser | Nothing during editing | Keep preview usable |
+| Commit query, select part | Service | Typed facet values or identity, then render differences | Restore URL and clear invalid selection |
+| Recount a large or private set | Service beside its data | Filter and aggregate counts | Discard stale totals |
+| Read current availability | Authorized service | Selected ID and return ticket, then an answer | Cancel pending display and ask again |
+| Place an order | Durable writer | Validated intent and idempotency key | Recover recorded outcome before retrying |
+
+Only the small public catalog and a synthetic service-only availability
+read are implemented here. There is no ordering service, account system,
+catalog crawler or production database. Shipping every row is linear in
+the number of rows and only appropriate for bounded public subsets.
+A production catalog should cap page size, maintain indexed counts near
+the data, send a revision with each snapshot and reject deltas whose base
+is absent. A browser may compute a result from the loaded page but cannot
+infer counts over an unloaded population.
+
+## One rule, two executions
+
+[Fastener.fits](../../examples/live/fit.rs.wvl) is ordinary Wavelet.
+The [test](../../tests/live/phoenix/check.sh) compiles it with
+`wvl web Fastener` and with `wvl build --target beam-lib --entry Fastener.fits`.
+There is no second filter implementation in the adapters. Compare
+[LiveView's lifecycle](https://hexdocs.pm/phoenix_live_view/Phoenix.LiveView.html),
+[client bindings](https://hexdocs.pm/phoenix_live_view/bindings.html)
+and [tracking changed assigns](https://hexdocs.pm/phoenix_live_view/assigns-eex.html).
+The Elixir fixture owns the initial render, URL patches, synthetic data
+and socket. Its hook calls the compiled browser functions. The server
+calls the compiled Erlang module directly. No Node process evaluates
+service requests. The test driver uses Node to control Chrome.
+
+The [placement rule](../../stdlib/live/channel.rs.wvl) takes portability,
+local preference, connection and service availability separately. Its
+decision is routing advice. The compiler independently checks the
+service export and the service selects the allowed function. For
+example, the browser cannot supply a function name, a result, or a
+different part's identifier to the stock handler. Only the client receives
+an offline preference. Secret input, code that needs a grant and effect
+handlers never become portable because the caller chose a different route.
+
+[Unison abilities](https://www.unison-lang.org/docs/fundamentals/abilities/)
+inspire the distinction between required services and available handlers.
+[Remote computation](https://www.unison-lang.org/blog/visualizing-remote/)
+and [distributed datasets](https://www.unison-lang.org/articles/distributed-datasets/)
+suggest moving a calculation to the data when that reduces communication.
+Wavelet can currently place a user-supplied first-order function over
+the [common scalar subset](../targets.md) at build time. Its dependencies
+must also compile there. No mobile closure transport, shared code store,
+distributed type resolution or automatic cost optimizer is implied.
+The service export has one fixed name per VM code path.
+
+## Passing a return address
+
+In [Milner, Parrow and Walker's π-calculus](https://www.pure.ed.ac.uk/ws/files/16426053/A_Calculus_of_Mobile_Processes_I.pdf),
+a name can travel in a message. The following sketch restricts a fresh
+reply name r. A broker receives it and passes that same name to a worker.
+The worker needs no route back through the broker.
+
+```text
+(ν r)( send request ⟨q,r⟩ . r(result) . continue(result)
+     | request(x,k) . send work ⟨x,k⟩
+     | work(y,j) . send j ⟨evaluate(y)⟩ )
+```
+
+The [OTP test](../../tests/live/ports.erl) creates an
+[Erlang reply alias](https://www.erlang.org/doc/system/ref_man_processes.html),
+delegates it across two processes, monitors completion, and exercises
+single-reply delivery, cancellation and selective receive. Revocation
+cannot recall a message already in the mailbox. The recipient also
+checks the address and version with compiled Wavelet. An alias can be
+copied. Proving single ownership of a transferred endpoint is a separate
+open task.
+
+[LiveSession](../../stdlib/live/session.rs.wvl) represents a single
+dispatcher. Each route has its own pending ticket. A reply must match
+the route, connection epoch and serial, advance the model version and
+either supply a snapshot or name the exact base. Acceptance consumes the
+pending ticket. Supersession, cancellation and disconnect clear earlier
+authority to update that display. An epoch changes on reconnect even if
+a serial is reused. Exhaustion closes the channel instead of wrapping.
+The owner must allocate a fresh generation or a genuinely independent
+transport on remount. A serializable ticket provides correlation only.
+It carries no authentication and does not make a copied cursor linear.
+
+## Run the checks
+
+```sh
+bash tests/targets/beam_library/check.sh /path/to/wvl
+bash tests/live/check.sh /path/to/wvl
+bash tests/live/phoenix/check.sh /path/to/wvl
+```
+
+The first two checks use the Erlang toolchain. The second runs all nine
+targets. The third uses Elixir, Hex, rebar3, npm and Chrome. It installs
+locked dependencies in a temporary directory and binds to loopback.
+The fixture intentionally holds the first reply for the test to release.
+The browser compares all 27 filter combinations with an independent
+oracle. It checks preview traffic, retained focus, selected rows,
+zero results, history, malformed requests, a closed and reconnected
+socket, delayed delivery and a previous epoch. A new LiveView process
+exercises remount. Recovery from complete host loss is a different test.

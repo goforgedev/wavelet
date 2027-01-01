@@ -1492,8 +1492,8 @@
       "beamLibrary"
     ],
     "note": "Run a user-defined pure calculation at either endpoint. Deny client authority for privileged operations. Verify equivalent outputs and negative cases.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/live/phoenix/check.sh compiles examples/live/fit.rs.wvl twice. Public preview runs without a server event. Stock is server-only. tests/targets/beam_library/check.sh excludes effects. First-order scalar functions only.",
+    "done": true
   },
   {
     "group": "Wavelet",
@@ -1504,8 +1504,8 @@
       "webNames"
     ],
     "note": "Exercise actual browser interactions against a Wavelet server. Test connectivity loss, restart, stale patches, retained focus, deep links and malformed payloads.",
-    "evidence": "",
-    "done": false
+    "evidence": "Chrome and Phoenix LiveView 1.2.18 over a loopback socket. tests/live/phoenix/browser.cjs verifies a fresh LiveView process, prior epochs, delayed replies, focus, navigation and invalid events. See docs/beta13/live.md. No whole-host failover claim.",
+    "done": true
   },
   {
     "group": "Wavelet",
@@ -1515,8 +1515,8 @@
       "live"
     ],
     "note": "Apply the public catalog observations to a synthetic dataset. Compare URL, facets, counts, selection, empty results and invalid restoration after reconnect.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/live/phoenix/check.sh compares 27 combinations against independent row IDs, browser counts and server counts, empty states, invalid links, selection and history. Synthetic six-row fixture.",
+    "done": true
   },
   {
     "group": "Wavelet",

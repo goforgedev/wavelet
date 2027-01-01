@@ -1,0 +1,25 @@
+module Fastener
+
+export
+    fits
+
+// Zero is the wildcard for a facet, never a property of a part.
+// Dimensions are millimetres. The sample has two material codes.
+fn matches(filter: Int, value: Int) -> Bool
+{
+    filter == 0 || filter == value
+}
+
+fn fits(
+    diameter: Int,
+    material: Int,
+    length: Int,
+    thread: Int,
+    alloy: Int,
+    size: Int
+) -> Bool
+{
+    (thread == 6 || thread == 8) && (alloy == 1 || alloy == 2)
+        && (size == 12 || size == 20) && matches(diameter, thread)
+        && matches(material, alloy) && matches(length, size)
+}

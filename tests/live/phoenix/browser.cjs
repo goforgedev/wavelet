@@ -1,0 +1,140 @@
+const {chromium} = require("playwright-core");
+const assert = require("node:assert/strict");
+
+async function test(browser, origin) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(7000);
+  const problems = [], sent = [];
+  page.on("pageerror", e => problems.push(e.message));
+  page.on("response", r => {
+    if (r.status() >= 400) problems.push([r.status(), r.url()]);
+  });
+  page.on("websocket", ws => {
+    ws.on("framesent", ({payload}) => sent.push(JSON.parse(payload)));
+  });
+  // Only the test page has these lifecycle and event controls.
+  await page.route("**/client.js", async route => {
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replace("mounted() {", "mounted() { window.view = this;") +
+      "\nwindow.socket = live.getSocket();";
+    await route.fulfill({response, body});
+  });
+  const text = async sel => (await page.locator(sel).innerText()).trim();
+  const wait = (sel, value) => page.waitForFunction(
+    ([s, v]) => document.querySelector(s)?.textContent === v, [sel, value]);
+  const online = () => page.waitForSelector("#local[data-online=yes]");
+  const rows = () => page.locator("li:visible").evaluateAll(
+    list => list.map(l => l.id));
+  const events = () => sent.filter(x => x[3] === "event").length;
+  const open = async path => {
+    await page.goto(origin + path);
+    await online();
+  };
+  await open("/");
+  await wait("#matched", "6 matches");
+  const before = events();
+  await page.selectOption("#d", "6");
+  await wait("#local", "3 locally");
+  assert.equal(events(), before);
+  assert.equal(await text("#matched"), "6 matches");
+  await page.focus("#d");
+  await page.press("#d", "Enter");
+  await wait("#matched", "3 matches");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "d");
+  assert.equal(page.url(), origin + "/?d=6");
+  assert.deepEqual(await rows(), ["row-1", "row-2", "row-3"]);
+  assert.equal(await text('#m option[value="2"]'), "Stainless (1)");
+  await page.click("#row-1 a");
+  await page.waitForSelector('#row-1 [aria-current="true"]');
+  await page.click("#stock");
+  await wait("#stock-result", "Checking…");
+  await page.click("#stock");
+  await wait("#stock-result", "7 units · 2");
+  await page.click("#release");
+  const send = payload => page.evaluate(data => new Promise(resolve =>
+    window.view.pushEvent("stock", data, reply => resolve(reply))), payload);
+  for (const bad of [
+    {id: 2, epoch: 1, serial: 2}, {id: 1, epoch: "1", serial: 3},
+    {id: 1, epoch: 1, serial: 3, units: 200}, {id: 1, epoch: 1, serial: 0},
+    {id: 1, epoch: 1, serial: 3, calculation: "other"}
+  ]) assert.deepEqual(await send(bad), {ok: false});
+  assert.equal(await text("#stock-result"), "7 units · 2");
+  console.log("Local preview, URL, focus, counts, delayed and invalid replies passed");
+
+  // Close the actual socket. The next connection creates a fresh LiveView.
+  const mount = () => page.getAttribute("#catalog", "data-mount");
+  const old = await mount();
+  await page.evaluate(() => window.socket.disconnect());
+  await page.waitForSelector("#local[data-online=no]");
+  const offline = events();
+  await page.selectOption("#m", "1");
+  await wait("#local", "2 locally");
+  await page.click("#stock");
+  assert.equal(events(), offline);
+  assert.equal(await text("#stock-result"), "");
+  await page.evaluate(() => window.socket.connect());
+  await online();
+  assert.notEqual(await mount(), old);
+  assert.equal(page.url(), origin + "/?d=6&id=1");
+  assert.equal(await page.inputValue("#m"), "0");
+  await page.click("#stock");
+  await wait("#stock-result", "Checking…");
+  await page.evaluate(() => window.dispatchEvent(
+    new CustomEvent("phx:availability", {detail: {
+      id: 1, epoch: 1, serial: 1, units: 400
+    }})));
+  assert.equal(await text("#stock-result"), "Checking…");
+  await page.click("#release");
+  await wait("#stock-result", "7 units · 1");
+  assert.equal(sent.findLast(f => f[4]?.event === "stock")[4].value.epoch, 2);
+  console.log("Disconnected local work, service remount and prior epoch passed");
+
+  await page.setViewportSize({width: 375, height: 700});
+  await page.selectOption("#m", "2");
+  await page.selectOption("#l", "20");
+  await wait("#local", "0 locally");
+  await page.click("button:has-text('Apply')");
+  await wait("#matched", "0 matches");
+  assert.equal(await page.isDisabled("#stock"), true);
+  assert.equal(await text("#stock-result"), "");
+  assert.deepEqual(await rows(), []);
+  assert.equal(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= innerWidth), true);
+  await page.goBack();
+  await page.waitForSelector('#row-1 [aria-current="true"]');
+  await page.goForward();
+  await wait("#matched", "0 matches");
+  await page.click("#clear");
+  await wait("#matched", "6 matches");
+  await open("/?d=8&m=2&l=20&id=5");
+  await page.waitForSelector('#row-5 [aria-current="true"]');
+  assert.deepEqual(await rows(), ["row-5"]);
+  await open("/?d=6&m=999&l=bad&id=5");
+  assert.equal(await text("#matched"), "3 matches");
+  assert.equal(await page.isDisabled("#stock"), true);
+  assert.equal(await page.inputValue("#l"), "0");
+  assert.equal(await page.inputValue("#m"), "0");
+  // An independent oracle covers every combination, including wildcards.
+  const data = [[6,1,12],[6,2,12],[6,1,20],[8,1,12],[8,2,20],[8,2,12]];
+  for (const d of [0, 6, 8]) for (const m of [0, 1, 2]) {
+    for (const l of [0, 12, 20]) {
+      const q = [d, m, l];
+      const expected = data.flatMap((r, i) =>
+        q.every((n,k) => !n || n === r[k]) ? ["row-" + (i+1)] : []);
+      await open("/?" + new URLSearchParams({d, m, l}));
+      assert.deepEqual(await rows(), expected);
+      assert.equal(await text("#local"), expected.length + " locally");
+      assert.equal(await text("#matched"), expected.length + " matches");
+    }
+  }
+  console.log("All 27 facet combinations passed on the browser and BEAM");
+  assert.deepEqual(problems, []);
+  console.log("Mobile, empty set, history, clear, deep link and invalid selection passed");
+}
+
+(async () => {
+  const browser = await chromium.launch({channel: "chrome", headless: true});
+  try { await test(browser, process.argv[2]); }
+  finally { await browser.close(); }
+})().catch(err => {console.error(err); process.exitCode = 1;});
