@@ -1,0 +1,55 @@
+module ReceiptTrace
+
+import PoolProtocol (
+    returned,
+    live,
+    stale,
+    wrongPool,
+    returnedAlready,
+    invalidSlot
+)
+import ResourcePool (
+    State,
+    Key,
+    Lease,
+    Access,
+    Owner,
+    openPool,
+    issue,
+    validate
+)
+
+export
+    main
+
+fn seen(k: Int) -> Int needs { Console }
+{
+    let ignored = print(k);
+    k
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 2);
+    let s = invoke(owner, Resume());
+    let another = openPool(7, 2);
+    let other = invoke(another, Resume());
+    let ticket = issue(State_id(s), 1, 42);
+    let invalid = issue(State_id(s), 2, 42);
+    let active = validate(s, ticket, seen(42), false);
+    let giving = validate(s, ticket, 42, true);
+    let duplicate = validate(s, ticket, -42, true);
+    let old = validate(s, ticket, 41, false);
+    let mismatch = validate(other, ticket, 42, false);
+    let missing = validate(s, invalid, 42, true);
+    if active == live() && giving == returned()
+        && duplicate == returnedAlready() && old == stale()
+        && mismatch == wrongPool() && missing == invalidSlot()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 26 of the 61 slices. The unchanged module
+Wasm now accepts at least 27 of the 61 slices. The unchanged module
 first fails at `ResourcePool.checkout` with an unsupported signature.
 This operation inspects the current state, branches on the checkout
 decision and returns one of two updated owners.
@@ -463,12 +463,28 @@ decision and returns one of two updated owners.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
+| Receipt decision | `validate` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Checking a receipt
+
+[ReceiptTrace](../../tests/resources/portable/validate.rs.wvl) uses the
+original `validate` with a real live identity, an independent live pool
+with the same label and a slot at the capacity boundary. A strict caller
+presents the slot stamp. Live, return, stale, duplicate, invalid and
+wrong-pool outcomes must all match `PoolProtocol`. Computing the first
+stamp prints 42 exactly once. The final result is also 42.
+
+A pure reader may combine generated projections and other scalar
+arguments in a checked call returning Int or Bool. The caller binds
+that result at a strict let. A second example returns Bool over an
+unrelated record. The scalar profiles reject both a nested call with a
+raw frame argument and a mutant reader performing a hidden map lookup.
 
 ## Stopping admissions
 

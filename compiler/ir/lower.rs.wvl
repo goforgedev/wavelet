@@ -1855,6 +1855,39 @@ fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
     State(rebased, State_cursor(s) + 1, roots)
 }
 
+// A checked projection ending in a scalar operation produces one
+// strict scalar binding, with the caller's ordinary variable name.
+fn scalarOutput(t: Ty) -> Bool
+{
+    Ty_kind(t) == "name" && (Ty_name(t) == "Int" || Ty_name(t) == "Bool")
+}
+
+fn bindExpanded(env: Plan, item: Node, call: Node, s: State) -> State
+{
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(call);
+    let roots = State_roots(s);
+    let last = Roots_len(roots) - 1;
+    if Globals_has(g, k) && scalarOutput(result_type(Globals_get(g, k)))
+    {
+        with_State_roots(
+            s,
+            Roots_set(
+                roots,
+                last,
+                with_Root_name(
+                    Roots_get(roots, last),
+                    scalarLocal(env, Node_value(item))
+                )
+            )
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
 fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
     State
 {
@@ -1863,11 +1896,16 @@ fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
         Block_params(Maker_block(maker))
     )
     {
-        expandMaker(
-            Step_state(step),
-            maker,
-            Step_inputs(step),
-            Node_value(item)
+        bindExpanded(
+            env,
+            item,
+            call,
+            expandMaker(
+                Step_state(step),
+                maker,
+                Step_inputs(step),
+                Node_value(item)
+            )
         )
     }
     else
@@ -4544,6 +4582,41 @@ fn canRenew(env: Plan, state: Node, update: Node) -> Bool
         && safeWritePart(env, operand_at(update, 1))
 }
 
+// Read a local snapshot-bearing record only through checked field
+// projections. The final call must itself take ordinary values.
+fn plainInputs(r: Records, args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        !contains(localFields(r, Args_get(args, i)), "@snapshot", 0)
+            && plainInputs(r, args, i + 1)
+    )
+}
+
+fn snapshotReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    let count = Args_len(Ty_args(sig));
+    let body = operand_at(n, count + 1);
+    let call = operand_at(body, 0);
+    let g = World_globals(Plan_world(env));
+    let key = Node_value(call);
+    if Names_len(Ty_needs(sig)) == 0
+        && snapshotInputs(Plan_records(env), Ty_args(sig), 0)
+        && Node_tag(operand_at(n, count)) == "result"
+        && Node_tag(body) == "body" && Node_tag(call) == "call"
+        && NamesByOp_has(Plan_links(env), key) && !shadowed(n, count + 1, key)
+        && Globals_has(g, key)
+        && plainInputs(Plan_records(env), Ty_args(Globals_get(g, key)), 0)
+        && safeWritePart(env, call)
+    {
+        makerBlock(env, n, fields)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
 fn producer(
     source: Environment,
     n: Node,
@@ -4556,43 +4629,51 @@ fn producer(
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let fresh = contains(fields, "@snapshot", 0)
         && !lexicalSeal(records, n, sig, links);
-    if fresh
+    if scalarOutput(result_type(sig))
     {
-        if receiptType(records, result_type(sig)) && Ty_once(result_type(sig))
-            && (
-            (
-                openingInputs(Ty_args(sig), 0)
-                    && (openingBody(n, 0) || ownerUpdate(env, n, sig))
-            ) || checkedRenewal(env, n, sig)
-        )
-        {
-            makerBlock(with_Plan_opening(env, true), n, fields)
-        }
-        else
-        {
-            updateSnapshot(env, n, sig, fields)
-        }
+        snapshotReader(env, n, sig, fields)
     }
     else
     {
-        if Args_len(Ty_args(sig)) == 1 && !contains(fields, "@snapshot", 0)
-            && contains(
-            localFields(records, Args_get(Ty_args(sig), 0)),
-            "@snapshot",
-            0
-        )
+        if fresh
         {
-            guardedReturn(env, n, sig, fields)
-        }
-        else
-        {
-            if plainBody(n, 0)
+            if receiptType(records, result_type(sig))
+                && Ty_once(result_type(sig))
+                && (
+                (
+                    openingInputs(Ty_args(sig), 0)
+                        && (openingBody(n, 0) || ownerUpdate(env, n, sig))
+                ) || checkedRenewal(env, n, sig)
+            )
             {
-                makerBlock(env, n, fields)
+                makerBlock(with_Plan_opening(env, true), n, fields)
             }
             else
             {
-                Block("", Names_empty(), Ops_empty(), Roots_empty())
+                updateSnapshot(env, n, sig, fields)
+            }
+        }
+        else
+        {
+            if Args_len(Ty_args(sig)) == 1 && !contains(fields, "@snapshot", 0)
+                && contains(
+                localFields(records, Args_get(Ty_args(sig), 0)),
+                "@snapshot",
+                0
+            )
+            {
+                guardedReturn(env, n, sig, fields)
+            }
+            else
+            {
+                if plainBody(n, 0)
+                {
+                    makerBlock(env, n, fields)
+                }
+                else
+                {
+                    Block("", Names_empty(), Ops_empty(), Roots_empty())
+                }
             }
         }
     }

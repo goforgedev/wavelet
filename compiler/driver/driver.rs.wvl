@@ -1407,14 +1407,28 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         World_globals(Interface_world(ModuleInput_symbols(m))),
         k
     );
-    let fields = productFields(r, result_type(sig));
+    let output = result_type(sig);
+    let args = Ty_args(sig);
+    let readOnly = Ty_kind(output) == "name"
+        && (Ty_name(output) == "Int" || Ty_name(output) == "Bool")
+        && Args_len(args) > 1 && Ty_kind(Args_get(args, 0)) == "name"
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && !localArgument(r, args, 1) && shape(n) == Args_len(args) + 2;
+    let fields = if readOnly
+    {
+        Names_push(Names_empty(), Ty_name(output))
+    }
+    else
+    {
+        productFields(r, output)
+    };
     if path != entry && Names_len(fields) > 0
         && !Makers_has(Records_makers(r), path)
         && (
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
                 && !localArgument(r, Ty_args(sig), 0)
-        ) || lexicalSeal(r, n, sig, ModuleInput_links(m))
+        ) || readOnly || lexicalSeal(r, n, sig, ModuleInput_links(m))
             || (
             contains(fields, "@snapshot", 0)
                 && Ty_kind(result_type(sig)) == "name"
