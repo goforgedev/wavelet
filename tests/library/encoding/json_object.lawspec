@@ -10,6 +10,9 @@ budget of type Int32 -> Bool
 first of type () -> Bool
 signed of type () -> Bool
 bounds of type () -> Bool
+closed of type () -> Bool
+required of type () -> Bool
+rules of type () -> Bool
 
 law "|Last value wins and names retain occurrence counts| is
   definition:
@@ -70,6 +73,24 @@ end law
 law "|Signed limits include both endpoints and reject overflow| is
   definition:
     bounds ()
+  end definition
+end law
+
+law "|Closed records reject unknown or repeated keys| is
+  definition:
+    closed ()
+  end definition
+end law
+
+law "|Optional members may be absent and present values must match| is
+  definition:
+    required ()
+  end definition
+end law
+
+law "|Duplicate declarations cannot match even on empty input| is
+  definition:
+    rules ()
   end definition
 end law
 

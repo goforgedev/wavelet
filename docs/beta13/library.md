@@ -518,7 +518,7 @@ disk, retry or recovery.
 
 Run `bash tests/library/log/grant/check.sh /absolute/path/to/wvl` with
 the matching compiler and Node 26. Set `WVL_LIBRARY_HTTP=1` for loopback.
-The [grant test](../../tests/library/log/grant/check.go) uses 42 actual
+The [grant test](../../tests/library/log/grant/check.go) uses 46 actual
 responses across both server profiles, checks redactions and byte counts,
 and forces one-byte transfers. Thirteen cases cover exact and short
 budgets, filtering, malformed input, cancellation and the 64-reply cap
@@ -535,18 +535,28 @@ record. It counts against the line and delivery budgets.
 
 Seven more cases check object decoding. Ordinary and escaped duplicate
 names in a reply fail without writing its event.
-Nested names belong to their own object.
+An extra top-level object in an error reply is an unknown field.
 A repeated setting fails before any event. Decimal, exponent and
 overflowing integer spellings in the layer count fail. The audit uses
 [`parseUnique`](#indexing-json-members) for both records and settings.
 
-Eight final cases bring the total to 36. The audit previously stopped
-after 13 responses in the typed batch. The 21 ordinary and 21 typed
+Eight cases exercise [ProblemRead](#read-http-problems). The 23 ordinary and 23 typed
 replies must now produce byte-identical event streams. Both batches
 also run as one input. Five malformed or mixed problem shapes must
 stop before the bad event. A query with an explicit false error flag
-keeps its previous behavior. The reader uses [ProblemRead](#read-http-problems).
-This changes no grant interfaces or successful service response bytes.
+keeps its previous behavior when the other query fields are complete.
+
+Eight additional cases bring the total to 44. Both batches now include
+`/read/today` and `/read/%E6%96%87/A%3FB%23C`. The previous reader stopped
+at the first of these paths after 13 events. The reader now sends a
+`today` or `chapter` event with just the index. The Go check compares
+the complete redacted bytes. Book and chapter names never enter the
+log. The eight failures cover an unknown query field, a non-string
+next link, a partial query, a mixed chapter and query, a string error
+flag, false today, a numeric chapter and an extra setting. The reader
+also checks types of hidden fields before masking. Incomplete or
+extended records that once succeeded are now rejected. This changes
+no grant interfaces or successful service response bytes.
 
 The comparison uses [Go slog.Time](https://pkg.go.dev/log/slog#Time)
 with JSONHandler on the same records, covering pre-epoch nanoseconds,
@@ -625,8 +635,8 @@ rejects repeated names at the top level. Above 256 immediate members
 or 1 MiB of input, fail without exposing a partial index.
 
 Use `WVL_LIBRARY_GROUP=service` with the [runner](../../tests/library/check.sh).
-The mutations lose a repeat count, permit a first duplicate and
-accept integer-valued decimal tokens. The audit used to log a query for
+The mutations lose a repeat count, permit a first duplicate,
+accept integer-valued decimal tokens and skip unknown fields. The audit used to log a query for
 `"layers":1e0`. Its reader now uses `signedInteger` for layer counts
 and header settings. The [Go signed integer branch](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/decode.go#L1002-L1009)
 requires integer spelling and range. The oracle decodes into `*int64` to
@@ -635,6 +645,27 @@ numbers beyond precise binary64, negative zero and powers of two.
 Set `WVL_LIBRARY_JSON_LARGE=1` to include [exact and over-limit views](../../tests/library/encoding/json_object/limits.mjs)
 on a 256 KiB stack. The grant tests above are separate from the table of
 in-memory comparisons.
+
+### Check exact JSON field sets
+
+`JsonObject.matches(o, rules)` checks the immediate names and scalar
+types in an index, including fields that the caller will discard.
+The [Go oracle](../../tests/library/oracle/json_object.go) uses
+[DisallowUnknownFields](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L41-L44)
+and typed pointers for 342 cases. The Go [decoder tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/decode_test.go#L1455-L1471)
+exercise unknown fields. Go permits case folding and repeated names.
+The oracle uses decoder tokens to require exact names and unique
+members, and explicitly rejects absent required fields and nulls.
+Cases include optional false, explicit null, missing and unknown fields,
+escaped names, large integers and decimals.
+
+The [audit](../../tests/library/log/grant/audit.rs.wvl) checks distinct
+field sets for the settings header, legacy errors, today, chapter and
+query responses. The two path captures for chapters must be nonempty.
+A query needs string fields `key`, `book`, `canonical`, `next` and
+`sibling`, a nonnegative integer `layers` and a Boolean `empty`.
+An optional `error` can be false. A true `error` stands alone.
+[HTTP problems](#read-http-problems) have a separate decoder.
 
 ### Iterating JSON values
 
@@ -679,7 +710,7 @@ InputOffset and issue. A bad record ends delivery without retracting
 earlier records. Both handles close explicitly.
 
 The [Go test](../../tests/library/encoding/json_decoder/check.go)
-takes 21 ordinary and 21 typed problem responses from the local
+takes 23 ordinary and 23 typed problem responses from the local
 HTTP routes. It indents each response and removes the separators
 between alternating roots. Decoding and compacting must reproduce
 each original response byte for byte, including escaped text. The
@@ -1307,7 +1338,7 @@ The [Node handler](../../tests/library/net/query_host.rs.wvl) follows
 the routes used by [NodeChecks](../../tests/node/service.rs.wvl).
 It rejects both a bad query and a valid input that would exceed the
 budget when updated. The [Go probe](../../tests/library/net/routes/check.go)
-compares 21 one-shot responses byte for byte with Go Marshal,
+compares 23 one-shot responses byte for byte with Go Marshal,
 including following returned links and escaping HTML in the query.
 The host adds one newline in one-shot mode.
 `WVL_LIBRARY_HTTP=1` runs the same requests against an ephemeral
@@ -2179,7 +2210,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 59 modules have 387 laws and 667,679 direct comparisons altogether.
+The 59 modules have 390 laws and 668,021 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2289,7 +2320,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 59 | 387 |
+| JS | 59 | 390 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2320,7 +2351,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |
 | JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |
-| JsonObject | [10 laws](../../tests/library/encoding/json_object.lawspec) | Forget a repeat, allow duplicate names or accept decimals for integer fields | [2,556](../../tests/library/oracle/json_object.go) |
+| JsonObject | [13 laws](../../tests/library/encoding/json_object.lawspec) | Forget a repeat, admit duplicate or unknown names or accept decimals for integers | [2,898](../../tests/library/oracle/json_object.go) |
 | JsonDecoder | [8 laws](../../tests/library/encoding/json_decoder.lawspec) | Consume numeric lookahead or exceed the byte budget by one | [8,797](../../tests/library/oracle/json_decoder.go) |
 | JsonFormat | [6 laws](../../tests/library/encoding/json_format.lawspec) | Accept an extra byte or discard trailing whitespace in Indent | [2,241](../../tests/library/oracle/json_format.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |

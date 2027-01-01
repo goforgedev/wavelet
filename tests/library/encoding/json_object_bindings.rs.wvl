@@ -16,7 +16,11 @@ import JsonObject (
     has,
     rawValue,
     lookup,
-    signedInteger
+    signedInteger,
+    FieldType,
+    Rule,
+    Rules,
+    matches
 )
 import JsonStream (
     field,
@@ -37,7 +41,10 @@ export
     bind_budget,
     bind_first,
     bind_signed,
-    bind_bounds
+    bind_bounds,
+    bind_closed,
+    bind_required,
+    bind_rules
 
 fn rejected(o: ObjectIndex) -> Bool
 {
@@ -136,4 +143,43 @@ fn bind_bounds() -> Bool
         && Integer_value(maximum) == 9223372036854775807
         && Integer_error(signed("-9223372036854775809")) != ""
         && Integer_error(signed("9223372036854775808")) != ""
+}
+
+fn schema() -> Rules
+{
+    let a = Rules_push(Rules_empty(), Rule("key", TextField(), false));
+    let b = Rules_push(a, Rule("layers", IntField(), false));
+    Rules_push(b, Rule("empty", BoolField(), true))
+}
+
+fn fits(s: Text) -> Bool
+{
+    matches(parse(view(utf8(s)), 4), schema())
+}
+
+fn bind_closed() -> Bool
+{
+    fits("{\"key\":\"\",\"layers\":1}")
+        && !fits("{\"key\":\"\",\"layers\":1,\"secret\":true}")
+        && !fits("{\"key\":\"a\",\"key\":\"a\",\"layers\":1}")
+}
+
+fn bind_required() -> Bool
+{
+    fits("{\"key\":\"\",\"layers\":0,\"empty\":false}")
+        && !fits("{\"layers\":1}") && !fits("{\"layers\":1,\"key\":null}")
+        && !fits("{\"layers\":1.0,\"key\":\"\"}")
+        && !fits("{\"layers\":0,\"key\":\"\",\"empty\":null}")
+}
+
+fn bind_rules() -> Bool
+{
+    let v = parse(view(b"{}"), 0);
+    let a = Rule("a", BoolField(), true);
+    let required = Rule("b", TextField(), false);
+    let rules = Rules_push(Rules_empty(), a);
+    matches(v, Rules_empty()) && matches(v, rules)
+        && !matches(v, Rules_push(rules, a))
+        && !matches(v, Rules_push(rules, required))
+        && !matches(parse(view(b"[]"), 0), Rules_empty())
 }

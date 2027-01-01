@@ -14,10 +14,13 @@ import ByteView (
 import JsonObject (
     ObjectIndex,
     parseUnique,
-    issue,
     has,
     lookup,
-    signedInteger
+    signedInteger,
+    FieldType,
+    Rule,
+    Rules,
+    matches
 )
 import JsonStream (
     Stream,
@@ -62,9 +65,31 @@ fn yes(s: Stream) -> Bool
     cases(Stream_kind(s), TrueValue(), true, _, false)
 }
 
-fn booleanField(s: Stream) -> Bool
+fn named(r: Rules, k: Text) -> Rules
 {
-    cases(Stream_kind(s), TrueValue(), true, FalseValue(), true, _, false)
+    Rules_push(r, Rule(k, TextField(), false))
+}
+
+fn flag(k: Text) -> Rules
+{
+    Rules_push(Rules_empty(), Rule(k, BoolField(), false))
+}
+
+fn queryFields() -> Rules
+{
+    let a = named(named(flag("empty"), "key"), "book");
+    let b = named(named(named(a, "canonical"), "next"), "sibling");
+    let c = Rules_push(b, Rule("layers", IntField(), false));
+    Rules_push(c, Rule("error", BoolField(), true))
+}
+
+fn settingsFields() -> Rules
+{
+    let a = Rules_push(Rules_empty(), Rule("minimum", IntField(), false));
+    let b = Rules_push(a, Rule("line", IntField(), false));
+    let c = Rules_push(b, Rule("total", IntField(), false));
+    let d = Rules_push(c, Rule("cancel", IntField(), false));
+    Rules_push(d, Rule("observed", TextField(), true))
 }
 
 fn query(s: ObjectIndex, i: Int) -> Event
@@ -91,28 +116,62 @@ fn request(s: ObjectIndex, i: Int) -> Event
     }
     else
     {
-        query(s, i)
+        if has(s, "today")
+        {
+            intAttr(event(0, "today"), "index", i)
+        }
+        else
+        {
+            if has(s, "chapter")
+            {
+                intAttr(event(0, "chapter"), "index", i)
+            }
+            else
+            {
+                query(s, i)
+            }
+        }
+    }
+}
+
+fn ordinary(s: ObjectIndex) -> Bool
+{
+    if has(s, "today")
+    {
+        matches(s, flag("today")) && yes(lookup(s, "today"))
+    }
+    else
+    {
+        if has(s, "chapter")
+        {
+            matches(s, named(named(Rules_empty(), "book"), "chapter"))
+                && textValue(lookup(s, "book")) != ""
+                && textValue(lookup(s, "chapter")) != ""
+        }
+        else
+        {
+            matches(s, queryFields())
+                && Integer_value(signedInteger(s, "layers")) >= 0
+        }
     }
 }
 
 fn validReply(s: ObjectIndex) -> Bool
 {
-    let layers = signedInteger(s, "layers");
-    let empty = lookup(s, "empty");
     if problem(s)
     {
         Received_error(fromIndex(s)) == ""
     }
     else
     {
-        issue(s) == ""
-            && (
-            yes(lookup(s, "error"))
-                || (
-                Integer_error(layers) == "" && Integer_value(layers) >= 0
-                    && booleanField(empty) && isString(lookup(s, "key"))
-            )
-        )
+        if yes(lookup(s, "error"))
+        {
+            matches(s, flag("error"))
+        }
+        else
+        {
+            ordinary(s)
+        }
     }
 }
 
@@ -231,10 +290,9 @@ fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
     };
     let p = settings(Integer_value(minimum), Integer_value(limit));
     let budget = Integer_value(size);
-    if !ready(header) || issue(config) != "" || Integer_error(minimum) != ""
-        || Integer_error(limit) != "" || Integer_error(size) != ""
-        || Integer_error(stop) != "" || Integer_value(stop) < 0 || budget < 0
-        || budget > 33554432 || (!isEnd(when) && stamp == "")
+    if !ready(header) || !matches(config, settingsFields())
+        || Integer_value(stop) < 0 || budget < 0 || budget > 33554432
+        || (!isEnd(when) && stamp == "")
     {
         with_Delivery_error(startDelivery(0), "invalid settings")
     }

@@ -23,8 +23,8 @@ func write(name string, data []byte) { must(os.WriteFile(name, data, 0600)) }
 
 func pretty(input []byte) []byte {
 	rows := bytes.Split(bytes.TrimSuffix(input, []byte{'\n'}), []byte{'\n'})
-	if len(rows) != 21 {
-		panic("expected 21 live replies")
+	if len(rows) != 23 {
+		panic("expected 23 live replies")
 	}
 	var out bytes.Buffer
 	for i, row := range rows {
@@ -131,5 +131,5 @@ func main() {
 			}
 		}
 	}
-	fmt.Printf("42 live HTTP replies recovered byte-for-byte, %d granted JSON stream trials passed\n", 3*len(inputs))
+	fmt.Printf("46 live HTTP replies recovered byte-for-byte, %d granted JSON stream trials passed\n", 3*len(inputs))
 }

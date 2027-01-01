@@ -78,7 +78,59 @@ func signedField(raw string) {
 	check("signedValue", integer(expected), o)
 }
 
+// Go accepts case folding, repeated keys, absent fields and null. A
+// second token pass imposes the exact name and presence policy used
+// by the Wavelet service. Type checking belongs to the Go decoder.
+func exactSchema(s string) bool {
+	var result struct {
+		Key    *string `json:"key"`
+		Layers *int64  `json:"layers"`
+		Empty  *bool   `json:"empty"`
+	}
+	data := []byte(s)
+	decoder := json.NewDecoder(strings.NewReader(s))
+	decoder.DisallowUnknownFields()
+	if !json.Valid(data) || decoder.Decode(&result) != nil || result.Key == nil || result.Layers == nil {
+		return false
+	}
+	d := json.NewDecoder(strings.NewReader(s))
+	if _, err := d.Token(); err != nil {
+		panic(err)
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		k, err := d.Token()
+		if err != nil {
+			panic(err)
+		}
+		name := k.(string)
+		if seen[name] || (name != "key" && name != "layers" && name != "empty") {
+			return false
+		}
+		seen[name] = true
+		var v json.RawMessage
+		if err := d.Decode(&v); err != nil {
+			panic(err)
+		}
+	}
+	return !seen["empty"] || result.Empty != nil
+}
+
+func checkSchema(s string) {
+	check("schema", exactSchema(s), invoke("readObject", zlibWrap([]byte(s)), 256, false))
+}
+
 func objectCases() {
+	for _, value := range []string{`""`, `"x"`, `"🍎"`, `"\""`, `null`, `1`, `[]`} {
+		for _, layers := range []string{`0`, `-1`, `1e0`, `9223372036854775807`, `9223372036854775808`, `null`} {
+			for _, last := range []string{"", `,"empty":true`, `,"empty":false`, `,"empty":null`, `,"empty":0`, `,"other":false`, `,"key":"x"`, `,"EMPTY":true`} {
+				checkSchema(fmt.Sprintf(`{"key":%s,"layers":%s%s}`, value, layers, last))
+			}
+		}
+	}
+	for _, s := range []string{`{}`, `{"key":""}`, `{"KEY":"","layers":1}`, `{"\u006bey":"","layers":1}`, `{"key":"x","layers":1,"\u006bey":"y"}`, `{"key":"","layers":1}{}`} {
+		checkSchema(s)
+	}
 	for _, raw := range []string{"null", "true", "false", "[]", "{}", `"123"`, "0", "-0", "-1", "1.0", "1.00e0", "1E0", "3.14", "-0e+1", "1e-32768", "9007199254740993", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551616", strings.Repeat("1", 64)} {
 		signedField(raw)
 	}

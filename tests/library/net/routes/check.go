@@ -35,6 +35,16 @@ func expected(path string, status int, typed bool) map[string]any {
 	if status >= 400 {
 		return map[string]any{"error": true}
 	}
+	if path == "/read/today" {
+		return map[string]any{"today": true}
+	}
+	if parts := strings.Split(path, "/"); len(parts) == 4 && parts[1] == "read" {
+		book, err := url.PathUnescape(parts[2])
+		must(err)
+		chapter, err := url.PathUnescape(parts[3])
+		must(err)
+		return map[string]any{"book": book, "chapter": chapter}
+	}
 	_, query, _ := strings.Cut(path, "?")
 	values, err := url.ParseQuery(query)
 	must(err)
@@ -178,7 +188,7 @@ func main() {
 		}
 		replies.Write(bytes.TrimSuffix(raw, []byte("\n")))
 		replies.WriteByte('\n')
-		if status == 200 {
+		if status == 200 && reply["next"] != nil {
 			sibling = reply["sibling"].(string)
 			return reply["next"].(string)
 		}
@@ -195,6 +205,8 @@ func main() {
 		request(request(path, 200), 200)
 	}
 	request(sibling+"?layer=A%2FB", 200)
+	request("/read/today", 200)
+	request("/read/%E6%96%87/A%3FB%23C", 200)
 	for _, q := range []string{"x=%", "x=%FF", "x=a;b", "%=1", "x=%00&y=%g0", strings.Repeat("&", 255) + "x=y"} {
 		// Include a valid setting before the error, with no partial response.
 		request("/search?key=good&"+q, 400)

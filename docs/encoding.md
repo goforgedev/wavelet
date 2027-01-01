@@ -401,6 +401,19 @@ Accept the full Int64 range and negative zero. Reject `1.0`, `1e0`,
 quoted digits, missing and null values. This leaves the separate exact
 decimal conversion in `JsonStream.integer` unchanged.
 
+Use `matches(o, rules)` for closed records. Supply up to 256
+`Rule(name, kind, optional)` values in a `Rules` vector. Use
+`TextField()`, `BoolField()` or `IntField()` for string, Boolean or
+signed Int64 members. Optional means the member can be absent.
+Present nulls, unexpected fields, repeated names and duplicate rules
+all fail. For example, this accepts only an object with one Boolean
+member named `today`. Check its actual value separately.
+
+```text
+let rules = Rules_push(Rules_empty(), Rule("today", BoolField(), false));
+matches(o, rules)
+```
+
 The member limit ranges from 0 to 256 and counts repeats. The entire
 view must fit in 1,048,576 bytes. Maximum depth is 10,000 containers.
 Reject invalid UTF-8, unpaired surrogate escapes and extra input beyond

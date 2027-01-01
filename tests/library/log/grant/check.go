@@ -21,14 +21,16 @@ func must(err error) {
 }
 
 type reply struct {
-	Error  bool
-	Type   string
-	Title  string
-	Status int
-	Key    string
-	Next   string
-	Layers int
-	Empty  bool
+	Error   bool
+	Chapter string
+	Today   bool
+	Type    string
+	Title   string
+	Status  int
+	Key     string
+	Next    string
+	Layers  int
+	Empty   bool
 }
 
 // Read actual Wavelet response bodies. Only approved request metadata
@@ -54,7 +56,11 @@ func logged(raw []byte, index, minimum int, observed *time.Time) []byte {
 		}
 		r.Error = true
 	}
-	if r.Error {
+	if r.Today {
+		message = "today"
+	} else if r.Chapter != "" {
+		message = "chapter"
+	} else if r.Error {
 		message, level = "rejected", slog.LevelWarn
 	} else {
 		attrs = append(attrs, slog.String("key", r.Key), slog.String("next", r.Next), slog.Int("layers", r.Layers), slog.Bool("empty", r.Empty))
@@ -165,8 +171,11 @@ func main() {
 	raw, err := os.ReadFile(os.Args[2])
 	must(err)
 	rows := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
-	if len(rows) != 21 || !bytes.Contains(raw, []byte("John 3:16")) || !bytes.Contains(raw, []byte("script")) {
+	if len(rows) != 23 || !bytes.Contains(raw, []byte("John 3:16")) || !bytes.Contains(raw, []byte("script")) {
 		panic("missing real query replies")
+	}
+	if !bytes.Equal(rows[13], []byte(`{"today":true}`)) || !bytes.Equal(rows[14], []byte(`{"book":"文","chapter":"A?B#C"}`)) {
+		panic("missing non-query successes")
 	}
 	first := len(logged(rows[0], 1, 0, nil))
 	full := settings{0, 65536, 1024, 0}
@@ -174,7 +183,7 @@ func main() {
 	typed, err := os.ReadFile(os.Args[3])
 	must(err)
 	problems := bytes.Split(bytes.TrimSuffix(typed, []byte("\n")), []byte("\n"))
-	if len(problems) != 21 || !bytes.Contains(typed, []byte(`"status":400`)) || !bytes.Contains(typed, []byte(`"status":404`)) {
+	if len(problems) != 23 || !bytes.Contains(typed, []byte(`"status":400`)) || !bytes.Contains(typed, []byte(`"status":404`)) {
 		panic("missing real HTTP problems")
 	}
 	trial("typed", problems, full, 1, false)
@@ -184,7 +193,26 @@ func main() {
 	trial("badDetail", [][]byte{rows[0], []byte(`{"status":404,"type":"about:blank","title":"Not Found","detail":null}`)}, full, 1, true)
 	trial("mixed", [][]byte{rows[0], []byte(`{"status":404,"type":"about:blank","title":"Not Found","error":true}`)}, full, 1, true)
 	trial("mixedSuccess", [][]byte{rows[0], []byte(`{"key":"x","layers":0,"empty":false,"type":"about:blank"}`)}, full, 1, true)
-	trial("explicitFalse", [][]byte{[]byte(`{"key":"x","layers":1,"empty":false,"error":false}`)}, full, 3, false)
+	add := func(field string) []byte {
+		return append(bytes.Clone(rows[0][:len(rows[0])-1]), []byte(","+field+"}")...)
+	}
+	trial("explicitFalse", [][]byte{add(`"error":false`)}, full, 3, false)
+	mutate := func(name, old, value string) {
+		if !bytes.Contains(rows[0], []byte(old)) {
+			panic("absent test field " + name)
+		}
+		trial(name, [][]byte{rows[0], bytes.Replace(rows[0], []byte(old), []byte(value), 1)}, full, 3, true)
+	}
+	mutate("extraQuery", `"key":`, `"extra":true,"key":`)
+	var hidden map[string]json.RawMessage
+	must(json.Unmarshal(rows[0], &hidden))
+	mutate("badNext", `"next":`+string(hidden["next"]), `"next":99`)
+	trial("partial", [][]byte{rows[0], []byte(`{"key":"x","layers":1,"empty":false}`)}, full, 3, true)
+	trial("mixedRoles", [][]byte{rows[0], add(`"chapter":"1"`)}, full, 3, true)
+	trial("malformedFlag", [][]byte{rows[0], add(`"error":"false"`)}, full, 1, true)
+	trial("badToday", [][]byte{rows[0], []byte(`{"today":false}`)}, full, 3, true)
+	trial("badChapter", [][]byte{rows[0], []byte(`{"book":"文","chapter":1}`)}, full, 3, true)
+	trialAt("unknownSetting", rows, full, 2, false, `"2027-01-01T00:00:00Z","debug":true`, false)
 	trial("shortTransfers", rows, full, 1, false)
 	trial("exact", rows[:1], settings{0, first, first, 0}, 3, false)
 	trial("shortBudget", rows, settings{0, first*2 - 2, 1024, 0}, 1, false)
@@ -197,12 +225,12 @@ func main() {
 	trial("truncated", [][]byte{rows[0], []byte("{")}, full, 1, true)
 	trial("duplicate", [][]byte{rows[0], []byte(`{"error":true,"error":false}`)}, full, 1, true)
 	trial("escapedDuplicate", [][]byte{rows[0], []byte(`{"error":true,"\u0065rror":false}`)}, full, 2, true)
-	trial("nestedKeys", [][]byte{[]byte(`{"error":true,"info":{"error":1,"error":2}}`)}, full, 2, false)
+	trial("nestedKeys", [][]byte{[]byte(`{"error":true,"info":{"error":1,"error":2}}`)}, full, 2, true)
 	trialAt("repeatedSetting", rows, full, 1, false, `"2027-01-01T00:00:00Z","\u0074otal":1`, false)
-	trial("layerExponent", [][]byte{rows[0], []byte(`{"empty":false,"key":"x","layers":1e0}`)}, full, 3, true)
-	trial("layerDecimal", [][]byte{rows[0], []byte(`{"empty":false,"key":"x","layers":1.0}`)}, full, 3, true)
-	trial("layerOverflow", [][]byte{rows[0], []byte(`{"empty":false,"key":"x","layers":9223372036854775808}`)}, full, 3, true)
-	trial("wrongType", [][]byte{rows[0], []byte("{\"empty\":\"true\",\"key\":\"x\",\"layers\":2}")}, full, 5, true)
+	mutate("layerExponent", `"layers":0`, `"layers":1e0`)
+	mutate("layerDecimal", `"layers":0`, `"layers":1.0`)
+	mutate("layerOverflow", `"layers":0`, `"layers":9223372036854775808`)
+	mutate("wrongType", `"empty":true`, `"empty":"true"`)
 	repeated := make([][]byte, 65)
 	for i := range repeated {
 		repeated[i] = rows[i%len(rows)]
@@ -216,5 +244,5 @@ func main() {
 	trialAt("stampNull", rows, full, 1, false, `null`, false)
 	trialAt("unknownTime", rows, full, 1, false, `"2026-12-31T19:00:00-00:00"`, false)
 	trialAt("stampRange", rows, full, 1, false, `"2026-02-29T00:00:00Z"`, false)
-	fmt.Println("42 checked HTTP replies, 36 bounded delivery cases and Go slog.Time output passed")
+	fmt.Println("46 checked HTTP replies, 44 bounded delivery cases and Go slog.Time output passed")
 }

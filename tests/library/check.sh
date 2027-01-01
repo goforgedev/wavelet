@@ -274,6 +274,10 @@ verify() {
         sed 's/digits(v, start)/true/' "$src" >"$decimal"
         reject_mutation js 'Integer fields reject decimals and exponent notation' \
             "${law[@]}" --bindings "$decimal"
+        local extraField="$work/object-extra.rs.wvl"
+        sed 's/start)) == count(o)/start)) >= 0/' "$src" >"$extraField"
+        reject_mutation js 'Closed records reject unknown or repeated keys' \
+            "${law[@]}" --bindings "$extraField"
         "$wvl" web ObjectProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonDecoder ]]; then
         local extra="$work/decoder-budget.rs.wvl"

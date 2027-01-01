@@ -10,6 +10,8 @@ import ByteView (
 )
 import JsonStream (
     Stream,
+    Kind,
+    isString,
     fromView,
     next,
     done,
@@ -35,7 +37,11 @@ export
     has,
     rawValue,
     lookup,
-    signedInteger
+    signedInteger,
+    FieldType,
+    Rule,
+    Rules,
+    matches
 
 // Only immediate object members are indexed. The token and span
 // share the input bytes. The value last seen under a decoded name
@@ -57,6 +63,32 @@ struct ObjectIndex
     size: Int,
     cursor: Stream,
     error: Text
+}
+
+// Closed scalar records. Optional members may be absent. Explicit null
+// never satisfies a scalar rule. Count the recognized keys and reject
+// duplicates in both the document and the supplied rules.
+enum FieldType
+{
+    TextField,
+    BoolField,
+    IntField
+}
+
+struct Rule
+{
+    name: Text,
+    kind: FieldType,
+    optional: Bool
+}
+
+type Rules = Vec<Rule>
+type Names = Set<Text>
+
+struct Coverage
+{
+    names: Names,
+    matched: Int
 }
 
 fn issue(o: ObjectIndex) -> Text
@@ -305,4 +337,75 @@ fn parse(v: View, limit: Int) -> ObjectIndex
 fn parseUnique(v: View, limit: Int) -> ObjectIndex
 {
     index(v, limit, true)
+}
+
+fn conforms(o: ObjectIndex, name: Text, kind: FieldType) -> Bool
+{
+    let s = lookup(o, name);
+    cases(
+        kind,
+        TextField(), isString(s),
+        BoolField(), cases(
+            Stream_kind(s),
+            TrueValue(), true,
+            FalseValue(), true,
+            _, false
+        ),
+        IntField(), Integer_error(signedInteger(o, name)) == ""
+    )
+}
+
+fn include(o: ObjectIndex, r: Rule, coverage: Coverage) -> Coverage
+{
+    let name = Rule_name(r);
+    let names = Coverage_names(coverage);
+    let present = has(o, name);
+    let n = Coverage_matched(coverage);
+    if Names_has(names, name) || (!present && !Rule_optional(r))
+        || (present && !conforms(o, name, Rule_kind(r)))
+    {
+        Coverage(names, -1)
+    }
+    else
+    {
+        Coverage(
+            Names_insert(names, name),
+            if present
+            {
+                n + 1
+            }
+            else
+            {
+                n
+            }
+        )
+    }
+}
+
+fn cover(o: ObjectIndex, rules: Rules, i: Int, n: Int, c: Coverage) -> Coverage
+{
+    let half = n / 2;
+    if n == 0 || Coverage_matched(c) < 0
+    {
+        c
+    }
+    else
+    {
+        if n == 1
+        {
+            include(o, Rules_get(rules, i), c)
+        }
+        else
+        {
+            cover(o, rules, i + half, n - half, cover(o, rules, i, half, c))
+        }
+    }
+}
+
+fn matches(o: ObjectIndex, rules: Rules) -> Bool
+{
+    let n = Rules_len(rules);
+    let start = Coverage(Names_empty(), 0);
+    issue(o) == "" && count(o) == distinct(o) && n <= 256
+        && Coverage_matched(cover(o, rules, 0, n, start)) == count(o)
 }

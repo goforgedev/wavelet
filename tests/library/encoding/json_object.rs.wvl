@@ -17,7 +17,11 @@ import JsonObject (
     has,
     rawValue,
     lookup,
-    signedInteger
+    signedInteger,
+    FieldType,
+    Rule,
+    Rules,
+    matches
 )
 import JsonStream (
     isEnd,
@@ -35,7 +39,8 @@ export
     state,
     raw,
     signedOk,
-    signedValue
+    signedValue,
+    schema
 
 fn readObject(data: Bytes, limit: Int, strict: Bool) -> ObjectIndex
 {
@@ -126,4 +131,12 @@ fn main() -> Int
     {
         0
     }
+}
+
+fn schema(o: ObjectIndex) -> Bool
+{
+    let a = Rules_push(Rules_empty(), Rule("key", TextField(), false));
+    let b = Rules_push(a, Rule("layers", IntField(), false));
+    let c = Rules_push(b, Rule("empty", BoolField(), true));
+    matches(o, c)
 }
