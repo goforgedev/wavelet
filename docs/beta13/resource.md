@@ -1,0 +1,82 @@
+# Resource ownership and runtime-dependent closures
+
+The baseline is Wavelet 7db8fab with the beta.12 npm seed. The comparisons
+below use the implementations linked by the [library review](../library.md).
+Blood here is [anomalyco/blood][blood]. Rattle is the Rust-style dialect
+with the checked [borrow analysis][borrowck] in anthropics/rattle.
+These comparisons come from reading the pinned implementations and suites.
+Only the Wavelet cases were executed here.
+
+## Capturing a computed value
+
+Closing one reader leaves other cursors on the same named grant open.
+Revoking the grant invalidates all its cursors. Computing the count in
+`makeClose(text_len(choice()))` used to erase which operation the closure
+held. That turned close into a possible revocation. In the other direction,
+a computed key stored in a variable could let a revoked reader enter a
+helper which wrote a marker before ever reading from that handle.
+
+[TypeState](../../compiler/types/state.rs.wvl) keeps the selected operation
+and each ordered scalar slot. A star in the internal summary denotes a
+checked Text, Bool or Int that can only be known at runtime. The marker
+neither aliases a local name nor causes the expression to run again.
+Known positions still carry requirements, revocations and result origins.
+A factory with multiple possible targets remains conservative. Capturing
+a raw stream, an escaping borrow or an arbitrary aggregate has not become
+a way to acquire permission.
+
+In saved JS grant applications, [the emitter](../../compiler/codegen/js.rs.wvl)
+checks each grant argument after argument evaluation and before entering
+the called body. It checks revocation on the actual authority and tests
+stream membership by object identity in the live descriptor registry.
+A later argument's effects have already happened. Primitive operations
+still enforce lookup, liveness and grant membership. This is a runtime
+guard within one trusted host invocation. It supplies no authority to
+foreign code and does not establish a static proof of a computed name.
+
+## Implementation and suite comparisons
+
+| Feature | Reference | Wavelet evidence and boundary |
+| --- | --- | --- |
+| Closure captures | Blood [closure checking][closures] and [held capture tests][held] distinguish safe stored values from returned loans. Rattle checks closures before their makers and passes bounds back in [closures.rt][rt-closures]. [Negative examples][rt-bad] include capturing a local and an insufficiently long borrow. | [Callbacks](../../tests/resources/callbacks/check.sh) preserve resolved operations across wrappers. [Dynamic probes](../../tests/resources/callbacks/dynamic.mjs) vary values in a separate granted file. They distinguish deferred actions, close, revoke, a returned reader and missing authority. General lifetime inference remains open. |
+| Exclusive authority | Blood checks [writes and takes on paths][authority], including [two writable captures][once]. Rattle tracks [threats to loans][threats] and checks [moved fields][fields]. | [Aliases](../../tests/resources/aliases/check.sh) rejects duplicate mutable resources, while [identity tests](../../tests/resources/identity/check.sh) check runtime overlap. These checks do not provide arbitrary disjoint field borrowing. |
+| Linear services | Blood [join cases][joins] exercise when a loan ends after a task joins. Rattle [pinned captures][pins] exercise the relation between closure moves and pinned data. | [Task tests](../../tests/resources/tasks/) and [exit tests](../../tests/resources/exits/) check explicit handoff and stream cleanup. A consumed linear value is single use. General user-defined destructors on arbitrary exits and suspension are outside this check. |
+| File handles | Blood [descriptor operations][fd] include non-owning handles. Its [descriptor suite][fd-tests] covers borrowed reads, reused slots and failed releases. Rattle [file permits][permits] carry claims on descriptors, and [the same-file test][same] compares device and inode before changing a file. | [Contention](../../tests/resources/contention/) uses opened file identity to separate writers and read cursors. Live object membership protects against descriptor reuse. These guards coordinate one JS invocation, not other processes. |
+| I/O testing | Blood [MemFs][memfs] owns a simulated tree. Rattle uses [file transfers][transfers] and [reader examples][readers] to exercise standard I/O adapters. | Each dynamic run uses isolated real files. A forbidden side effect must leave the output path absent and the write count zero. There is no general Wavelet switch between simulated and host filesystems here. |
+
+## Repeat the checks
+
+Use a beta.12 compiler on PATH and Node 26 from the repository root.
+
+```sh
+out=$(mktemp -d)
+export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$out/disabled"
+wvl rebuild -o "$out/wvl"
+for suite in callbacks identity exits contention returns callees; do
+    bash "tests/resources/$suite/check.sh" "$out/wvl"
+done
+WVL="$out/wvl" bash tests/resources/aliases/check.sh
+```
+
+The callback suite runs the [computed-name tests](../../tests/resources/callbacks/dynamic.mjs)
+as well. To isolate them run `node tests/resources/callbacks/dynamic.mjs "$out/wvl"`.
+
+[blood]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/README.md
+[closures]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/closures.blood
+[held]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/closure_capture_held_tests.blood#L171
+[authority]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/authority.blood
+[once]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/handle_once_tests.blood#L103
+[joins]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/linear_service_join_tests.blood
+[fd]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/os/fd.blood
+[memfs]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/test/memfs.blood
+[fd-tests]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/os/fd_tests.blood#L1031
+[borrowck]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/README.md
+[threats]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/src/loans/threats.rt
+[fields]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/tests/fields.rt
+[pins]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/dialect/pinned_captures/src/main.rs
+[permits]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/src/fs/file/permits.rt
+[same]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/files/same_file/src/main.rt
+[transfers]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/files/transfers/src/main.rt
+[readers]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/readers/src/main.rt
+[rt-closures]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/src/closures.rt
+[rt-bad]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/tests/captures.stderr

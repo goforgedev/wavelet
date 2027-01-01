@@ -876,7 +876,8 @@ fn exportOrigin(keys: Names, i: Int, out: NameSet, k: Text) -> NameSet
 // caller's globals. Carry its resolved module key, never a local name.
 // Append ordered captures to &Unit.operation. A formal is ?index:
 // and a literal is =length:value, so arbitrary literal characters stay
-// within their own field. An opaque return is explicitly marked &!.
+// within their own field. A checked scalar with a runtime value uses
+// one * slot. An opaque return is explicitly marked &!.
 fn closureGrant(t: Ty) -> Bool
 {
     let effects = Ty_needs(t);
@@ -1018,11 +1019,13 @@ fn closureLiteral(key: Text, value: Text) -> Text
     text_concat(key, text_concat(size, text_concat(":", value)))
 }
 
+// A checked scalar prefix can hold a computed value. Keep the target
+// and every other slot. Grant lookup checks the actual name at runtime.
 fn closurePosition(key: Text, pos: Text) -> Text
 {
     if pos == ""
     {
-        "&!"
+        text_concat(key, "*")
     }
     else
     {
@@ -1108,6 +1111,7 @@ fn decodeClosure(c: Context, n: Node, s: Text, i: Int) -> GrantTarget
     else
     {
         if char_code(text_at(s, i)) == 61 || char_code(text_at(s, i)) == 63
+            || char_code(text_at(s, i)) == 42
         {
             decodeValues(c, n, s, i, target(text_slice(s, 0, i)))
         }
@@ -1127,13 +1131,28 @@ fn decodeValues(c: Context, n: Node, s: Text, i: Int, ref: GrantTarget) ->
     }
     else
     {
-        if char_code(text_at(s, i)) == 61 || char_code(text_at(s, i)) == 63
+        if char_code(text_at(s, i)) == 42
         {
-            decodeField(c, n, s, i + 1, ref, char_code(text_at(s, i)) == 61, 0)
+            decodeValues(c, n, s, i + 1, runtimeScalar(ref))
         }
         else
         {
-            target("")
+            if char_code(text_at(s, i)) == 61 || char_code(text_at(s, i)) == 63
+            {
+                decodeField(
+                    c,
+                    n,
+                    s,
+                    i + 1,
+                    ref,
+                    char_code(text_at(s, i)) == 61,
+                    0
+                )
+            }
+            else
+            {
+                target("")
+            }
         }
     }
 }
@@ -1231,8 +1250,15 @@ fn decodeArgument(
     }
     else
     {
-        target("")
+        decodeValues(c, n, s, i, runtimeScalar(ref))
     }
+}
+
+// A dynamic slot is neither a literal grant nor a local variable.
+// Do not evaluate its original expression a second time.
+fn runtimeScalar(ref: GrantTarget) -> GrantTarget
+{
+    closedOver(ref, BoundValue("runtime", ""))
 }
 
 fn closedOver(ref: GrantTarget, v: BoundValue) -> GrantTarget
@@ -1900,13 +1926,25 @@ fn bindValue(c: Context, n: Node, ref: GrantTarget, i: Int, item: Node) ->
 {
     let value = captureValue(c, item);
     let tag = BoundValue_tag(value);
+    let index = Captures_len(GrantTarget_bound(ref));
+    let params = Ty_args(
+        Globals_get(World_globals(Context_world(c)), GrantTarget_key(ref))
+    );
     if tag == "var" || tag == "literal"
     {
         bindValues(c, n, closedOver(ref, value), i + 1)
     }
     else
     {
-        target("")
+        if index < Args_len(params)
+            && scalarCapture(Ty_name(Args_get(params, index)))
+        {
+            bindValues(c, n, runtimeScalar(ref), i + 1)
+        }
+        else
+        {
+            target("")
+        }
     }
 }
 

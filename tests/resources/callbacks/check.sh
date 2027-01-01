@@ -152,7 +152,7 @@ probe factory-open 2 'invoke(makeOpen("two"),1)' 'byte_len(read_all_bytes(done))
 probe factory-expired "$stale" 'invoke(makeOpen("two"),1); let x=revoke_reader(c)' \
     'byte_len(read_all_bytes(done))'
 probe factory-unknown "$stale" 'dispatch(makeChoice(true),a)' "$b"
-probe factory-dynamic "$stale" 'dispatch(makeClose(1+2),a)' "$b"
+probe factory-dynamic 1 'dispatch(makeClose(1+2),a)' "$b"
 probe factory-invoke "$stale" 'dispatch(invoke(makeCancel,"two"),a)' "$c"
 probe factory-invoke-other 1 'dispatch(invoke(makeCancel,"two"),a)' "$a"
 probe factory-wrapper "$stale" 'dispatch(wrapped(0,"two"),a)' "$c"
@@ -165,7 +165,7 @@ probe factory-distinct 1 \
 
 # Mutable captures remain forbidden. Unknown closures are conservative.
 probe partial-mutable 'escaping borrow or mutable capture' 'bind(closeLast,a)' "$b"
-probe partial-unknown "$stale" 'dispatch(bind(partial,1+2),a)' "$b"
+probe partial-dynamic 1 'dispatch(bind(partial,1+2),a)' "$b"
 # Multiple captured slots remain distinct after reordering, partial
 # application and aliases. A factory call alone has no stream effect.
 probe multi-delay 2 'swapFrom("spare","two")' "$c"
@@ -186,7 +186,7 @@ probe multi-sibling 1 'dispatch(multiClose("two"),a)' "$b"
 probe multi-both-left "$stale" 'dispatch(multiBan("two","spare"),a)' "$c"
 probe multi-both-right "$stale" 'dispatch(multiBan("spare","two"),a)' "$c"
 probe multi-both-other 1 'dispatch(multiBan("spare","two"),a)' "$b"
-probe multi-unknown "$stale" 'dispatch(pairFrom("two","spare",1+2),a)' "$b"
+probe multi-dynamic 1 'dispatch(pairFrom("two","spare",1+2),a)' "$b"
 
 # Equality follows decoded scalar values. Concatenate individual values,
 # never the raw spellings of adjacent escape sequences.
@@ -216,4 +216,5 @@ fn invalid(f: Action,r: Reader) -> Int needs { Streams } {
     byte_len(read_all_bytes(r))
 }'
 test "$failed" = 0
+node "$base/dynamic.mjs" "$wvl"
 echo 'Higher-order grant effects passed.'

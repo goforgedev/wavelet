@@ -574,6 +574,16 @@ fn fileRevocation() -> Text
     join(loop, call, cat(sweep, last))
 }
 
+// Validate arguments before any statement in the called body. Stream
+// identity is the actual host object, never its descriptor number.
+fn evidence() -> Text
+{
+    let first =
+        "G.checkGrant=x=>{if((x.right||x).revoked)throw Error('grant\
+| revoked');";
+    cat(first, "if(x.right&&!live.has(x))throw Error('stream is closed');};\n")
+}
+
 // Keep the grant ABI and arities. The host owns all descriptors from open
 // until close, including a conflicting acquisition that throws before
 // being returned. Its invocation cleanup closes those descriptors as well.
@@ -586,44 +596,79 @@ fn grantGuards() -> Text
     let close = "G.cleanup=()=>{try{return cleanup();}finally{\n";
     let end =
         "for(const s of [...live.keys()].reverse())leave(s);\n}};\n})();\n";
-    let ops = join(fileAcquisition(), fileRelease(), fileRevocation());
+    let ops = join(
+        fileAcquisition(),
+        fileRelease(),
+        cat(fileRevocation(), evidence())
+    );
     join(ops, join(save, readOp, cat(writeOp, src)), cat(close, end))
 }
 
 // Named streams share a revocable right. Directory source readers
 // are independent cursors unless their parent is also being passed.
 // Check actual host objects after argument evaluation and before the body.
-fn checkRights(xs: Text) -> Text
+fn checkRights(xs: Text, enabled: Bool) -> Text
 {
     let head = join("const $rights=[", xs, "],$seen=new Set();");
-    let loop = "for(const $x of $rights){const $r=$x.right||$x;";
+    let loop = cat(
+        "for(const $x of $rights){const $r=$x.right||$x;",
+        if enabled
+        {
+            "G.checkGrant($x);"
+        }
+        else
+        {
+            ""
+        }
+    );
     let key = "const $key=$r.kind==='directories'&&!$rights.includes($r)?$x:$r;\
 |";
     let fail = "if($seen.has($key))throw Error('overlapping grant arguments');";
     join(head, cat(loop, key), cat(fail, "$seen.add($key);}\n"))
 }
 
-fn rights(params: Names, types: Args, i: Int, xs: Text, count: Int) -> Text
+fn rights(
+    params: Names,
+    types: Args,
+    i: Int,
+    xs: Text,
+    count: Int,
+    enabled: Bool
+) -> Text
 {
     if i == Args_len(types)
     {
-        if count > 1
+        if enabled && count == 1
         {
-            checkRights(xs)
+            join("G.checkGrant(", xs, ");\n")
         }
         else
         {
-            ""
+            if count > 1
+            {
+                checkRights(xs, enabled)
+            }
+            else
+            {
+                ""
+            }
         }
     }
     else
     {
-        right(params, types, i, xs, count, Ty_name(Args_get(types, i)))
+        right(params, types, i, xs, count, Ty_name(Args_get(types, i)), enabled)
     }
 }
 
-fn right(params: Names, types: Args, i: Int, xs: Text, count: Int, kind: Text)
-    -> Text
+fn right(
+    params: Names,
+    types: Args,
+    i: Int,
+    xs: Text,
+    count: Int,
+    kind: Text,
+    enabled: Bool
+) -> Text
 {
     if kind == "@grant.Reader" || kind == "@grant.Directory"
         || kind == "@grant.Writer" || kind == "@grant.Tool"
@@ -633,12 +678,13 @@ fn right(params: Names, types: Args, i: Int, xs: Text, count: Int, kind: Text)
             types,
             i + 1,
             join(xs, local(Names_get(params, i)), ","),
-            count + 1
+            count + 1,
+            enabled
         )
     }
     else
     {
-        rights(params, types, i + 1, xs, count)
+        rights(params, types, i + 1, xs, count, enabled)
     }
 }
 
@@ -646,7 +692,7 @@ fn emit(b: Block, globals: Links, literals: Links, sig: Ty, enabled: Bool) ->
     Text
 {
     let scoped = enabled && contains(Ty_needs(sig), "Streams", 0);
-    let checks = rights(Block_params(b), Ty_args(sig), 0, "", 0);
+    let checks = rights(Block_params(b), Ty_args(sig), 0, "", 0, enabled);
     let guard = if scoped
     {
         cat(checks, "$enter();let $ok=false,$handoff;try{\n")
