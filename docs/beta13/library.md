@@ -126,7 +126,7 @@ in this suite only.
 | [Archive](../../stdlib/encoding/archive.rs.wvl) unpackDescriptors and matchesDescriptor | [Go archive/zip writer](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L604-L638), [reader](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/reader.go#L529-L567) and [ZIP specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) §4.3.9 | Read a bounded ZIP32 archive created by a streaming writer. Archive extraction and streaming decompression remain outside the profile. |
 | Archive.storedSize, packStored | [Go ZIP CreateRaw](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L431-L469), [Close](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L78-L206) | Exact sizing and deterministic ZIP32 Store output for regular files with fixed metadata on JS. |
 | Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
-| [Zlib](../../stdlib/compress/zlib.rs.wvl) decode, encode, storedSize, adler32 and adler32Update | [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [Go zlib](https://github.com/golang/go/blob/go1.26.5/src/compress/zlib/reader.go#L74-L180) and [Adler-32](https://github.com/golang/go/blob/go1.26.5/src/hash/adler32/adler32.go#L87-L129) | Bounded 32 KiB window, complete payload and checksum. Stored blocks on write. |
+| [Zlib](../../stdlib/compress/zlib.rs.wvl) decode, decodeWindowed, windowSize, encode, storedSize, adler32 and adler32Update | [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [Go zlib](https://github.com/golang/go/blob/go1.26.5/src/compress/zlib/reader.go#L74-L180) and [Adler-32](https://github.com/golang/go/blob/go1.26.5/src/hash/adler32/adler32.go#L87-L129) | Checked 256-byte to 32 KiB histories, complete payload and checksum. Stored blocks on write. |
 | [Png](../../stdlib/image/png.rs.wvl) inspect, decodePng, encodePng and sizing | [PNG filters](https://www.w3.org/TR/png-3/#9Filters), [Go scanlines](https://github.com/golang/go/blob/go1.26.5/src/image/png/reader.go#L411-L785) and [chunk writer](https://github.com/golang/go/blob/go1.26.5/src/image/png/writer.go#L96-L168) | Bounded 8-bit Y, YA, RGB and RGBA samples, checked CRCs and exact stored output size on JS. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
@@ -271,8 +271,17 @@ The [oracle](../../tests/library/oracle/zlib.go) compares five encoder
 levels and all 256 flag bytes. It checks streaming Adler-32 at separate
 byte offsets, dictionary rejection, truncated inputs, malformed blocks,
 changed checksums and byte budgets. Go readers can leave bytes to the
-caller after one stream and accept smaller advertised windows. This
-profile rejects both trailing input and smaller windows.
+caller after one stream. Both Wavelet readers reject trailing input.
+`decode` requires a full 32 KiB window. `decodeWindowed` accepts each
+[RFC 1950 window](https://www.rfc-editor.org/rfc/rfc1950#section-2.2)
+and checks every DEFLATE backward distance against it. The oracle
+validates all 2,048 combinations of supported compression method bytes
+and flag bytes. It emits a stored block followed by a fixed Huffman
+copy exactly at each limit and, where representable, one byte beyond.
+Go's DEFLATE reader accepts those larger distances up to 32 KiB.
+Wavelet rejects them under a smaller advertised window, then accepts
+the same data under a full-window header. A negative control removes
+that check and requires detection of a distance overrun.
 
 The [round-trip runner](../../tests/library/compress/zlib/check.go) sends
 the checked-in Archive source and payloads spanning the 65,535-byte
@@ -296,10 +305,12 @@ The [interoperability runner](../../tests/library/image/png/check.go)
 decodes images made by Go and checks the Wavelet writer with Go.
 The default gate generates grayscale, RGB and RGBA inputs offline,
 including zero and partial alpha. Set `WVL_LIBRARY_PNG_CORPUS=1` to
-also read [13 files](https://github.com/golang/go/tree/go1.26.5/src/image/png/testdata)
+also read [20 files](https://github.com/golang/go/tree/go1.26.5/src/image/png/testdata)
 from an installed Go 1.26.5 source tree under `$(go env GOROOT)`.
-Five supported files supply 786,448 samples for exact comparisons.
-Four damaged images fail in both readers. Wavelet refuses four other
+Eleven supported files supply 800,784 samples for exact comparisons.
+Six [PngSuite files](https://github.com/golang/go/tree/go1.26.5/src/image/png/testdata/pngsuite)
+use smaller zlib windows and include grayscale with alpha.
+Four damaged images fail in both readers. Wavelet refuses five other
 files for unsupported features. This includes
 [Go's recoverable palette case](https://github.com/golang/go/blob/go1.26.5/src/image/png/reader_test.go#L581-L600).
 The Wavelet writer preserves sample values and omits ancillary data.
@@ -1424,7 +1435,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 44 modules have 274 laws and 549,348 direct comparisons altogether.
+The 44 modules have 275 laws and 551,433 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1501,7 +1512,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 44 | 274 |
+| JS | 44 | 275 |
 | TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
 | Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
@@ -1524,7 +1535,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
-| Zlib | [7 laws](../../tests/library/compress/zlib.lawspec) | Lose the prior checksum, miscount a stored block or accept a dictionary | [672](../../tests/library/oracle/zlib.go) |
+| Zlib | [8 laws](../../tests/library/compress/zlib.lawspec) | Lose the prior checksum, miscount a stored block, accept a dictionary or ignore the declared window | [2,757](../../tests/library/oracle/zlib.go) |
 | Png | [8 laws](../../tests/library/image/png.lawspec) | Lose row overhead, change Paeth tie order or skip IHDR checksum | [335](../../tests/library/oracle/png.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |

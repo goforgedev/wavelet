@@ -6,6 +6,7 @@ import ByteView (
 )
 import Zlib (
     header,
+    windowSize,
     storedSize,
     adler32,
     adler32Update
@@ -17,6 +18,7 @@ export
     bind_checkSplit,
     bind_fcheck,
     bind_dict,
+    bind_windows,
     bind_boundaries,
     bind_sizes
 
@@ -53,6 +55,20 @@ fn bind_dict() -> Bool
 {
     !header(view(b"\x78\x20")) && !header(view(b"\x78\xbb"))
         && !header(view(b"\x68\x05"))
+}
+
+fn bind_windows() -> Bool
+{
+    windowSize(view(b"\x08\x1d")) == 256 && windowSize(view(b"\x18\x19")) == 512
+        && windowSize(view(b"\x28\x15")) == 1024
+        && windowSize(view(b"\x38\x11")) == 2048
+        && windowSize(view(b"\x48\x0d")) == 4096
+        && windowSize(view(b"\x58\x09")) == 8192
+        && windowSize(view(b"\x68\x05")) == 16384
+        && windowSize(view(b"\x78\x01")) == 32768
+        && windowSize(view(b"\x88\x1c")) == -1
+        && windowSize(view(b"\x08\x1e")) == -1
+        && windowSize(view(b"\x08")) == -1 && windowSize(view(b"")) == -1
 }
 
 fn bind_boundaries() -> Bool

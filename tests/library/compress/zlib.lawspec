@@ -5,6 +5,7 @@ badState of type () -> Bool
 checkSplit of type Text -> Text -> Bool
 fcheck of type () -> Bool
 dict of type () -> Bool
+windows of type () -> Bool
 boundaries of type () -> Bool
 sizes of type Int32 -> Bool
 
@@ -37,6 +38,12 @@ end law
 law "|Dictionary headers and smaller windows are refused| is
   definition:
     dict ()
+  end definition
+end law
+
+law "|A windowed decoder respects all eight advertised distances| is
+  definition:
+    windows ()
   end definition
 end law
 

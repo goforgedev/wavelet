@@ -41,6 +41,7 @@ func zlibBroken(data []byte) {
 }
 
 func zlibCases() {
+	zlibWindows()
 	for _, data := range [][]byte{nil, []byte("x"), {0, 255, 0, 127, 128}, []byte("🐢\x00é文"), []byte(strings.Repeat("repeated repeated ", 48))} {
 		checksum := adler32.Checksum(data)
 		check("checksum", checksum, rawBytes(data))
@@ -103,5 +104,90 @@ func zlibCases() {
 		split := random.Intn(len(data) + 1)
 		check("joined", adler32.Checksum(data), rawBytes(data), split)
 		check("unpacked", rawBytes(data), zlibWrap(zlibEncoded(data, i%10, nil)), len(data))
+	}
+}
+
+// A stored block of exactly distance bytes and one three-byte backreference
+// at that distance. Reverse only the fixed Huffman codes, as specified by
+// RFC 1951. The native Go decoder must accept the complete generated stream.
+func historyStream(k int, extra bool) ([]byte, []byte) {
+	n := 1 << k
+	code := 2*k - 1
+	width := k - 2
+	suffix := (1 << width) - 1
+	if extra {
+		n++
+		code++
+		width++
+		suffix = 0
+	}
+	plain := make([]byte, n)
+	for i := range plain {
+		plain[i] = byte(i*53 + 7)
+	}
+	cmf := byte(8 + 16*(k-8))
+	flag := byte((31 - int(cmf)*256%31) % 31)
+	in := []byte{cmf, flag, 0, byte(n), byte(n >> 8), ^byte(n), ^byte(n >> 8)}
+	in = append(in, plain...)
+	plain = append(plain, plain[:3]...)
+	var bits []byte
+	put := func(value, count int, reverse bool) {
+		for i := 0; i < count; i++ {
+			j := i
+			if reverse {
+				j = count - 1 - i
+			}
+			bits = append(bits, byte(value>>j&1))
+		}
+	}
+	put(3, 3, false)
+	put(1, 7, true)
+	put(code, 5, true)
+	put(suffix, width, false)
+	put(0, 7, true)
+	for i, b := range bits {
+		if i%8 == 0 {
+			in = append(in, 0)
+		}
+		in[len(in)-1] |= b << (i % 8)
+	}
+	sum := adler32.Checksum(plain)
+	in = append(in, byte(sum>>24), byte(sum>>16), byte(sum>>8), byte(sum))
+	r, err := zlib.NewReader(bytes.NewReader(in))
+	if err != nil {
+		panic(err)
+	}
+	got, err := io.ReadAll(r)
+	if err != nil || r.Close() != nil || !bytes.Equal(got, plain) {
+		panic("bad distance probe")
+	}
+	return in, plain
+}
+
+func zlibWindows() {
+	for k := 8; k <= 15; k++ {
+		for flag := 0; flag <= 255; flag++ {
+			buf := []byte{byte(8 + 16*(k-8)), byte(flag), 3, 0, 0, 0, 0, 1}
+			r, err := zlib.NewReader(bytes.NewReader(buf))
+			want := -1
+			if err == nil {
+				r.Close()
+				want = 1 << k
+			}
+			check("history", want, rawBytes(buf[:2]))
+		}
+		stream, data := historyStream(k, false)
+		check("limited", rawBytes(data), zlibWrap(stream), len(data))
+		check("overreach", true, zlibWrap(stream), len(data)-1)
+		if k < 15 {
+			check("refused", true, zlibWrap(stream), len(data))
+			// Go's raw DEFLATE reader permits all 32 KiB even when
+			// CMF advertises less. Reject the excessive distance, then
+			// accept the same payload under a full window header.
+			tooFar, want := historyStream(k, true)
+			check("overreach", true, zlibWrap(tooFar), len(want))
+			tooFar[0], tooFar[1] = 0x78, 0x01
+			check("limited", rawBytes(want), zlibWrap(tooFar), len(want))
+		}
 	}
 }

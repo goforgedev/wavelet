@@ -16,7 +16,7 @@ import Archive (
     crc32
 )
 import Zlib (
-    decode,
+    decodeWindowed,
     encode,
     storedSize
 )
@@ -521,7 +521,7 @@ fn pixels(h: Header, z: Bytes) -> Image needs { State }
     let stride = Header_width(h) * Header_channels(h);
     let n = stride * Header_height(h);
     let size = n + Header_height(h);
-    let flat = decode(view(z), size);
+    let flat = decodeWindowed(view(z), size);
     if Packed_error(flat) != "" || byte_len(Packed_data(flat)) != size
     {
         failed("invalid PNG image data")

@@ -11,13 +11,15 @@ import ByteView (
 )
 import Archive (
     Packed,
-    inflateBounded
+    inflateWindow
 )
 
 export
     adler32,
     adler32Update,
     header,
+    windowSize,
+    decodeWindowed,
     storedSize,
     encode,
     decode
@@ -68,18 +70,46 @@ fn adler32(v: View) -> Int
     adler32Update(1, v)
 }
 
-// RFC 1950, DEFLATE with the full 32 KiB window and no dictionary.
-// Check only the two-byte header here. Do not trust the payload yet.
-fn header(v: View) -> Bool
+// RFC 1950 CMF and FLG. A supported header declares a power-of-two
+// window between 256 and 32768 bytes, without a preset dictionary.
+fn windowSize(v: View) -> Int
 {
-    valid(v) && View_length(v) >= 2 && octet(v, 0) == 120
-        && octet(v, 1) % 64 < 32 && (30720 + octet(v, 1)) % 31 == 0
+    let cmf = octet(v, 0);
+    if valid(v) && View_length(v) >= 2 && cmf >= 8 && cmf <= 120
+        && cmf % 16 == 8 && octet(v, 1) % 64 < 32
+        && (cmf * 256 + octet(v, 1)) % 31 == 0
+    {
+        capacity(cmf / 16)
+    }
+    else
+    {
+        -1
+    }
 }
 
-fn unpack(v: View, maxBytes: Int) -> Packed needs { State }
+fn capacity(code: Int) -> Int
+{
+    if code == 0
+    {
+        256
+    }
+    else
+    {
+        2 * capacity(code - 1)
+    }
+}
+
+// Retain the full-window header and decoder for applications that
+// require the original 32 KiB profile.
+fn header(v: View) -> Bool
+{
+    windowSize(v) == 32768
+}
+
+fn unpack(v: View, maxBytes: Int, distance: Int) -> Packed needs { State }
 {
     let end = View_length(v) - 4;
-    let result = inflateBounded(window(v, 2, end - 2), maxBytes);
+    let result = inflateWindow(window(v, 2, end - 2), maxBytes, distance);
     if !valid(result)
     {
         Packed(b"", "invalid or oversized zlib payload")
@@ -99,7 +129,21 @@ fn unpack(v: View, maxBytes: Int) -> Packed needs { State }
 
 fn decode(v: View, maxBytes: Int) -> Packed needs { State }
 {
-    if !header(v) || View_length(v) < 8
+    if !header(v)
+    {
+        Packed(b"", "invalid or unsupported zlib header")
+    }
+    else
+    {
+        decodeWindowed(v, maxBytes)
+    }
+}
+
+// Enforce the advertised distance for every DEFLATE backreference.
+fn decodeWindowed(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    let distance = windowSize(v);
+    if distance < 0 || View_length(v) < 8
     {
         Packed(b"", "invalid or unsupported zlib header")
     }
@@ -111,7 +155,7 @@ fn decode(v: View, maxBytes: Int) -> Packed needs { State }
         }
         else
         {
-            unpack(v, maxBytes)
+            unpack(v, maxBytes, distance)
         }
     }
 }

@@ -139,6 +139,15 @@ contain up to 1,114,112 bytes. The reader accepts DEFLATE with a
 the final block, the exact input span and the big-endian Adler-32.
 `header(v)` checks only the two-byte header.
 
+For streams that declare smaller histories use `decodeWindowed(v, maxBytes)`.
+This accepts all eight window sizes from 256 through 32,768 bytes.
+`windowSize(v)` reports that distance from a supported two-byte header
+or −1 on a bad, unsupported or incomplete header. Both readers check
+every backward distance against the declared history and against the
+number of output bytes already produced. The decoded-size limit is
+independent of that distance. A 256-byte history can produce far more
+than 256 bytes.
+
 For writing, `storedSize(n)` reports the exact size for 0 through
 1,048,576 input bytes and returns −1 outside that range.
 `encode(v, maxBytes)` checks that size against the output budget before
@@ -175,7 +184,7 @@ byte per row, must fit in 1,048,576 bytes. `sampleSize(w,h,c)` gives
 the raw size for a supported layout and returns −1 otherwise.
 
 The decoder checks all chunk CRCs, contiguous IDAT, a single complete
-32 KiB window zlib stream, the exact row lengths and all five PNG
+window-checked zlib stream, the exact row lengths and all five PNG
 filter types. IEND must end the file. The decoder skips sRGB, bKGD,
 pHYs, tIME, gAMA and tEXt metadata with supported lengths and placement.
 It does not interpret or validate their values, apply color management

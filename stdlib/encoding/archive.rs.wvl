@@ -32,7 +32,8 @@ export
     gzipDeclaredSize,
     gunzip,
     crc32Update,
-    inflateBounded
+    inflateBounded,
+    inflateWindow
 
 // Strict ZIP32 profile for deterministic bundles of binary assets.
 // Store or DEFLATE, contiguous local records in directory order, safe
@@ -115,7 +116,8 @@ struct Output
 struct Stream
 {
     source: View,
-    limit: Int
+    limit: Int,
+    history: Int
 }
 
 // ZIP32 Store with regular 0644 files and a fixed DOS date of 1980-01-01.
@@ -1137,7 +1139,7 @@ fn backref(s: Stream, o: Output, t: Trees, c: Int, i: Int) -> Output
         1 + (2 + code % 2) * power(j) + offset
     };
     if extra < 0 || code < 0 || code >= 30 || offset < 0 || d > Output_size(o)
-        || len > Stream_limit(s) - Output_size(o)
+        || d > Stream_history(s) || len > Stream_limit(s) - Output_size(o)
     {
         with_Output_pos(o, -1)
     }
@@ -1338,7 +1340,7 @@ fn bytesOf(o: Output, i: Int, n: Int, b: Buffer) -> Buffer needs { State }
 
 fn inflate(v: View, n: Int) -> View needs { State }
 {
-    decoded(v, n, true)
+    decoded(v, n, true, 32768)
 }
 
 // Consume a complete raw DEFLATE stream when the wrapper provides a
@@ -1346,21 +1348,28 @@ fn inflate(v: View, n: Int) -> View needs { State }
 // and gzip keep their exact output size checks through inflate.
 fn inflateBounded(v: View, maxBytes: Int) -> View needs { State }
 {
+    inflateWindow(v, maxBytes, 32768)
+}
+
+// The caller supplies the largest backward distance allowed by the
+// enclosing format. The output budget remains independent of history.
+fn inflateWindow(v: View, maxBytes: Int, history: Int) -> View needs { State }
+{
     if !valid(v) || View_length(v) > 1114112 || maxBytes < 0
-        || maxBytes > 1048576
+        || maxBytes > 1048576 || history < 1 || history > 32768
     {
         window(v, 0, -1)
     }
     else
     {
-        decoded(v, maxBytes, false)
+        decoded(v, maxBytes, false, history)
     }
 }
 
-fn decoded(v: View, n: Int, exact: Bool) -> View needs { State }
+fn decoded(v: View, n: Int, exact: Bool, history: Int) -> View needs { State }
 {
     let out = Output(Chunks_empty(), Table_empty(), 0, 0, false);
-    let result = blocks(Stream(v, n), out, View_length(v));
+    let result = blocks(Stream(v, n, history), out, View_length(v));
     if !Output_done(result) || Output_size(result) > n
         || (exact && Output_size(result) != n) || Output_pos(result) < 0
         || (Output_pos(result) + 7) / 8 != View_length(v)

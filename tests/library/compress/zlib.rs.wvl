@@ -14,7 +14,9 @@ import Zlib (
     header,
     storedSize,
     encode,
-    decode
+    decode,
+    decodeWindowed,
+    windowSize
 )
 
 export
@@ -26,7 +28,10 @@ export
     prefix,
     length,
     checksum,
-    joined
+    joined,
+    history,
+    limited,
+    overreach
 
 fn length(n: Int) -> Int
 {
@@ -86,6 +91,29 @@ fn refused(raw: Bytes, max: Int) -> Bool needs { State }
 fn short(raw: Bytes, max: Int) -> Bool needs { State }
 {
     failed(encode(inner(raw), max))
+}
+
+fn history(raw: Bytes) -> Int
+{
+    windowSize(view(raw))
+}
+
+fn limited(raw: Bytes, max: Int) -> Bytes needs { State }
+{
+    let p = decodeWindowed(inner(raw), max);
+    if Packed_error(p) != ""
+    {
+        b"failed to decode"
+    }
+    else
+    {
+        Packed_data(p)
+    }
+}
+
+fn overreach(raw: Bytes, max: Int) -> Bool needs { State }
+{
+    failed(decodeWindowed(inner(raw), max))
 }
 
 fn main() -> Int needs { State }

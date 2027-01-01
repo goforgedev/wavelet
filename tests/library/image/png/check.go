@@ -117,6 +117,8 @@ func main() {
 			file string
 			c    int
 		}{
+			{"pngsuite/basn0g08", 1}, {"pngsuite/basn4a08", 2}, {"pngsuite/basn2c08", 3}, {"pngsuite/basn6a08", 4},
+			{"pngsuite/ftp0n0g08", 1}, {"pngsuite/ftp0n2c08", 3}, {"pngsuite/ftbrn2c08", 0},
 			{"gray-gradient", 1}, {"benchGray", 1}, {"benchRGB", 3}, {"benchNRGBA-opaque", 4}, {"benchNRGBA-gradient", 4},
 			{"benchPaletted", 0}, {"benchRGB-interlace", 0}, {"gray-gradient.interlaced", 0},
 			{"invalid-crc32", -1}, {"invalid-noend", -1}, {"invalid-palette", 0}, {"invalid-trunc", -1}, {"invalid-zlib", -1},
@@ -124,7 +126,7 @@ func main() {
 			name := fixture.file + ".png"
 			data, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "src", "image", "png", "testdata", name))
 			must(err)
-			trial(root, name, data, fixture.c)
+			trial(root, filepath.Base(name), data, fixture.c)
 		}
 	}
 }

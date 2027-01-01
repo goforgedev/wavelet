@@ -198,6 +198,18 @@ verify() {
         reject_mutation js 'Dictionary headers and smaller windows are refused' \
             "${law[@]}" --bindings "$dictionary"
         "$wvl" web ZlibProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+        local bypass="$work/history.rs.wvl"
+        sed 's/d > Stream_history(s)/false/' "$2" >"$bypass"
+        "$wvl" web ZlibProbe "$1" "$bypass" "$src" "$test.rs.wvl" -o "$work/bypass.mjs"
+        if "$work/oracle" zlib | node "$d/compare.mjs" "$work/bypass.mjs" Zlib >"$work/failed" 2>&1; then
+            echo 'Ignored zlib window was not detected' >&2
+            exit 1
+        fi
+        grep -Fq '["overreach",true' "$work/failed" || {
+            head -c 600 "$work/failed" >&2
+            exit 1
+        }
+        echo 'Zlib distance bypass refused'
     elif [[ "$module" == Tar ]]; then
         local ignored="$work/ignored.rs.wvl"
         sed 's/field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)/true/' "$src" >"$ignored"
