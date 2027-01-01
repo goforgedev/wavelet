@@ -200,6 +200,11 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
         /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
         /^enum Access$/,/^}$/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p' "$pool"
 } > "$work/actual.rs.wvl"
+{
+    echo 'module PoolScope'
+    echo 'export Stamps'
+    sed -n '/^type Stamps = Map</,+1p' "$pool"
+} > "$work/stamps.rs.wvl"
 
 enumScope='enum Scope{Replay, Live(token:ResourceId)}'
 fixture forged "$enumScope
@@ -386,6 +391,24 @@ for target do
         cat "$work/out" "$work/err" >&2
         exit 1
     fi
+    maps=("$work/stamps.rs.wvl" "$base/stamps.rs.wvl")
+    "$compiler" run --target "$target" --entry StampTrace.main \
+        "${maps[@]}" >"$work/out"
+    printf '3\n20\n4\n33\n3\n22\n30\n3\n3\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    for fault in absent emptyRead divergent keyFault; do
+        if "$compiler" run --target "$target" --entry "StampTrace.$fault" \
+            "${maps[@]}" >"$work/out" 2>"$work/err"; then
+            echo "$target did not trap in $fault" >&2
+            exit 1
+        fi
+        if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq \
+            "$trapPattern|badarith|DivideByZero|missing key|unreachable" \
+            "$work/out" "$work/err"; then
+            cat "$work/out" "$work/err" >&2
+            exit 1
+        fi
+    done
     reject resultEffect 'undeclared effects'
     for id in borrowed record nestedStruct productReturn computedBinder dynamicProduct; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \

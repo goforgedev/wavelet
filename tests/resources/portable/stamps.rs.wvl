@@ -1,0 +1,102 @@
+module StampTrace
+
+import PoolScope (
+    Stamps
+)
+
+export
+    main,
+    absent,
+    emptyRead,
+    divergent,
+    keyFault
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let logged = print(n);
+    n
+}
+
+fn next(n: Int) -> Int
+{
+    n + 1
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+// Updating another slot must preserve the previous stamp. Reusing an
+// older snapshot must not make a stale generation valid in the new one.
+fn main() -> Int needs { Console }
+{
+    let slot = next(2);
+    let root = Stamps_empty();
+    let initial = Stamps_put(root, trace(slot), trace(20));
+    let other = Stamps_put(initial, trace(next(slot)), trace(33));
+    let current = Stamps_put(other, trace(slot), trace(22));
+    let fork = Stamps_put(initial, slot, 17);
+    let selected = if trace(30) == 30
+    {
+        current
+    }
+    else
+    {
+        fork
+    };
+    let previous = Stamps_get(initial, trace(slot));
+    let kept = Stamps_get(other, slot);
+    let latest = Stamps_get(selected, trace(slot));
+    let neighbor = Stamps_get(selected, next(slot));
+    let sibling = Stamps_get(fork, slot);
+    let missing = Stamps_has(root, slot);
+    let present = Stamps_has(selected, slot);
+    let unseen = Stamps_has(fork, next(slot));
+    if !missing && present && !unseen && kept == 20 && previous == 20
+        && latest != previous && sibling == 17 && neighbor == 33
+    {
+        previous + latest
+    }
+    else
+    {
+        0
+    }
+}
+
+fn absent() -> Int needs { Console }
+{
+    let root = Stamps_empty();
+    let current = Stamps_put(root, next(2), 42);
+    let id = Stamps_get(current, next(3));
+    trace(66) + id
+}
+
+fn emptyRead() -> Int
+{
+    let root = Stamps_empty();
+    Stamps_get(root, 1)
+}
+
+fn divergent() -> Int
+{
+    let root = Stamps_empty();
+    let first = Stamps_put(root, 1, 42);
+    let other = Stamps_put(root, 2, 42);
+    let selected = if next(10) == 12
+    {
+        first
+    }
+    else
+    {
+        other
+    };
+    Stamps_get(selected, 1)
+}
+
+fn keyFault() -> Int needs { Console }
+{
+    let root = Stamps_empty();
+    let current = Stamps_put(root, divide(0), trace(66));
+    Stamps_get(current, 0)
+}

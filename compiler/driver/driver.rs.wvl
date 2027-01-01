@@ -20,6 +20,7 @@ import Syntax (
     Node
 )
 import ResolveScope (
+    input_name,
     Table,
     shape,
     child
@@ -546,7 +547,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_scopes(r),
             Records_products(r),
             Records_offsets(r),
-            Records_makers(r)
+            Records_makers(r),
+            Records_maps(r)
         )
     }
     else
@@ -571,7 +573,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             NameSet_insert(Records_scopes(r), path),
             Records_products(r),
             Records_offsets(r),
-            Records_makers(r)
+            Records_makers(r),
+            Records_maps(r)
         )
     }
     else
@@ -722,7 +725,48 @@ fn singleton(src: Source, w: World, n: Node, r: Records) -> Records
     }
 }
 
+// Only real Map<Int,Int> declarations can supply snapshot operations.
+// Resolve key and value types through the generated put signature.
+fn mapRecord(src: Source, w: World, n: Node, r: Records) -> Records
+{
+    let prefix = cat(Node_value(n), "_");
+    let path = join(unit_name(src), ".", Node_value(n));
+    let key = cat(prefix, "put");
+    let globals = World_globals(w);
+    if Globals_has(globals, key) && stampShape(Globals_get(globals, key), path)
+    {
+        with_Records_maps(r, NamesByOp_put(Records_maps(r), path, prefix))
+    }
+    else
+    {
+        r
+    }
+}
+
+fn stampShape(sig: Ty, path: Text) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 3 && Ty_name(result_type(sig)) == path
+        && Ty_name(Args_get(args, 0)) == path
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Ty_name(Args_get(args, 1)) == "Int"
+        && Ty_kind(Args_get(args, 2)) == "name"
+        && Ty_name(Args_get(args, 2)) == "Int"
+}
+
 fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
+{
+    if input_name(n) == "Map"
+    {
+        mapRecord(src, w, n, r)
+    }
+    else
+    {
+        scalarShape(src, w, n, r)
+    }
+}
+
+fn scalarShape(src: Source, w: World, n: Node, r: Records) -> Records
 {
     if Node_tag(n) == "struct" && shape(n) > 0
     {

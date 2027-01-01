@@ -67,8 +67,8 @@ This path accepts up to 16 scalar fields per nested product, including
 single-field wrappers and the optional identity encoding. Leaves must
 lower to Int or ResourceId. Unsupported enum shapes, recursive products,
 and entry signatures with product inputs or outputs stay outside the
-scalar ABI. The live queue, task closures, maps and directory and network
-services are still separate work.
+scalar ABI. The live queue, indirect task closures, general maps and
+directory and network services are still separate work.
 
 ## Matching a computed identity
 
@@ -143,6 +143,30 @@ explicit local bind and invoke statements. It does not implement indirect
 function parameters, tasks sent to arbitrary workers or general closures.
 The JS pool tests exercise the complete dynamic queue and a deliberately
 weakened completion law.
+
+## Local stamp snapshots
+
+[StampTrace](../../tests/resources/portable/stamps.rs.wvl) uses the pool’s
+actual `Stamps = Map<Int, Int>` declaration. A local empty map starts at
+version zero. Each `put` evaluates its parent, key and value in order and
+creates a new version. Previous snapshots and sibling branches keep their
+own history. A lookup follows the newest matching key along the chosen
+version’s parents. The compiler skips unrelated writes when the path is
+known, or walks candidate updates using the selected version at runtime.
+An absent `get` emits a checked failure before its value can be used.
+
+The trace must print `3 20 4 33 3 22 30 3 3 42`. It checks computed keys,
+overwrite, a stale generation, a previously written sibling slot and a
+fork from an older snapshot. Separate entries check empty and missing
+keys, a key present only on the other branch and a fault in the key
+before evaluating the value. The backend’s trap text can vary.
+
+This lowering covers direct local `empty`, `put`, `has` and `get` operations
+at let bindings and scalar lookup results. It accepts local references
+and selection between existing snapshots. It does not yet implement map
+parameters, maps embedded in larger products, iteration or the live queue
+on the scalar targets. Code size grows with the number of reads and
+preceding updates. The normal target limits still apply.
 
 ## Retaining an independent mutable sibling
 

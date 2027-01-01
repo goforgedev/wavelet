@@ -66,7 +66,8 @@ struct Records
     scopes: NameSet,
     products: Layouts,
     offsets: FlagsByName,
-    makers: Makers
+    makers: Makers,
+    maps: NamesByOp
 }
 
 struct Plan
@@ -106,7 +107,8 @@ fn noRecords() -> Records
         NameSet_empty(),
         Layouts_empty(),
         FlagsByName_empty(),
-        Makers_empty()
+        Makers_empty(),
+        NamesByOp_empty()
     )
 }
 
@@ -332,6 +334,7 @@ fn scalarLocal(env: Plan, k: Text) -> Text
         || (
         Layouts_len(Records_products(records)) == 0
             && NameSet_len(Records_scopes(records)) == 0
+            && NamesByOp_len(Records_maps(records)) == 0
     )
     {
         k
@@ -1063,7 +1066,7 @@ fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
     {
         lane(k, pos)
     };
-    Root("let", name, Root_register(root) + offset)
+    Root(Root_action(root), name, Root_register(root) + offset)
 }
 
 fn copyLets(
@@ -1668,7 +1671,470 @@ fn invokeTask(env: Plan, n: Node, i: Int, call: Node, s: State) -> State
     }
 }
 
+// A local immutable map is a version number. Zero is empty. A put
+// records three ordered scalar bindings (parent, key, value) followed
+// by a new version, using its key's root index as a positive ID.
+// The immutable ancestor links keep sibling snapshots independent.
+fn mapName(node: Node) -> Text
+{
+    text_concat("mm_", Node_value(node))
+}
+
+fn rootNamed(roots: Roots, i: Int, key: Text) -> Bool
+{
+    i > 0
+        && (
+        Root_name(Roots_get(roots, i - 1)) == key
+            || rootNamed(roots, i - 1, key)
+    )
+}
+
+fn snapshot(s: State, node: Node) -> Bool
+{
+    Node_tag(node) == "var"
+        && rootNamed(State_roots(s), Roots_len(State_roots(s)), mapName(node))
+}
+
+fn stampOperation(env: Plan, n: Node) -> Text
+{
+    let key = Node_value(n);
+    let globals = World_globals(Plan_world(env));
+    if Node_tag(n) == "call" && !NamesByOp_has(Plan_links(env), key)
+        && Globals_has(globals, key)
+    {
+        stampSignature(
+            Records_maps(Plan_records(env)),
+            key,
+            Globals_get(globals, key)
+        )
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn stampSignature(maps: NamesByOp, key: Text, sig: Ty) -> Text
+{
+    let args = Ty_args(sig);
+    let path = if Args_len(args) == 0
+    {
+        Ty_name(result_type(sig))
+    }
+    else
+    {
+        Ty_name(Args_get(args, 0))
+    };
+    if NamesByOp_has(maps, path)
+    {
+        stampMethod(key, NamesByOp_get(maps, path))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn stampMethod(key: Text, prefix: Text) -> Text
+{
+    if key == text_concat(prefix, "empty")
+    {
+        "empty"
+    }
+    else
+    {
+        if key == text_concat(prefix, "put")
+        {
+            "put"
+        }
+        else
+        {
+            if key == text_concat(prefix, "get")
+            {
+                "get"
+            }
+            else
+            {
+                if key == text_concat(prefix, "has")
+                {
+                    "has"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+    }
+}
+
+fn stampNode(s: State, start: Int, code: Text, key: Text, ty: Text) -> State
+{
+    let inputs = operandsSince(State_code(s), start, size(s), Regs_empty());
+    let next = Op(code, key, inputs, Tests_empty(), named(ty), start, 1, 1);
+    with_State_code(s, Ops_push(State_code(s), next))
+}
+
+fn stampConst(s: State, id: Int) -> State
+{
+    stampNode(s, size(s), "const.Int", localNumber(id), "Int")
+}
+
+fn stampVar(s: State, name: Text) -> State
+{
+    stampNode(s, size(s), "var", name, "Int")
+}
+
+fn stampIf(s: State, first: Int) -> State
+{
+    stampNode(s, first, "if", "", "Int")
+}
+
+fn stampRoot(s: State, name: Text) -> State
+{
+    with_State_roots(
+        s,
+        Roots_push(State_roots(s), Root("let", name, size(s) - 1))
+    )
+}
+
+fn stampSelect(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let condition = lower_expr(env, operand_at(n, 0), s);
+    let first = stampVar(condition, mapName(operand_at(n, 1)));
+    let second = stampVar(first, mapName(operand_at(n, 2)));
+    stampRoot(advance(stampIf(second, size(s)), 3), mapName(item))
+}
+
+fn stampPut(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let parent = stampVar(s, mapName(operand_at(n, 0)));
+    let a = stampRoot(advance(parent, 1), text_concat("mp_", Node_value(item)));
+    let key = lower_expr(env, operand_at(n, 1), a);
+    let b = stampRoot(key, text_concat("mk_", Node_value(item)));
+    let value = lower_expr(env, operand_at(n, 2), b);
+    let c = stampRoot(value, text_concat("mv_", Node_value(item)));
+    stampRoot(
+        advance(stampConst(c, Roots_len(State_roots(a))), 1),
+        mapName(item)
+    )
+}
+
+// Walk backwards over the declarations preceding a read. At the
+// current version a matching key stops the search. Otherwise move
+// to that version's parent. Unrelated updates leave it untouched.
+fn isStamp(roots: Roots, i: Int) -> Bool
+{
+    let key = Root_name(Roots_get(roots, i));
+    i > 0 && i + 1 < Roots_len(roots) && text_len(key) > 3
+        && text_slice(key, 0, 3) == "mk_"
+}
+
+fn stampTest(s: State, name: Text, id: Int) -> State
+{
+    stampNode(stampConst(stampVar(s, name), id), size(s), "==Int", "", "Bool")
+}
+
+fn stampCursor(s: State) -> Text
+{
+    Root_name(Roots_get(State_roots(s), Roots_len(State_roots(s)) - 1))
+}
+
+fn visitStamp(roots: Roots, i: Int, key: Text, s: State) -> State
+{
+    let cursor = stampCursor(s);
+    let current = stampTest(s, cursor, i);
+    let wanted = stampVar(current, key);
+    let written = stampVar(wanted, Root_name(Roots_get(roots, i)));
+    let hit = stampNode(written, size(current), "==Int", "", "Bool");
+    let previous = stampVar(
+        stampConst(hit, i),
+        Root_name(Roots_get(roots, i - 1))
+    );
+    let used = stampIf(previous, size(current));
+    let found = stampIf(stampVar(used, cursor), size(s));
+    stampRoot(found, text_concat("mc_", localNumber(size(found))))
+}
+
+fn walkStamps(roots: Roots, i: Int, key: Text, s: State) -> State
+{
+    if i == 0
+    {
+        s
+    }
+    else
+    {
+        walkStamps(
+            roots,
+            i - 1,
+            key,
+            if isStamp(roots, i - 1)
+            {
+                visitStamp(roots, i - 1, key, s)
+            }
+            else
+            {
+                s
+            }
+        )
+    }
+}
+
+fn stampValue(roots: Roots, i: Int, name: Text, s: State) -> State
+{
+    if i == 0
+    {
+        stampConst(s, 0)
+    }
+    else
+    {
+        if isStamp(roots, i - 1)
+        {
+            stampIf(
+                stampValue(
+                    roots,
+                    i - 1,
+                    name,
+                    stampVar(
+                        stampTest(s, name, i - 1),
+                        Root_name(Roots_get(roots, i))
+                    )
+                ),
+                size(s)
+            )
+        }
+        else
+        {
+            stampValue(roots, i - 1, name, s)
+        }
+    }
+}
+
+fn checkedValue(roots: Roots, name: Text, s: State) -> State
+{
+    let check = Root("requires", "", size(s) - 1);
+    let ready = with_State_roots(s, Roots_push(State_roots(s), check));
+    stampValue(roots, Roots_len(roots), name, ready)
+}
+
+// Straight-line histories have a statically known parent chain.
+// Skip unrelated writes instead of materializing a cursor per update.
+// An empty chain means a conditional version needs the dynamic walk.
+// A successful chain ends in zero, the empty version.
+fn versionChain(s: State, name: Text, i: Int, out: Regs) -> Regs
+{
+    if i == 0
+    {
+        Regs_empty()
+    }
+    else
+    {
+        if Root_name(Roots_get(State_roots(s), i - 1)) == name
+        {
+            rootChain(s, i - 1, out, rootOp(s, i - 1))
+        }
+        else
+        {
+            versionChain(s, name, i - 1, out)
+        }
+    }
+}
+
+fn rootOp(s: State, i: Int) -> Op
+{
+    Ops_get(State_code(s), Root_register(Roots_get(State_roots(s), i)))
+}
+
+fn rootChain(s: State, i: Int, out: Regs, v: Op) -> Regs
+{
+    if Op_code(v) == "var"
+    {
+        versionChain(s, Op_value(v), i, out)
+    }
+    else
+    {
+        if Op_code(v) != "const.Int"
+        {
+            Regs_empty()
+        }
+        else
+        {
+            if Op_value(v) == "0"
+            {
+                Regs_push(out, 0)
+            }
+            else
+            {
+                versionChain(
+                    s,
+                    Op_value(rootOp(s, i - 3)),
+                    i - 3,
+                    Regs_push(out, i - 2)
+                )
+            }
+        }
+    }
+}
+
+fn directStamp(roots: Roots, key: Text, chain: Regs, i: Int, s: State) -> State
+{
+    let at = Regs_get(chain, i);
+    if at == 0
+    {
+        stampConst(s, 0)
+    }
+    else
+    {
+        stampIf(
+            directStamp(
+                roots,
+                key,
+                chain,
+                i + 1,
+                matchedStamp(roots, key, at, s)
+            ),
+            size(s)
+        )
+    }
+}
+
+fn matchedStamp(roots: Roots, key: Text, at: Int, s: State) -> State
+{
+    let have = stampVar(stampVar(s, key), Root_name(Roots_get(roots, at)));
+    stampConst(stampNode(have, size(s), "==Int", "", "Bool"), at)
+}
+
+fn matchingVersion(s: State, key: Text, name: Text, wanted: State) -> State
+{
+    let roots = State_roots(s);
+    let chain = versionChain(s, name, Roots_len(roots), Regs_empty());
+    let cursor = text_concat("mi_", localNumber(size(s)));
+    if Regs_len(chain) > 0
+    {
+        stampRoot(directStamp(roots, key, chain, 0, wanted), cursor)
+    }
+    else
+    {
+        walkStamps(
+            roots,
+            Roots_len(roots),
+            key,
+            stampRoot(stampVar(wanted, name), cursor)
+        )
+    }
+}
+
+fn stampRead(env: Plan, n: Node, item: Node, s: State, get: Bool) -> State
+{
+    let key = text_concat("mq_", localNumber(size(s)));
+    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
+    let wanted = stampRoot(value, key);
+    let roots = State_roots(s);
+    let walked = matchingVersion(s, key, mapName(operand_at(n, 0)), wanted);
+    let cursor = stampCursor(walked);
+    let found = stampNode(
+        stampConst(stampVar(walked, cursor), 0),
+        size(walked),
+        "!=Int",
+        "",
+        "Bool"
+    );
+    singleRoot(
+        env,
+        advance(
+            if get
+            {
+                checkedValue(roots, cursor, found)
+            }
+            else
+            {
+                found
+            },
+            1
+        ),
+        item
+    )
+}
+
+fn stampAssign(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
+{
+    if op == "empty"
+    {
+        stampRoot(advance(stampConst(s, 0), 1), mapName(item))
+    }
+    else
+    {
+        if op == "put" && snapshot(s, operand_at(n, 0))
+        {
+            stampPut(env, n, item, s)
+        }
+        else
+        {
+            if snapshot(s, n)
+            {
+                stampRoot(advance(stampVar(s, mapName(n)), 1), mapName(item))
+            }
+            else
+            {
+                if Node_tag(n) == "if" && snapshot(s, operand_at(n, 1))
+                    && snapshot(s, operand_at(n, 2))
+                {
+                    stampSelect(env, n, item, s)
+                }
+                else
+                {
+                    s
+                }
+            }
+        }
+    }
+}
+
+fn stampStatement(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
+{
+    if (op == "get" || op == "has") && snapshot(s, operand_at(n, 0))
+    {
+        stampRead(env, n, item, s, op == "get")
+    }
+    else
+    {
+        if Node_tag(item) == "let"
+        {
+            stampAssign(env, n, item, s, op)
+        }
+        else
+        {
+            s
+        }
+    }
+}
+
 fn statement(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    let item = operand_at(n, i);
+    let call = operand_at(item, 0);
+    let possible = NamesByOp_len(Records_maps(Plan_records(env))) > 0
+        && (Node_tag(item) == "let" || Node_tag(item) == "body")
+        && !(Node_tag(call) == "call" && shadowed(n, i, Node_value(call)));
+    let next = if possible
+    {
+        stampStatement(env, call, item, s, stampOperation(env, call))
+    }
+    else
+    {
+        s
+    };
+    if size(next) > size(s)
+    {
+        next
+    }
+    else
+    {
+        plainStatement(env, n, i, s)
+    }
+}
+
+fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
     let call = operand_at(item, 0);
