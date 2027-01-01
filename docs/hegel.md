@@ -108,6 +108,12 @@ shrinks to `[0,0,1,0,0]` with seed 42 in all five runtimes. Use
 The [layout gate](../tests/property/direct/layout.sh) rejects an unused
 Int64 leaf and 33 draws, and checks the metadata for 32.
 
+The [native guard tests](../tests/property/direct/domains.sh) restrict
+the first corner to `first.x <= last.x`. The implementation throws on
+out-of-domain calls. All five runners complete 100 trials. Changing the
+guard to `first.x < first.x` must report filtering exhaustion with a
+nonzero exit. It cannot yield a passing test or a counterexample.
+
 These direct adapters still exclude records containing lists, opaque
 handles and arbitrary LawSpec functions.
 

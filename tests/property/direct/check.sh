@@ -68,3 +68,4 @@ replay "$PYTHON" -B python/runner.py
 replay "$rust"
 echo 'Native Python and Rust shrinking and replay passed'
 PYTHON="$PYTHON" bash "$base/tests/property/direct/structured.sh" "$wvl"
+PYTHON="$PYTHON" bash "$base/tests/property/direct/domains.sh" "$wvl"
