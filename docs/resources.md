@@ -7,7 +7,9 @@ four bridge prefixes and selected host imports. Each row gives the surface,
 classification and name, followed by the signature and implementation reference
 where available. Grant rows are additions to the plain environment.
 The compiler also adds a State primitive for resource identity outside
-the seed schema.
+the seed schema. The compiler uses node:module to strip types from
+its generated TypeScript when emitting a JavaScript Hegel project. Binding
+code runs when the user executes the generated project.
 
 Run from the repository with Node and the matching packaged compiler.
 

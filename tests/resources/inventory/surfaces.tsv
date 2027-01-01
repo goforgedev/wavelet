@@ -46,6 +46,7 @@ compiler	node-module	child_process
 compiler	node-module	crypto
 compiler	node-module	fs
 compiler	node-module	http
+compiler	node-module	module
 compiler	node-module	os
 compiler	node-module	path
 core	State	fresh_resource	() -> ResourceId	Symbol()
