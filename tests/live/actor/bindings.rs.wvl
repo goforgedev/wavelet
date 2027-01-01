@@ -1,0 +1,21 @@
+module Bindings
+
+import ReplyAuthority (
+    decision
+)
+
+export
+    bind_action
+
+fn bind_action(
+    live: Bool,
+    event: Int,
+    owner: Bool,
+    key: Bool,
+    dest: Bool,
+    control: Bool,
+    down: Bool
+) -> Int
+{
+    decision(live, event, owner, key, dest, control, down)
+}

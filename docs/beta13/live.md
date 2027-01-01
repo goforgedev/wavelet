@@ -142,3 +142,31 @@ oracle. It checks preview traffic, retained focus, selected rows,
 zero results, history, malformed requests, a closed and reconnected
 socket, delayed delivery and a previous epoch. A new LiveView process
 exercises remount. Recovery from complete host loss is a different test.
+
+## Revocable ownership on OTP
+
+The separate [owner test](../../tests/live/actor/actor_test.erl) keeps the
+actual reply alias at a supervised service. A worker receives only a fresh
+reference for that generation of the endpoint. The
+[adapter](../../tests/live/actor/reply_port.erl) compares the calling
+process, reference, requester token and monitor with the service state.
+It delegates the decision to [Wavelet](../../stdlib/pi/reply.rs.wvl)
+compiled directly into the VM. A successful move replaces the reference
+and the owner monitor in one serialized transition. Retaining a copy of
+the previous reference gives the former owner no further send right.
+Only the original requester can cancel. A successful send, cancellation
+or observed owner exit closes the operation.
+
+Run `bash tests/live/actor/check.sh /path/to/wvl`. Four quantified laws
+check the policy and a changed implementation must fail. The OTP exercise
+moves a channel twice, kills the owner, races completion against
+cancellation 32 times, kills the service and verifies fresh authority
+under [one-for-one supervision](https://www.erlang.org/doc/system/sup_princ.html).
+An interrupted client observes service failure through its monitor. A
+replacement does not silently inherit or replay requests.
+
+The adapter runs with cooperating OTP processes using gen_server calls.
+It assumes the requester and service keep the raw reply alias private.
+This is runtime enforcement in one VM. Static linear typing of exchanged
+names, isolation from untrusted code in that VM, distributed node failure
+and durable cross-host replay need separate work.

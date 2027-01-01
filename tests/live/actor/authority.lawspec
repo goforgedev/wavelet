@@ -1,0 +1,41 @@
+unit live.authority
+
+action of type Bool -> Int32 -> Bool -> Bool -> Bool -> Bool -> Bool -> Int32
+
+law "|A move requires both the owner and its current endpoint| is
+  definition:
+    for all (live :: Bool) (owner :: Bool) (key :: Bool) (dest :: Bool) =>
+      (action live 1 owner key dest true true = 1) = (live and owner and key and
+        dest)
+    end for all
+  end definition
+end law
+
+law "|A retired endpoint never sends| is
+  definition:
+    for all (owner :: Bool) (key :: Bool) =>
+      (action true 2 owner key false false false = 2) = (owner and key) and
+        action false 2 owner key true true true = 0
+    end for all
+  end definition
+end law
+
+law "|Only the requester cancels and only the matching monitor fails| is
+  definition:
+    for all (control :: Bool) (down :: Bool) =>
+      (action true 3 true true true control down = 3) = control and (action true
+        4 true true true control down = 4) = down
+    end for all
+  end definition
+end law
+
+law "|An inactive channel or unknown event stays closed| is
+  definition:
+    for all (n :: Int32) =>
+      action false n true true true true true = 0 and (action true n true true
+        true true true = 0) = (n < 1 or n > 4)
+    end for all
+  end definition
+end law
+
+end unit

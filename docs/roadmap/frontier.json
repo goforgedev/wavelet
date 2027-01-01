@@ -1541,8 +1541,8 @@
       "dynamic"
     ],
     "note": "Pass a fresh reply capability to a second process, require a single owner, and reject use by a retired sender. Test cancellation and supervisor restarts.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/live/actor/check.sh compiles ReplyAuthority into BEAM. The service rotates the grant on transfer, checks both the process and key, and passes four quantified laws with a mutation. One trusted OTP VM.",
+    "done": true
   },
   {
     "group": "Wavelet",
@@ -1552,8 +1552,8 @@
       "protocols"
     ],
     "note": "Check real processes, monitoring and selective receipt on BEAM. Verify failure delivery and a stale alias after cancellation.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/live/ports.erl and tests/live/actor/actor_test.erl exercise selective receive, OTP aliases, monitoring, termination, fresh keys on supervisor restart and 32 send/cancel races.",
+    "done": true
   },
   {
     "group": "Wavelet",
@@ -1569,7 +1569,8 @@
       "actorRuntime",
       "legacyViews",
       "proofTargets",
-      "checkpointFloor"
+      "checkpointFloor",
+      "staticPorts"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -1655,5 +1656,27 @@
     "note": "Support nested receipt and Key inputs, helper returns and local one-use task invocation in the scalar profiles.",
     "done": true,
     "evidence": "tests/resources/portable/check.sh checks strict computed fields, one-use tasks and unsupported product boundaries. General map storage and task arguments remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "staticPorts",
+    "title": "Statically enforce endpoint transfer",
+    "needs": [
+      "protocols",
+      "portableProducts"
+    ],
+    "note": "Connect source-level affine or linear handles to the live actor boundary. Reject local reuse before execution. Keep the live ownership check across suspension, aliases and restarts.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "readClaims",
+    "title": "Checked indexed reads",
+    "needs": [
+      "vectorUpdate"
+    ],
+    "note": "Recognize bounded scalar reads and immediate read after write under equivalent bounds.",
+    "done": true,
+    "evidence": "tests/verify/index_bounds.sh and tests/verify/index_read.sh check equivalence, false guards and stale receipts on a changed result shape."
   }
 ]
