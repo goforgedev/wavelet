@@ -441,6 +441,7 @@ source "$base/resolve.sh"
 source "$base/completion.sh"
 source "$base/worker.sh"
 source "$base/public-worker.sh"
+source "$base/public-handoff.sh"
 for target do
     request_probes
     status_probes
@@ -484,6 +485,7 @@ for target do
     completion_probes
     worker_probes
     public_worker_probes
+    handoff_worker_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

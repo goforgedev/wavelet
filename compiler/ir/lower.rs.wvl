@@ -177,7 +177,8 @@ struct WorkerEntry
     source: Environment,
     function: Node,
     links: NamesByOp,
-    role: Text
+    role: Text,
+    bound: Regs
 }
 
 type Workers = Map<Text,
@@ -7410,12 +7411,15 @@ fn workerInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let count = Args_len(args);
-    (count == 2 || count == 3) && arity(n) >= count + 3
+    count >= 2 && count <= 5 && arity(n) >= count + 3
         && scalarOutput(result_type(sig)) && statefulWorker(sig)
         && Node_tag(operand_at(n, count)) == "result"
         && Node_tag(operand_at(n, count + 1)) == "effect"
         && Node_tag(operand_at(n, arity(n) - 1)) == "body"
-        && (workerSink(r, sig) || workerRelay(r, args, count))
+        && (
+        workerSink(r, sig) || workerRelay(r, args, count)
+            || listenerInputs(r, n, args, count)
+    )
 }
 
 fn statefulWorker(t: Ty) -> Bool
@@ -7424,24 +7428,72 @@ fn statefulWorker(t: Ty) -> Bool
         && Names_get(Ty_needs(t), 0) == "State"
 }
 
+// Captures are immutable scalar or plain product locals. A reusable
+// lease may travel as a product, never a task, owner or collection.
+fn workerCapture(r: Records, t: Ty) -> Bool
+{
+    let fields = productFields(r, t);
+    !Ty_once(t)
+        && (
+        scalarOutput(t)
+            || (
+            (Ty_kind(t) == "name" || receiptType(r, t)) && Names_len(fields) > 0
+                && !contains(fields, "@snapshot", 0)
+        )
+    )
+}
+
+fn workerPrefix(r: Records, args: Args, k: Int) -> Bool
+{
+    k == 0
+        || (
+        workerCapture(r, Args_get(args, k - 1)) && workerPrefix(r, args, k - 1)
+    )
+}
+
 fn workerSink(r: Records, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
-    statefulWorker(sig) && Args_len(args) == 2 && scalarOutput(result_type(sig))
-        && receiptType(r, Args_get(args, 0)) && Ty_once(Args_get(args, 0))
-        && receiptType(r, Args_get(args, 1)) && Ty_once(Args_get(args, 1))
-        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
-        && plainInputs(r, args, 1)
+    let k = Args_len(args) - 2;
+    statefulWorker(sig) && k >= 0 && k <= 3 && scalarOutput(result_type(sig))
+        && receiptType(r, Args_get(args, k)) && Ty_once(Args_get(args, k))
+        && receiptType(r, Args_get(args, k + 1))
+        && Ty_once(Args_get(args, k + 1))
+        && contains(productFields(r, Args_get(args, k)), "@snapshot", 0)
+        && plainInputs(r, args, k + 1) && workerPrefix(r, args, k)
 }
 
 fn workerRelay(r: Records, args: Args, count: Int) -> Bool
 {
     let cb = Args_get(args, count - 1);
-    workerSink(r, cb) && (count == 2 || Ty_name(Args_get(args, 1)) == "Int")
+    count <= 3 && workerSink(r, cb) && Args_len(Ty_args(cb)) == 2
+        && (count == 2 || Ty_name(Args_get(args, 1)) == "Int")
         && transitionSource(
         r,
         Args_get(args, 0),
         Ty_name(result_type(Args_get(Ty_args(cb), 0)))
+    )
+}
+
+fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
+{
+    arity(n) == count + 3 && receiverProducts(r, args, count - 2)
+        && workerPrefix(r, args, count - 2)
+}
+
+fn listenerBody(env: Plan, n: Node, x: Node, count: Int) -> Bool
+{
+    Node_tag(x) == "call" && (arity(x) == 2 || arity(x) == 3)
+        && !shadowed(n, arity(n) - 1, Node_value(x))
+        && workerName(env, Node_value(x), "relay")
+        && sameLocal(operand_at(x, 0), operand_at(n, count - 2))
+        && (arity(x) == 2 || controlValue(operand_at(x, 1)))
+        && workerReference(
+        env,
+        n,
+        arity(n) - 1,
+        operand_at(x, arity(x) - 1),
+        "sink"
     )
 }
 
@@ -7464,7 +7516,7 @@ fn indexWorker(
             Workers_put(
                 Records_workers(r),
                 path,
-                WorkerEntry(source, n, links, role)
+                WorkerEntry(source, n, links, role, Regs_empty())
             )
         )
     }
@@ -7479,7 +7531,7 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     let args = Ty_args(sig);
     if workerSink(Plan_records(env), sig)
     {
-        if workerBody(env, n, x)
+        if workerBody(env, n, x, Args_len(args) - 2)
         {
             "sink"
         }
@@ -7490,11 +7542,11 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     }
     else
     {
-        if Ty_kind(Args_get(args, 0)) == "name"
+        if listenerInputs(Plan_records(env), n, args, Args_len(args))
         {
-            if delegateBody(env, n, x)
+            if listenerBody(env, n, x, Args_len(args))
             {
-                "delegate"
+                "listener"
             }
             else
             {
@@ -7503,13 +7555,27 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
         }
         else
         {
-            if relayBody(env, n, x, Args_len(args))
+            if Ty_kind(Args_get(args, 0)) == "name"
             {
-                "relay"
+                if delegateBody(env, n, x)
+                {
+                    "delegate"
+                }
+                else
+                {
+                    ""
+                }
             }
             else
             {
-                ""
+                if relayBody(env, n, x, Args_len(args))
+                {
+                    "relay"
+                }
+                else
+                {
+                    ""
+                }
             }
         }
     }
@@ -7520,21 +7586,21 @@ fn letExpr(n: Node, i: Int) -> Node
     operand_at(operand_at(n, i), 0)
 }
 
-fn workerBody(env: Plan, n: Node, x: Node) -> Bool
+fn workerBody(env: Plan, n: Node, x: Node, k: Int) -> Bool
 {
-    arity(n) == 7 && Node_tag(operand_at(n, 4)) == "let"
-        && Node_tag(operand_at(n, 5)) == "let"
-        && workerTransfer(env, n, letExpr(n, 4))
-        && registeredArm(env, n, letExpr(n, 5)) && arity(letExpr(n, 5)) == 1
-        && sameLocal(operand_at(letExpr(n, 5), 0), operand_at(n, 4))
+    arity(n) == k + 7 && localBindings(n, k + 4)
+        && workerTransfer(env, n, letExpr(n, k + 4), k)
+        && registeredArm(env, n, letExpr(n, k + 5))
+        && arity(letExpr(n, k + 5)) == 1
+        && sameLocal(operand_at(letExpr(n, k + 5), 0), operand_at(n, k + 4))
         && safeWritePart(env, x) && directArmCall(n, x)
 }
 
-fn workerTransfer(env: Plan, n: Node, x: Node) -> Bool
+fn workerTransfer(env: Plan, n: Node, x: Node, k: Int) -> Bool
 {
     transitionTarget(env, x) && directArmCall(n, x) && arity(x) >= 3
-        && sameLocal(operand_at(x, 0), operand_at(n, 0))
-        && sameLocal(operand_at(x, 1), operand_at(n, 1))
+        && sameLocal(operand_at(x, 0), operand_at(n, k))
+        && sameLocal(operand_at(x, 1), operand_at(n, k + 1))
         && controlValues(env, x, 2)
 }
 
@@ -7637,14 +7703,37 @@ fn workerEntry(env: Plan, x: Node) -> WorkerEntry
     )
 }
 
+fn workerReference(env: Plan, n: Node, i: Int, cb: Node, role: Text) -> Bool
+{
+    let key = Node_value(cb);
+    !shadowed(n, i, key) && workerName(env, key, role)
+        && (
+        (Node_tag(cb) == "var" && arity(cb) == 0)
+            || (
+            Node_tag(cb) == "call" && arity(cb) > 0 && arity(cb) <= 3
+                && workerLocals(n, i, cb, 0)
+        )
+    )
+        && Args_len(Ty_args(Globals_get(World_globals(Plan_world(env)), key)))
+        == arity(cb) + 2
+}
+
+fn workerLocals(n: Node, i: Int, cb: Node, k: Int) -> Bool
+{
+    k == arity(cb)
+        || (
+        Node_tag(operand_at(cb, k)) == "var"
+            && shadowed(n, i, Node_value(operand_at(cb, k)))
+            && workerLocals(n, i, cb, k + 1)
+    )
+}
+
 fn applyWorker(env: Plan, item: Node, n: Node, i: Int, x: Node, s: State) ->
     State
 {
     let cb = operand_at(x, arity(x) - 1);
     let first = operand_at(x, 0);
-    if Node_tag(first) == "var" && Node_tag(cb) == "var"
-        && !shadowed(n, i, Node_value(cb))
-        && workerName(env, Node_value(cb), "sink")
+    if Node_tag(first) == "var" && workerReference(env, n, i, cb, "sink")
         && (arity(x) == 2 || directArmCall(n, operand_at(x, 1)))
     {
         workerStart(env, item, x, s, first, cb)
@@ -7713,7 +7802,7 @@ fn workerFrame(r: Records, w: WorkerEntry, sink: WorkerEntry, args: Step) ->
     };
     let child = lowerPlan(WorkerEntry_source(w), n, r, WorkerEntry_links(w));
     let names = params(child, n, 0, Names_empty());
-    let ps = if role == "sink"
+    let ps = if role == "sink" || role == "listener"
     {
         names
     }
@@ -7759,12 +7848,19 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
         }
         else
         {
-            statement(
-                child,
-                n,
-                arity(n) - 1,
-                transitionBindings(child, n, 4, s)
-            )
+            if role == "listener"
+            {
+                statement(child, n, arity(n) - 1, s)
+            }
+            else
+            {
+                statement(
+                    child,
+                    n,
+                    arity(n) - 1,
+                    transitionBindings(child, n, arity(n) - 3, s)
+                )
+            }
         }
     }
 }
@@ -7808,12 +7904,19 @@ fn workerStart(env: Plan, item: Node, x: Node, s: State, first: Node, cb: Node)
         size(value),
         Regs_empty()
     );
-    let out = workerFrame(
-        Plan_records(env),
-        workerEntry(env, x),
-        workerEntry(env, cb),
-        Step(value, args, Tests_empty())
-    );
+    let out = if arity(cb) == 0
+    {
+        workerFrame(
+            Plan_records(env),
+            workerEntry(env, x),
+            workerEntry(env, cb),
+            Step(value, args, Tests_empty())
+        )
+    }
+    else
+    {
+        capturedFrame(env, x, cb, value, args)
+    };
     let xs = State_roots(out);
     let name = if Node_tag(item) == "let"
     {
@@ -7830,7 +7933,7 @@ fn workerStart(env: Plan, item: Node, x: Node, s: State, first: Node, cb: Node)
     );
     let next = State(
         State_code(out),
-        State_cursor(value) + 2,
+        State_cursor(value) + arity(cb) + 2,
         Roots_set(xs, Roots_len(xs) - 1, last)
     );
     if frameExceeded(next)
@@ -7844,6 +7947,53 @@ fn workerStart(env: Plan, item: Node, x: Node, s: State, first: Node, cb: Node)
     {
         next
     }
+}
+
+// Materialize the owner's arguments before evaluating the capture
+// list. Only root indices survive until the matching sink is entered.
+fn capturedFrame(env: Plan, x: Node, cb: Node, s: State, regs: Regs) -> State
+{
+    let held = holdColumns(s, regs, text_concat(temporary(s), "held_"), 0);
+    let captured = workerValues(env, cb, held);
+    let sink = with_WorkerEntry_bound(
+        workerEntry(env, cb),
+        Step_inputs(captured)
+    );
+    let inputs = latest(
+        Regs_empty(),
+        Roots_len(State_roots(s)),
+        Roots_len(State_roots(held))
+    );
+    workerFrame(
+        Plan_records(env),
+        workerEntry(env, x),
+        sink,
+        workerArguments(Step_state(captured), inputs)
+    )
+}
+
+fn workerValues(env: Plan, cb: Node, s: State) -> Step
+{
+    let values = operands(env, cb, 0, Step(s, Regs_empty(), Tests_empty()));
+    let held = holdColumns(
+        Step_state(values),
+        Step_inputs(values),
+        text_concat(temporary(s), "captured_"),
+        0
+    );
+    let inputs = latest(
+        Regs_empty(),
+        Roots_len(State_roots(s)),
+        Roots_len(State_roots(held))
+    );
+    Step(held, inputs, Tests_empty())
+}
+
+fn workerArguments(s: State, inputs: Regs) -> Step
+{
+    let out = readColumns(s, inputs, 0);
+    let regs = operandsSince(State_code(out), size(s), size(out), Regs_empty());
+    Step(out, regs, Tests_empty())
 }
 
 fn workerExpansion(
@@ -7891,7 +8041,11 @@ fn workerGiven(
     count: Int
 ) -> State
 {
-    let owner = readColumns(given, latest(Regs_empty(), end - count, end), 0);
+    let owner = readColumns(
+        given,
+        latest(WorkerEntry_bound(sink), end - count, end),
+        0
+    );
     let actual = lower_expr(env, operand_at(x, 1), owner);
     let regs = operandsSince(
         State_code(actual),
@@ -7972,8 +8126,134 @@ fn otherStatement(env: Plan, n: Node, i: Int, item: Node, call: Node, s: State)
     }
     else
     {
-        ordinaryStatement(env, n, i, s)
+        if (Node_tag(item) == "body" || Node_tag(item) == "let")
+            && Workers_len(Records_workers(Plan_records(env))) > 0
+            && workerBridge(env, n, i, call)
+        {
+            launchWorker(env, item, call, s)
+        }
+        else
+        {
+            ordinaryStatement(env, n, i, s)
+        }
     }
+}
+
+// A checked listener can forward to one registered worker in tail
+// position. Require the computed-report bridge with its original guard.
+fn workerBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let key = Node_value(x);
+    Node_tag(x) == "call" && arity(x) == 2 && !shadowed(n, i, key)
+        && NamesByOp_has(links, key)
+        && Bridges_has(
+        Records_bridges(Plan_records(env)),
+        NamesByOp_get(links, key)
+    ) && Bridge_offset(forwarding(env, x)) < 0
+        && workerReference(env, n, i, operand_at(x, 1), "listener")
+        && listenerOwner(env, n, i, operand_at(x, 0))
+}
+
+fn listenerOwner(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    (Node_tag(x) == "var" && shadowed(n, i, Node_value(x)))
+        || (
+        transitionTarget(env, x) && directArmCall(n, x)
+            && controlValues(env, x, 0)
+    )
+}
+
+fn launchWorker(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let source = operand_at(x, 0);
+    let cb = operand_at(x, 1);
+    let name = if Node_tag(source) == "var"
+    {
+        Node_value(source)
+    }
+    else
+    {
+        text_concat("flow:incoming_", localNumber(size(s)))
+    };
+    let base = if Node_tag(source) == "var"
+    {
+        advance(s, 1)
+    }
+    else
+    {
+        transitionCallSite(env, source, s, name)
+    };
+    let b = forwarding(env, x);
+    let ms = Records_makers(Plan_records(env));
+    let guard = Makers_get(ms, Bridge_guard(b));
+    let view = Makers_get(ms, Bridge_report(b));
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(cb))
+    );
+    let fields = productFields(Plan_records(env), Args_get(args, arity(cb)));
+    let width = Names_len(fields);
+    let parts = Names_len(
+        productFields(Plan_records(env), Args_get(args, arity(cb) + 1))
+    );
+    if (Node_tag(source) == "var" || size(base) > size(s))
+        && Maker_width(guard) == width
+        && Names_len(Block_params(Maker_block(guard))) == width
+        && Maker_width(view) == parts
+        && Names_len(Block_params(Maker_block(view))) == width
+    {
+        listenerStart(env, item, source, name, fields, guard, view, cb, base)
+    }
+    else
+    {
+        rejectScan(
+            env,
+            item,
+            advance(s, transitionSize(x, 0) - 1),
+            "unsupported listener owner or report"
+        )
+    }
+}
+
+fn listenerStart(
+    env: Plan,
+    item: Node,
+    x: Node,
+    name: Text,
+    fields: Names,
+    guard: Maker,
+    view: Maker,
+    cb: Node,
+    base: State
+) -> State
+{
+    let caps = workerValues(env, cb, base);
+    let start = Step_state(caps);
+    let value = projectLanes(x, Projection(name, 0, 1), fields, 0, start);
+    let args = operandsSince(
+        State_code(value),
+        size(start),
+        size(value),
+        Regs_empty()
+    );
+    let checked = expandMaker(value, guard, args, temporary(value));
+    let end = Roots_len(State_roots(checked));
+    let owner = latest(Regs_empty(), end - Maker_width(guard), end);
+    let report = preparedCall(checked, view, owner, temporary(checked));
+    let last = Roots_len(State_roots(report));
+    let inputs = latest(
+        latest(Step_inputs(caps), end - Maker_width(guard), end),
+        last - Maker_width(view),
+        last
+    );
+    let receiver = workerEntry(env, cb);
+    let result = workerFrame(
+        Plan_records(env),
+        receiver,
+        receiver,
+        workerArguments(report, inputs)
+    );
+    replaceResult(env, item, with_State_cursor(result, State_cursor(start) + 2))
 }
 
 fn directBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
@@ -10576,7 +10856,17 @@ fn checkedReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
     else
     {
-        snapshotReader(env, n, sig, fields)
+        // A stateful callback may be waiting for a producer to be
+        // indexed. Its effect declaration has no expression child.
+        if Names_len(Ty_needs(sig)) == 0
+            && arity(n) == Args_len(Ty_args(sig)) + 2
+        {
+            snapshotReader(env, n, sig, fields)
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
     }
 }
 

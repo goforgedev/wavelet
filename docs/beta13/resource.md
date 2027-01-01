@@ -528,6 +528,24 @@ reuse local names. The successful call prints 7, 1, 41, 42 and returns
 42. Expiration takes a division trap in the worker. A refused submission
 fails the claim precondition before entering that worker.
 
+[Listener handoff](../../tests/resources/portable/public-handoff.rs.wvl)
+passes the output of `submit` directly to `inspectQueue`. A named
+listener captures the current time and expected request ID. It forwards
+them with its own immutable `Dispatch` to the named worker. The worker
+observes the grant, then checks the completion report. Three successive
+calls alternate on-time, expired and on-time completions with different
+request IDs. A separate direct worker receives both an integer and a
+Boolean. A missing grant traps before delivery.
+
+The compiler permits up to three explicitly supplied immutable locals.
+Each must be a scalar Int or Bool, a supported plain product, or a
+reusable receipt without collection snapshots. An expression such as
+`now + 0` must first be assigned to a local on these scalar targets.
+The negative control shows that JS accepts the expression directly.
+The listener receives a guarded report and the owner, then captures
+the report and transfers the owner into the claim. No closure pointer
+or mutable capture enters the target ABI.
+
 A frame that would overflow can contain at most 3,900 additional
 candidate operations before compaction. At a checkpoint the planner
 counts whole scalar copy roots referencing earlier locals of exactly

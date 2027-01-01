@@ -1,0 +1,108 @@
+module PublicHandoff
+
+import ResourcePool (
+    Owner,
+    Task,
+    Dispatch,
+    openQueue,
+    submit,
+    inspectQueue,
+    claimUntil,
+    completeAt,
+    finishQueue
+)
+
+export
+    main,
+    late,
+    refused,
+    direct
+
+fn worker(now: Int, expected: Int, e: Dispatch, owner: Owner, task: Task) -> Int
+    needs { State }
+{
+    let next = completeAt(owner, task, true, now);
+    let d = finishQueue(next);
+    if Dispatch_id(e) == expected && Dispatch_status(e) == "granted"
+        && Dispatch_held(e) == 1 && Dispatch_held(d) == 0
+    {
+        if Dispatch_status(d) == "returned" && !Dispatch_stopped(d)
+        {
+            42
+        }
+        else
+        {
+            if Dispatch_status(d) == "retired" && Dispatch_stopped(d)
+            {
+                -42
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+    else
+    {
+        0
+    }
+}
+
+fn handed(now: Int, expected: Int, owner: Owner, e: Dispatch) -> Int needs {
+    State }
+{
+    claimUntil(owner, 50, worker(now, expected, e))
+}
+
+fn schedule(now: Int, id: Int) -> Int needs { State }
+{
+    let owner = openQueue(7, 1, 2);
+    inspectQueue(submit(owner, id), handed(now, id))
+}
+
+fn main() -> Int needs { State }
+{
+    if schedule(49, 27) == 42 && schedule(50, 28) == -42
+        && schedule(49, 31) == 42 && direct() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn late() -> Int needs { State }
+{
+    schedule(50, 28)
+}
+
+fn refused() -> Int needs { State }
+{
+    schedule(49, 0)
+}
+
+fn scalar(now: Int, expected: Bool, owner: Owner, task: Task) -> Int needs {
+    State }
+{
+    let next = completeAt(owner, task, true, now);
+    let d = finishQueue(next);
+    if Dispatch_stopped(d) == expected && Dispatch_held(d) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn direct() -> Int needs { State }
+{
+    let now = 50;
+    let expected = true;
+    let owner = openQueue(3, 1, 2);
+    let next = submit(owner, 42);
+    claimUntil(next, 50, scalar(now, expected))
+}
