@@ -1,5 +1,10 @@
 module EscapedText
 
+import TextSearch (
+    utf8Width,
+    utf8Byte
+)
+
 export
     hexEncode,
     hexDecode,
@@ -36,67 +41,15 @@ fn octet(byte: Int, hex: Bool) -> Text
     }
 }
 
-fn bytes(n: Int) -> Int
+fn emit(n: Int, i: Int, hex: Bool) -> Text
 {
-    if n < 128
+    if i == utf8Width(n)
     {
-        1
+        ""
     }
     else
     {
-        if n < 2048
-        {
-            2
-        }
-        else
-        {
-            if n < 65536
-            {
-                3
-            }
-            else
-            {
-                4
-            }
-        }
-    }
-}
-
-fn emit(n: Int, width: Int, hex: Bool) -> Text
-{
-    if width == 1
-    {
-        octet(n, hex)
-    }
-    else
-    {
-        text_concat(
-            if width == 2
-            {
-                octet(192 + n / 64, hex)
-            }
-            else
-            {
-                if width == 3
-                {
-                    text_concat(
-                        octet(224 + n / 4096, hex),
-                        octet(128 + n / 64 % 64, hex)
-                    )
-                }
-                else
-                {
-                    text_concat(
-                        text_concat(
-                            octet(240 + n / 262144, hex),
-                            octet(128 + n / 4096 % 64, hex)
-                        ),
-                        octet(128 + n / 64 % 64, hex)
-                    )
-                }
-            },
-            octet(128 + n % 64, hex)
-        )
+        text_concat(octet(utf8Byte(n, i), hex), emit(n, i + 1, hex))
     }
 }
 
@@ -124,7 +77,7 @@ fn escaped(c: Int, hex: Bool, query: Bool) -> Text
         }
         else
         {
-            emit(c, bytes(c), hex)
+            emit(c, 0, hex)
         }
     }
 }
@@ -355,7 +308,7 @@ fn scan(s: Text, hex: Bool, query: Bool, checking: Bool) -> Text
     }
     else
     {
-        stride * bytes(point)
+        stride * utf8Width(point)
     };
     if n == 0
     {

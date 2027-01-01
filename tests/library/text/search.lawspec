@@ -7,6 +7,10 @@ scalarAt of type Text -> Int32 -> Int32
 size of type Text -> Int32
 width of type Text -> Int32
 strip of type Text -> Text
+findOctet of type Text -> Int32 -> Int32
+finalOctet of type Text -> Int32 -> Int32
+findPoint of type Text -> Int32 -> Int32
+hasPoint of type Text -> Int32 -> Bool
 relation of type Text -> Text -> Int32
 
 law "|The UTF-8 boundary map rejects continuation bytes| is
@@ -46,6 +50,24 @@ law "|Compare is antisymmetric and agrees with equality| is
   definition:
     for all (s of type Text) (t of type Text) =>
       relation s t + relation t s = 0 and (relation s t = 0) = (s = t)
+    end for all
+  end definition
+end law
+
+law "|Byte search includes interior positions| is
+  definition:
+    for all (s of type Text) =>
+      findOctet ("🐢" ++ s) 144 = 2 and finalOctet (s ++ "🐢") 162 = width s + 3
+        and findOctet s 256 = -1 and finalOctet s -1 = -1
+    end for all
+  end definition
+end law
+
+law "|Rune search uses scalar coordinates| is
+  definition:
+    for all (s of type Text) (i of type Int32) =>
+      hasPoint s i = (findPoint s i >= 0) and findPoint ("é🐢" ++ s) 128034 = 1
+        and findPoint s 55296 = -1
     end for all
   end definition
 end law

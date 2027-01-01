@@ -1,7 +1,13 @@
 module SearchChecks
 
 import TextSearch (
+    utf8Byte,
+    utf8Width,
     index,
+    indexByte,
+    lastIndexByte,
+    indexRune,
+    containsRune,
     lastIndex,
     byteOffset,
     scalarOffset,
@@ -58,9 +64,21 @@ fn trimming() -> Bool
         && trimSpace("\u200b\ufeff") == "\u200b\ufeff"
 }
 
+fn octets() -> Bool
+{
+    let s = "é🐢🐢";
+    utf8Width(1114111) == 4 && utf8Byte(1114111, 3) == 191
+        && utf8Byte(1114111, 4) == -1 && utf8Byte(55296, 0) == -1
+        && utf8Width(-1) == 0 && indexRune(s, 128034) == 1
+        && containsRune(s, 128034) && !containsRune(s, 1114112)
+        && indexByte(s, 162) == 5 && lastIndexByte(s, 162) == 9
+        && indexByte("ࠀ", 128) == 2 && lastIndexByte("퟿", 191) == 2
+        && indexByte(s, 256) == -1 && lastIndexByte(s, -1) == -1
+}
+
 fn main() -> Int
 {
-    if coordinates() && searching() && trimming()
+    if octets() && coordinates() && searching() && trimming()
     {
         42
     }

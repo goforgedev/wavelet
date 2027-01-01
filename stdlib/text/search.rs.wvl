@@ -3,6 +3,12 @@ module TextSearch
 export
     index,
     lastIndex,
+    indexRune,
+    containsRune,
+    indexByte,
+    lastIndexByte,
+    utf8Width,
+    utf8Byte,
     byteOffset,
     scalarOffset,
     utf8Length,
@@ -425,4 +431,225 @@ fn compare(a: Text, b: Text) -> Int
             }
         }
     }
+}
+
+fn utf8Width(c: Int) -> Int
+{
+    if c < 0 || c > 1114111 || (c >= 55296 && c <= 57343)
+    {
+        0
+    }
+    else
+    {
+        width(c)
+    }
+}
+
+fn utf8Byte(c: Int, i: Int) -> Int
+{
+    let n = utf8Width(c);
+    let after = if i >= 0 && i < n
+    {
+        n - i - 1
+    }
+    else
+    {
+        -1
+    };
+    let shifted = if after == 3
+    {
+        c / 262144
+    }
+    else
+    {
+        if after == 2
+        {
+            c / 4096
+        }
+        else
+        {
+            if after == 1
+            {
+                c / 64
+            }
+            else
+            {
+                c
+            }
+        }
+    };
+    if after < 0
+    {
+        -1
+    }
+    else
+    {
+        if i > 0
+        {
+            128 + shifted % 64
+        }
+        else
+        {
+            if n == 1
+            {
+                c
+            }
+            else
+            {
+                shifted + if n == 2
+                {
+                    192
+                }
+                else
+                {
+                    if n == 3
+                    {
+                        224
+                    }
+                    else
+                    {
+                        240
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn indexRune(s: Text, c: Int) -> Int
+{
+    if utf8Width(c) == 0
+    {
+        -1
+    }
+    else
+    {
+        index(s, char_text(char_of(c)))
+    }
+}
+
+fn containsRune(s: Text, c: Int) -> Bool
+{
+    indexRune(s, c) >= 0
+}
+
+fn within(c: Int, b: Int, i: Int, step: Int) -> Int
+{
+    let octet = utf8Byte(c, i);
+    if octet < 0
+    {
+        -1
+    }
+    else
+    {
+        if octet == b
+        {
+            i
+        }
+        else
+        {
+            within(c, b, i + step, step)
+        }
+    }
+}
+
+fn offset(c: Int, b: Int, reverse: Bool) -> Int
+{
+    if reverse
+    {
+        within(c, b, width(c) - 1, -1)
+    }
+    else
+    {
+        within(c, b, 0, 1)
+    }
+}
+
+// Locate the scalar first so that we measure the matching prefix only once.
+fn byteScalar(s: Text, b: Int, reverse: Bool, start: Int) -> Int
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let a = if reverse
+    {
+        h
+    }
+    else
+    {
+        0
+    };
+    let z = if reverse
+    {
+        n
+    }
+    else
+    {
+        h
+    };
+    let first = if n < 2
+    {
+        -1
+    }
+    else
+    {
+        byteScalar(text_slice(s, a, z), b, reverse, start + a)
+    };
+    if n < 2
+    {
+        if n == 1 && offset(char_code(text_at(s, 0)), b, reverse) >= 0
+        {
+            start
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        if first >= 0
+        {
+            first
+        }
+        else
+        {
+            byteScalar(
+                text_slice(s, h - a, n + h - z),
+                b,
+                reverse,
+                start + h - a
+            )
+        }
+    }
+}
+
+fn findByte(s: Text, b: Int, reverse: Bool) -> Int
+{
+    let i = if b < 0 || b > 255
+    {
+        -1
+    }
+    else
+    {
+        byteScalar(s, b, reverse, 0)
+    };
+    if i < 0
+    {
+        -1
+    }
+    else
+    {
+        byteOffset(s, i) + offset(char_code(text_at(s, i)), b, reverse)
+    }
+}
+
+// Byte positions can fall inside a scalar. Never slice Text with one.
+fn indexByte(s: Text, b: Int) -> Int
+{
+    findByte(s, b, false)
+}
+
+fn lastIndexByte(s: Text, b: Int) -> Int
+{
+    findByte(s, b, true)
 }

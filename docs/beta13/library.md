@@ -32,6 +32,8 @@ byte strings are outside the portable Text interface.
 | --- | --- | --- |
 | [TextSearch](../../stdlib/text/search.rs.wvl) utf8Length, byteOffset, scalarOffset | XGo Len, [Go UTF-8](https://github.com/golang/go/blob/go1.26.5/src/unicode/utf8/utf8.go) | End offsets are valid. Negative, out-of-range and interior-byte offsets return −1. |
 | index, lastIndex, indexAny, lastIndexAny, contains, containsAny | [Go strings search](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L233-L238) | Positions count Unicode scalars. Use byteOffset for the Go result. An empty substring matches both boundaries. An empty set matches nothing. |
+| indexRune, containsRune | [Go rune search](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L306-L382) | The input point must be a Unicode scalar. The result of indexRune counts scalars. |
+| indexByte, lastIndexByte, utf8Width, utf8Byte | [Go byte search](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L240-L268) and [UTF-8](https://github.com/golang/go/blob/go1.26.5/src/unicode/utf8/utf8.go) | Byte search can find continuation bytes. utf8Width returns zero for invalid points. utf8Byte returns −1 for invalid points or byte positions. |
 | compare | [Go Compare](https://github.com/golang/go/blob/go1.26.5/src/strings/compare_test.go#L37-L49) | Returns −1, 0 or 1. Scalar order agrees with UTF-8 lexical order on valid text. |
 | hasPrefix, hasSuffix, trimPrefix, trimSuffix | [Go strings](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | A trim removes at most one matching affix. |
 | trim, trimLeft, trimRight, trimSpace | [Go trim tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L888-L980) | Cutsets contain scalars. trimSpace uses Unicode White_Space and preserves U+200B and U+FEFF. |
@@ -93,12 +95,12 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
-| TextSearch | [5 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [18,158](../../tests/library/oracle/search.go) |
+| TextSearch | [7 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [35,942](../../tests/library/oracle/search.go) |
 | TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [6,672](../../tests/library/oracle/replace.go) |
 | Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
 
-Still open are byte-oriented search, locale and casing, collection methods,
+Still open are locale and casing, collection methods,
 floating-point conversions, quoting and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

@@ -2,6 +2,10 @@ module Bindings
 
 import TextSearch (
     index,
+    indexByte,
+    lastIndexByte,
+    indexRune,
+    containsRune,
     lastIndex,
     byteOffset,
     scalarOffset,
@@ -18,7 +22,11 @@ export
     bind_size,
     bind_width,
     bind_strip,
-    bind_relation
+    bind_relation,
+    bind_findOctet,
+    bind_finalOctet,
+    bind_findPoint,
+    bind_hasPoint
 
 fn bind_locate(s: Text, t: Text) -> Int
 {
@@ -58,4 +66,24 @@ fn bind_strip(s: Text) -> Text
 fn bind_relation(s: Text, t: Text) -> Int
 {
     compare(s, t)
+}
+
+fn bind_findOctet(s: Text, i: Int) -> Int
+{
+    indexByte(s, i)
+}
+
+fn bind_finalOctet(s: Text, i: Int) -> Int
+{
+    lastIndexByte(s, i)
+}
+
+fn bind_findPoint(s: Text, i: Int) -> Int
+{
+    indexRune(s, i)
+}
+
+fn bind_hasPoint(s: Text, i: Int) -> Bool
+{
+    containsRune(s, i)
 }

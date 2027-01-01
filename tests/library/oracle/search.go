@@ -31,6 +31,18 @@ func searchPair(s, t string) {
 }
 func searchInput(s string) {
 	check("utf8Length", len(s), s)
+	for _, r := range []rune{-1, 0, 127, 128, 0xd800, 0xfffd, 0x10ffff, 0x110000, 'a', '🐢', 'ש'} {
+		pos := strings.IndexRune(s, r)
+		if pos >= 0 {
+			pos = utf8.RuneCountInString(s[:pos])
+		}
+		check("indexRune", pos, s, r)
+		check("containsRune", strings.ContainsRune(s, r), s, r)
+	}
+	for _, b := range append([]byte{0, 255, 128, 65}, []byte(s)...) {
+		check("indexByte", strings.IndexByte(s, b), s, b)
+		check("lastIndexByte", strings.LastIndexByte(s, b), s, b)
+	}
 	check("trimSpace", strings.TrimSpace(s), s)
 	boundary := []int{}
 	for i := range s {
@@ -53,6 +65,20 @@ func searchInput(s string) {
 	}
 }
 func search() {
+	for _, r := range []rune{-1, 0, 127, 128, 2047, 2048, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0xffff, 0x10000, 0x10ffff, 0x110000} {
+		width := utf8.RuneLen(r)
+		if width < 0 {
+			width = 0
+		}
+		check("utf8Width", width, r)
+		for i := -1; i <= 4; i++ {
+			expected := -1
+			if i >= 0 && i < width {
+				expected = int(string(r)[i])
+			}
+			check("utf8Byte", expected, r, i)
+		}
+	}
 	fixed := []string{"", "a", "aa", "aaa", "aba", "ba", "banana", "ana", "\x00", "\u0085\u00a0\u3000", "\u200b", "\uffff", "\U0010ffff", "🐢", "🐢λ", "e\u0301", "é", "界🐢界", " \n\r\t"}
 	for _, s := range fixed {
 		searchInput(s)

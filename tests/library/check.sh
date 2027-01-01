@@ -70,4 +70,4 @@ grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 verify path slash SlashPath 's/components(name)/components(clean(name))/' \
     'Filesystem names are checked before cleaning' stdlib/text/search.rs.wvl
 verify encoding escaped EscapedText 's/query \&\& c == 32/query \&\& c == 33/' \
-    'A plus is only a space in query mode'
+    'A plus is only a space in query mode' stdlib/text/search.rs.wvl
