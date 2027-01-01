@@ -394,31 +394,73 @@ fn post(s: Scope, n: Node) -> Term
     }
 }
 
-// The last element of a source vector is the head of the reversed
-// kernel representation. The eliminator's zero case cannot discharge an
-// out-of-range lookup: its scrutinee must have a successor index.
-// Recheck the length clause separately by ascribing that same value
-// to the declared family before using it as the scrutinee.
-fn headOf(xs: Term, at: Term) -> Term
+// In the reversed model, a value stored distance positions from the end
+// is found after distance-1 tail projections. Each projection is an
+// ordinary kernel eliminator. The fallback at nil is unreachable because
+// the scrutinee is required to have index requested + distance.
+fn distance(k: Term) -> Int
 {
-    let motive = lam(atom("Nat"), lam(family(variable(0)), bit()));
-    let step = lam(
-        atom("Nat"),
-        lam(bit(), lam(family(variable(1)), lam(bit(), variable(2))))
-    );
-    six("vecElim", bit(), motive, atom("false"), step, successor(at), xs)
+    if Term_tag(k) == "succ"
+    {
+        1 + distance(get_arg(k, 0))
+    }
+    else
+    {
+        0
+    }
 }
 
-fn withElement(s: Scope, item: Node, expectedBit: Node, xs: Term) -> Derivation
+fn projection(xs: Term, length: Term, left: Int) -> Term
+{
+    let motive = lam(atom("Nat"), lam(family(variable(0)), bit()));
+    let chooseHead = if left == 1
+    {
+        variable(2)
+    }
+    else
+    {
+        projection(variable(1), variable(3), left - 1)
+    };
+    let step = lam(
+        atom("Nat"),
+        lam(bit(), lam(family(variable(1)), lam(bit(), chooseHead)))
+    );
+    six("vecElim", bit(), motive, atom("false"), step, length, xs)
+}
+
+// The source length and index may mention different parameters. A
+// difference of offsets only proposes a proof. Ascribing the same xs to
+// both indices requires the kernel to establish conversion, including
+// equality of their free variables, before it can reduce the projection.
+fn atIndex(xs: Term, length: Term, i: Term, wanted: Term) -> Derivation
+{
+    let gap = distance(length) - distance(i);
+    if gap < 1 || gap > 16
+    {
+        invalid()
+    }
+    else
+    {
+        Derivation(
+            two("refl", bit(), wanted),
+            three("Eq", bit(), projection(xs, plus(i, gap), gap), wanted)
+        )
+    }
+}
+
+fn withElement(
+    s: Scope,
+    item: Node,
+    expectedBit: Node,
+    xs: Term,
+    declared: Term
+) -> Derivation
 {
     let wanted = flag(s, expectedBit);
     if call(s, item, "_get", 2) && Node_tag(arg(item, 0)) == "var"
         && Node_value(arg(item, 0)) == "result"
     {
-        Derivation(
-            two("refl", bit(), wanted),
-            three("Eq", bit(), headOf(xs, expected(s, arg(item, 1))), wanted)
-        )
+        atIndex(xs, declared, expected(s, arg(item, 1)), wanted)
     }
     else
     {
@@ -430,11 +472,7 @@ fn obligation(s: Scope, goal: Node, value: Term) -> Derivation
 {
     if Node_tag(goal) == "and" && count(goal) == 2
     {
-        withLookup(
-            s,
-            arg(goal, 1),
-            ap(lam(post(s, arg(goal, 0)), variable(0)), value)
-        )
+        withLookup(s, arg(goal, 1), post(s, arg(goal, 0)), value)
     }
     else
     {
@@ -442,11 +480,17 @@ fn obligation(s: Scope, goal: Node, value: Term) -> Derivation
     }
 }
 
-fn withLookup(s: Scope, test: Node, xs: Term) -> Derivation
+fn withLookup(s: Scope, test: Node, ty: Term, value: Term) -> Derivation
 {
-    if Node_tag(test) == "==" && count(test) == 2
+    if Node_tag(test) == "==" && count(test) == 2 && Term_tag(ty) == "Vec"
     {
-        withElement(s, arg(test, 0), arg(test, 1), xs)
+        withElement(
+            s,
+            arg(test, 0),
+            arg(test, 1),
+            ap(lam(ty, variable(0)), value),
+            get_arg(ty, 1)
+        )
     }
     else
     {

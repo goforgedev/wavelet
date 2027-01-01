@@ -41,16 +41,16 @@ seven Wavelet source views.
 * Use parameters, `empty`, `push`, vector-valued local bindings and
   conditionals. Pushed bits and conditions are Boolean parameters or
   literals. Both branches must have the same symbolic length. A
-  branch join keeps the last bit only if both branches agree on it.
+  branch join keeps each added value only if both branches agree on it.
 * Lengths normalize to a constant or a parameter's length plus a
   nonnegative literal offset. Accumulated offsets must stay at or
   below 1,000,000,000. This bound applies to offsets, not input lengths.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup equality requires proof that the index is exactly
-  the final position and the expected bit is known there.
+  a pushed position and the expected bit is known there.
 * The checker rejects unsupported operations, including recursive calls,
   even in a dead branch. Arbitrary arithmetic, arbitrary indexing and
-  vector contents before the last push remain outside this fragment.
+  the original input prefix remain outside this fragment.
 
 A postcondition is checked when a function is compiled. The emitted
 program also checks it at runtime. The proof concerns the behavior on
@@ -95,6 +95,14 @@ kernel must establish equality by conversion. A branch over a variable
 can block that reduction even if the ordinary checker proves the same
 result in both arms.
 
+The `keepFirst` example appends two independent bits and retrieves the
+first. For an index `i` with `d` elements from that position to the end,
+the elaborator tries `d` nested vector eliminators. The kernel must
+check the original result at both the declared length and `i + d`.
+This fails if `i` measures an unrelated vector, even when the constant
+offsets fit. Replay supports distances from one through sixteen and
+remains subject to the kernel budget.
+
 `certify` allows 500,000 kernel steps. `recheck` takes a fresh source
 buffer and a budget for structural comparison and kernel checking.
 Parsing and elaboration are outside the meter. Use trusted input with
@@ -115,7 +123,7 @@ informed the design. The examples above are written in Wavelet.
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | Symbolic equality with the last valid index discharges the demonstrated read. There is no general source type carrying an arbitrary bound. |
-| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A last-element equality is checked with the length, including an independent kernel proof by vector elimination. Earlier elements and arbitrary updates still need proofs. |
+| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. Unknown input elements and arbitrary updates still need proofs. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
 | Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |

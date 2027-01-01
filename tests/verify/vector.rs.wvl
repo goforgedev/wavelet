@@ -4,7 +4,8 @@ export
     main,
     extend,
     checkedPush,
-    pair
+    pair,
+    keepFirst
 
 type Bits = Vec<Bool>
 
@@ -25,6 +26,17 @@ fn checkedPush(xs: Bits, bit: Bool) -> Bits
     }
 {
     Bits_push(xs, bit)
+}
+
+fn keepFirst(xs: Bits, first: Bool, second: Bool) -> Bits
+    proves
+    {
+        Bits_len(result) == Bits_len(xs) + 2
+            && Bits_get(result, Bits_len(xs)) == first
+    }
+{
+    let written = Bits_push(xs, first);
+    Bits_push(written, second)
 }
 
 fn pair(xs: Bits, bit: Bool) -> Bits

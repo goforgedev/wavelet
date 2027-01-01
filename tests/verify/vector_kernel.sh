@@ -18,6 +18,10 @@ check() {
     test "$answer" = "$1" || { echo "expected $1, got $answer" >&2; exit 1; }
 }
 check 42 < "$src"
+sed '/fn keepFirst/,/^}/s/Bits_push(xs, first)/Bits_push(xs, second)/' "$src" | check 1
+sed '/fn keepFirst/,/^}/s/Bits_get(result, Bits_len(xs))/Bits_get(result, Bits_len(xs)+1)/' "$src" | check 1
+sed '/fn keepFirst/,/^}/s/Bits_get(result, Bits_len(xs))/Bits_get(result, 0)/' "$src" | check 1
+sed '/fn keepFirst/,/^}/s/Bits_len(xs) + 2/Bits_len(xs) + 3/;s/Bits_push(written, second)/Bits_push(Bits_push(written,second),true)/' "$src" | check 42
 sed '/fn checkedPush/,/^}/s/Bits_len(xs) + 1/Bits_len(xs) + 2/' "$src" | check 1
 sed 's/Bits_get(result, Bits_len(xs))/Bits_get(result, Bits_len(xs) + 1)/' "$src" | check 1
 sed '/fn checkedPush/,/^}/s/Bits_push(xs, bit)/Bits_push(xs, false)/' "$src" | check 1

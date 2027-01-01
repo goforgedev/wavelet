@@ -24,12 +24,13 @@ export
 // No successful sample or unsupported term counts as a proof.
 type Values = Map<Text,
     Int>
+type Writes = Vec<Text>
 
 struct Index
 {
     base: Text,
     step: Int,
-    last: Text
+    writes: Writes
 }
 
 type Indices = Map<Text,
@@ -771,7 +772,7 @@ fn finish(c: Context, site: Node, answer: Verdict) -> Context
 // a user function with a matching spelling carries no such evidence.
 fn noIndex() -> Index
 {
-    Index("", -1, "")
+    Index("", -1, Writes_empty())
 }
 
 fn sameIndex(a: Index, b: Index) -> Bool
@@ -788,7 +789,7 @@ fn successor(a: Index, k: Int) -> Index
     }
     else
     {
-        Index(Index_base(a), Index_step(a) + k, "")
+        Index(Index_base(a), Index_step(a) + k, Writes_empty())
     }
 }
 
@@ -806,8 +807,8 @@ fn atomValue(v: Vector, n: Node) -> Bool
         || (k == "literal" && literal(x))
 }
 
-// Keep a symbolic witness only for a known final element. A branch
-// join forgets the value if the two paths cannot establish the same bit.
+// Store the added suffix only. No information about the unknown input
+// prefix is assumed. An empty witness is a slot with no known value.
 fn bitName(n: Node) -> Text
 {
     let x = Node_value(n);
@@ -828,20 +829,48 @@ fn bitName(n: Node) -> Text
     }
 }
 
+fn common(a: Writes, b: Writes, i: Int, out: Writes) -> Writes
+{
+    if i == Writes_len(a)
+    {
+        out
+    }
+    else
+    {
+        common(
+            a,
+            b,
+            i + 1,
+            Writes_push(
+                out,
+                if Writes_get(a, i) == Writes_get(b, i)
+                {
+                    Writes_get(a, i)
+                }
+                else
+                {
+                    ""
+                }
+            )
+        )
+    }
+}
+
+fn pushed(xs: Index, value: Text) -> Index
+{
+    with_Index_writes(successor(xs, 1), Writes_push(Index_writes(xs), value))
+}
+
 fn conditional(v: Vector, n: Node) -> Index
 {
     let a = lengthOf(v, operand(n, 1));
     let b = lengthOf(v, operand(n, 2));
     if atomValue(v, operand(n, 0)) && sameIndex(a, b)
     {
-        if Index_last(a) == Index_last(b)
-        {
-            a
-        }
-        else
-        {
-            with_Index_last(a, "")
-        }
+        with_Index_writes(
+            a,
+            common(Index_writes(a), Index_writes(b), 0, Writes_empty())
+        )
     }
     else
     {
@@ -860,16 +889,13 @@ fn lengthOf(v: Vector, n: Node) -> Index
     {
         if generatedOp(v, n, "_empty", 0)
         {
-            Index("", 0, "")
+            Index("", 0, Writes_empty())
         }
         else
         {
             if generatedOp(v, n, "_push", 2) && atomValue(v, operand(n, 1))
             {
-                with_Index_last(
-                    successor(lengthOf(v, operand(n, 0)), 1),
-                    bitName(operand(n, 1))
-                )
+                pushed(lengthOf(v, operand(n, 0)), bitName(operand(n, 1)))
             }
             else
             {
@@ -896,7 +922,7 @@ fn expectedIndex(v: Vector, n: Node) -> Index
     {
         if Node_tag(n) == "literal"
         {
-            successor(Index("", 0, ""), number(Node_value(n)))
+            successor(Index("", 0, Writes_empty()), number(Node_value(n)))
         }
         else
         {
@@ -926,13 +952,14 @@ fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
     }
     else
     {
-        if !sameIndex(xs, successor(i, 1))
+        if Index_base(i) != Index_base(xs)
+            || Index_step(i) >= Writes_len(Index_writes(xs))
         {
-            Verdict(false, "vector proof needs the final in-bounds index")
+            Verdict(false, "vector proof needs an in-bounds suffix index")
         }
         else
         {
-            if Index_last(xs) == bitName(want)
+            if Writes_get(Index_writes(xs), Index_step(i)) == bitName(want)
             {
                 Verdict(true, "")
             }
@@ -1096,7 +1123,7 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
 {
     if k == Vector_name(v)
     {
-        vectorParams(row(v, x, Index(x, 0, "")), n, i + 1, last)
+        vectorParams(row(v, x, Index(x, 0, Writes_empty())), n, i + 1, last)
     }
     else
     {
