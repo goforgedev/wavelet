@@ -1,0 +1,41 @@
+unit transfer.identity
+
+resolve of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->
+  Int64
+
+law "|Only a fresh valid request advances a stream| is
+  definition:
+    for all (token of type Int64) (stream of type Int64) (amount of type Int64)
+        (head of type Int64) =>
+      (resolve token stream amount head 0 0 0 > head and head >= 0) = (token > 0
+        and stream > 0 and amount > 0 and head >= 0 and head <
+        9223372036854775807)
+    end for all
+  end definition
+  expect resolve token stream amount head 0 0 0 = slot
+  in table (token, stream, amount, head, slot):
+    row 1, 1, 1, 0, 1
+    row 1, 1, 1, 5, 6
+    row 1, 1, 1, 9223372036854775806, 9223372036854775807
+    row 1, 1, 1, 9223372036854775807, 0
+    row 1, 1, 1, -1, 0
+    row 0, 1, 1, 5, 0
+  end table
+end law
+
+law "|A saved token cannot move to a different payload or stream| is
+  definition:
+    for all (n of type UInt16) (p of type UInt16) =>
+      let i = prelude.Int64 n + 1 in
+        let amount = prelude.Int64 p + 1 in
+          resolve 1 2 amount (i + 5) 2 amount i = i and resolve 1 2 amount i 1
+            amount i = 0 and resolve 1 2 amount i 2 (amount + 1) i = 0 and
+            resolve 1 2 amount (i - 1) 2 amount i = 0 and resolve 1 2 amount i 2
+            amount 0 = 0 and resolve 1 2 amount i 0 0 i = 0
+        end let
+      end let
+    end for all
+  end definition
+end law
+
+end unit

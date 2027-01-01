@@ -458,8 +458,9 @@
     "needs": [
       "senderRestart"
     ],
-    "note": "Make upstream producers persist request identity across their own crashes. Prove admission invariants separately from downstream delivery.",
-    "done": false
+    "note": "The producer journal retains business tokens and immutable sequence IDs across crashes, conflicts, sender restarts and cleanup. Three new crash barriers and eight additional Z3 checks cover resolution and admission. The input token must survive independently.",
+    "done": true,
+    "evidence": "tests/resources/outbox/README.md"
   },
   {
     "group": "Wavelet",
@@ -1391,5 +1392,15 @@
     "done": false,
     "evidence": "",
     "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "producerReplay",
+    "title": "Recover unsent upstream requests",
+    "needs": [
+      "senderIdentity"
+    ],
+    "note": "Resume committed reservations without a caller retry. Test interrupted submission, explicit refusal, retained identity and fair progress of other streams.",
+    "done": false
   }
 ]

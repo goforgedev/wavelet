@@ -1,0 +1,13 @@
+module Bindings
+
+import RequestIdentity (
+    resolveRequest
+)
+
+export
+    bind_resolve
+
+fn bind_resolve(t: Int, s: Int, a: Int, h: Int, p: Int, v: Int, i: Int) -> Int
+{
+    resolveRequest(t, s, a, h, p, v, i)
+}

@@ -48,3 +48,29 @@ rejectWriter 's/let held = consume(lock);/let held = true;/' \
     'unconsumed linear values'
 rejectWriter 's/let held = consume(lock);/let held = consume(lock); let extra = consume(lock);/' \
     'duplicate linear use'
+
+"$wvl" format --check "$res/request_identity.rs.wvl" "$res/producer.rs.wvl"
+"$wvl" spec fmt --check "$d/identity.lawspec"
+identity() {
+    "$wvl" spec test "$d/identity.lawspec" --bindings "$d/identity.rs.wvl" \
+        --bindings "$1" "${@:2}"
+}
+identity "$res/request_identity.rs.wvl" --engine standalone --seed 42 --count 512
+identity "$res/request_identity.rs.wvl" --target browser --seed 7331 --count 64
+sed 's/savedStream == stream/savedStream > 0/' "$res/request_identity.rs.wvl" \
+    > "$tmp/wrong.rs.wvl"
+if identity "$tmp/wrong.rs.wvl" --engine standalone >"$tmp/log" 2>&1; then
+    echo 'accepted a request on a different stream' >&2
+    exit 1
+fi
+grep -F 'failed law A saved token' "$tmp/log"
+# A port that commits the head on failed insertion must be caught by
+# the end-to-end journal test, independent of the pure rule checks.
+sed 's/finish(writer, false, 0)/finish(writer, true, 0)/' \
+    "$res/producer.rs.wvl" > "$tmp/leak.rs.wvl"
+if bash "$d/sites.sh" "$wvl" "$d/session.rs.wvl" "$tmp/leak.rs.wvl" \
+    > "$tmp/log" 2>&1; then
+    echo 'accepted a committed head with no request' >&2
+    exit 1
+fi
+grep -F 'producer head must match the durable row' "$tmp/log"

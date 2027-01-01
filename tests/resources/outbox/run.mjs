@@ -1,3 +1,4 @@
+import {producerChecks, restoredRequest} from './producer-check.mjs'
 import assert from 'node:assert/strict'
 import {fork} from 'node:child_process'
 import {once} from 'node:events'
@@ -14,7 +15,7 @@ const pending = () => rows(sender,
   'SELECT stream,id,amount FROM jobs WHERE done=0 ORDER BY stream,id')
 
 function site(name, generation = 0, point = '-') {
-  const proc = fork('./site.mjs', [name, point, String(generation)], {
+  const proc = fork(name === 'producer' ? './producer-site.mjs' : './site.mjs', [name, point, String(generation)], {
     serialization: 'advanced'
   })
   const joined = once(proc, 'close')
@@ -25,7 +26,7 @@ function site(name, generation = 0, point = '-') {
       const [value] = await Promise.race([reply, joined.then(() => {
         throw Error(name + ' exited before reply')
       })])
-      return value
+      return name === 'producer' && typeof value === 'object' ? value.slot : value
     },
     async kill() {
       proc.kill('SIGKILL')
@@ -73,7 +74,7 @@ try {
     CREATE TABLE effects(stream INTEGER,id INTEGER,amount INTEGER) STRICT;`)
 
   const old = site('sender', 1)
-  const first = [1n, 1n, 10n]
+  const first = await producerChecks(site)
   for (const args of [[1n,2n,10n],[1n,1n,0n],[3n,1n,1n],[1n,1n,151n]]) {
     assert.equal(await old.send('admit', ...args), 'refused')
   }
@@ -108,7 +109,7 @@ try {
   assert.equal(await old.send('admit', ...conflict), 'refused')
   await lostAdmission.kill()
   const competitor = site('sender', 1)
-  assert.equal(await competitor.send('admit', ...first), 'existing')
+  assert.equal(await competitor.send('admit', ...await restoredRequest(site)), 'existing')
   assert.equal(await competitor.send('admit', ...conflict), 'refused')
   const secondJob = [1n,2n,20n]
   const race = await Promise.all([old,competitor].map(
@@ -224,7 +225,9 @@ try {
   await lost.kill()
   assert.equal(await dest.send('collect', ...firstCut), 'obsolete')
   assert.equal(await dest.send('collect', ...cut), 'obsolete')
-  for (const payload of [request,second,third,fourth]) {
+  const recovered = await restoredRequest(site)
+  assert.deepEqual(recovered, request)
+  for (const payload of [recovered,second,third,fourth]) {
     await deliver(dest, payload, 'refused')
   }
   assert.deepEqual(effects(), [[1,1,10],[1,2,20],[1,3,30],[1,4,40],[2,1,10]])
@@ -247,7 +250,9 @@ try {
   const fresh = site('sender', 4)
   const rival = site('sender', 4)
   const restored = site('receiver')
-  for (const payload of [request,second,third,fourth]) {
+  const reloadedIntent = await restoredRequest(site)
+  assert.deepEqual(reloadedIntent, request)
+  for (const payload of [reloadedIntent,second,third,fourth]) {
     const [s, i, a] = payload
     assert.equal(await fresh.send('admit', ...payload), 'refused',
       'collected admission must stay refused')

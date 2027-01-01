@@ -7,6 +7,33 @@ bash tests/resources/outbox/check.sh "$WVL"
 bash tests/resources/restart/proof.sh "$WVL"
 ```
 
+## Assigning a request identity
+
+The [producer](../../../stdlib/resources/producer.rs.wvl) accepts a
+stable business token from an upstream event log. It opens a separate
+SQLite writer and reads a generation, the per-stream head, and the
+previous request under that token. The [resolution rule](../../../stdlib/resources/request_identity.rs.wvl)
+chooses a new ID only for an absent token. It preserves the old ID for
+an exact retry and refuses a changed stream or amount. Producer epochs
+fence writers and never appear in the request key.
+
+Positive results can be sent to admission. A busy writer returns -1,
+and a refused request returns zero. A fatal store failure aborts the
+caller. Retry using the same token. A host must implement the fixed
+[ProducerStore port](producer.rs.wvl) with atomic commit, unique token
+and stream/sequence constraints, and immutable rows. The test adapter
+retains rows indefinitely. Lost source tokens, producer journal loss,
+unfunded reservations that stall later admissions and automatic replay
+of unsent rows need separate handling.
+
+[Tests](producer-check.mjs) kill a producer after assigning a sequence,
+after insertion and after commit but before reply. Two independent
+writers also race. A replacement producer recovers the first key after
+the sender commits and again after both downstream stores retire it.
+The fixture tests a conflict, identical amounts on distinct requests,
+a refused insert, a stale generation and signed ID exhaustion. A
+deliberate commit on failed insertion must break the integration test.
+
 ## Admitting work
 
 The sender starts with two funded accounts and no jobs. The
@@ -98,8 +125,12 @@ a collected retry falsely reported as live.
 The delivery proof checks six scalar claims against the generated web functions
 and rejects three changed policies. It assumes an exact key lookup,
 positive payloads and atomic effect and receipt writes. The original
-receipt proof covers the shared prefix check. The proofs do not cover the
-new admission policy, SQLite, IPC or process scheduling.
+receipt proof covers the shared prefix check. Eight further checks cover
+producer resolution and admission, including the balance after debit,
+a second attempt after commit, and retirement. Each proof checks that
+its premises are satisfiable before searching for a counterexample.
+These scalar proofs assume a consistent snapshot. SQLite, IPC and
+process scheduling are tested separately.
 
 The caller must not issue the same business request under a different
 key. This fixture trusts the route to send only committed immutable jobs

@@ -1,0 +1,104 @@
+module RequestProducer
+
+import ProducerStore (
+    beginProducer,
+    finishProducer,
+    producerEpoch,
+    producerHead,
+    storedStream,
+    storedAmount,
+    storedId,
+    advanceProducer,
+    recordRequest
+)
+import RequestIdentity (
+    resolveRequest
+)
+import ReceiptWindow (
+    currentGeneration
+)
+
+export
+    reserveRequest
+
+type ProducerWriter = linear Bool
+
+fn checked(ok: Bool, slot: Int) -> Int
+    requires
+    {
+        ok
+    }
+{
+    slot
+}
+
+fn finish(writer: ProducerWriter, save: Bool, slot: Int) -> Int needs { State }
+{
+    let held = consume(writer);
+    checked(held && finishProducer(save), slot)
+}
+
+fn issue(writer: ProducerWriter, token: Int, stream: Int, amount: Int) -> Int
+    needs { State }
+{
+    let head = producerHead(stream);
+    let old = storedId(token);
+    let slot = resolveRequest(
+        token,
+        stream,
+        amount,
+        head,
+        storedStream(token),
+        storedAmount(token),
+        old
+    );
+    if slot == 0 || old > 0
+    {
+        finish(writer, false, slot)
+    }
+    else
+    {
+        if advanceProducer(stream, head, slot)
+            && recordRequest(token, stream, amount, slot)
+        {
+            finish(writer, true, slot)
+        }
+        else
+        {
+            finish(writer, false, 0)
+        }
+    }
+}
+
+fn locked(
+    writer: ProducerWriter,
+    generation: Int,
+    token: Int,
+    stream: Int,
+    amount: Int
+) -> Int needs { State }
+{
+    if currentGeneration(generation, producerEpoch())
+    {
+        issue(writer, token, stream, amount)
+    }
+    else
+    {
+        finish(writer, false, 0)
+    }
+}
+
+// A positive result is safe to forward. Zero means refusal. A negative
+// result means the writer was busy and the same request may be retried.
+fn reserveRequest(generation: Int, token: Int, stream: Int, amount: Int) -> Int
+    needs { State }
+{
+    if beginProducer()
+    {
+        locked(linear(true), generation, token, stream, amount)
+    }
+    else
+    {
+        -1
+    }
+}

@@ -9,20 +9,20 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 command -v z3 >/dev/null
 cp "$d/proof.cjs" "$tmp"
-cp stdlib/resources/{receipts,receipt_search,outbox}.rs.wvl "$tmp/"
+cp stdlib/resources/{receipts,receipt_search,outbox,outbox_admission,request_identity}.rs.wvl "$tmp/"
 cd "$tmp"
 npm install --ignore-scripts --prefix "$tmp" --no-save --no-fund --no-audit acorn@8.15.0
 compile() {
     rm -f "$tmp/search.mjs"
-    "$wvl" web ReceiptSearch "$1" "$2" -o search.mjs
+    "$wvl" web ReceiptSearch "$1" "$2" "${3:-outbox.rs.wvl}" \
+        "${4:-outbox_admission.rs.wvl}" "${5:-request_identity.rs.wvl}" -o search.mjs
 }
 compile receipts.rs.wvl receipt_search.rs.wvl
-"$wvl" web Outbox outbox.rs.wvl -o delivery.mjs
-node proof.cjs search.mjs delivery.mjs
+node proof.cjs search.mjs
 reject() {
     sed "$1" receipt_search.rs.wvl > mutant.rs.wvl
     compile receipts.rs.wvl mutant.rs.wvl
-    if node proof.cjs search.mjs delivery.mjs > log 2>&1; then exit 1; fi
+    if node proof.cjs search.mjs > log 2>&1; then exit 1; fi
     grep -F "Error: counterexample: $2" log || { cat log; exit 1; }
 }
 reject 's/high - (high - low) \/ 2/(high + low) \/ 2/' 'search singleton'
@@ -31,23 +31,41 @@ reject 's/search(base, probe, high/search(base, low, high/' 'search advances'
 reject 's/probe - 1/probe/' 'search retreats'
 sed 's/capacity > top - base/capacity > top/' receipts.rs.wvl > mutant.rs.wvl
 compile mutant.rs.wvl receipt_search.rs.wvl
-if node proof.cjs search.mjs delivery.mjs >log 2>&1; then exit 1; fi
+if node proof.cjs search.mjs >log 2>&1; then exit 1; fi
 grep -F 'Error: counterexample: saturating receipt limit' log
 compile receipts.rs.wvl receipt_search.rs.wvl
 mutateDelivery() {
-    rm -f altered.mjs
     sed "$1" outbox.rs.wvl > altered.rs.wvl
-    "$wvl" web Outbox altered.rs.wvl -o altered.mjs
-    if node proof.cjs search.mjs altered.mjs >log 2>&1; then exit 1; fi
+    compile receipts.rs.wvl receipt_search.rs.wvl altered.rs.wvl
+    if node proof.cjs search.mjs >log 2>&1; then exit 1; fi
     grep -F "Error: counterexample: $2" log || { cat log; exit 1; }
 }
 mutateDelivery 's/id > retired/id >= retired/' 'apply only'
 mutateDelivery 's/prior == amount/prior > 0/' 'replay requires'
 mutateDelivery 's/stream == confirmedStream/stream == stream/' 'match the stream'
-echo 'Receipt search and outbox counterexample controls passed'
+rejectAdmission() {
+    sed "$1" outbox_admission.rs.wvl > changed.rs.wvl
+    compile receipts.rs.wvl receipt_search.rs.wvl outbox.rs.wvl changed.rs.wvl
+    if node proof.cjs search.mjs >log 2>&1; then exit 1; fi
+    grep -F "counterexample: $2" log || { cat log; exit 1; }
+}
+rejectAdmission 's/head == 1/head >= 1/' 'admission equivalence'
+rejectAdmission 's/amount <= balance/amount > 0/' 'admission equivalence'
+rejectAdmission 's/id <= head/id <= id/' 'retry equivalence'
+rejectRequest() {
+    sed "$1" request_identity.rs.wvl > changed.rs.wvl
+    compile receipts.rs.wvl receipt_search.rs.wvl outbox.rs.wvl \
+        outbox_admission.rs.wvl changed.rs.wvl
+    if node proof.cjs search.mjs >log 2>&1; then exit 1; fi
+    grep -F "counterexample: producer decision" log || { cat log; exit 1; }
+}
+rejectRequest 's/savedStream == stream/savedStream > 0/'
+rejectRequest 's/head < 922337/head <= 922337/'
+compile receipts.rs.wvl receipt_search.rs.wvl
+echo 'Receipt search, producer, admission and outbox controls passed'
 # Absence of a solver result can never count as evidence.
 printf '#!/bin/sh\ncat >/dev/null\nprintf "sat\\nunknown\\n"\n' > z3
 chmod +x z3
-if PATH="$tmp:$PATH" node proof.cjs search.mjs delivery.mjs > log 2>&1; then exit 1; fi
+if PATH="$tmp:$PATH" node proof.cjs search.mjs > log 2>&1; then exit 1; fi
 grep -q 'inconsistent or unknown' log
 echo 'Unknown solver response rejected'

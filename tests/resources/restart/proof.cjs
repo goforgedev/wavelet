@@ -15,7 +15,7 @@ const eq = (a,b) => term('=',a,b)
 const defs = new Map()
 function nameOf(e) {
   assert(e.type === 'MemberExpression' && e.computed && e.object.name === 'M')
-  const [,key] = /^(?:ReceiptSearch|ReceiptWindow|Outbox)\.(\w+)$/.exec(e.property.value)
+  const [,key] = /^(?:ReceiptSearch|ReceiptWindow|Outbox|RequestIdentity|OutboxAdmission)\.(\w+)$/.exec(e.property.value)
   return key
 }
 const trees = process.argv.slice(2).map(file => parse(readFileSync(file, 'utf8'),
@@ -29,7 +29,7 @@ for (const {expression:e} of trees.flatMap(tree => tree.body)) {
     fn.type === 'ArrowFunctionExpression' && !fn.async)
   defs.set(k, fn)
 }
-assert.equal(defs.size, 10)
+assert.equal(defs.size, 13)
 let checks, calls, reads, root
 function requireOn(path, predicate) {
   checks.push(term('=>', path, predicate))
@@ -132,7 +132,7 @@ function invoke(key,args,path='true',depth=0) {
 }
 
 const vars = ['base','id','size','prior','count','lo','hi','last','short',
-  'stream','amount','remote','key','payload']
+  'stream','amount','remote','key','payload','generation','active','head','balance']
 const limit = '(ite (> (+ base size) ' + top + ') ' + top + ' (+ base size))'
 const header = ['(set-logic QF_LIA)','(set-option :timeout 5000)',
   ...vars.map(v => '(declare-const '+v+' Int)\n(assert '+range(v)+')')].join('\n')
@@ -196,3 +196,35 @@ prove('a retired effect cannot apply after deletion','mayApply',op,
 prove('a conflicting retry cannot apply or replay','mayApply',op,
   and(eligible,'(> prior 0)','(distinct prior amount)'),
   x => and(term('not',x),term('not',invoke('mayReplay',op))))
+
+// These obligations concern the compiled scalar decisions. They assume a
+// consistent snapshot, a unique row per token and atomic publication.
+const fresh = and('(> key 0)','(> stream 0)','(> amount 0)','(>= head 0)',
+  '(= prior 0)','(= remote 0)','(= payload 0)',term('<','head',top))
+const same = '(and (> key 0) (> stream 0) (> amount 0) (= remote stream) (= payload amount) (<= 1 prior head))'
+const lookup = ['key','stream','amount','head','remote','payload','prior']
+prove('producer decision','resolveRequest',lookup,'true',
+  x => eq(x,term('ite',fresh,'(+ head 1)',term('ite',same,'prior','0'))))
+prove('producer retry after allocation retains the sequence','resolveRequest',
+  lookup, fresh, x => and(term('>',x,'head'),
+    eq(x,invoke('resolveRequest',['key','stream','amount',x,'stream','amount',x]))))
+prove('producer refuses a changed token payload','resolveRequest',lookup,
+  '(and (> prior 0) (or (distinct remote stream) (distinct payload amount)))',
+  x => eq(x,'0'))
+
+const admission = ['generation','active','stream','id','amount','base','head','prior']
+const debiting = [...admission,'balance']
+const funded = '(and (> generation 0) (= generation active) (> stream 0) (<= 0 base head) (= id (+ head 1)) (= prior 0) (<= 1 amount balance))'
+const existing = '(and (> generation 0) (= generation active) (> stream 0) (< base id) (<= id head) (>= base 0) (> amount 0) (= prior amount))'
+prove('admission equivalence','mayAdmit',debiting,'true',x => eq(x,funded))
+prove('retry equivalence','mayResume',admission,'true',x => eq(x,existing))
+prove('debit preserves a representable nonnegative balance','mayAdmit',
+  debiting, funded, x => and(x,range('(- balance amount)'),
+    '(<= 0 (- balance amount))','(< (- balance amount) balance)'))
+const afterDebit = ['generation','active','stream','id','amount','base','id','amount']
+prove('after debit the same request can only resume','mayAdmit',debiting,
+  funded,x => and(x,invoke('mayResume',afterDebit),
+    term('not',invoke('mayAdmit',[...afterDebit,'(- balance amount)']))))
+prove('retirement cannot resurrect a debit','mayAdmit',debiting,
+  '(and (>= base 0) (<= 1 id base head))',
+  x => and(term('not',x),term('not',invoke('mayResume',admission))))

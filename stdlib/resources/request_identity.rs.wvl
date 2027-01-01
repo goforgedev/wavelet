@@ -1,0 +1,43 @@
+module RequestIdentity
+
+export
+    resolveRequest
+
+// Call under an exclusive producer transaction. The durable lookup uses
+// only the business token, not the current process or delivery sequence.
+// Return zero for a conflict or an exhausted stream. Never wrap an ID.
+fn resolveRequest(
+    token: Int,
+    stream: Int,
+    amount: Int,
+    head: Int,
+    savedStream: Int,
+    savedAmount: Int,
+    savedId: Int
+) -> Int
+{
+    if token > 0 && stream > 0 && amount > 0 && head >= 0
+    {
+        if savedId == 0 && savedAmount == 0 && savedStream == 0
+            && head < 9223372036854775807
+        {
+            head + 1
+        }
+        else
+        {
+            if savedId > 0 && savedId <= head && savedStream == stream
+                && savedAmount == amount
+            {
+                savedId
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+    else
+    {
+        0
+    }
+}

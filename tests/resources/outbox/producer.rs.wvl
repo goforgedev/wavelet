@@ -1,0 +1,12 @@
+foreign ProducerStore "outbox-fixture/producer-store.mjs"
+{
+    fn beginProducer() -> Bool
+    fn finishProducer(Bool) -> Bool
+    fn producerEpoch() -> Int
+    fn producerHead(Int) -> Int
+    fn storedStream(Int) -> Int
+    fn storedAmount(Int) -> Int
+    fn storedId(Int) -> Int
+    fn advanceProducer(Int, Int, Int) -> Bool
+    fn recordRequest(Int, Int, Int, Int) -> Bool
+}
