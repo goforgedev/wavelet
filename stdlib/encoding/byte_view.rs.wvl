@@ -85,6 +85,18 @@ fn available(v: View, pos: Int, size: Int) -> Bool
 }
 
 fn window(v: View, pos: Int, size: Int) -> View
+    proves
+    {
+        if View_length(result) != -1
+        {
+            View_length(result) == size
+                && View_start(result) == View_start(v) + pos
+        }
+        else
+        {
+            !available(v, pos, size)
+        }
+    }
 {
     if available(v, pos, size)
     {

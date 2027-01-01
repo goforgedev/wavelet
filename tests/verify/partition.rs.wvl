@@ -21,6 +21,7 @@ import AffineEvidence (
     exactDouble,
     multiplySafe,
     divisionRange,
+    subviewCorner,
     fromWord
 )
 import KernelTerm (
@@ -237,6 +238,20 @@ fn divisionCases(hi: Int) -> Bool needs { State }
         && verdict(divisionRange(3, hi / 3, hi - 1, 2), false)
 }
 
+// These values normally come from simplex vertices. Offer false
+// offsets and remainders directly, including a wrapping proposal.
+fn subrangeCases(hi: Int) -> Bool needs { State }
+{
+    verdict(subviewCorner(3, 2, 5, 10, 5, 5), true)
+        && verdict(subviewCorner(hi - 1, 1, 0, hi, hi, 0), true)
+        && verdict(subviewCorner(hi, 1, 0, hi, -hi - 1, -1), false)
+        && verdict(subviewCorner(3, 2, 5, 10, 4, 6), false)
+        && verdict(subviewCorner(3, 2, 5, 10, 5, 6), false)
+        && verdict(subviewCorner(3, 2, 6, 10, 5, 5), false)
+        && verdict(subviewCorner(3, -1, 5, 10, 2, 8), false)
+        && verdict(subviewCorner(3, 2, -1, 10, 5, 5), false)
+}
+
 fn main() -> Int needs { State }
 {
     let src = utf8(
@@ -252,7 +267,7 @@ fn main() -> Int needs { State }
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
     if branches(true) && alteredSum(true) && sumChecks(lo, hi)
         && offeredSums(lo, hi) && products(lo, hi) && shiftedProducts(lo, hi)
-        && wrongProducts() && divisionCases(hi)
+        && wrongProducts() && divisionCases(hi) && subrangeCases(hi)
         && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)

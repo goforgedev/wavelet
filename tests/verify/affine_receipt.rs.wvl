@@ -72,7 +72,14 @@ fn main() -> Int needs { Input, State }
             }
             else
             {
-                existing(tag, src)
+                if tag == 86
+                {
+                    verdict(src, "ByteView", "window")
+                }
+                else
+                {
+                    existing(tag, src)
+                }
             }
         }
     }

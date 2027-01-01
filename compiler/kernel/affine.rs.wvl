@@ -40,6 +40,8 @@ struct Span
     right: Int
 }
 
+type Roles = Map<Text,
+    Text>
 type Cells = Vec<Span>
 type Thresholds = Vec<Int>
 
@@ -2433,6 +2435,374 @@ fn tailSource(n: Node, ns: Children) -> Term
     }
 }
 
+// The input byte count is the sum of initial offset, relative
+// position, requested size, unused view bytes and bytes after
+// the view. All five are nonnegative. The last two are observed
+// only through their sum, so their MAX vertices coincide.
+fn subviewCorner(
+    start: Int,
+    pos: Int,
+    size: Int,
+    backing: Int,
+    first: Int,
+    free: Int
+) -> Term
+{
+    let lower = conjunction(
+        orderBits(0, start, false, false),
+        orderBits(0, pos, false, false)
+    );
+    conjunction(
+        conjunction(lower, orderBits(0, size, false, false)),
+        conjunction(
+            exactSum(start, pos, false, first),
+            conjunction(
+                exactSum(backing, first, true, free),
+                orderBits(size, free, false, false)
+            )
+        )
+    )
+}
+
+fn subviewEvidence() -> Term
+{
+    let hi = 9223372036854775807;
+    let start = subviewCorner(hi, 0, 0, hi, hi, 0);
+    let pos = subviewCorner(0, hi, 0, hi, hi, 0);
+    let size = subviewCorner(0, 0, hi, hi, 0, hi);
+    let unused = subviewCorner(0, 0, 0, hi, 0, hi);
+    let empty = subviewCorner(0, 0, 0, 0, 0, 0);
+    three(
+        "Eq",
+        atom("Bool"),
+        conjunction(
+            conjunction(start, pos),
+            conjunction(size, conjunction(unused, empty))
+        ),
+        bit(true)
+    )
+}
+
+// Resolve identifiers to argument and field positions. Only exact
+// operations on these roles can introduce the five nonnegative parts.
+fn role(r: Roles, name: Text) -> Text
+{
+    if Roles_has(r, name)
+    {
+        Roles_get(r, name)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn label(r: Roles, name: Text, value: Text) -> Roles
+{
+    if name == "" || Roles_has(r, name)
+    {
+        Roles_put(r, "#", "")
+    }
+    else
+    {
+        Roles_put(r, name, value)
+    }
+}
+
+fn labelArgs(n: Node, r: Roles) -> Roles
+{
+    let a = label(r, Node_value(part(n, 0)), "input");
+    let b = label(a, Node_value(part(n, 1)), "position");
+    label(b, Node_value(part(n, 2)), "size")
+}
+
+fn accessor(d: Node, i: Int) -> Text
+{
+    text_concat(text_concat(Node_value(d), "_"), Node_value(part(d, i)))
+}
+
+fn subviewNames(d: Node) -> Roles
+{
+    let a = label(Roles_empty(), "byte_len", "total");
+    let b = label(a, "result", "output");
+    let c = label(b, Node_value(d), "make");
+    let e = label(c, accessor(d, 0), "bytes");
+    let f = label(e, accessor(d, 1), "start");
+    label(f, accessor(d, 2), "length")
+}
+
+fn atomRole(n: Node, r: Roles, k: Text) -> Bool
+{
+    shape(n, "var", 0) && role(r, Node_value(n)) == k
+}
+
+fn projection(n: Node, r: Roles, k: Text, receiver: Text) -> Bool
+{
+    shape(n, "call", 1) && role(r, Node_value(n)) == k
+        && atomRole(part(n, 0), r, receiver)
+}
+
+fn operandRole(n: Node, r: Roles, k: Text) -> Bool
+{
+    if k == "zero"
+    {
+        shape(n, "literal", 0) && Node_value(n) == "0"
+    }
+    else
+    {
+        if k == "start" || k == "length"
+        {
+            projection(n, r, k, "input")
+        }
+        else
+        {
+            atomRole(n, r, k)
+        }
+    }
+}
+
+fn binaryRoles(n: Node, r: Roles, k: Text, x: Text, y: Text) -> Bool
+{
+    shape(n, k, 2) && operandRole(part(n, 0), r, x)
+        && operandRole(part(n, 1), r, y)
+}
+
+fn orderedClauses(n: Node, r: Roles, i: Int, full: Bool) -> Bool
+{
+    if i == 1
+    {
+        if full
+        {
+            binaryRoles(n, r, ">=", "start", "zero")
+        }
+        else
+        {
+            projection(n, r, "valid", "input")
+        }
+    }
+    else
+    {
+        shape(n, "and", 2) && orderedClauses(part(n, 0), r, i - 1, full)
+            && orderedEnd(part(n, 1), r, i, full)
+    }
+}
+
+fn orderedEnd(n: Node, r: Roles, i: Int, full: Bool) -> Bool
+{
+    if full
+    {
+        (i == 2 && binaryRoles(n, r, "<=", "start", "totalLength"))
+            || (i == 3 && binaryRoles(n, r, ">=", "length", "zero"))
+            || (
+            i == 4 && shape(n, "<=", 2) && operandRole(part(n, 0), r, "length")
+                && binaryRoles(part(n, 1), r, "-", "totalLength", "start")
+        )
+    }
+    else
+    {
+        (i == 2 && binaryRoles(n, r, ">=", "position", "zero"))
+            || (i == 3 && binaryRoles(n, r, ">=", "size", "zero"))
+            || (i == 4 && binaryRoles(n, r, "<=", "size", "length"))
+            || (
+            i == 5 && shape(n, "<=", 2) && atomRole(part(n, 0), r, "position")
+                && binaryRoles(part(n, 1), r, "-", "length", "size")
+        )
+    }
+}
+
+fn windowType(n: Node, ty: Text) -> Bool
+{
+    shape(n, "result", 0) && Node_value(n) == ty
+}
+
+fn checkedStorage(n: Node, r: Roles, ty: Text) -> Bool
+{
+    len(n) == 4 && field(part(n, 0), ty) && windowType(part(n, 1), "Bool")
+        && shape(part(n, 2), "let", 1) && shape(part(n, 3), "body", 1)
+        && storageRoles(
+        n,
+        label(
+            label(r, Node_value(part(n, 0)), "input"),
+            Node_value(part(n, 2)),
+            "totalLength"
+        ),
+        part(part(n, 2), 0)
+    )
+}
+
+fn storageRoles(n: Node, r: Roles, size: Node) -> Bool
+{
+    !Roles_has(r, "#") && shape(size, "call", 1)
+        && role(r, Node_value(size)) == "total"
+        && projection(part(size, 0), r, "bytes", "input")
+        && orderedClauses(part(part(n, 3), 0), r, 4, true)
+}
+
+fn rangeArguments(n: Node, ty: Text) -> Bool
+{
+    field(part(n, 0), ty) && field(part(n, 1), "Int")
+        && field(part(n, 2), "Int")
+}
+
+fn rangeAvailable(n: Node, r: Roles) -> Bool
+{
+    shape(n, "call", 3) && role(r, Node_value(n)) == "fits"
+        && atomRole(part(n, 0), r, "input")
+        && atomRole(part(n, 1), r, "position")
+        && atomRole(part(n, 2), r, "size")
+}
+
+fn subviewMake(n: Node, r: Roles) -> Bool
+{
+    shape(n, "call", 3) && role(r, Node_value(n)) == "make"
+        && projection(part(n, 0), r, "bytes", "input")
+}
+
+fn subviewAbsent(n: Node) -> Bool
+{
+    shape(n, "neg", 1) && shape(part(n, 0), "literal", 0)
+        && Node_value(part(n, 0)) == "1"
+}
+
+fn constructParts(n: Node, r: Roles) -> Bool
+{
+    let a = part(n, 1);
+    let b = part(n, 2);
+    rangeAvailable(part(n, 0), r) && subviewMake(a, r)
+        && binaryRoles(part(a, 1), r, "+", "start", "position")
+        && atomRole(part(a, 2), r, "size") && subviewMake(b, r)
+        && operandRole(part(b, 1), r, "zero") && subviewAbsent(part(b, 2))
+}
+
+fn windowParts(n: Node, r: Roles) -> Bool
+{
+    let test = part(n, 0);
+    let claim = part(n, 1);
+    shape(test, "!=", 2) && projection(part(test, 0), r, "length", "output")
+        && subviewAbsent(part(test, 1)) && shape(claim, "and", 2)
+        && shape(part(claim, 0), "==", 2)
+        && projection(part(part(claim, 0), 0), r, "length", "output")
+        && atomRole(part(part(claim, 0), 1), r, "size")
+        && shape(part(claim, 1), "==", 2)
+        && projection(part(part(claim, 1), 0), r, "start", "output")
+        && binaryRoles(part(part(claim, 1), 1), r, "+", "start", "position")
+        && shape(part(n, 2), "not", 1) && rangeAvailable(part(part(n, 2), 0), r)
+}
+
+fn checkedParts(n: Node, f: Node, r: Roles, ty: Text) -> Bool
+{
+    let caller = labelArgs(n, r);
+    let guard = labelArgs(f, r);
+    !Roles_has(caller, "#") && !Roles_has(guard, "#") && rangeArguments(f, ty)
+        && windowType(part(f, 3), "Bool")
+        && orderedClauses(part(part(f, 4), 0), guard, 5, false)
+        && constructParts(part(part(n, 5), 0), caller)
+        && windowParts(part(part(n, 4), 0), caller)
+}
+
+fn firstClause(n: Node) -> Text
+{
+    if shape(n, "and", 2)
+    {
+        firstClause(part(n, 0))
+    }
+    else
+    {
+        Node_value(n)
+    }
+}
+
+fn rangeLink(ns: Children, n: Node, f: Node, d: Node) -> Bool
+{
+    let fits = Node_value(f);
+    let valid = firstClause(part(part(f, 4), 0));
+    let i = locateReader(ns, valid, 1, -1);
+    let r = label(label(subviewNames(d), fits, "fits"), valid, "valid");
+    i > 0 && checkedStorage(Children_get(ns, i), r, Node_value(d))
+        && checkedParts(n, f, r, Node_value(d))
+}
+
+fn windowGate(ns: Children, n: Node, i: Int, d: Node) -> Bool
+{
+    i > 0 && len(Children_get(ns, i)) == 5
+        && shape(part(Children_get(ns, i), 4), "body", 1)
+        && rangeLink(ns, n, Children_get(ns, i), d)
+}
+
+fn uniqueLayout(ns: Children, ty: Text, i: Int, prior: Int) -> Int
+{
+    if i == Children_len(ns)
+    {
+        prior
+    }
+    else
+    {
+        if Node_value(Children_get(ns, i)) == ty
+        {
+            if prior < 0 && Node_tag(Children_get(ns, i)) == "struct"
+            {
+                uniqueLayout(ns, ty, i + 1, i)
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            uniqueLayout(ns, ty, i + 1, prior)
+        }
+    }
+}
+
+// The selected layout is the only possible owner of its constructor and
+// getters. Replay sees the source independently of the declaration checker.
+fn otherLayout(n: Node, d: Node, key: Text) -> Bool
+{
+    Node_value(n) == Node_value(d)
+        || (
+        Node_value(n) != key
+            && (Node_tag(n) != "struct" || separateFields(n, key, 0))
+    )
+}
+
+fn singleGetter(ns: Children, d: Node, i: Int, key: Text) -> Bool
+{
+    i == Children_len(ns)
+        || (
+        otherLayout(Children_get(ns, i), d, key)
+            && singleGetter(ns, d, i + 1, key)
+    )
+}
+
+fn windowRecord(ns: Children, n: Node, d: Node) -> Bool
+{
+    let name = Node_value(part(part(part(n, 5), 0), 0));
+    len(d) == 3 && field(part(d, 0), "Bytes") && field(part(d, 1), "Int")
+        && field(part(d, 2), "Int") && singleGetter(ns, d, 1, accessor(d, 0))
+        && singleGetter(ns, d, 1, accessor(d, 1))
+        && singleGetter(ns, d, 1, accessor(d, 2))
+        && singleGetter(ns, d, 1, Node_value(d))
+        && windowGate(ns, n, locateReader(ns, name, 1, -1), d)
+}
+
+fn recordGoal(ns: Children, n: Node, ty: Text) -> Term
+{
+    let i = uniqueLayout(ns, ty, 1, -1);
+    if i > 0 && ty != "Bool" && trustedScope(ns, 1, true)
+        && rangeArguments(n, ty) && shape(part(n, 4), "proves", 1)
+        && shape(part(n, 5), "body", 1) && shape(part(part(n, 4), 0), "if", 3)
+        && shape(part(part(n, 5), 0), "if", 3)
+        && windowRecord(ns, n, Children_get(ns, i))
+    {
+        subviewEvidence()
+    }
+    else
+    {
+        bad()
+    }
+}
+
 fn affineGoal(n: Node, ns: Children) -> Term
 {
     if (len(n) == 6 || len(n) == 7) && field(part(n, 0), "Bytes")
@@ -2451,7 +2821,16 @@ fn affineGoal(n: Node, ns: Children) -> Term
         }
         else
         {
-            signedGoal(n, ns)
+            if len(n) == 6 && shape(part(n, 3), "result", 0)
+                && Node_value(part(n, 3)) != "Int"
+                && Node_value(part(n, 3)) != "Bool" && Children_len(ns) > 0
+            {
+                recordGoal(ns, n, Node_value(part(n, 3)))
+            }
+            else
+            {
+                signedGoal(n, ns)
+            }
         }
     }
 }

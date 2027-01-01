@@ -52,6 +52,14 @@ struct Vector
     other: Text
 }
 
+struct RangeFields
+{
+    kind: Text,
+    bytes: Text,
+    start: Text,
+    length: Text
+}
+
 struct Fact
 {
     kind: Text,
@@ -3394,6 +3402,266 @@ fn trimProof(c: Context, n: Node, ns: Children) -> Bool
     )
 }
 
+// A successful bounded window decomposes its backing byte count into
+// start, position, size, unused view bytes and bytes after the view.
+// Every summand is nonnegative, so start+position is representable
+// and the requested size fits after it. Check the exact guard order
+// before using this fact. Only local, effect-free definitions qualify.
+fn rangeField(n: Node, i: Int) -> Text
+{
+    text_concat(text_concat(Node_value(n), "_"), Node_value(operand(n, i)))
+}
+
+fn atField(n: Node, name: Text, x: Text) -> Bool
+{
+    unaryClause(n, "call") && Node_value(n) == name
+        && variableIs(operand(n, 0), x)
+}
+
+fn nonnegative(n: Node) -> Bool
+{
+    pairOp(n, ">=") && constantIs(operand(n, 1), "0")
+}
+
+fn rangeEdges(r: RangeFields, x: Text, bound: Text, a: Node, b: Node) -> Bool
+{
+    let start = RangeFields_start(r);
+    let count = RangeFields_length(r);
+    pairOp(a, "and") && pairOp(operand(a, 0), "and")
+        && atLeastField(operand(operand(a, 0), 0), start, x)
+        && pairOp(operand(operand(a, 0), 1), "<=")
+        && atField(operand(operand(operand(a, 0), 1), 0), start, x)
+        && variableIs(operand(operand(operand(a, 0), 1), 1), bound)
+        && atLeastField(operand(a, 1), count, x) && pairOp(b, "<=")
+        && atField(operand(b, 0), count, x) && pairOp(operand(b, 1), "-")
+        && variableIs(operand(operand(b, 1), 0), bound)
+        && atField(operand(operand(b, 1), 1), start, x)
+}
+
+fn atLeastField(n: Node, field: Text, x: Text) -> Bool
+{
+    nonnegative(n) && atField(operand(n, 0), field, x)
+}
+
+fn rangeValid(r: RangeFields, n: Node, x: Text, local: Node, body: Node) -> Bool
+{
+    let measure = operand(local, 0);
+    appendField(operand(n, 0), RangeFields_kind(r))
+        && Node_tag(operand(n, 1)) == "result"
+        && Node_value(operand(n, 1)) == "Bool" && unaryClause(measure, "call")
+        && Node_value(measure) == "byte_len"
+        && atField(operand(measure, 0), RangeFields_bytes(r), x)
+        && pairOp(body, "and")
+        && rangeEdges(
+        r,
+        x,
+        Node_value(local),
+        operand(body, 0),
+        operand(body, 1)
+    )
+}
+
+fn rangeValidator(ns: Children, r: RangeFields, call: Node, x: Text) -> Bool
+{
+    let i = byteLocal(ns, Node_value(call), 1, 0);
+    let n = Children_get(ns, i);
+    i > 0 && unaryClause(call, "call") && variableIs(operand(call, 0), x)
+        && size(n) == 4 && unaryClause(operand(n, 2), "let")
+        && unaryClause(operand(n, 3), "body")
+        && rangeValid(
+        r,
+        n,
+        Node_value(operand(n, 0)),
+        operand(n, 2),
+        operand(operand(n, 3), 0)
+    )
+}
+
+fn rangeLower(ns: Children, r: RangeFields, x: Text, p: Text, k: Text, n: Node)
+    -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "and")
+        && rangeValidator(ns, r, operand(operand(n, 0), 0), x)
+        && nonnegative(operand(operand(n, 0), 1))
+        && variableIs(operand(operand(operand(n, 0), 1), 0), p)
+        && nonnegative(operand(n, 1))
+        && variableIs(operand(operand(n, 1), 0), k)
+}
+
+fn rangeUpper(x: Text, p: Text, k: Text, length: Text, fits: Node, last: Node)
+    -> Bool
+{
+    pairOp(fits, "<=") && variableIs(operand(fits, 0), k)
+        && atField(operand(fits, 1), length, x) && pairOp(last, "<=")
+        && variableIs(operand(last, 0), p) && pairOp(operand(last, 1), "-")
+        && atField(operand(operand(last, 1), 0), length, x)
+        && variableIs(operand(operand(last, 1), 1), k)
+}
+
+fn rangeParams(n: Node, r: RangeFields) -> Bool
+{
+    appendField(operand(n, 0), RangeFields_kind(r))
+        && appendField(operand(n, 1), "Int")
+        && appendField(operand(n, 2), "Int")
+        && Node_tag(operand(n, 3)) == "result"
+}
+
+fn rangeGuard(ns: Children, r: RangeFields, n: Node, gate: Node) -> Bool
+{
+    let x = Node_value(operand(n, 0));
+    let p = Node_value(operand(n, 1));
+    let k = Node_value(operand(n, 2));
+    rangeParams(n, r) && Node_value(operand(n, 3)) == "Bool"
+        && pairOp(gate, "and") && pairOp(operand(gate, 0), "and")
+        && rangeLower(ns, r, x, p, k, operand(operand(gate, 0), 0))
+        && rangeUpper(
+        x,
+        p,
+        k,
+        RangeFields_length(r),
+        operand(operand(gate, 0), 1),
+        operand(gate, 1)
+    )
+}
+
+fn rangeAddition(n: Node, x: Text, p: Text, r: RangeFields) -> Bool
+{
+    pairOp(n, "+") && atField(operand(n, 0), RangeFields_start(r), x)
+        && variableIs(operand(n, 1), p)
+}
+
+fn rangeCall(n: Node, x: Text, p: Text, k: Text) -> Bool
+{
+    Node_tag(n) == "call" && size(n) == 3 && variableIs(operand(n, 0), x)
+        && variableIs(operand(n, 1), p) && variableIs(operand(n, 2), k)
+}
+
+fn rangeHit(n: Node, r: RangeFields, x: Text, p: Text, k: Text) -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "==")
+        && atField(operand(operand(n, 0), 0), RangeFields_length(r), "result")
+        && variableIs(operand(operand(n, 0), 1), k)
+        && pairOp(operand(n, 1), "==")
+        && atField(operand(operand(n, 1), 0), RangeFields_start(r), "result")
+        && rangeAddition(operand(operand(n, 1), 1), x, p, r)
+}
+
+fn rangeConstruction(n: Node, r: RangeFields, x: Text) -> Bool
+{
+    Node_tag(n) == "call" && size(n) == 3
+        && Node_value(n) == RangeFields_kind(r)
+        && atField(operand(n, 0), RangeFields_bytes(r), x)
+}
+
+fn rangeMinusOne(n: Node) -> Bool
+{
+    unaryClause(n, "neg") && constantIs(operand(n, 0), "1")
+}
+
+fn rangeOutput(n: Node, r: RangeFields, body: Node, claim: Node) -> Bool
+{
+    let x = Node_value(operand(n, 0));
+    let p = Node_value(operand(n, 1));
+    let k = Node_value(operand(n, 2));
+    let hit = operand(body, 1);
+    let miss = operand(body, 2);
+    let marker = operand(claim, 0);
+    rangeCall(operand(body, 0), x, p, k) && rangeConstruction(hit, r, x)
+        && rangeConstruction(miss, r, x)
+        && rangeAddition(operand(hit, 1), x, p, r)
+        && variableIs(operand(hit, 2), k) && constantIs(operand(miss, 1), "0")
+        && rangeMinusOne(operand(miss, 2)) && pairOp(marker, "!=")
+        && atField(operand(marker, 0), RangeFields_length(r), "result")
+        && rangeMinusOne(operand(marker, 1))
+        && rangeHit(operand(claim, 1), r, x, p, k)
+        && unaryClause(operand(claim, 2), "not")
+        && rangeCall(operand(operand(claim, 2), 0), x, p, k)
+        && Node_value(operand(operand(claim, 2), 0)) == Node_value(
+        operand(body, 0)
+    )
+}
+
+fn rangeMatch(ns: Children, n: Node, r: RangeFields, body: Node, post: Node) ->
+    Bool
+{
+    let i = byteLocal(ns, Node_value(operand(body, 0)), 1, 0);
+    let gate = Children_get(ns, i);
+    rangeParams(n, r) && rangeOutput(n, r, body, post) && i > 0
+        && size(gate) == 5 && unaryClause(operand(gate, 4), "body")
+        && rangeGuard(ns, r, gate, operand(operand(gate, 4), 0))
+}
+
+fn rangeLayout(ns: Children, n: Node, d: Node, body: Node, post: Node) -> Bool
+{
+    Node_tag(d) == "struct" && size(d) == 3
+        && appendField(operand(d, 0), "Bytes")
+        && appendField(operand(d, 1), "Int")
+        && appendField(operand(d, 2), "Int") && Node_tag(body) == "if"
+        && size(body) == 3 && Node_tag(post) == "if" && size(post) == 3
+        && rangeMatch(
+        ns,
+        n,
+        RangeFields(
+            Node_value(d),
+            rangeField(d, 0),
+            rangeField(d, 1),
+            rangeField(d, 2)
+        ),
+        body,
+        post
+    )
+}
+
+fn rangeSlot(ns: Children, key: Text, i: Int, seen: Int) -> Int
+{
+    if i == Children_len(ns)
+    {
+        seen
+    }
+    else
+    {
+        if Node_tag(Children_get(ns, i)) == "import"
+            || Node_value(Children_get(ns, i)) == "byte_len"
+        {
+            0
+        }
+        else
+        {
+            if Node_tag(Children_get(ns, i)) == "struct"
+                && Node_value(Children_get(ns, i)) == key
+            {
+                if seen == 0
+                {
+                    rangeSlot(ns, key, i + 1, i)
+                }
+                else
+                {
+                    0
+                }
+            }
+            else
+            {
+                rangeSlot(ns, key, i + 1, seen)
+            }
+        }
+    }
+}
+
+fn rangeProof(n: Node, ns: Children) -> Bool
+{
+    size(n) == 6 && Node_tag(operand(n, 3)) == "result"
+        && unaryClause(operand(n, 4), "proves")
+        && unaryClause(operand(n, 5), "body") && Children_len(ns) > 0
+        && Node_tag(Children_get(ns, 0)) == "module"
+        && rangeLayout(
+        ns,
+        n,
+        Children_get(ns, rangeSlot(ns, Node_value(operand(n, 3)), 1, 0)),
+        operand(operand(n, 5), 0),
+        operand(operand(n, 4), 0)
+    )
+}
+
 fn byteProof(c: Context, n: Node, ns: Children) -> Bool
 {
     (size(n) == 5 || size(n) == 6 || size(n) == 7)
@@ -3642,6 +3910,7 @@ fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
             else
             {
                 if byteProof(c, n, ns) || trimProof(c, n, ns)
+                    || rangeProof(n, ns)
                 {
                     c
                 }

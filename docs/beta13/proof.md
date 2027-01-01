@@ -708,11 +708,12 @@ unbounded arithmetic.
 
 ### Contracts on shipped encoding and I/O functions
 
-Seventeen functions carry their contracts in the library itself.
+Eighteen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
 | --- | --- | --- |
+| [ByteView.window](../../stdlib/encoding/byte_view.rs.wvl) | Preserve the buffer, relative offset and requested length on an available range, otherwise mark the result invalid | Byte subranges in binary decoders |
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
 | [ByteView.appendByte](../../stdlib/encoding/byte_view.rs.wvl) | A 55-bit prefix and one octet fit in a nonnegative signed word | Both byte orders and both signs |
 | [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
@@ -732,7 +733,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all seventeen proofs.
+compiler, but cannot itself check all eighteen proofs.
 The parser, number grammar and complete path policy remain outside
 these claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -1281,6 +1282,66 @@ The [Bufio law gate](../../tests/library/check.sh) changes the
 compared byte in both the implementation and its claim. This
 keeps the altered declaration internally consistent so that the
 independent carriage return law can catch the behavioral error.
+
+### Returning a bounded byte window
+
+[ByteView.window](../../stdlib/encoding/byte_view.rs.wvl) keeps the
+original byte buffer. A successful call returns the requested number
+of bytes at an offset relative to the input view. The empty window
+at its end is legal. An invalid input view or request returns a
+zero offset and the invalid length marker, −1.
+
+The runtime contract checks the length and relative offset on success.
+It checks that the request was unavailable on a marked result. This
+avoids rescanning the guards on each successful call. The static
+rule checks more. It inspects both constructors, both guard definitions
+and the record layout. The checks of the lower and upper bounds must
+precede each subtraction. A renamed record or helper can qualify.
+Reordering the two integer fields without changing the constructor
+arguments cannot.
+
+Let `n` be the length of the backing bytes, `s` the view's start,
+`l` its length, `p` the requested position and `k` the size.
+On success the guard gives five nonnegative quantities whose sum
+is `n`.
+
+```text
+s    p    k    l − k − p    n − s − l
+```
+
+Consequently `s + p` is representable and `k ≤ n − (s + p)`.
+Independent replay resolves each argument, getter and local helper
+again and checks signed additions, subtractions and comparisons
+at the vertices of this region. The origin and the five cases with
+one coordinate equal to the signed maximum suffice for these affine
+expressions. The two unused lengths occur only through their sum,
+so those two vertices share a calculation. The source recognizer,
+the reduction to these vertices, the immutable byte length bound
+and short-circuit evaluation remain trusted. The kernel checks
+the resulting arithmetic. This rule does not prove arbitrary
+record invariants, imported guards or backend byte representations.
+
+The [window gate](../../tests/verify/subrange.sh) checks all seven
+views and compares 13,122 runtime inputs with unbounded integer
+arithmetic. They include invalid enclosing views, empty buffers,
+zero-length requests and both signed limits. The
+[partition gate](../../tests/verify/partition.rs.wvl) separately
+offers incorrect offsets, remaining lengths and a wrapping sum
+directly to the arithmetic checker.
+
+```sh
+wvl verify --entry ByteView.window stdlib/encoding/byte_view.rs.wvl
+bash tests/verify/subrange.sh wvl
+```
+
+One local Node 26.8.1 measurement on macOS recorded 55.9 ms before
+the contract and 78.0 ms after it per 100,000 valid windows of
+512 bytes. Rechecking both availability and result validity took
+132.8 ms. For 1,000 calls decoding 128 hexadecimal digits through
+`HexProbe.payload`, medians were 391.7 ms before and 373.6 ms after.
+The decoder samples overlapped. These are seven interleaved samples
+after three warmups on a busy machine, with no speedup inferred.
+The contract runs once per window, regardless of byte count.
 
 ### UTF-8 continuation payloads
 
