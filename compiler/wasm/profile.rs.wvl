@@ -197,6 +197,12 @@ fn linked(p: Procedure, name: Text) -> Text
     }
 }
 
+fn dynamicText(value: Text) -> Bool
+{
+    value == "text_len" || value == "text_concat" || value == "text_slice"
+        || value == "text_at" || value == "char_text"
+}
+
 fn instruction(p: Procedure, table: FlagsByName, op: Op, mode: Support) -> Text
 {
     let k = Op_code(op);
@@ -221,15 +227,7 @@ fn instruction(p: Procedure, table: FlagsByName, op: Op, mode: Support) -> Text
                 || (
                 Support_chars(mode)
                     && (value == "char_of" || value == "char_code")
-            )
-                || (
-                Support_strings(mode)
-                    && (
-                    value == "text_len" || value == "text_concat"
-                        || value == "text_slice" || value == "text_at"
-                        || value == "char_text"
-                )
-            )
+            ) || (Support_strings(mode) && dynamicText(value))
             {
                 ""
             }
@@ -579,34 +577,20 @@ fn internProgram(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
     }
 }
 
-// Keep the original typed graph intact if a producer creates Text
-// dynamically or an unlinked primitive reads it. Partial interning
-// could otherwise mix Text with integer IDs inside one branch and
-// mask the unsupported signature with a malformed block diagnostic.
-fn finiteInputs(ops: Ops, inputs: Regs, i: Int) -> Bool
+// Preserve the original typed graph when a dynamic string primitive
+// would mix Text with literal IDs inside one branch. A call that only
+// passes a status to an unsupported record operation should still
+// identify the unsupported record in the diagnostic.
+fn finiteOperation(p: Procedure, op: Op) -> Bool
 {
-    i == Regs_len(inputs)
-        || (
-        Regs_get(inputs, i) >= 0 && Regs_get(inputs, i) < Ops_len(ops)
-            && Ty_name(Op_ty(Ops_get(ops, Regs_get(inputs, i)))) != "Text"
-            && finiteInputs(ops, inputs, i + 1)
-    )
-}
-
-fn finiteOperation(p: Procedure, ops: Ops, op: Op) -> Bool
-{
-    let k = Op_code(op);
-    k == "const.Text" || k == "var" || k == "if" || k == "==Text"
-        || k == "!=Text" || (call_op(k) && linked(p, Op_value(op)) != "")
-        || (Ty_name(Op_ty(op)) != "Text" && finiteInputs(ops, Op_inputs(op), 0))
+    !call_op(Op_code(op)) || !dynamicText(Op_value(op))
+        || linked(p, Op_value(op)) != ""
 }
 
 fn finiteOps(p: Procedure, ops: Ops, i: Int) -> Bool
 {
     i == Ops_len(ops)
-        || (
-        finiteOperation(p, ops, Ops_get(ops, i)) && finiteOps(p, ops, i + 1)
-    )
+        || (finiteOperation(p, Ops_get(ops, i)) && finiteOps(p, ops, i + 1))
 }
 
 fn internProcedure(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
