@@ -102,6 +102,12 @@ verify() {
         reject_mutation js 'Gzip preflight checks reserved flags and the optional header CRC' \
             "${law[@]}" --bindings "$unchecked"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == BinaryBase64 ]]; then
+        local noBudget="$work/no-budget.rs.wvl"
+        sed 's/if n >= limit/if false/' "$src" >"$noBudget"
+        reject_mutation js 'Decoding stops at the byte budget' \
+            "${law[@]}" --bindings "$noBudget"
+        "$wvl" web Base64Probe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == BinaryHex ]]; then
         local broken="$work/hex-odd.rs.wvl"
         sed 's/if n % 2 == 1/if false/' "$src" >"$broken"
@@ -133,7 +139,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex) targets=js ;;
+        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
@@ -526,6 +532,19 @@ if [[ " ${WVL_LIBRARY_TARGETS:-wasm} " == *" wasm "* ]]; then
             "$d/math/$fixture.rs.wvl" -o "$work/$fixture.wasm"
     done
     node "$d/wasm.mjs" "$work/lengths.mjs" "$work/bits.wasm" "$work/varword.wasm"
+fi
+verify encoding binary_base64 BinaryBase64 's/Scheme_strict(m)/false/' \
+    'Unused final bits require relaxed decoding' stdlib/encoding/byte_view.rs.wvl
+"$wvl" format --check "$d/encoding/binary_page.rs.wvl"
+asset=tools/npm/lawspec/package.json
+if [[ -s "$work/bits.wasm" ]]; then asset="$work/bits.wasm"; fi
+"$wvl" page BinaryPage stdlib/encoding/{byte_view,binary_base64}.rs.wvl \
+    "$d/encoding/binary_page.rs.wvl" --embed "/payload.bin=$asset" -o "$work/bytes.html"
+WVL_CHECK_PAGE="$work/bytes.html" WVL_CHECK_ASSET="$asset" "$work/oracle" page64 \
+    | node "$d/compare.mjs" "$work/binary_base64.mjs" BinaryBase64 \
+    | sed 's/Go comparisons passed/compiled page and asset checks passed/'
+if [[ ${WVL_LIBRARY_BROWSER:-0} == 1 ]]; then
+    "$wvl" test-page "$work/bytes.html" --offline --expect 'Binary asset passed'
 fi
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl

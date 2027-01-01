@@ -1,0 +1,83 @@
+module BinaryPage
+
+import Browser (
+    Float64
+)
+import DOM (
+    setText,
+    find
+)
+import Assets (
+    Request,
+    fetchBytes,
+    ready,
+    attempts,
+    fromCache,
+    bytesValue,
+    current,
+    release
+)
+import ByteView (
+    view,
+    equal
+)
+import BinaryBase64 (
+    Scheme,
+    Payload,
+    standard,
+    urlSafe,
+    encode,
+    encodedLen,
+    decode
+)
+
+export
+    main,
+    event
+
+fn main() -> Bool
+{
+    Request_generation(fetchBytes("resource", "/payload.bin")) > 0
+}
+
+fn roundTrip(data: Bytes, scheme: Scheme) -> Bool needs { State }
+{
+    let n = byte_len(data);
+    let cap = encodedLen(n, scheme);
+    let encoded = encode(view(data), scheme, cap);
+    let v = view(Payload_data(encoded));
+    let result = decode(v, scheme, n);
+    let denied = decode(v, scheme, n - 1);
+    Payload_error(encoded) == "" && Payload_error(result) == ""
+        && equal(view(data), view(Payload_data(result)))
+        && Payload_error(denied) == "limit"
+        && byte_len(Payload_data(denied)) == 0
+}
+
+fn check(data: Bytes) -> Bool needs { State }
+{
+    let bad = decode(view(b"YWJjZh=="), standard(false, true), 4);
+    Payload_error(bad) == "unused bits" && byte_len(Payload_data(bad)) == 0
+        && roundTrip(data, standard(false, true))
+        && roundTrip(data, urlSafe(true, true))
+}
+
+fn event(kind: Text, id: Text, x: Float64, y: Float64, value: Text) -> Bool
+    needs { State }
+{
+    let r = current(id);
+    let ok = kind == "asset" && id == "resource" && ready(r) && fromCache(r)
+        && attempts(r) == 0 && check(bytesValue(r));
+    let freed = release(r);
+    setText(
+        find("app"),
+        if ok && freed
+        {
+            "Binary asset passed"
+        }
+        else
+        {
+            "Binary asset failed"
+        }
+    )
+}

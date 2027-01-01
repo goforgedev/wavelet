@@ -4,7 +4,7 @@ archive/zip	Archive	Read Store and DEFLATE ZIP32 data descriptors and write dete
 bufio	Bufio	ScanBytes and ScanLines split functions with bounded grant-backed line scanning
 bytes	ByteView	Unsigned byte ordering, equality, prefix, suffix, first and last byte or subsequence search
 compress/gzip	Archive	Bounded single-member decoding with header and trailer checks
-encoding/base64	Base64	Standard and URL alphabets, raw and padded, strict and relaxed trailing bits
+encoding/base64	Base64,BinaryBase64	Text and binary windows with standard and URL alphabets, raw and padded, strict and relaxed trailing bits
 encoding/binary	VarintWord,BinaryVarint,ByteView	Unsigned and ZigZag varint octets, widths, byte encoders, bounded readers and fixed-width endian reads
 encoding/csv	Csv	Strict CSV and TSV records, cursor byte offsets and field positions, width checks and both line endings
 encoding/hex	EscapedText,BinaryHex	UTF-8 text and arbitrary byte windows to hex, strict decoding and diagnostic prefixes

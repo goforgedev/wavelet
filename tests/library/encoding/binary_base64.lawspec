@@ -1,0 +1,63 @@
+unit library.binarybase64
+
+strictMode of type () -> Bool
+budget of type Int32 -> Bool
+alphabet of type Bool -> Bool
+padding of type Bool -> Bool
+sizes of type Int32 -> Bool
+largest of type () -> Bool
+ended of type Bool -> Bool
+
+law "|Unused final bits require relaxed decoding| is
+  definition:
+    strictMode ()
+  end definition
+end law
+
+law "|Decoding stops at the byte budget| is
+  definition:
+    for all (n of type Int32) =>
+      budget n
+    end for all
+  end definition
+end law
+
+law "|Each alphabet rejects the other final symbols| is
+  definition:
+    for all (s of type Bool) =>
+      alphabet s
+    end for all
+  end definition
+end law
+
+law "|Raw inputs reject padding even across newlines| is
+  definition:
+    for all (s of type Bool) =>
+      padding s
+    end for all
+  end definition
+end law
+
+law "|The raw length is exact and the padded bound ends on a triple| is
+  definition:
+    for all (n of type Int32) =>
+      sizes n
+    end for all
+  end definition
+end law
+
+law "|Excess length is rejected before signed overflow| is
+  definition:
+    largest ()
+  end definition
+end law
+
+law "|Only carriage returns and line feeds can follow padding| is
+  definition:
+    for all (s of type Bool) =>
+      ended s
+    end for all
+  end definition
+end law
+
+end unit

@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 22 public package paths to
-31 of the 33 in-memory modules exercised here. IntRange and RangeCursor track
+32 of the 34 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -106,6 +106,7 @@ in this suite only.
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
+| [BinaryBase64](../../stdlib/encoding/binary_base64.rs.wvl) standard, urlSafe, encodedLen, decodedLen, scan, encode, decode | [Go encoding schemes](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L107-L152), [decoder](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L302-L423) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L218-L396) | Bounded binary windows with separate standard and URL alphabets. |
 | [BinaryHex](../../stdlib/encoding/binary_hex.rs.wvl) scan, encode, decode, decodePrefix, encodedLen, decodedLen | [Go byte encoding](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex.go#L39-L124) and [error tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go#L30-L126) | Raw ByteView inputs, lowercase output, mixed case decoding and a diagnostic prefix mode on JS. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
@@ -553,6 +554,37 @@ lengths. Shape types and coordinates are little-endian. The
 [optional Natural Earth check](../encoding.md#inspect-the-layer)
 runs the two orders together on a pinned source archive.
 
+### Binary Base64
+
+The [JS byte codec](../encoding.md#base64-for-binary-payloads) accepts
+ByteView inputs. It uses a single pass and a private buffer to decode.
+A separate pure scan uses the same transitions to predict the exact
+decoded size. The scope excludes streaming, custom alphabets and error
+position equivalence. Decoding discards partial output on error.
+
+The [Go oracle](../../tests/library/oracle/binary_base64.go) exercises
+each possible byte in each slot, padding across line breaks and every
+last symbol for two and three significant digits. The laws cover
+alphabet isolation, padding, limits and length arithmetic. Go checks
+the actual bytes separately.
+
+The [page test](../../tests/library/encoding/binary_page.rs.wvl) uses
+`wvl page --embed` to package the compiled BitChecks Wasm, or the
+LawSpec package manifest when Wasm is disabled. The
+[Go reader](../../tests/library/oracle/page64.go) extracts the module
+data URL and its linked asset table. It verifies the original file
+and checks eight additional calls against the Wavelet codec for the
+script and asset. These depend on the existing compiler output format.
+The browser loader itself remains unchanged.
+
+To exercise the page with Chrome installed, run the following command
+from the checkout. The page checks the linked cache, both alphabets,
+short budgets and a malformed final group offline.
+
+```sh
+WVL_LIBRARY_BROWSER=1 bash tests/library/check.sh /absolute/path/to/wvl
+```
+
 ### Binary hex
 
 [BinaryHex](../encoding.md#encode-and-decode-hex-bytes) converts byte
@@ -994,7 +1026,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 33 modules have 194 laws and 490,271 direct comparisons altogether.
+The 34 modules have 201 laws and 517,671 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1071,7 +1103,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 33 | 194 |
+| JS | 34 | 201 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1101,6 +1133,7 @@ Target counts include IntRange and three word modules on every target.
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
+| BinaryBase64 | [7 laws](../../tests/library/encoding/binary_base64.lawspec) | Ignore unused bits or exceed the byte budget | [27,400](../../tests/library/oracle/binary_base64.go) |
 | BinaryHex | [6 laws](../../tests/library/encoding/binary_hex.lawspec) | Misread uppercase digits or allow a lone trailing digit | [4,869](../../tests/library/oracle/binary_hex.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |

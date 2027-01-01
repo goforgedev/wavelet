@@ -1,0 +1,103 @@
+module Base64Probe
+
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+import BinaryBase64 (
+    Scheme,
+    Payload,
+    standard,
+    urlSafe,
+    scan,
+    encodedLen,
+    decodedLen,
+    encode,
+    decode
+)
+
+export
+    main,
+    outputSize,
+    bound,
+    checkSize,
+    accepted,
+    decoded,
+    encoded
+
+fn mode(url: Bool, raw: Bool, strict: Bool) -> Scheme
+{
+    if url
+    {
+        urlSafe(raw, strict)
+    }
+    else
+    {
+        standard(raw, strict)
+    }
+}
+
+fn source(bytes: Bytes) -> View
+{
+    window(view(bytes), 1, byte_len(bytes) - 2)
+}
+
+fn outputSize(n: Int, raw: Bool) -> Int
+{
+    encodedLen(n, standard(raw, true))
+}
+
+fn bound(n: Int, raw: Bool) -> Int
+{
+    decodedLen(n, standard(raw, true))
+}
+
+fn checkSize(bytes: Bytes, url: Bool, raw: Bool, strict: Bool, limit: Int) ->
+    Int
+{
+    scan(source(bytes), mode(url, raw, strict), limit)
+}
+
+fn accepted(bytes: Bytes, url: Bool, raw: Bool, strict: Bool, limit: Int) ->
+    Bool needs { State }
+{
+    Payload_error(decode(source(bytes), mode(url, raw, strict), limit)) == ""
+}
+
+fn decoded(bytes: Bytes, url: Bool, raw: Bool, strict: Bool, limit: Int) ->
+    Bytes needs { State }
+{
+    Payload_data(decode(source(bytes), mode(url, raw, strict), limit))
+}
+
+fn encoded(bytes: Bytes, url: Bool, raw: Bool, limit: Int) -> Bytes needs {
+    State }
+{
+    Payload_data(encode(source(bytes), mode(url, raw, true), limit))
+}
+
+fn emptyOnError() -> Bool needs { State }
+{
+    let x = decode(view(b"ABCDZh=="), standard(false, true), 4);
+    let y = encode(view(b"hi"), urlSafe(true, true), 2);
+    Payload_error(x) == "unused bits" && byte_len(Payload_data(x)) == 0
+        && Payload_error(y) == "limit" && byte_len(Payload_data(y)) == 0
+        && !accepted(b"!", false, false, false, 9)
+}
+
+fn main() -> Int needs { State }
+{
+    let a = encoded(b"!\xfb\xff!", true, true, 3);
+    let b = decoded(b"!+/\r\n8=!", false, false, true, 2);
+    if equal(view(a), view(b"-_8")) && equal(view(b), view(b"\xfb\xff"))
+        && emptyOnError()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

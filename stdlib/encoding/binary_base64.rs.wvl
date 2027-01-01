@@ -1,0 +1,523 @@
+module BinaryBase64
+
+import ByteView (
+    View,
+    valid,
+    octet
+)
+
+export
+    Scheme,
+    Payload,
+    standard,
+    urlSafe,
+    encodedLen,
+    decodedLen,
+    scan,
+    encode,
+    decode
+
+struct Scheme
+{
+    url: Bool,
+    raw: Bool,
+    strict: Bool
+}
+
+struct Payload
+{
+    data: Bytes,
+    error: Text
+}
+
+// Slot counts symbols already read in the current four-byte group.
+// -1 awaits the second padding byte. -2 accepts only line breaks.
+struct Progress
+{
+    slot: Int,
+    carry: Int,
+    size: Int,
+    output: Int,
+    error: Text
+}
+
+fn standard(raw: Bool, strict: Bool) -> Scheme
+{
+    Scheme(false, raw, strict)
+}
+
+fn urlSafe(raw: Bool, strict: Bool) -> Scheme
+{
+    Scheme(true, raw, strict)
+}
+
+fn extra(m: Scheme, r: Int) -> Int
+{
+    if r == 0
+    {
+        0
+    }
+    else
+    {
+        if Scheme_raw(m)
+        {
+            r + 1
+        }
+        else
+        {
+            4
+        }
+    }
+}
+
+fn encodedLen(n: Int, m: Scheme) -> Int
+{
+    let tail = extra(m, n % 3);
+    if n < 0 || n / 3 > (9223372036854775807 - tail) / 4
+    {
+        -1
+    }
+    else
+    {
+        4 * (n / 3) + tail
+    }
+}
+
+// Upper bound for decoding without inspecting padding or newlines.
+fn decodedLen(n: Int, m: Scheme) -> Int
+{
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        3 * (n / 4) + if Scheme_raw(m)
+        {
+            3 * (n % 4) / 4
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn alpha(m: Scheme, i: Int) -> Int
+{
+    if Scheme_url(m)
+    {
+        byte_at(
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+            i
+        )
+    }
+    else
+    {
+        byte_at(
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+            i
+        )
+    }
+}
+
+fn value(m: Scheme, b: Int) -> Int
+{
+    if b >= 65 && b <= 90
+    {
+        b - 65
+    }
+    else
+    {
+        if b >= 97 && b <= 122
+        {
+            b - 71
+        }
+        else
+        {
+            if b >= 48 && b <= 57
+            {
+                b + 4
+            }
+            else
+            {
+                if b == alpha(m, 62)
+                {
+                    62
+                }
+                else
+                {
+                    if b == alpha(m, 63)
+                    {
+                        63
+                    }
+                    else
+                    {
+                        -1
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn emitDigit(out: Buffer, m: Scheme, x: Int) -> Buffer needs { State }
+{
+    if x >= 0
+    {
+        buffer_push(out, alpha(m, x))
+    }
+    else
+    {
+        if Scheme_raw(m)
+        {
+            out
+        }
+        else
+        {
+            buffer_push(out, 61)
+        }
+    }
+}
+
+fn group(out: Buffer, v: View, m: Scheme, i: Int) -> Buffer needs { State }
+{
+    let left = View_length(v) - i;
+    let a = octet(v, i);
+    let b = if left >= 2
+    {
+        octet(v, i + 1)
+    }
+    else
+    {
+        0
+    };
+    let c = if left >= 3
+    {
+        octet(v, i + 2)
+    }
+    else
+    {
+        0
+    };
+    let one = emitDigit(out, m, a / 4);
+    let two = emitDigit(one, m, 16 * (a % 4) + b / 16);
+    let three = emitDigit(
+        two,
+        m,
+        if left >= 2
+        {
+            4 * (b % 16) + c / 64
+        }
+        else
+        {
+            -1
+        }
+    );
+    emitDigit(
+        three,
+        m,
+        if left >= 3
+        {
+            c % 64
+        }
+        else
+        {
+            -1
+        }
+    )
+}
+
+fn groups(out: Buffer, v: View, m: Scheme, k: Int, n: Int) -> Buffer needs {
+    State }
+{
+    let h = n / 2;
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        if n == 1
+        {
+            group(out, v, m, 3 * k)
+        }
+        else
+        {
+            groups(groups(out, v, m, k, h), v, m, k + h, n - h)
+        }
+    }
+}
+
+fn encode(v: View, m: Scheme, maxBytes: Int) -> Payload needs { State }
+{
+    let n = View_length(v);
+    let size = encodedLen(n, m);
+    if !valid(v)
+    {
+        Payload(b"", "invalid view")
+    }
+    else
+    {
+        if size < 0 || size > maxBytes
+        {
+            Payload(b"", "limit")
+        }
+        else
+        {
+            Payload(
+                buffer_freeze(groups(buffer_new(), v, m, 0,(n + 2) / 3)),
+                ""
+            )
+        }
+    }
+}
+
+fn problem(reason: Text) -> Progress
+{
+    Progress(0, 0, 0, -1, reason)
+}
+
+fn padding(p: Progress, m: Scheme) -> Progress
+{
+    let k = Progress_slot(p);
+    if Scheme_raw(m) || (k != 2 && k != 3 && k != -1)
+    {
+        problem("padding")
+    }
+    else
+    {
+        if Scheme_strict(m) && Progress_carry(p) != 0
+        {
+            problem("unused bits")
+        }
+        else
+        {
+            Progress(
+                if k == 2
+                {
+                    -1
+                }
+                else
+                {
+                    -2
+                },
+                0,
+                Progress_size(p),
+                -1,
+                ""
+            )
+        }
+    }
+}
+
+fn sixBits(p: Progress, x: Int, limit: Int) -> Progress
+{
+    let k = Progress_slot(p);
+    let r = Progress_carry(p);
+    let n = Progress_size(p);
+    if k < 0 || x < 0
+    {
+        problem("invalid byte")
+    }
+    else
+    {
+        if k == 0
+        {
+            Progress(1, x, n, -1, "")
+        }
+        else
+        {
+            if n >= limit
+            {
+                problem("limit")
+            }
+            else
+            {
+                if k == 1
+                {
+                    Progress(2, x % 16, n + 1, r * 4 + x / 16, "")
+                }
+                else
+                {
+                    if k == 2
+                    {
+                        Progress(3, x % 4, n + 1, r * 16 + x / 4, "")
+                    }
+                    else
+                    {
+                        Progress(0, 0, n + 1, r * 64 + x, "")
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn readSymbol(p: Progress, m: Scheme, b: Int, limit: Int) -> Progress
+{
+    if b == 13 || b == 10
+    {
+        with_Progress_output(p, -1)
+    }
+    else
+    {
+        if b == 61
+        {
+            padding(p, m)
+        }
+        else
+        {
+            sixBits(p, value(m, b), limit)
+        }
+    }
+}
+
+fn finish(p: Progress, m: Scheme) -> Progress
+{
+    let k = Progress_slot(p);
+    if Progress_error(p) != "" || k == 0 || k == -2
+    {
+        p
+    }
+    else
+    {
+        if !Scheme_raw(m) || k < 2
+        {
+            problem("incomplete")
+        }
+        else
+        {
+            if Scheme_strict(m) && Progress_carry(p) != 0
+            {
+                problem("unused bits")
+            }
+            else
+            {
+                p
+            }
+        }
+    }
+}
+
+fn start(v: View, limit: Int) -> Progress
+{
+    if !valid(v)
+    {
+        problem("invalid view")
+    }
+    else
+    {
+        if limit < 0
+        {
+            problem("limit")
+        }
+        else
+        {
+            Progress(0, 0, 0, -1, "")
+        }
+    }
+}
+
+fn measure(p: Progress, v: View, m: Scheme, limit: Int, i: Int, n: Int) ->
+    Progress
+{
+    let h = n / 2;
+    if Progress_error(p) != "" || n <= 0
+    {
+        p
+    }
+    else
+    {
+        if n == 1
+        {
+            readSymbol(p, m, octet(v, i), limit)
+        }
+        else
+        {
+            measure(measure(p, v, m, limit, i, h), v, m, limit, i + h, n - h)
+        }
+    }
+}
+
+fn scan(v: View, m: Scheme, maxBytes: Int) -> Int
+{
+    let p = measure(start(v, maxBytes), v, m, maxBytes, 0, View_length(v));
+    if Progress_error(finish(p, m)) == ""
+    {
+        Progress_size(p)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn save(out: Buffer, p: Progress) -> Progress needs { State }
+{
+    let next = buffer_push(out, Progress_output(p));
+    p
+}
+
+fn saveByte(out: Buffer, p: Progress) -> Progress needs { State }
+{
+    if Progress_output(p) < 0
+    {
+        p
+    }
+    else
+    {
+        save(out, p)
+    }
+}
+
+fn gather(
+    out: Buffer,
+    p: Progress,
+    v: View,
+    m: Scheme,
+    limit: Int,
+    i: Int,
+    n: Int
+) -> Progress needs { State }
+{
+    let h = n / 2;
+    if Progress_error(p) != "" || n <= 0
+    {
+        p
+    }
+    else
+    {
+        if n == 1
+        {
+            saveByte(out, readSymbol(p, m, octet(v, i), limit))
+        }
+        else
+        {
+            gather(
+                out,
+                gather(out, p, v, m, limit, i, h),
+                v,
+                m,
+                limit,
+                i + h,
+                n - h
+            )
+        }
+    }
+}
+
+fn decode(v: View, m: Scheme, maxBytes: Int) -> Payload needs { State }
+{
+    let out = buffer_new();
+    let p = gather(out, start(v, maxBytes), v, m, maxBytes, 0, View_length(v));
+    let issue = Progress_error(finish(p, m));
+    if issue == ""
+    {
+        Payload(buffer_freeze(out), "")
+    }
+    else
+    {
+        Payload(b"", issue)
+    }
+}

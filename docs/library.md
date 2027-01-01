@@ -32,6 +32,8 @@ checks ordered regular-file matches across the compiler and stdlib trees.
 package readers and checks source line positions against Go.
 [Binary hex](encoding.md#encode-and-decode-hex-bytes) transports arbitrary
 byte strings for the integer oracle and the Wasm section inspector.
+[Binary Base64](encoding.md#base64-for-binary-payloads) reads and writes
+generated browser scripts and linked assets in interoperability tests.
 
 ## What to reuse
 

@@ -1,0 +1,100 @@
+module Bindings
+
+import ByteView (
+    view,
+    window
+)
+import BinaryBase64 (
+    standard,
+    urlSafe,
+    scan,
+    encodedLen,
+    decodedLen
+)
+
+export
+    bind_strictMode,
+    bind_budget,
+    bind_alphabet,
+    bind_padding,
+    bind_sizes,
+    bind_largest,
+    bind_ended
+
+fn bind_strictMode() -> Bool
+{
+    let pad = view(b"Zh==");
+    let plain = view(b"Zm9");
+    scan(pad, standard(false, true), 1) == -1
+        && scan(pad, standard(false, false), 1) == 1
+        && scan(plain, urlSafe(true, true), 2) == -1
+        && scan(plain, urlSafe(true, false), 2) == 2
+}
+
+fn bind_budget(n: Int) -> Bool
+{
+    let v = window(view(b"!+/\r\n8=!!"), 1, 6);
+    scan(v, standard(false, true), n) == if n >= 2
+    {
+        2
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn bind_alphabet(strict: Bool) -> Bool
+{
+    let a = view(b"+/8=");
+    let b = view(b"-_8=");
+    let x = standard(false, strict);
+    let y = urlSafe(false, strict);
+    scan(a, x, 2) == 2 && scan(b, y, 2) == 2 && scan(a, y, 2) == -1
+        && scan(b, x, 2) == -1
+}
+
+fn bind_padding(strict: Bool) -> Bool
+{
+    let a = view(b"Zg=\r\n=\n");
+    let b = view(b"Zg\r\n");
+    let x = standard(false, strict);
+    let y = standard(true, strict);
+    scan(a, x, 1) == 1 && scan(b, y, 1) == 1 && scan(a, y, 1) == -1
+        && scan(b, x, 1) == -1
+}
+
+fn bind_sizes(n: Int) -> Bool
+{
+    let raw = urlSafe(true, true);
+    let padded = standard(false, true);
+    let size = decodedLen(encodedLen(n, padded), padded);
+    if n < 0
+    {
+        encodedLen(n, raw) == -1 && size == -1
+    }
+    else
+    {
+        decodedLen(encodedLen(n, raw), raw) == n && size >= n && size <= n + 2
+            && size % 3 == 0
+    }
+}
+
+fn bind_largest() -> Bool
+{
+    let raw = urlSafe(true, true);
+    let padded = standard(false, true);
+    let n = 6917529027641081853;
+    encodedLen(n, padded) == 9223372036854775804
+        && encodedLen(n + 1, padded) == -1
+        && encodedLen(n + 2, raw) == 9223372036854775807
+        && encodedLen(n + 3, raw) == -1
+}
+
+fn bind_ended(strict: Bool) -> Bool
+{
+    let m = standard(false, strict);
+    scan(view(b"Zg==Zg=="), m, 2) == -1 && scan(view(b"Zg== "), m, 1) == -1
+        && scan(view(b"Zg==\r\n"), m, 1) == 1
+        && scan(view(b"Zg==\x00"), m, 1) == -1
+}

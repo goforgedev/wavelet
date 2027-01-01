@@ -13,6 +13,28 @@ wvl exec ShapefileChecks.main stdlib/encoding/byte_view.rs.wvl stdlib/encoding/s
 
 The archive checks cover stored files, three DEFLATE block types, CRC failures, unsafe and duplicate names, and a stream that expands beyond its declared length. The geometry checks include a polygon with a hole, broken part offsets, an open ring and exhausted budgets.
 
+## Base64 for binary payloads
+
+Include `ByteView` and `BinaryBase64`. Choose `standard(raw, strict)`
+for the `+/` alphabet or `urlSafe(raw, strict)` for `-_`. A raw scheme
+omits padding on output and rejects `=` on input. Strict decoding
+requires zero unused bits in the final digit. Both modes skip CR and LF.
+Spaces, extra padding and data following a padded group are invalid.
+
+On JS, `encode(v, scheme, maxBytes)` and `decode(v, scheme, maxBytes)`
+use `State` and return a `Payload`. Inspect `Payload_error(result)`
+before reading `Payload_data(result)`. Errors return empty bytes even
+when an earlier group was valid. For example, `b"\xfb\xff"` produces
+`b"+/8="` under `standard(false, true)` and `b"-_8"` under
+`urlSafe(true, true)`. The output budget must be at least four or
+three bytes respectively.
+
+Use `encodedLen(n, scheme)` for exact output length, `decodedLen(n, scheme)`
+for a bound on valid input or `scan(v, scheme, maxBytes)` for an exact
+checked decoding length without writing. Negative lengths, signed
+overflow or a rejected scan return −1. The output budget does not
+bound the supplied input. See the [embedded asset test](beta13/library.md#binary-base64).
+
 ## Encode and decode hex bytes
 
 Include `ByteView` and `BinaryHex`. The JS byte profile accepts every octet,
