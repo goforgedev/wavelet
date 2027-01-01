@@ -14,21 +14,13 @@ sed '/^fn held(/,/^}$/ {
     s/== "granted"/== "unexpected"/
     s/release(o, first)/checkout(o, 1 \/ (Report_held(r) - 1))/
 }' "$base/manual.rs.wvl" >"$work/manual-guard.rs.wvl"
-# Three extra tail sites bring the chain to nine receiver bodies.
-sed '/^fn main(/,/^}$/s/, held)/, one)/' \
-    "$base/manual.rs.wvl" >"$work/manual-long.rs.wvl"
-cat >>"$work/manual-long.rs.wvl" <<'LOGIC'
-fn one(o:Owner,r:Report)->Int needs {State}{inspectState(o,two)}
-fn two(o:Owner,r:Report)->Int needs {State}{inspectState(o,three)}
-fn three(o:Owner,r:Report)->Int needs {State}{inspectState(o,held)}
-LOGIC
+source "$base/relay.sh"
 
 manual_call() {
     "$compiler" run --target "$target" --entry ManualReference.main \
         "${dispatch_api[0]}" "$work/manual-api.rs.wvl" "$1"
 }
 manual_probes() {
-    local change
     test "$(manual_call "$base/manual.rs.wvl")" = 102
     test "$(manual_call "$work/manual-invert.rs.wvl")" = 201
     if manual_call "$work/manual-guard.rs.wvl" >"$work/out" 2>"$work/err"; then
@@ -42,18 +34,16 @@ manual_probes() {
         cat "$work/out" "$work/err" >&2
         exit 1
     fi
+    test "$(manual_call "$work/manual-long.rs.wvl")" = 102
     if [[ $target == js ]]; then
         test "$(manual_call "$work/manual-shadow.rs.wvl")" = 0
-        test "$(manual_call "$work/manual-long.rs.wvl")" = 102
     else
-        for change in shadow long; do
-            if manual_call "$work/manual-$change.rs.wvl" >"$work/out" 2>"$work/err"; then
-                echo "$target accepted $change callback dispatch" >&2
-                exit 1
-            fi
-            grep -Eiq 'unsupported|invalid (H19 )?block' "$work/err" || \
-                { cat "$work/err"; exit 1; }
-        done
+        if manual_call "$work/manual-shadow.rs.wvl" >"$work/out" 2>"$work/err"; then
+            echo "$target accepted shadow callback dispatch" >&2
+            exit 1
+        fi
+        grep -Eiq 'unsupported|invalid (H19 )?block' "$work/err" || \
+            { cat "$work/err"; exit 1; }
     fi
     echo "$target original manual consumer passed"
 }

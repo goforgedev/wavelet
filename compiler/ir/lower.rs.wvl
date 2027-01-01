@@ -112,7 +112,7 @@ struct Flow
 {
     function: Node,
     trace: Args,
-    depth: Int
+    weight: Int
 }
 
 type Flows = Map<Text,
@@ -9121,7 +9121,7 @@ fn indexWorker(
     // ordinary report in the same unit. Preserve both calling forms.
     if role == "listener" && flowShape(r, Ty_args(sig)) && closingFlow(env, n)
     {
-        storeFlow(indexed, source, n, path, 1)
+        storeFlow(indexed, source, n, path, arity(n))
     }
     else
     {
@@ -10585,7 +10585,7 @@ fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
     }
 }
 
-fn pairDepth(env: Plan, n: Node) -> Int
+fn pairWeight(env: Plan, n: Node) -> Int
 {
     let i = arity(n) - 1;
     let x = letExpr(n, i);
@@ -10596,7 +10596,7 @@ fn pairDepth(env: Plan, n: Node) -> Int
         && ownedBy(env, n, operand_at(x, 0), 0)
         && ownedBy(env, n, operand_at(operand_at(x, 1), 1), 1)
     {
-        1 + Flow_depth(
+        arity(n) + Flow_weight(
             Flows_get(
                 Records_flows(Plan_records(env)),
                 NamesByOp_get(
@@ -10740,11 +10740,11 @@ fn indexFlow(
     {
         if pairInputs(r, Ty_args(sig))
         {
-            storeFlow(r, source, n, path, pairDepth(env, n))
+            storeFlow(r, source, n, path, pairWeight(env, n))
         }
         else
         {
-            storeFlow(r, source, n, path, flowDepth(env, n))
+            storeFlow(r, source, n, path, flowWeight(env, n))
         }
     }
     else
@@ -10757,20 +10757,20 @@ fn indexFlow(
 // to an already checked flow. After forwarding it can still check
 // immutable report fields and the scalar result. No owner may cross
 // back through the result or a second forwarding site.
-fn flowDepth(env: Plan, n: Node) -> Int
+fn flowWeight(env: Plan, n: Node) -> Int
 {
     let last = arity(n) - 1;
     let body = operand_at(n, last);
     if closingFlow(env, n)
     {
-        1
+        arity(n)
     }
     else
     {
         if Node_tag(body) == "body" && flowPrefix(env, n, last)
             && directBridge(env, n, last, operand_at(body, 0))
         {
-            childDepth(env, n, operand_at(operand_at(body, 0), 1))
+            childWeight(env, n, operand_at(operand_at(body, 0), 1))
         }
         else
         {
@@ -10781,7 +10781,7 @@ fn flowDepth(env: Plan, n: Node) -> Int
                 && directArmCall(n, operand_at(body, 0))
                 && flowLeaf(env, operand_at(body, 0))
             {
-                childDepth(env, n, operand_at(letExpr(n, last - 1), 1))
+                childWeight(env, n, operand_at(letExpr(n, last - 1), 1))
             }
             else
             {
@@ -10791,11 +10791,11 @@ fn flowDepth(env: Plan, n: Node) -> Int
     }
 }
 
-fn childDepth(env: Plan, n: Node, cb: Node) -> Int
+fn childWeight(env: Plan, n: Node, cb: Node) -> Int
 {
     if localFlow(env, n, cb)
     {
-        1 + Flow_depth(
+        arity(n) + Flow_weight(
             Flows_get(
                 Records_flows(Plan_records(env)),
                 NamesByOp_get(Plan_links(env), Node_value(cb))
@@ -10811,7 +10811,10 @@ fn childDepth(env: Plan, n: Node, cb: Node) -> Int
 fn storeFlow(r: Records, source: Environment, n: Node, path: Text, d: Int) ->
     Records
 {
-    if d > 0 && d <= 8
+    // Charge each receiver for its own syntax and the single checked
+    // continuation. Keep the former 8 * 16 aggregate limit. Short
+    // forwarding bodies can share the budget with longer receivers.
+    if d > 0 && d <= 128
     {
         with_Records_flows(
             r,

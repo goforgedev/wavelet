@@ -120,3 +120,18 @@ reading an immutable view. These traces cover scalar pool decisions.
 They do not run the full stateful pool on these targets. The generated
 representation adds no runtime tracking for foreign callers,
 and it provides no scheduling, physical cleanup or synchronization.
+
+## Chained pool receipts
+
+Run `bash tests/resources/portable/chains.sh "$WVL"` with a rebuilt compiler.
+This uses the complete ResourcePool. A retained receipt survives the return
+of its slot and the next checkout. Nine callbacks report the two generations
+as 102. Reversing the observation produces 201. A false guard on the first
+relay must stop the trace.
+
+The scalar planner charges the sum of the immediate syntax children of
+the receivers in a statically resolved chain. Each forwarding site has
+one previously checked continuation. The limits are 16 children per body
+and 128 total. The frame budget still applies. The 32 extra relay case
+exceeds the syntax budget and must fail scalar compilation. JS independently
+executes that case. Composite map keys remain outside this test.
