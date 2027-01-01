@@ -1,0 +1,63 @@
+module ReplyEndpoint
+
+import EndpointHost (
+    claimEndpoint,
+    moveEndpoint,
+    sendEndpoint,
+    dropEndpoint
+)
+
+export
+    Endpoint,
+    Handler,
+    handle,
+    forward,
+    respond,
+    abandon
+
+// Only the host can redeem a live, local grant. Keep its name out of
+// application code, including the payload supplied by the sender.
+enum Access
+{
+    OpenGrant
+}
+
+type Secret = linear Text
+type Endpoint = once fn(Access) -> Text
+
+type Handler = fn(Endpoint) -> Bool needs State
+
+fn reveal(key: Secret, access: Access) -> Text
+{
+    consume(key)
+}
+
+fn handle(next: Handler) -> Bool needs { State }
+{
+    let key = claimEndpoint();
+    if key == ""
+    {
+        false
+    }
+    else
+    {
+        next(bind(reveal, linear(key)))
+    }
+}
+
+// Transfer to the worker's configured successor. Even failure consumes
+// the local endpoint. No retry can accidentally send two replies.
+fn forward(ticket: Endpoint) -> Bool needs { State }
+{
+    moveEndpoint(invoke(ticket, OpenGrant()))
+}
+
+fn respond(ticket: Endpoint, payload: Int) -> Bool needs { State }
+{
+    sendEndpoint(invoke(ticket, OpenGrant()), payload)
+}
+
+fn abandon(ticket: Endpoint) -> Bool needs { State }
+{
+    dropEndpoint(invoke(ticket, OpenGrant()))
+}

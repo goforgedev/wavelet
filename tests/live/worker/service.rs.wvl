@@ -1,0 +1,36 @@
+module ReplyWorker
+
+import ReplyEndpoint (
+    Endpoint,
+    handle,
+    forward,
+    respond,
+    abandon
+)
+
+export
+    dispatch
+
+fn answer(ticket: Endpoint) -> Bool needs { State }
+{
+    respond(ticket, 6 * 7)
+}
+
+fn dispatch(operation: Int) -> Bool needs { State }
+{
+    if operation == 1
+    {
+        handle(forward)
+    }
+    else
+    {
+        if operation == 2
+        {
+            handle(answer)
+        }
+        else
+        {
+            handle(abandon)
+        }
+    }
+}

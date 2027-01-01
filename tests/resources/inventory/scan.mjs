@@ -50,6 +50,7 @@ const groups = {
   'wavelet:storage': 'origin-storage',
   'wavelet:packed': 'typed-memory',
   'wavelet-node/worker-data.mjs': 'task-snapshot',
+  'wavelet-node/endpoint.mjs': 'one-use-reply',
   'go:math/bits': 'value',
   'go:unicode/utf8': 'value',
   'go:strings': 'value',

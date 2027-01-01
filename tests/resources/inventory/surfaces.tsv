@@ -235,6 +235,10 @@ plain	value	to_uint	(Int) -> UInt	B.to_uint
 plain	value	unpack_int	(Bytes,Int,Bool) -> Int	B.unpack_int
 plain	value	unpack_uint	(Bytes,Int,Bool) -> UInt	B.unpack_uint
 plain	value	utf8	(Text) -> Bytes	B.utf8
+wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.claimEndpoint	() -> Text
+wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.dropEndpoint	(Text) -> Bool
+wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.moveEndpoint	(Text) -> Bool
+wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.sendEndpoint	(Text,Int) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.hasQuery	(Text,Text) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.queryValue	(Text,Text) -> Text
 wavelet-node/host.mjs	request-HTTP	HttpHost.replyStatus	(Int) -> Bool

@@ -1570,7 +1570,8 @@
       "legacyViews",
       "proofTargets",
       "checkpointFloor",
-      "staticPorts"
+      "staticPorts",
+      "distributedPorts"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -1666,7 +1667,8 @@
       "portableProducts"
     ],
     "note": "Connect source-level affine or linear handles to the live actor boundary. Reject local reuse before execution. Keep the live ownership check across suspension, aliases and restarts.",
-    "done": false
+    "done": true,
+    "evidence": "tests/live/worker/check.sh checks source ownership, detachment across two Node transfers, suspension, cancellation, stale claims, worker death and a replacement. OTP separately checks grants dynamically."
   },
   {
     "group": "Wavelet",
@@ -1678,5 +1680,17 @@
     "note": "Recognize bounded scalar reads and immediate read after write under equivalent bounds.",
     "done": true,
     "evidence": "tests/verify/index_bounds.sh and tests/verify/index_read.sh check equivalence, false guards and stale receipts on a changed result shape."
+  },
+  {
+    "group": "Wavelet",
+    "key": "distributedPorts",
+    "title": "Cross-runtime endpoint handoff",
+    "needs": [
+      "staticPorts",
+      "actorRuntime",
+      "workerIsolation"
+    ],
+    "note": "Bridge separate runtimes with caller authentication, revocation, expiry and replay denial. Require a checked owner on both sides across suspension, crash and reconnect. Node and OTP are separate profiles today.",
+    "done": false
   }
 ]

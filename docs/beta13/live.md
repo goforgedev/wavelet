@@ -170,3 +170,35 @@ It assumes the requester and service keep the raw reply alias private.
 This is runtime enforcement in one VM. Static linear typing of exchanged
 names, isolation from untrusted code in that VM, distributed node failure
 and durable cross-host replay need separate work.
+
+## Moving a reply address between workers
+
+Use [ReplyEndpoint](../../stdlib/pi/endpoint.rs.wvl) with the
+[Node adapter](../../tests/live/worker/endpoint.mjs) at the worker
+boundary. The adapter is a reference host in the source tree. See
+[the complete assembly](../../tests/live/worker/check.sh) for where to
+place it. A handler receives one endpoint. It can forward it to a
+configured successor, reply with one integer, or explicitly abandon it.
+Each path consumes that endpoint, including a failed transfer. There is
+no method to choose a recipient from untrusted request data.
+
+The live adapter moves the actual MessagePort in the transfer list.
+Each synchronous handler invocation gets a fresh local name. Claim and
+redemption both require a live invocation. The host retires the name
+before attempting the operation and closes an unused port on a trap.
+Only the client and workers on this route share the cancellation word.
+Cancellation and reserving a send compete for one transition out of the
+open state. Winning the reservation does not establish that a client
+observed the value. After a crash a client needs to watch for closure or
+timeout and use a fresh route. This is an at-most-once reply.
+
+Run `bash tests/live/worker/check.sh /path/to/wvl`. It uses three workers
+and a replacement, checks the detached addresses, cancels a suspended
+recipient, kills one before dispatch and tries a stale host name. Seven
+compile failures cover reuse, loss, storage, exposure and effects.
+
+The callback is synchronous. The static guarantee applies to checked
+Wavelet code using this interface. Trusted host code handles suspension
+and expiry and has ambient access to Node. There is no cross-VM type
+checker. The OTP test above independently checks process and grant
+identity at runtime.

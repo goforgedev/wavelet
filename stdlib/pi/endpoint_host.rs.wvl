@@ -1,0 +1,7 @@
+foreign EndpointHost "wavelet-node/endpoint.mjs"
+{
+    fn claimEndpoint() -> Text
+    fn moveEndpoint(Text) -> Bool
+    fn sendEndpoint(Text, Int) -> Bool
+    fn dropEndpoint(Text) -> Bool
+}
