@@ -28,3 +28,38 @@ SUMS
         /BuiltinMethod\{Name:/ { print receiver "\t" $2 "\txgo" }' xgo
 } >xgo-methods.tsv
 grep -q 'LastIndexByte' xgo-methods.tsv
+
+# Keep non-string declarations separate from the string coverage table.
+# This is the pinned XGo registry and GoGen method set, not Go's universe.
+{
+    printf 'kind\treceiver\tname\tsource\n'
+    awk -F'"' '
+        /osxTI = / { receiver="os.File" }
+        /float64TI = / { receiver="float64" }
+        /intTI = / { receiver="int" }
+        /int64TI = / { receiver="int64" }
+        /uint64TI = / { receiver="uint64" }
+        /stringTI = / { receiver="" }
+        /typ: tySlice,/ { receiver="[]T" }
+        /typ: tyChan,/ { receiver="chan T" }
+        /for _, ti := range tis/ { receiver="" }
+        receiver && /\{"/ { print "method\t" receiver "\t" $2 "\tgogen" }
+    ' gogen
+    awk -F'"' '
+        /typs := \[\]string/ {
+            for (i=2; i<=NF; i+=2) print "type\t-\t" $i "\txgo"
+        }
+        /NewTypeName\(token.NoPos, builtin, "/ {
+            print "type\t-\t" $2 "\txgo"
+        }
+        /NewOverloadFunc\(token.NoPos, builtin, "/ {
+            print "function\t-\t" $2 "\txgo"
+        }
+        /initBuiltinFns\(builtin, scope,/ { listed=1 }
+        listed {
+            for (i=2; i<=NF; i+=2) print "function\t-\t" $i "\txgo"
+        }
+        /\}\)/ { listed=0 }
+    ' xgo
+} >xgo-other.tsv
+test "$(wc -l <xgo-other.tsv)" -eq 34

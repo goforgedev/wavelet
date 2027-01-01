@@ -20,6 +20,7 @@ Run the following from the checkout with a fresh output directory.
 bash tests/library/inventory.sh .artifacts/go-inventory
 diff -u docs/beta13/go-stdlib.txt .artifacts/go-inventory/go-stdlib.txt
 diff -u docs/beta13/xgo-methods.tsv .artifacts/go-inventory/xgo-methods.tsv
+diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
@@ -36,6 +37,25 @@ comparison stream.
 A registry entry identifies a reference behavior. The table below lists
 only the exercised implementations. XGo's method syntax and Go's arbitrary
 byte strings are outside the portable Text interface.
+
+### Other registry entries
+
+The separate [registry inventory](xgo-other.tsv) contains 33 further
+declarations. It records the [XGo type and function registrations](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L27-L79)
+and [GoGen receiver methods](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L848-L967)
+outside the two string receivers. The registries can add methods
+conditionally when imports resolve. Entries below describe coverage
+in this suite only.
+
+| Reference declarations | Coverage |
+| --- | --- |
+| int.String, int64.String, uint64.String | Strconv tests decimal itoa, formatInt and formatUint. Signed Int uses width 64 on this host. |
+| float64.String | Open. FloatParse only converts source text to a word. |
+| os.File.XGo_Enum, lines, blines, open, create | Open. File operations need explicit host capabilities and lifetime tests. |
+| Slice Len and Cap, channel Len | Immutable text vectors and TextSlice cover the string case. Generic receiver capacity and channel behavior remain open. |
+| echo, print, println, printf, errorf, fprint, fprintln, fprintf, sprint, sprintln, sprintf, errorln, fatal | The target profile has integer Console output. Go formatting, error and termination semantics remain open. |
+| bigint, bigrat, bigfloat, uint128, int128 | Open. WordArithmetic provides separate product halves without defining these types. |
+| type, any, newRange | Reflection, dynamic interface semantics and the XGo range constructor remain open. |
 
 ## Reference behavior and limits
 
