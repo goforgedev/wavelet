@@ -185,10 +185,14 @@ Known uses preserve that site through writes, leaves, branches, reads,
 checkpoint creation and writer completion. It rejects conflicting known
 sites at construction of a branch, child lookup, value lookup, rewind
 and commit. [The owner suite](../../tests/resources/aliases/owners.sh)
-includes ten such compile failures, six accepted flows and a runtime
-control. Direct access using an unrelated ID cannot produce an artifact.
-When a helper takes its Arena and ExprId separately their relation is
-unknown to this pass, so the generated program still checks at runtime.
+includes eighteen such compile failures, ten accepted flows and a runtime
+control. A helper can require that two formal inputs share an owner.
+A returned value can inherit the owner of a known formal input. The
+compiler propagates these facts by input position through imports,
+recursion and known forwarded callbacks. A helper that chooses its arena
+from two different arguments can lack a unique owner, so the generated
+program still checks at runtime.
+
 Directly bound checkpoints and freshly allocated nodes also have a local
 creation order. [Nested mark checks](../../tests/resources/aliases/checkpoints.sh)
 require an inner mark to close before an outer one. Rewinding invalidates
@@ -204,9 +208,9 @@ remains responsible for unknown owners, generation checks and stack order
 outside the known local history.
 
 [View checks](../../tests/resources/aliases/views.sh) convert the same
-five programs to rs, py, ml, logo, ex, lisp and law. Every form runs the
-valid program and refuses four ownership mistakes before emitting an
-artifact. These 35 language checks use the JS runner.
+six programs to rs, py, ml, logo, ex, lisp and law. Every form runs the
+valid program and refuses five ownership mistakes before emitting an
+artifact. These 42 language checks use the JS runner.
 
 ## Language features still missing
 

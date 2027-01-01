@@ -10,6 +10,11 @@ fixture(){
 module Memory
 export main
 
+fn lookupNode(a: Arena, id: ExprId) -> Int needs { State }
+{
+    arena_value(a, id)
+}
+
 fn main() -> Int needs { State }
 {
     let a = arena_new(2);
@@ -24,6 +29,7 @@ WVL
 }
 fixture live 'let kept = arena_commit(ready, start); arena_value(kept, leaf)'
 fixture other 'arena_value(b, leaf)'
+fixture indirect 'lookupNode(b, leaf)'
 fixture retired 'let prior = arena_rewind(ready, start); arena_value(prior, leaf)'
 fixture outOfOrder 'let next = arena_mark(ready); let prior = arena_rewind(ready, start); 42'
 fixture duplicate 'let n = arena_release(ready); arena_len(ready)'
@@ -43,6 +49,7 @@ for form in rs py ml logo ex lisp law; do
     "$compiler" format --check "$dir"
     test "$("$compiler" run --target js --entry Memory.main "$dir/live.$form.wvl")" = 42
     deny other 'memory operands belong to different arenas'
+    deny indirect 'memory operands belong to different arenas'
     deny retired 'use of retired memory resource'
     deny outOfOrder 'checkpoint is not the latest active mark'
     deny duplicate 'use of retired memory resource'

@@ -44,6 +44,7 @@ export
     grantType,
     resultOrigin,
     memoryEffects,
+    memoryValue,
     closureGrant,
     recordResult,
     bad,
@@ -393,6 +394,11 @@ fn arenaOwner(t: Ty) -> Bool
 fn memoryHandle(t: Ty) -> Bool
 {
     arenaOwner(t) || (Ty_kind(t) == "name" && Ty_name(t) == "Checkpoint")
+}
+
+fn memoryValue(t: Ty) -> Bool
+{
+    memoryHandle(t) || Ty_name(t) == "ExprId"
 }
 
 fn hasMemory(args: Args, i: Int) -> Bool
@@ -1429,6 +1435,30 @@ fn recordHandle(c: Context, n: Node, t: Ty) -> Context
     }
     else
     {
+        if !bad(c) && Calls_survey(Context_calls(c)) && memoryValue(t)
+        {
+            recordOwner(c, memorySite(c, n))
+        }
+        else
+        {
+            c
+        }
+    }
+}
+
+// Export only a formal position, never a local's allocation site.
+// o?i relates the returned object to the i-th argument's owner.
+fn recordOwner(c: Context, site: Text) -> Context
+{
+    if starts(site, "?")
+    {
+        with_Context_requested(
+            c,
+            NameSet_insert(Context_requested(c), text_concat("o", site))
+        )
+    }
+    else
+    {
         c
     }
 }
@@ -2170,6 +2200,47 @@ fn memoryCall(c: Context, n: Node, k: Text) -> Text
     }
 }
 
+fn actualOwner(c: Context, n: Node, facts: NameSet, i: Int) -> Text
+{
+    if i == Children_len(Node_children(n))
+    {
+        ""
+    }
+    else
+    {
+        if NameSet_has(facts, text_concat("o", position(i)))
+        {
+            memorySite(c, operand(n, i))
+        }
+        else
+        {
+            actualOwner(c, n, facts, i + 1)
+        }
+    }
+}
+
+fn linkedOwner(c: Context, n: Node, k: Text) -> Text
+{
+    let calls = Context_calls(c);
+    let links = Calls_links(calls);
+    let ends = Calls_endings(calls);
+    if NamesByOp_has(links, k)
+    {
+        if Endings_has(ends, NamesByOp_get(links, k))
+        {
+            actualOwner(c, n, Endings_get(ends, NamesByOp_get(links, k)), 0)
+        }
+        else
+        {
+            ""
+        }
+    }
+    else
+    {
+        memoryCall(c, n, k)
+    }
+}
+
 fn memorySite(c: Context, n: Node) -> Text
 {
     let k = Node_value(n);
@@ -2187,10 +2258,9 @@ fn memorySite(c: Context, n: Node) -> Text
         else
         {
             if Node_tag(n) == "call" && !Globals_has(Context_locals(c), k)
-                && !NamesByOp_has(Calls_links(Context_calls(c)), k)
                 && Globals_has(World_globals(Context_world(c)), k)
             {
-                memoryCall(c, n, k)
+                linkedOwner(c, n, k)
             }
             else
             {
@@ -2249,7 +2319,7 @@ fn memoryBinding(c: Context, item: Node) -> Context
 
 fn functionBinding(c: Context, item: Node, t: Ty) -> Context
 {
-    if !bad(c) && (memoryHandle(t) || Ty_name(t) == "ExprId")
+    if !bad(c) && memoryValue(t)
     {
         memoryBinding(c, item)
     }
@@ -2422,7 +2492,7 @@ fn forwarded(c: Context, n: Node, t: Ty) -> Text
     }
     else
     {
-        if (grantType(t) || memoryHandle(t)) && Node_tag(n) == "call"
+        if (grantType(t) || memoryValue(t)) && Node_tag(n) == "call"
         {
             solePosition(
                 rights(c, origins(c, n, t, Names_empty()), 0, Names_empty())
@@ -2696,11 +2766,22 @@ fn formal(c: Context, n: Node, t: Ty, i: Int) -> Context
 {
     let k = Ty_name(t);
     let allowed = Context_allowed(c);
-    let bound = callbackFormal(define(c, n, Node_value(n), t), n, t, i);
+    let arg = callbackFormal(define(c, n, Node_value(n), t), n, t, i);
+    let bound = if memoryValue(t)
+    {
+        with_Context_memoryOwners(
+            arg,
+            NamesByOp_put(Context_memoryOwners(arg), Node_value(n), position(i))
+        )
+    }
+    else
+    {
+        arg
+    };
     if grantType(t)
         || (
         Calls_survey(Context_calls(c))
-            && (scalarCapture(k) || resultOrigin(t) || memoryHandle(t))
+            && (scalarCapture(k) || resultOrigin(t) || memoryValue(t))
     )
         || (
         k == "Text"
@@ -2873,9 +2954,39 @@ fn applyOne(c: Context, n: Node, args: Args, ends: NameSet, i: Int, offset: Int)
     applyStops(checked, n, args, ends, i + 1, offset)
 }
 
-fn distinctSites(a: Text, b: Text) -> Bool
+// m?i?j requires two supplied operands to belong to the same arena.
+// Compare concrete sites immediately. Forward caller-owned positions
+// through the finite summary until a caller has enough evidence.
+fn requireOwner(c: Context, n: Node, a: Text, b: Text) -> Context
 {
-    a != "" && b != "" && a != b
+    if bad(c) || a == "" || b == "" || a == b
+    {
+        c
+    }
+    else
+    {
+        if starts(a, "?") && starts(b, "?")
+        {
+            if Calls_survey(Context_calls(c))
+            {
+                with_Context_requested(
+                    c,
+                    NameSet_insert(
+                        Context_requested(c),
+                        text_concat("m", text_concat(a, b))
+                    )
+                )
+            }
+            else
+            {
+                c
+            }
+        }
+        else
+        {
+            fail_at(c, n, "memory operands belong to different arenas")
+        }
+    }
 }
 
 fn checkSites(c: Context, n: Node, i: Int, count: Int) -> Context
@@ -2890,15 +3001,12 @@ fn checkSites(c: Context, n: Node, i: Int, count: Int) -> Context
     {
         ""
     };
-    if distinctSites(first, second) || distinctSites(first, third)
-        || distinctSites(second, third)
-    {
-        fail_at(c, n, "memory operands belong to different arenas")
-    }
-    else
-    {
-        c
-    }
+    requireOwner(
+        requireOwner(requireOwner(c, n, first, second), n, first, third),
+        n,
+        second,
+        third
+    )
 }
 
 fn checkedSite(c: Context, n: Node, k: Text, offset: Int) -> Context
@@ -3135,6 +3243,16 @@ fn applyCallback(c: Context, n: Node, args: Args, offset: Int, slots: Slots) ->
     )
 }
 
+fn callerOwners(c: Context, n: Node, offset: Int, slots: Slots) -> Context
+{
+    requireOwner(
+        c,
+        n,
+        memorySite(c, operand(n, offset + Slots_get(slots, 0))),
+        memorySite(c, operand(n, offset + Slots_get(slots, 1)))
+    )
+}
+
 fn callFacts(c: Context, n: Node, args: Args, offset: Int, xs: NameIter) ->
     Context
 {
@@ -3157,7 +3275,19 @@ fn callFacts(c: Context, n: Node, args: Args, offset: Int, xs: NameIter) ->
             }
             else
             {
-                c
+                if starts(NameIter_item(xs), "m?")
+                {
+                    callerOwners(
+                        c,
+                        n,
+                        offset,
+                        callbackSlots(NameIter_item(xs), 2, 0, Slots_empty())
+                    )
+                }
+                else
+                {
+                    c
+                }
             },
             n,
             args,
