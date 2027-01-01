@@ -97,6 +97,8 @@ import IRLower (
     filterPeer,
     indexFilter,
     transitionInputs,
+    viewInputs,
+    indexView,
     indexTransition,
     scanInputs,
     scanPlan,
@@ -490,6 +492,7 @@ fn lowered(m: ModuleInput, n: Node, out: Output, block: Block) -> Output
     let found = Output_found(out) || entry_ok(src, Output_entry(out), n);
     let failure = if Scans_len(Records_scans(Output_records(out))) > 0
         || Filters_len(Records_filters(Output_records(out))) > 0
+        || Transitions_len(Records_views(Output_records(out))) > 0
     {
         scanError(Block_code(block), 0)
     }
@@ -683,7 +686,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_flows(r),
             Records_scans(r),
             Records_transitions(r),
-            Records_filters(r)
+            Records_filters(r),
+            Records_views(r)
         )
     }
     else
@@ -716,7 +720,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_flows(r),
             Records_scans(r),
             Records_transitions(r),
-            Records_filters(r)
+            Records_filters(r),
+            Records_views(r)
         )
     }
     else
@@ -1287,6 +1292,7 @@ fn updateLinks(w: World, r: Records, s: Updates, ops: Ops, i: Int) -> Updates
         NamesByOp_len(Records_carriers(r)) == 0
             && Makers_len(Records_makers(r)) == 0
             && Filters_len(Records_filters(r)) == 0
+            && Transitions_len(Records_views(r)) == 0
     )
     {
         s
@@ -1307,6 +1313,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
         || Scans_has(Records_scans(Output_records(out)), key)
         || Transitions_has(Records_transitions(Output_records(out)), key)
         || Filters_has(Records_filters(Output_records(out)), key)
+        || Transitions_has(Records_views(Output_records(out)), key)
         || vectorProjection(Output_records(out), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)
     {
@@ -1460,7 +1467,14 @@ fn checkedScan(
     }
     else
     {
-        r
+        if viewInputs(r, n, sig)
+        {
+            indexView(r, env, n, links, path)
+        }
+        else
+        {
+            r
+        }
     };
     if scanInputs(r, n, sig)
     {
@@ -1469,6 +1483,7 @@ fn checkedScan(
     else
     {
         if Transitions_has(Records_transitions(candidate), path)
+            || Transitions_has(Records_views(candidate), path)
         {
             candidate
         }
@@ -1579,6 +1594,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         && Args_len(args) > 1
         && (
         readerParams(r, n, args) || flowShape(r, args) || scanInputs(r, n, sig)
+            || viewInputs(r, n, sig)
     );
     let fields = if readOnly
     {
@@ -1593,6 +1609,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         && !Flows_has(Records_flows(r), path)
         && !Scans_has(Records_scans(r), path)
         && !Transitions_has(Records_transitions(r), path)
+        && !Transitions_has(Records_views(r), path)
         && (
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
@@ -1792,6 +1809,9 @@ fn resolvedMakers(
         && Flows_len(Records_flows(r)) == Flows_len(Records_flows(next))
         && Scans_len(Records_scans(r)) == Scans_len(Records_scans(next))
         && Filters_len(Records_filters(r)) == Filters_len(Records_filters(next))
+        && Transitions_len(Records_views(r)) == Transitions_len(
+        Records_views(next)
+    )
         && Transitions_len(Records_transitions(r)) == Transitions_len(
         Records_transitions(next)
     )

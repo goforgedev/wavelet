@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 50 of the 61 slices. The unchanged module
-first fails at `ResourcePool.claimed` with an unsupported signature.
+Wasm now accepts 52 of the 61 slices. The unchanged module
+first fails at `ResourcePool.delegate` with an invalid H19 block.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,6 +462,7 @@ first fails at `ResourcePool.claimed` with an unsupported signature.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
+| Claim readers | `claimed`, `timedOut` |
 | Returning a slot | `quarantine`, `give` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
@@ -544,6 +545,15 @@ the unchanged release, grant and retirement paths. A granted waiter
 takes generation two, with the old generation still observable in its
 original snapshot. A bad read in the handoff branch only traps when a
 waiter is granted. The busiest test uses 2,512 native slots.
+
+[Claim views](../../tests/resources/portable/claimview.rs.wvl) compare
+a lease with the stored generation under the original presence test.
+The absent branch returns false. A mandatory timeout read traps on
+absence, even when the caller reports failed cleanup. The tests also
+exercise exact deadline, clock rollback, unhealthy completion, and
+two immutable snapshots with different deadlines. A changed projected
+field changes the answer. Scalar lowering refuses a guard whose key
+differs from its lookup.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 settlement and the full ownership API still require more

@@ -1,0 +1,74 @@
+module ClaimViewTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Claim,
+    Claims,
+    modelQueue,
+    assign,
+    generation,
+    slotOf,
+    claimed,
+    timedOut
+)
+
+export
+    main,
+    missing
+
+fn main() -> Int
+{
+    let owner = modelQueue(7, 2, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 1);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let q = State_queue(active);
+    let xs = Queue_claims(q);
+    let ids = Claims_put(xs, slotOf(t), Claim(generation(t), 41, 11));
+    let current = with_Queue_claims(q, ids);
+    let ready = with_State_queue(active, current);
+    let after = Claims_put(ids, slotOf(t), Claim(generation(t) + 1, 55, 12));
+    let replaced = with_Queue_claims(current, after);
+    let next = with_State_queue(active, replaced);
+    let empty = claimed(active, t);
+    let found = claimed(ready, t);
+    let stale = claimed(next, t);
+    let exact = timedOut(ready, t, 41, true);
+    let prior = timedOut(ready, t, 40, true);
+    let rollback = timedOut(ready, t, 10, true);
+    let unhealthy = timedOut(ready, t, 30, false);
+    let later = timedOut(next, t, 41, true);
+    if !empty && found && !stale && exact && !prior && rollback && unhealthy
+        && !later
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn missing() -> Int
+{
+    let owner = modelQueue(7, 1, 1);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let absent = timedOut(active, t, 1, false);
+    if absent
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
