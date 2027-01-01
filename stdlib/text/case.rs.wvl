@@ -1,0 +1,327 @@
+module TextCase
+
+import CaseData (
+    upperRows,
+    lowerRows,
+    titleRows,
+    foldRows
+)
+
+export
+    upperRune,
+    lowerRune,
+    titleRune,
+    simpleFold,
+    toUpper,
+    toLower,
+    toTitle,
+    capitalize,
+    equalFold
+
+fn digit(data: Text, i: Int) -> Int
+{
+    let c = char_code(text_at(data, i));
+    if c == 45
+    {
+        62
+    }
+    else
+    {
+        if c == 95
+        {
+            63
+        }
+        else
+        {
+            if c <= 57
+            {
+                c - 48
+            }
+            else
+            {
+                if c <= 90
+                {
+                    c - 55
+                }
+                else
+                {
+                    c - 61
+                }
+            }
+        }
+    }
+}
+
+fn two(data: Text, i: Int) -> Int
+{
+    digit(data, i) * 64 + digit(data, i + 1)
+}
+
+fn four(data: Text, i: Int) -> Int
+{
+    two(data, i) * 4096 + two(data, i + 2)
+}
+
+// Each ten-character record encodes a source start, count and stride,
+// and a target start. Stride two leaves the intervening scalars alone.
+fn lookup(data: Text, lo: Int, hi: Int, c: Int) -> Int
+{
+    let mid = (lo + hi) / 2;
+    let index = mid * 10;
+    let first = if lo < hi
+    {
+        four(data, index)
+    }
+    else
+    {
+        0
+    };
+    let meta = if lo < hi
+    {
+        two(data, index + 4)
+    }
+    else
+    {
+        0
+    };
+    let stride = 1 + meta % 2;
+    if lo >= hi
+    {
+        -1
+    }
+    else
+    {
+        if c < first
+        {
+            lookup(data, lo, mid, c)
+        }
+        else
+        {
+            if c > first + (meta / 2) * stride
+            {
+                lookup(data, mid + 1, hi, c)
+            }
+            else
+            {
+                if (c - first) % stride == 0
+                {
+                    four(data, index + 6) + (c - first)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn point(data: Text, c: Int) -> Int
+{
+    let found = lookup(data, 0, text_len(data) / 10, c);
+    if found < 0
+    {
+        c
+    }
+    else
+    {
+        found
+    }
+}
+
+fn upperRune(c: Int) -> Int
+{
+    if c < 128
+    {
+        if c >= 97 && c <= 122
+        {
+            c - 32
+        }
+        else
+        {
+            c
+        }
+    }
+    else
+    {
+        point(upperRows(), c)
+    }
+}
+
+fn lowerRune(c: Int) -> Int
+{
+    if c < 128
+    {
+        if c >= 65 && c <= 90
+        {
+            c + 32
+        }
+        else
+        {
+            c
+        }
+    }
+    else
+    {
+        point(lowerRows(), c)
+    }
+}
+
+fn titleRune(c: Int) -> Int
+{
+    if c < 128
+    {
+        upperRune(c)
+    }
+    else
+    {
+        point(titleRows(), c)
+    }
+}
+
+fn simpleFold(c: Int) -> Int
+{
+    let data = foldRows();
+    let special = lookup(data, 0, text_len(data) / 10, c);
+    let low = lowerRune(c);
+    if special >= 0
+    {
+        special
+    }
+    else
+    {
+        if low != c
+        {
+            low
+        }
+        else
+        {
+            upperRune(c)
+        }
+    }
+}
+
+fn convert(s: Text, kind: Int) -> Text
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let c = if n == 1
+    {
+        char_code(text_at(s, 0))
+    }
+    else
+    {
+        0
+    };
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if n == 1
+        {
+            char_text(
+                char_of(
+                    if kind == 0
+                    {
+                        upperRune(c)
+                    }
+                    else
+                    {
+                        if kind == 1
+                        {
+                            lowerRune(c)
+                        }
+                        else
+                        {
+                            titleRune(c)
+                        }
+                    }
+                )
+            )
+        }
+        else
+        {
+            text_concat(
+                convert(text_slice(s, 0, h), kind),
+                convert(text_slice(s, h, n), kind)
+            )
+        }
+    }
+}
+
+fn toUpper(s: Text) -> Text
+{
+    convert(s, 0)
+}
+
+fn toLower(s: Text) -> Text
+{
+    convert(s, 1)
+}
+
+fn toTitle(s: Text) -> Text
+{
+    convert(s, 2)
+}
+
+fn capitalize(s: Text) -> Text
+{
+    if s == ""
+    {
+        s
+    }
+    else
+    {
+        text_concat(toUpper(text_slice(s, 0, 1)), text_slice(s, 1, text_len(s)))
+    }
+}
+
+// SimpleFold visits increasingly larger members, then wraps to the first.
+fn seek(c: Int, goal: Int) -> Bool
+{
+    let next = simpleFold(c);
+    next == goal || (next > c && next < goal && seek(next, goal))
+}
+
+fn equivalent(a: Int, b: Int) -> Bool
+{
+    a == b || if a < b
+    {
+        seek(a, b)
+    }
+    else
+    {
+        seek(b, a)
+    }
+}
+
+fn equalFold(a: Text, b: Text) -> Bool
+{
+    let n = text_len(a);
+    let mid = n / 2;
+    if a == b
+    {
+        true
+    }
+    else
+    {
+        if n != text_len(b)
+        {
+            false
+        }
+        else
+        {
+            if n == 1
+            {
+                equivalent(char_code(text_at(a, 0)), char_code(text_at(b, 0)))
+            }
+            else
+            {
+                equalFold(text_slice(a, 0, mid), text_slice(b, 0, mid))
+                    && equalFold(text_slice(a, mid, n), text_slice(b, mid, n))
+            }
+        }
+    }
+}

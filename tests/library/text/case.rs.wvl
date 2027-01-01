@@ -1,0 +1,35 @@
+module CaseChecks
+
+import TextCase (
+    upperRune,
+    lowerRune,
+    titleRune,
+    simpleFold,
+    toUpper,
+    toLower,
+    toTitle,
+    capitalize,
+    equalFold
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    if upperRune(-1) == -1 && titleRune(499) == 498 && lowerRune(73) == 105
+        && simpleFold(107) == 8490 && simpleFold(8490) == 75
+        && simpleFold(75) == 107 && toUpper("äσς𐐨ß") == "ÄΣΣ𐐀ß"
+        && toLower("ËΣİ𐐀") == "ëσi𐐨" && toTitle("ǳǆ") == "ǲǅ"
+        && capitalize("ǳβγ") == "Ǳβγ" && capitalize("") == ""
+        && equalFold("Kσſ", "KςS") && !equalFold("İ", "i")
+        && !equalFold("Straße", "STRASSE") && !equalFold("ı", "i")
+        && !equalFold("é", "é")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,50 @@
+unit library.cases
+
+upper of type Text -> Text
+lower of type Text -> Text
+title of type Text -> Text
+initial of type Text -> Text
+sameCase of type Text -> Text -> Bool
+nextPoint of type Int32 -> Int32
+
+law "|Uppercase and titlecase follow simple mappings| is
+  definition:
+    upper "Straße" = "STRAßE" and lower "İς" = "iς" and title "ǳǆ" = "ǲǅ"
+  end definition
+end law
+
+law "|Case conversion is idempotent| is
+  definition:
+    for all (s of type Text) =>
+      upper (upper s) = upper s and lower (lower s) = lower s and title (title s
+        ) = title s
+    end for all
+  end definition
+end law
+
+law "|Capitalization changes only the initial scalar| is
+  definition:
+    for all (s of type Text) =>
+      initial ("ǳ" ++ s) = "Ǳ" ++ s and initial ("🐢" ++ s) = "🐢" ++ s
+    end for all
+  end definition
+end law
+
+law "|Folding considers every member of a simple orbit| is
+  definition:
+    nextPoint 75 = 107 and nextPoint 107 = 8490 and nextPoint 8490 = 75 and
+      sameCase "ΣſK" "ςSk" and not (sameCase "i" "İ") and not (sameCase "ß" "ss"
+      )
+  end definition
+end law
+
+law "|Case equality is reflexive and symmetric| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      sameCase s s and sameCase s t = sameCase t s and sameCase ("ς" ++ s) ("Σ"
+        ++ s)
+    end for all
+  end definition
+end law
+
+end unit

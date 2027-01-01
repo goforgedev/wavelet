@@ -1,0 +1,48 @@
+module Bindings
+
+import TextCase (
+    toUpper,
+    toLower,
+    toTitle,
+    capitalize,
+    equalFold,
+    simpleFold
+)
+
+export
+    bind_upper,
+    bind_lower,
+    bind_title,
+    bind_initial,
+    bind_sameCase,
+    bind_nextPoint
+
+fn bind_upper(s: Text) -> Text
+{
+    toUpper(s)
+}
+
+fn bind_lower(s: Text) -> Text
+{
+    toLower(s)
+}
+
+fn bind_title(s: Text) -> Text
+{
+    toTitle(s)
+}
+
+fn bind_initial(s: Text) -> Text
+{
+    capitalize(s)
+}
+
+fn bind_sameCase(s: Text, t: Text) -> Bool
+{
+    equalFold(s, t)
+}
+
+fn bind_nextPoint(c: Int) -> Int
+{
+    simpleFold(c)
+}

@@ -84,3 +84,8 @@ if "$wvl" run --target js --entry ListChecks.invalid \
     exit 1
 fi
 grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+go run "$d/generate/case.go" >"$work/case_data.rs.wvl"
+"$wvl" format "$work/case_data.rs.wvl"
+cmp "$work/case_data.rs.wvl" stdlib/text/case_data.rs.wvl
+verify text case TextCase 's/point(titleRows(), c)/point(upperRows(), c)/' \
+    'Uppercase and titlecase follow simple mappings' stdlib/text/case_data.rs.wvl
