@@ -92,7 +92,8 @@ fn help() -> Text
 | selects immediate sources in all seven views.\\n  Explicit targets run\
 | without the reference toolchain. The common profile supports Int, Bool, Unit\
 | and internal Char values. JS, TS, Go, BEAM, JVM and CLR also support Text and\
-| Char entry results. Go accepts typed Go imports.');\n"
+| Char entry results. Go accepts typed Go imports.\\n  Build-only beam-lib:\
+| --entry Module.function -o name.erl exports name:call/N.');\n"
     );
     let line2 = text_concat(line1, "    return 0\n");
     let line3 = text_concat(line2, "  }\n");
@@ -148,8 +149,8 @@ fn compileRequest() -> Text
     let line12 = text_concat(
         line11,
         "    const [,source,data,runtime,entry,ty,error]=M['TargetCompiler.comp\
-|ile'](rt,target,request,read,sourceFiles,paths=>sourceFiles(paths,false,true))\
-|;\n"
+|ileTo'](rt,target,request,read,sourceFiles,paths=>sourceFiles(paths,false,true\
+|),output?path.basename(output):'');\n"
     );
     let line13 = text_concat(
         line12,

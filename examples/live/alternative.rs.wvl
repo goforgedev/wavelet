@@ -1,0 +1,51 @@
+module Alternative
+
+import Fastener (
+    fits
+)
+
+export
+    eligible
+
+// Count a candidate as if it replaced this facet. Keep all other filters.
+fn eligible(
+    axis: Int,
+    candidate: Int,
+    diameter: Int,
+    material: Int,
+    length: Int,
+    thread: Int,
+    alloy: Int,
+    size: Int
+) -> Bool
+{
+    axis >= 0 && axis < 3 && fits(
+        if axis == 0
+        {
+            candidate
+        }
+        else
+        {
+            diameter
+        },
+        if axis == 1
+        {
+            candidate
+        }
+        else
+        {
+            material
+        },
+        if axis == 2
+        {
+            candidate
+        }
+        else
+        {
+            length
+        },
+        thread,
+        alloy,
+        size
+    )
+}

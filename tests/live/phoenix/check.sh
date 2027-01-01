@@ -22,7 +22,13 @@ mkdir "$work/public"
 cp "$d/client.js" "$work/public"
 "$wvl" format --check examples/live stdlib/live
 "$wvl" build --target beam-lib --entry Fastener.fits \
-    examples/live/fit.rs.wvl -o "$work/wavelet_program.erl"
+    examples/live/fit.rs.wvl -o "$work/fit.erl"
+"$wvl" build --target beam-lib --entry Alternative.eligible \
+    examples/live/{fit,alternative}.rs.wvl -o "$work/alternative.erl"
+"$wvl" build --target beam-lib --entry Inventory.available \
+    examples/live/inventory.rs.wvl -o "$work/inventory.erl"
+"$wvl" web Alternative examples/live/{fit,alternative}.rs.wvl \
+    -o "$work/public/alternative.js"
 "$wvl" web Fastener examples/live/fit.rs.wvl -o "$work/public/fit.js"
 "$wvl" web LiveChannel stdlib/live/channel.rs.wvl -o "$work/public/channel.js"
 "$wvl" web LiveSession stdlib/live/{channel,session}.rs.wvl \
@@ -36,7 +42,28 @@ mix deps.compile
 mix format --check-formatted server.exs mix.exs
 cp deps/phoenix/priv/static/phoenix.mjs public/phoenix.js
 cp deps/phoenix_live_view/priv/static/phoenix_live_view.esm.js public/live.js
-erlc wavelet_program.erl
+erlc -Werror fit.erl alternative.erl inventory.erl
+erl -noshell -pa . -eval '
+  0 = inventory:call(0, 1),
+  0 = inventory:call(3, -1),
+  7 = inventory:call(10, 3),
+  false = alternative:call(3, 6, 0, 0, 0, 6, 1, 12),
+  halt().'
+# Address the ordered set of public modules by content. Relative imports
+# stay in the same deployment directory during reconnects and updates.
+node - <<'JS'
+const fs = require("node:fs");
+const crypto = require("node:crypto");
+const files = fs.readdirSync("public").sort();
+if (files.includes("inventory.js")) throw Error("private entry was published");
+const manifest = files.map(f => [f, crypto.createHash("sha256")
+  .update(fs.readFileSync("public/" + f)).digest("hex")]);
+const id = crypto.createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+fs.renameSync("public", "assets");
+fs.mkdirSync("public");
+fs.renameSync("assets", "public/" + id);
+fs.writeFileSync("version", id);
+JS
 elixir -pa . -S mix run server.exs >service.log 2>&1 &
 pid=$!
 for _ in {1..300}; do

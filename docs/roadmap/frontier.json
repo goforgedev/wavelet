@@ -1573,7 +1573,8 @@
       "proofTargets",
       "checkpointFloor",
       "staticPorts",
-      "distributedPorts"
+      "distributedPorts",
+      "liveVersion"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -1739,5 +1740,17 @@
     "note": "Distinguish visible length from capacity and retain backing storage for legal extension. Reject out-of-bounds views.",
     "evidence": "tests/library/text/slice.lawspec compares explicit immutable JS slice views with Go including three-index slicing and clipping. Plain Vec has no capacity API.",
     "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "liveVersion",
+    "title": "Coexisting BEAM calculations and deployed browser revisions",
+    "needs": [
+      "live",
+      "placement"
+    ],
+    "note": "Load distinct checked functions in one VM. Keep private operations on the service and refuse stale public asset versions.",
+    "done": true,
+    "evidence": "tests/live/phoenix/check.sh runs three named OTP modules. Browser and service counts for 162 alternate choices match an independent oracle. Stale stock requests are refused. Public content identity only."
   }
 ]

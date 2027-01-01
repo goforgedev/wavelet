@@ -90,7 +90,23 @@ Wavelet can currently place a user-supplied first-order function over
 the [common scalar subset](../targets.md) at build time. Its dependencies
 must also compile there. No mobile closure transport, shared code store,
 distributed type resolution or automatic cost optimizer is implied.
-The service export has one fixed name per VM code path.
+Each module exports one checked entry. Give each calculation its own
+output basename. The same LiveView loads `fit`, `alternative` and
+`inventory` on one code path. [Alternative.eligible](../../examples/live/alternative.rs.wvl)
+changes one dimension of a query while keeping every other dimension.
+The server and browser count the accepted rows independently.
+[Inventory.available](../../examples/live/inventory.rs.wvl) is only built
+for the service. The two private inputs stay there even though the
+operation itself is pure.
+
+The build hashes the names and bytes of the public modules in sorted
+order. That digest names a single directory for the module graph, so
+relative imports point to one deployment. The initial document and new
+mounts name the expected digest. A stale hook stops previewing, asks for
+a reload, and sends no availability requests. The service also refuses
+stale versions. The digest identifies a public build. It conveys no
+authority and will change even for an edit that preserves behavior.
+This fixture makes no claim to Unison's semantic definition identity.
 
 ## Passing a return address
 

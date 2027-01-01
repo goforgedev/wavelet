@@ -1,4 +1,9 @@
 # A loopback-only host for real static render, socket and remount checks.
+defmodule CatalogBuild do
+  @revision File.read!("version")
+  def revision, do: @revision
+end
+
 defmodule Shell do
   use Phoenix.Component
 
@@ -13,7 +18,7 @@ defmodule Shell do
         <title>Socket screws</title>
         <meta name="viewport" content="width=device-width,initial-scale=1"/>
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()}/>
-        <script type="module" src="/client.js"></script>
+        <script type="module" src={"/#{CatalogBuild.revision()}/client.js"}></script>
       </head>
       <body>{@inner_content}</body>
     </html>
@@ -39,7 +44,11 @@ defmodule Parts do
   ]
 
   defp filter(q, {_, d, m, l}) do
-    :wavelet_program.call(q["d"], q["m"], q["l"], d, m, l)
+    :fit.call(q["d"], q["m"], q["l"], d, m, l)
+  end
+
+  defp candidate(q, axis, n, {_, d, m, l}) do
+    :alternative.call(axis, n, q["d"], q["m"], q["l"], d, m, l)
   end
 
   defp query(params) do
@@ -62,7 +71,7 @@ defmodule Parts do
     {:ok,
      assign(socket,
        parts: @parts,
-       fields: @fields,
+       fields: Enum.with_index(@fields),
        ticket: nil,
        mount_id: System.unique_integer([:positive])
      )}
@@ -73,7 +82,13 @@ defmodule Parts do
     rows = Enum.filter(@parts, &filter(q, &1))
     ids = Enum.map(rows, &elem(&1, 0))
     id = Enum.find(ids, 0, &(Integer.to_string(&1) == params["id"]))
-    {:noreply, assign(socket, q: q, ids: ids, id: id, ticket: nil)}
+
+    counts =
+      for {{_, _, choices}, axis} <- socket.assigns.fields, {n, _} <- choices, into: %{} do
+        {{axis, n}, Enum.count(@parts, &candidate(q, axis, n, &1))}
+      end
+
+    {:noreply, assign(socket, q: q, ids: ids, id: id, counts: counts, ticket: nil)}
   end
 
   def handle_event("apply", params, socket) when is_map(params) do
@@ -81,11 +96,17 @@ defmodule Parts do
   end
 
   # Reject unknown keys and never use a client-supplied quantity or price.
-  def handle_event("stock", %{"id" => id, "epoch" => e, "serial" => s} = p, socket)
-      when map_size(p) == 3 and e in 1..2_147_483_647 and s in 1..2_147_483_647 and
+  @revision CatalogBuild.revision()
+  def handle_event(
+        "stock",
+        %{"id" => id, "epoch" => e, "serial" => s, "revision" => @revision} = p,
+        socket
+      )
+      when map_size(p) == 4 and e in 1..2_147_483_647 and s in 1..2_147_483_647 and
              is_integer(id) and id > 0 and id == socket.assigns.id do
     # Hold the first answer so that the test can deliver it out of order.
-    answer = %{id: id, epoch: e, serial: s, units: Map.fetch!(stock(), id)}
+    {available, reserved} = Map.fetch!(stock(), id)
+    answer = %{id: id, epoch: e, serial: s, units: :inventory.call(available, reserved)}
 
     if s == 1 do
       {:reply, %{ok: true}, assign(socket, :ticket, answer)}
@@ -101,21 +122,22 @@ defmodule Parts do
 
   def handle_event(_, _, socket), do: {:reply, %{ok: false}, socket}
 
-  defp stock, do: %{1 => 7, 2 => 9, 3 => 15, 4 => 22, 5 => 30, 6 => 56}
+  defp stock,
+    do: %{1 => {10, 3}, 2 => {9, 0}, 3 => {20, 5}, 4 => {24, 2}, 5 => {35, 5}, 6 => {56, 0}}
 
   def render(assigns) do
     ~H"""
     <main id="catalog" phx-hook="Catalog" data-mount={@mount_id}
-          data-selection={@id}>
+          data-selection={@id} data-revision={CatalogBuild.revision()}>
       <h1>Socket screws</h1>
       <form id="filters" phx-submit="apply">
-        <label :for={{k, title, choices} <- @fields}>
+        <label :for={{{k, title, choices}, axis} <- @fields}>
           {title}
           <select name={k} id={k}>
             <option value="0" selected={@q[k] == 0}>Any</option>
             <option :for={{n, label} <- choices} value={n}
-                    selected={@q[k] == n}>
-              {label} ({Enum.count(@parts, &filter(Map.put(@q,k,n), &1))})
+                    data-label={label} data-count={@counts[{axis, n}]} selected={@q[k] == n}>
+              {label} ({@counts[{axis, n}]})
             </option>
           </select>
         </label>

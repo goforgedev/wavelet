@@ -129,8 +129,14 @@ erlc wavelet_program.erl
 elixir -pa . -e 'IO.puts :wavelet_program.call("one", "🌊", true, 2)'
 ```
 
-This prints `on🌊`. The public interface is `wavelet_program:call/N`. Load
-one such module per code path. Parameters and results are signed 64-bit
+This prints `on🌊`. The output basename determines the module. For
+example, `-o title.erl` exports `title:call/N`. Use a lowercase ASCII
+letter followed by ASCII letters, digits, underscores or @ signs, up to
+255 characters before the extension. Give independent calculations
+distinct filenames. Each module exports one checked function. The
+[LiveView fixture](../tests/live/phoenix/check.sh) loads three together.
+
+Parameters and results are signed 64-bit
 integers, booleans, UTF-8 binaries for Text or one-scalar UTF-8 binaries
 for Char. A failed check raises in the calling process. Validate message
 sizes and isolate work under a supervisor when handling remote data.

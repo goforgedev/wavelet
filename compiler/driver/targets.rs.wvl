@@ -97,6 +97,7 @@ import HostedRuntime (
 
 export
     Product,
+    compileTo,
     compile
 
 struct Product
@@ -359,8 +360,13 @@ fn declared(files: Files, units: Units, entry: Text, i: Int) -> Bool
     )
 }
 
-fn libraryProduct(files: Files, project: Project, entry: Text, out: Output) ->
-    Product
+fn libraryProduct(
+    moduleName: Text,
+    files: Files,
+    project: Project,
+    entry: Text,
+    out: Output
+) -> Product
 {
     let fs = Output_procedures(out);
     let table = targets(fs, -3, 0, FlagsByName_empty());
@@ -374,7 +380,7 @@ fn libraryProduct(files: Files, project: Project, entry: Text, out: Output) ->
             && declared(files, Project_units(project), entry, 0)
         {
             appProduct(
-                beamLibrary(fs, FlagsByName_get(table, entry)),
+                beamLibrary(moduleName, fs, FlagsByName_get(table, entry)),
                 entry,
                 "library"
             )
@@ -410,7 +416,32 @@ fn built(t: Text, entry: Text, files: Files, project: Project, bindings: Plan)
     let out = collect(files, project, entry);
     if t == "beam-lib"
     {
-        libraryProduct(files, project, entry, out)
+        libraryProduct("wavelet_program", files, project, entry, out)
+    }
+    else
+    {
+        namedProduct(t, files, project, entry, out, bindings)
+    }
+}
+
+fn namedProduct(
+    t: Text,
+    files: Files,
+    project: Project,
+    entry: Text,
+    out: Output,
+    bindings: Plan
+) -> Product needs { State }
+{
+    if text_len(t) > 9 && text_slice(t, 0, 9) == "beam-lib:"
+    {
+        libraryProduct(
+            text_slice(t, 9, text_len(t)),
+            files,
+            project,
+            entry,
+            out
+        )
     }
     else
     {
@@ -578,5 +609,66 @@ fn goGraph(rt: Runtime, p: Inputs, linked: Linked) -> Product needs { State }
             ),
             bindings
         )
+    }
+}
+
+// Use the output basename as the Erlang module. The compiler controls
+// the atom syntax. Request strings cannot provide a raw Erlang token.
+fn moduleLetter(c: Int, first: Bool) -> Bool
+{
+    (c >= 97 && c <= 122)
+        || (
+        !first
+            && (
+            (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 64
+        )
+    )
+}
+
+fn moduleName(file: Text, i: Int, end: Int) -> Bool
+{
+    i == end
+        || (
+        moduleLetter(char_code(text_at(file, i)), i == 0)
+            && moduleName(file, i + 1, end)
+    )
+}
+
+fn compileTo(
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource,
+    list: ListSources,
+    siblings: ListSources,
+    file: Text
+) -> Product needs { State }
+{
+    let size = text_len(file);
+    if t != "beam-lib"
+    {
+        compile(rt, t, args, readSource, list, siblings)
+    }
+    else
+    {
+        if size > 4 && size <= 259 && text_slice(file, size - 4, size) == ".erl"
+            && moduleName(file, 0, size - 4)
+        {
+            targetRequest(
+                rt,
+                cat("beam-lib:", text_slice(file, 0, size - 4)),
+                args,
+                readSource,
+                list,
+                siblings
+            )
+        }
+        else
+        {
+            failure(
+                "use build --target beam-lib with -o name.erl and a lowercase\
+| module name"
+            )
+        }
     }
 }

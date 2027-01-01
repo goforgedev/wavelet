@@ -1,18 +1,32 @@
 import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
+import {eligible} from "./alternative.js";
 import {fits} from "./fit.js";
 import {route} from "./channel.js";
 import * as S from "./session.js";
 
+const revision = new URL(".", import.meta.url).pathname.split("/").at(-2);
 const get = id => document.getElementById(id);
 const Catalog = {
   mounted() {
     this.cursor = S.openChannel(1n, 1n);
     this.preview = () => {
+      if (this.el.dataset.revision !== revision) {
+        get("local").textContent = "Catalog updated. Reload to preview.";
+        return;
+      }
       const online = S.connected(this.cursor);
       if (route(true, true, online, online) !== 1n) return;
       const fields = ["d", "m", "l"].map(key => BigInt(get(key).value));
       const rows = Array.from(this.el.querySelectorAll("li"));
+      for (const [axis, key] of ["d", "m", "l"].entries()) {
+        for (const option of get(key).querySelectorAll("option[data-label]")) {
+          const n = BigInt(option.value);
+          const matches = rows.filter(({dataset: {d, m, l}}) =>
+            eligible(BigInt(axis), n, ...fields, BigInt(d), BigInt(m), BigInt(l)));
+          option.textContent = option.dataset.label + " (" + matches.length + ")";
+        }
+      }
       const count = rows.filter(({dataset: {d, m, l}}) =>
         fits(...fields, BigInt(d), BigInt(m), BigInt(l))).length;
       get("local").textContent = count + " locally";
@@ -26,6 +40,7 @@ const Catalog = {
       }
     };
     this.request = () => {
+      if (this.el.dataset.revision !== revision) return;
       const online = S.connected(this.cursor);
       if (route(false, false, online, online) !== 2n) return;
       this.cursor = S.begin(this.cursor);
@@ -34,7 +49,7 @@ const Catalog = {
       const epoch = Number(S.Address_epoch(addr));
       const serial = Number(S.Address_serial(addr));
       get("stock-result").textContent = "Checking…";
-      this.pushEvent("stock", {id: Number(this.selection), epoch, serial});
+      this.pushEvent("stock", {revision, id: Number(this.selection), epoch, serial});
     };
     this.handleEvent("availability", reply => {
       const {id, serial, epoch, units} = reply;

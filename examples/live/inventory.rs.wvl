@@ -1,0 +1,18 @@
+module Inventory
+
+export
+    available
+
+// The host keeps the individual counts private. Oversubscribed or
+// inconsistent stock cannot produce a negative or overflowing quantity.
+fn available(onHand: Int, reserved: Int) -> Int
+{
+    if reserved >= 0 && onHand > reserved
+    {
+        onHand - reserved
+    }
+    else
+    {
+        0
+    }
+}

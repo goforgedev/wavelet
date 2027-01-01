@@ -54,11 +54,16 @@ async function test(browser, origin) {
   await page.click("#release");
   const send = payload => page.evaluate(data => new Promise(resolve =>
     window.view.pushEvent("stock", data, reply => resolve(reply))), payload);
+  const revision = await page.getAttribute("#catalog", "data-revision");
+  assert.match(revision, /^[0-9a-f]{64}$/);
+  assert.equal(await page.getAttribute("script[type=module]", "src"),
+    "/" + revision + "/client.js");
   for (const bad of [
+    {id: 1, epoch: 1, serial: 3, revision: "stale"},
     {id: 2, epoch: 1, serial: 2}, {id: 1, epoch: "1", serial: 3},
     {id: 1, epoch: 1, serial: 3, units: 200}, {id: 1, epoch: 1, serial: 0},
     {id: 1, epoch: 1, serial: 3, calculation: "other"}
-  ]) assert.deepEqual(await send(bad), {ok: false});
+  ]) assert.deepEqual(await send({revision, ...bad}), {ok: false});
   assert.equal(await text("#stock-result"), "7 units · 2");
   console.log("Local preview, URL, focus, counts, delayed and invalid replies passed");
 
@@ -70,6 +75,8 @@ async function test(browser, origin) {
   const offline = events();
   await page.selectOption("#m", "1");
   await wait("#local", "2 locally");
+  assert.equal(await text('#m option[value="2"]'), "Stainless (1)");
+  assert.equal(await text('#d option[value="8"]'), "M8 (1)");
   await page.click("#stock");
   assert.equal(events(), offline);
   assert.equal(await text("#stock-result"), "");
@@ -126,9 +133,30 @@ async function test(browser, origin) {
       assert.deepEqual(await rows(), expected);
       assert.equal(await text("#local"), expected.length + " locally");
       assert.equal(await text("#matched"), expected.length + " matches");
+      const choices = await page.locator("option[data-label]").evaluateAll(opts =>
+        opts.map(o => [o.parentNode.id, Number(o.value), Number(o.dataset.count),
+          o.dataset.label, o.textContent.trim()]));
+      assert.equal(choices.length, 6);
+      for (const [key, n, server, label, local] of choices) {
+        const axis = ["d", "m", "l"].indexOf(key);
+        const count = data.filter(r => q.every((v,k) =>
+          k === axis ? n === r[k] : !v || v === r[k])).length;
+        assert.equal(server, count);
+        assert.equal(local, label + " (" + count + ")");
+      }
     }
   }
   console.log("All 27 facet combinations passed on the browser and BEAM");
+  console.log("162 alternate counts matched the independent oracle at both sites");
+  await open("/?id=1");
+  const start = events();
+  await page.evaluate(() => {
+    window.view.el.dataset.revision = "stale";
+    window.view.preview();
+  });
+  await page.click("#stock");
+  await wait("#local", "Catalog updated. Reload to preview.");
+  assert.equal(events(), start);
   assert.deepEqual(problems, []);
   console.log("Mobile, empty set, history, clear, deep link and invalid selection passed");
 }

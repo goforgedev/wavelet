@@ -154,9 +154,9 @@ fn goRuntime(imports: Text) -> Text
     rune6
 }
 
-fn beamPrelude(exports: Text) -> Text
+fn beamPrelude(name: Text, exports: Text) -> Text
 {
-    let line0 = "-module(wavelet_program).\n";
+    let line0 = join("-module('", name, "').\n");
     let line1 = join(line0, exports, "\n");
     let line2 = cat(line1, "-compile(nowarn_unused_function).\n");
     let line3 = cat(
@@ -390,7 +390,7 @@ fn start(t: Text, imports: Text) -> Text
         choose(
             t,
             goRuntime(imports),
-            beamPrelude("-export([main/0])."),
+            beamPrelude("wavelet_program", "-export([main/0])."),
             tsRuntime()
         )
     }
@@ -548,7 +548,7 @@ fn validators() -> Text
     join(join(a, b, c), d, e)
 }
 
-fn beamLibrary(fs: Procedures, i: Int) -> Artifact
+fn beamLibrary(name: Text, fs: Procedures, i: Int) -> Artifact
 {
     let src = emitProgram("beam", fs, NamesByOp_empty());
     let p = Procedures_get(fs, i);
@@ -556,7 +556,11 @@ fn beamLibrary(fs: Procedures, i: Int) -> Artifact
     let op = cat("f", decimal(3 + i));
     let arity = decimal(Names_len(args));
     let exports = join("-export([call/", arity, "]).");
-    let runtime = join(beamPrelude(exports), identities("beam"), validators());
+    let runtime = join(
+        beamPrelude(name, exports),
+        identities("beam"),
+        validators()
+    );
     let call = join("call(", beamArgs(args, 0, false, ""), ") -> ");
     let value = join(cat(op, "("), beamArgs(args, 0, true, ""), ")");
     let ty = Procedure_output(p);

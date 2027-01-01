@@ -8,14 +8,20 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 "$seed" rebuild -o "$tmp/base"
-node - "$tmp/base" "$tmp/first" <<'JS'
+"$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
+node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'
 const fs = require('node:fs')
 const text = fs.readFileSync(process.argv[2], 'utf8')
 const anchor = String.raw`      if(!candidate[2]&&candidate[1].trim().split(/[,\s]+/).every(
         t=>!t||/^(List_)*(Bool|Text|Int64|U?Int(8|16|32))$/.test(t)))`
 const pieces = text.split(anchor)
 if (pieces.length !== 2) throw Error('expected the beta.12 Hegel transport')
-const host = pieces.join('      if(!candidate[2])')
+const previous = pieces.join('      if(!candidate[2])')
+const start = previous.indexOf("  if(args[0]==='targets'&&args[1]==='check'){")
+const stop = previous.indexOf("  if(args[0]==='run'){",start)
+if (start < 0 || stop < 0) throw Error('expected the target transport')
+const targets = fs.readFileSync(process.argv[4], 'utf8').trimEnd()
+const host = previous.slice(0,start) + targets + '\n\n' + previous.slice(stop)
 const frame = fs.readFileSync('tools/convert/frame.cjs','utf8')
 const begin = 'function unaryHegel('
 const end = 'function hegelTransport('

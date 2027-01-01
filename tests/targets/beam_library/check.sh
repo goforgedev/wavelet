@@ -48,11 +48,34 @@ for entry in Value.hidden Value.effect Value.missing Mixed.holder Mixed.key Mixe
         Mixed.*) file="$d/mixed.rs.wvl" ;;
     esac
     if "$wvl" build --target beam-lib --entry "$entry" "$file" \
-        -o "$work/out" >"$work/log" 2>&1; then
+        -o "$work/rejected.erl" >"$work/log" 2>&1; then
         echo "Unexpected BEAM export of $entry" >&2
         exit 1
     fi
     grep -F 'expected an exported pure scalar function' "$work/log"
-    test ! -e "$work/out"
+    test ! -e "$work/rejected.erl"
 done
 echo "BEAM exports and scalar boundaries passed"
+# Two checked exports from the same input can coexist in one OTP code path.
+for pair in echo:number first:label; do
+    "$wvl" build --target beam-lib --entry "Value.${pair%:*}" \
+        "$d/value.rs.wvl" -o "$work/${pair#*:}.erl"
+done
+(cd "$work"; erlc -Werror number.erl label.erl
+ erl -noshell -pa . -eval '
+     42 = number:call(42),
+     <<"β"/utf8>> = label:call(<<"βZ"/utf8>>),
+     false = erlang:function_exported(number, echo, 1),
+     false = erlang:function_exported(label, first, 1),
+     halt().')
+for bad in '.erl' '1.erl' 'a b.erl' 'one.two.erl' "x').erl" 'a.beam'; do
+    if "$wvl" build --target beam-lib --entry Value.echo "$d/value.rs.wvl" \
+        -o "$work/$bad" >"$work/log" 2>&1; then exit 1; fi
+    grep -q 'name.erl' "$work/log"
+    test ! -e "$work/$bad"
+done
+if "$wvl" run --target beam-lib --entry Value.echo "$d/value.rs.wvl" \
+    >"$work/log" 2>&1; then exit 1; fi
+grep -q 'use build --target beam-lib' "$work/log"
+"$wvl" build --help | grep -q 'beam-lib'
+echo 'Independent BEAM modules, build-only mode and name validation passed'
