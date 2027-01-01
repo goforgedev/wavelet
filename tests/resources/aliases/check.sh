@@ -96,3 +96,4 @@ test "$("$wvl" run "$base/shared.rs.wvl")" = 42
 overlapping "$base/arguments.rs.wvl"
 overlapping "$base/argument-reader.rs.wvl"
 echo 'Resource alias, transfer and argument checks passed.'
+bash "$base/arena.sh" "$wvl"

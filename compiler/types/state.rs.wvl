@@ -365,6 +365,20 @@ fn operand(n: Node, index: Int) -> Node
     Children_get(Node_children(n), index)
 }
 
+// A writer is an exclusive view of the same arena. Following only
+// exact types loses the identity across arena_write and arena_end,
+// including when one step is hidden behind a helper.
+fn arenaOwner(t: Ty) -> Bool
+{
+    Ty_kind(t) == "name"
+        && (Ty_name(t) == "Arena" || Ty_name(t) == "WriteLease")
+}
+
+fn sameOwner(a: Ty, b: Ty) -> Bool
+{
+    equal(a, b) || (arenaOwner(a) && arenaOwner(b))
+}
+
 // An argument evaluated for a scalar observation cannot supply the
 // returned handle. Special forms without a declaration are conservative.
 fn may_return(c: Context, k: Text, t: Ty) -> Bool
@@ -380,7 +394,7 @@ fn may_return(c: Context, k: Text, t: Ty) -> Bool
         globals
     };
     !Globals_has(table, k) || Ty_kind(Globals_get(table, k)) != "fn"
-        || equal(result_type(Globals_get(table, k)), t)
+        || sameOwner(result_type(Globals_get(table, k)), t)
 }
 
 // Only a builtin with the corresponding grant result can name a right.
@@ -1663,7 +1677,7 @@ fn origins(c: Context, n: Node, t: Ty, names: Names) -> Names
     let k = Node_value(n);
     let locals = Context_locals(c);
     if Node_tag(n) == "var" && Globals_has(locals, k)
-        && equal(Globals_get(locals, k), t)
+        && sameOwner(Globals_get(locals, k), t)
     {
         localSources(c, k, names)
     }

@@ -140,6 +140,18 @@ function parameters, tasks sent to arbitrary workers or general closures.
 The JS pool tests exercise the complete dynamic queue and a deliberately
 weakened completion law.
 
+## An arena and its active writer
+
+Acquiring a WriteLease and ending it can return the same underlying Arena.
+Previously a program could hold the original arena and the one returned
+by `arena_end` under different names. A write through one was visible
+through the other. The origin walk now follows this identity across the
+type change when checking a transfer or overlapping arguments.
+[The alias probes](../../tests/resources/aliases/arena.sh) cover direct,
+indirect and conditional ownership, two independent arenas and reacquisition
+from the returned value. Runtime checks still enforce owner generations
+and lease validity. This change does not establish general memory safety.
+
 ## Repeat the checks
 
 Use a beta.12 compiler on PATH and Node 26 from the repository root.
