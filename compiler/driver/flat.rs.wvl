@@ -751,6 +751,7 @@ fn scalarName(tag: Text, base: Text, t: Text) -> Text
 {
     let size = text_len(t);
     let valid = (size == 1 && upperParam(t, 0))
+        || (size >= 8 && upperParam(t, 0) && char_code(text_at(t, 1)) == 58)
         || (
         size == 3 && char_code(text_at(t, 1)) == 64 && upperParam(t, 0)
             && upperParam(t, 2) && text_at(t, 0) != text_at(t, 2)

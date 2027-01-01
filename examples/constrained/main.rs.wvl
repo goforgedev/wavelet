@@ -1,0 +1,23 @@
+module Shop
+
+import Choices (
+    Part,
+    Goods,
+    Token,
+    Amount,
+    reserve,
+    redeem,
+    move,
+    pass
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let p = pass(Part(20));
+    let a = move(reserve(Part_n(p)));
+    let g = pass::<Goods>(Goods(22));
+    redeem(a) + Goods_n(g)
+}

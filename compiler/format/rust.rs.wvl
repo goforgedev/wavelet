@@ -76,8 +76,11 @@ fn generic(t: Tokens, i: Int) -> Bool
     (
         prev == "::" || upper(prev) || raw(t, i - 2) == "fn"
             || raw(t, i - 2) == "type"
-    ) && (raw(t, i + 2) == ">" || raw(t, i + 2) == "," || raw(t, i + 2) == "<")
-        && next != ""
+    )
+        && (
+        raw(t, i + 2) == ":" || raw(t, i + 2) == ">" || raw(t, i + 2) == ","
+            || raw(t, i + 2) == "<"
+    ) && next != ""
 }
 
 fn angle(t: Tokens, i: Int) -> Bool
@@ -101,6 +104,8 @@ fn angle(t: Tokens, i: Int) -> Bool
             else
             {
                 raw(t, i - 1) == "<" && generic(t, i - 1)
+                    || raw(t, i - 1) == "or" && raw(t, i - 3) == ":"
+                    && raw(t, i - 5) == "<" && generic(t, i - 5)
                     || raw(t, i - 1) == "," && angle(t, i - 2)
             }
         }

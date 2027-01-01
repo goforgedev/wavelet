@@ -64,7 +64,7 @@ fn collect(src: Source, i: Int, fs: Functions) -> Functions
 
 fn record(owner: Text, n: Node, fs: Functions) -> Functions
 {
-    if Node_tag(n) == "fn"
+    if Node_tag(n) == "fn" || Node_tag(n) == "struct"
     {
         Functions_put(fs, key(owner, Node_value(n)), n)
     }
@@ -108,7 +108,7 @@ fn link(all: Functions, owner: Text, name: Text, fs: Functions) -> Functions
     let path = key(owner, name);
     if Functions_has(all, path)
     {
-        Functions_put(fs, name, Functions_get(all, path))
+        remember(fs, name, Functions_get(all, path))
     }
     else
     {
@@ -130,9 +130,9 @@ fn scope(all: Functions, src: Source, i: Int, fs: Functions) -> Functions
 
 fn include(all: Functions, n: Node, fs: Functions) -> Functions
 {
-    if Node_tag(n) == "fn"
+    if Node_tag(n) == "fn" || Node_tag(n) == "struct"
     {
-        Functions_put(fs, Node_value(n), n)
+        remember(fs, Node_value(n), n)
     }
     else
     {
@@ -147,7 +147,68 @@ fn include(all: Functions, n: Node, fs: Functions) -> Functions
     }
 }
 
+// Gather two different instances in the importing scope. Their field
+// differences identify the argument positions that carry the parameter.
+fn separator(k: Text, i: Int) -> Int
+{
+    if i == text_len(k) || char_code(text_at(k, i)) == 64
+    {
+        i
+    }
+    else
+    {
+        separator(k, i + 1)
+    }
+}
+
+fn remember(fs: Functions, k: Text, n: Node) -> Functions
+{
+    let i = separator(k, 0);
+    let next = Functions_put(fs, k, n);
+    if i == text_len(k) || separator(k, i + 1) != text_len(k)
+    {
+        next
+    }
+    else
+    {
+        sample(next, text_slice(k, 0, i), n)
+    }
+}
+
+fn sample(fs: Functions, k: Text, n: Node) -> Functions
+{
+    let first = text_concat("#a", k);
+    let second = text_concat("#b", k);
+    if !Functions_has(fs, first)
+    {
+        Functions_put(fs, first, n)
+    }
+    else
+    {
+        if Node_value(Functions_get(fs, first)) == Node_value(n)
+        {
+            fs
+        }
+        else
+        {
+            Functions_put(fs, second, n)
+        }
+    }
+}
+
 fn result(n: Node, i: Int) -> Text
+{
+    if Node_tag(n) == "struct"
+    {
+        Node_value(n)
+    }
+    else
+    {
+        returnType(n, i)
+    }
+}
+
+fn returnType(n: Node, i: Int) -> Text
 {
     if i >= shape(n)
     {
@@ -166,11 +227,6 @@ fn result(n: Node, i: Int) -> Text
     }
 }
 
-fn scalar(t: Text) -> Bool
-{
-    t == "Bool" || t == "Int" || t == "Char" || t == "Text"
-}
-
 // The generated signatures differ precisely at occurrences of the
 // parameter. A fixed Bool flag, for example, contributes no evidence.
 fn infer(a: Node, b: Node, args: Hints, i: Int) -> Text
@@ -181,7 +237,7 @@ fn infer(a: Node, b: Node, args: Hints, i: Int) -> Text
     }
     else
     {
-        if differs(child(a, i), child(b, i)) && scalar(Hints_get(args, i))
+        if differs(child(a, i), child(b, i)) && Hints_get(args, i) != ""
         {
             Hints_get(args, i)
         }
@@ -208,8 +264,8 @@ fn explicitName(k: Text, end: Int) -> Bool
 
 fn selected(fs: Functions, names: Locals, k: Text, args: Hints) -> Text
 {
-    let a = text_concat(k, "@Int");
-    let b = text_concat(k, "@Bool");
+    let a = text_concat("#a", k);
+    let b = text_concat("#b", k);
     if Locals_has(names, k) || Functions_has(fs, k)
         || explicitName(k, text_len(k))
     {
@@ -535,7 +591,7 @@ fn rewrite(fs: Functions, src: Source, i: Int, out: Children) -> Source
 
 fn functionBody(fs: Functions, n: Node) -> Node
 {
-    if Node_tag(n) == "fn"
+    if Node_tag(n) == "fn" || Node_tag(n) == "struct"
     {
         body(fs, Locals_empty(), n, 0, Children_empty())
     }

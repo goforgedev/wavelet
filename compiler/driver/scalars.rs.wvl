@@ -31,7 +31,8 @@ export
 // Check every declared specialization even in a library with no
 // callers. In particular an Int operation cannot escape through an unused
 // type parameter. No generic value is boxed and no effects are erased.
-type Keys = Set<Text>
+type Keys = Map<Text,
+    Text>
 
 struct Expansion
 {
@@ -39,11 +40,36 @@ struct Expansion
     error: Text
 }
 
+fn split(s: Text, from: Int, mark: Text) -> Int
+{
+    if from + text_len(mark) > text_len(s)
+    {
+        text_len(s)
+    }
+    else
+    {
+        if text_slice(s, from, from + text_len(mark)) == mark
+        {
+            from
+        }
+        else
+        {
+            split(s, from + 1, mark)
+        }
+    }
+}
+
+fn constrained(k: Text) -> Bool
+{
+    split(k, 0, ":") < text_len(k)
+}
+
 fn family(n: Node) -> Bool
 {
     let k = Node_value(n);
     let size = text_len(k);
-    Node_tag(n) == "fn" && size > 2 && char_code(text_at(k, size - 2)) == 64
+    Node_tag(n) == "fn" && size > 2
+        && (char_code(text_at(k, size - 2)) == 64 || constrained(k))
 }
 
 fn pair(n: Node) -> Bool
@@ -56,20 +82,7 @@ fn pair(n: Node) -> Bool
 fn base(n: Node) -> Text
 {
     let k = Node_value(n);
-    text_slice(
-        k,
-        0,
-        text_len(k) - (
-            if pair(n)
-            {
-                4
-            }
-            else
-            {
-                2
-            }
-        )
-    )
+    text_slice(k, 0, split(k, 0, "@"))
 }
 
 fn key(owner: Text, name: Text) -> Text
@@ -104,20 +117,48 @@ fn remember(src: Source, n: Node, seen: Keys) -> Keys
 fn rememberFamily(src: Source, n: Node, seen: Keys) -> Keys
 {
     let id = key(unit_name(src), base(n));
-    Keys_insert(
-        Keys_insert(seen, id),
-        cat(
-            id,
-            if pair(n)
-            {
-                "@2"
-            }
-            else
-            {
-                "@1"
-            }
-        )
-    )
+    let k = Node_value(n);
+    let tag = if pair(n)
+    {
+        "@2"
+    }
+    else
+    {
+        "@1"
+    };
+    let terms = if constrained(k)
+    {
+        text_slice(k, split(k, 0, ":") + 1, text_len(k))
+    }
+    else
+    {
+        ""
+    };
+    let unique = if Keys_has(seen, id)
+    {
+        Keys_put(seen, cat(id, "@duplicate"), "")
+    }
+    else
+    {
+        seen
+    };
+    Keys_put(Keys_put(unique, id, terms), cat(id, tag), "")
+}
+
+fn leftType(terms: Text) -> Text
+{
+    text_slice(terms, 0, split(terms, 0, " or "))
+}
+
+fn rightType(terms: Text) -> Text
+{
+    text_slice(terms, split(terms, 0, " or ") + 4, text_len(terms))
+}
+
+fn exportChoices(n: Node, terms: Text, out: Children) -> Children
+{
+    let first = Children_push(out, instance(n, leftType(terms)));
+    Children_push(first, instance(n, rightType(terms)))
 }
 
 fn collectFiles(fs: Files, i: Int, seen: Keys) -> Keys
@@ -177,7 +218,14 @@ fn expose(n: Node, owner: Text, seen: Keys, out: Children) -> Children
     {
         if Keys_has(seen, id)
         {
-            namesFor(n, out)
+            if Keys_get(seen, id) == ""
+            {
+                namesFor(n, out)
+            }
+            else
+            {
+                exportChoices(n, Keys_get(seen, id), out)
+            }
         }
         else
         {
@@ -272,6 +320,29 @@ fn parts(x: Children, i: Int, p: Text, t: Text, out: Children) -> Children
 }
 
 fn variants(n: Node, out: Children) -> Children
+{
+    if constrained(Node_value(n))
+    {
+        boundVariants(n, out)
+    }
+    else
+    {
+        standardVariants(n, out)
+    }
+}
+
+fn boundVariants(n: Node, out: Children) -> Children
+{
+    let k = Node_value(n);
+    let end = split(k, 0, ":");
+    let param = text_slice(k, end - 1, end);
+    let terms = text_slice(k, end + 1, text_len(k));
+    let plain = with_Node_value(n, text_slice(k, 0, end));
+    let first = Children_push(out, replace(plain, param, leftType(terms)));
+    Children_push(first, replace(plain, param, rightType(terms)))
+}
+
+fn standardVariants(n: Node, out: Children) -> Children
 {
     if pair(n)
     {
@@ -379,10 +450,7 @@ fn collisionAt(src: Source, i: Int, seen: Keys, n: Node) -> Text
     };
     let id = key(unit_name(src), name);
     if Node_tag(n) == "fn" && Keys_has(seen, id)
-        && (
-        !family(n)
-            || (Keys_has(seen, cat(id, "@1")) && Keys_has(seen, cat(id, "@2")))
-    )
+        && (!family(n) || Keys_has(seen, cat(id, "@duplicate")))
     {
         here(
             Source_path(src),

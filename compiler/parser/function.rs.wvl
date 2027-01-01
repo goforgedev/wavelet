@@ -122,7 +122,14 @@ fn functionName(start: Cursor, id: Cursor, c: Cursor) -> Parse
 {
     if peek(c, "<")
     {
-        parameter(start, id, next(c))
+        if peek(next(next(c)), ":")
+        {
+            bounded(start, id, next(c), next(next(next(c))))
+        }
+        else
+        {
+            parameter(start, id, next(c))
+        }
     }
     else
     {
@@ -171,6 +178,30 @@ fn parameter(start: Cursor, id: Cursor, c: Cursor) -> Parse
         else
         {
             fail(c, "one or two distinct uppercase type parameters")
+        },
+        tree(start, "fn", key, empty())
+    )
+}
+
+// A closed constraint gives two concrete alternatives. Check both in the
+// declaring module, including their effects and linear use obligations.
+fn bounded(start: Cursor, id: Cursor, c: Cursor, left: Cursor) -> Parse
+{
+    let right = expect(name(left), "or");
+    let end = expect(name(right), ">");
+    let terms = text_concat(here(left), text_concat(" or ", here(right)));
+    let bound = text_concat(here(c), text_concat(":", terms));
+    let key = text_concat(here(id), text_concat("@", bound));
+    let valid = uppercase(here(c)) && here(left) != here(right)
+        && here(c) != here(left) && here(c) != here(right);
+    Parse(
+        if valid
+        {
+            end
+        }
+        else
+        {
+            fail(c, "distinct concrete type choices")
         },
         tree(start, "fn", key, empty())
     )

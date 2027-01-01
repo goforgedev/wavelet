@@ -321,3 +321,37 @@ named modules in all seven views and executes explicit and inferred calls
 on all nine targets. Its mutation changes the fallback and must change the
 result. Invalid bodies, mismatched arguments, inaccessible imports and a
 missing capability declaration must fail before emitting a Go artifact.
+
+## Closed choices for record and resource parameters
+
+[The shop example](../examples/constrained/) declares two allowed types
+for each function. The type names resolve in the declaring module.
+
+```rust
+fn pass<T: Part or Goods>(x: T) -> T
+{
+    x
+}
+
+fn move<T: Amount or Token>(x: T) -> T
+{
+    x
+}
+```
+
+In the Python view the first signature is
+`def pass[T: Part or Goods](x: T) -> T:`. Call `pass(Part(20))` to
+infer a specialization or `pass[Goods](Goods(22))` to select it explicitly.
+An imported caller sees the same two choices. Only positions that change
+between signatures supply evidence. No inference uses a return context.
+
+The compiler checks both bodies, even if the caller only uses one.
+In the example, Amount and Token are linear. Moving a value into
+the function transfers ownership. Reusing the original or dropping
+the returned value fails compilation.
+
+This syntax accepts one parameter and two distinct named alternatives.
+It provides neither open-ended bounds nor type classes. Existing
+unconstrained scalar declarations retain their four or sixteen instances.
+[Run the checks](../tests/targets/constrained.sh) to exercise all seven
+source views, all nine targets and malformed implementations.

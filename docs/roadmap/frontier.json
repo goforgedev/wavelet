@@ -2395,11 +2395,12 @@
       "scalarAxes",
       "genericText"
     ],
-    "done": false,
+    "done": true,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
-    "evidence": "One or two type parameters over Int, Bool and Char work across nine targets. Text instantiations work on six hosted targets. More parameters, records, ownership parameters and constraints remain open.",
+    "evidence": "tests/targets/scalars.sh and tests/targets/constrained.sh passed. Inference and explicit specialization preserve named record types and linear transfers across modules on nine targets and seven views. Wrong arguments, missing evidence, bad unused bodies, duplicate and dropped values fail. Bounds support one parameter with two closed choices. Scalar families support up to two parameters and Text needs a hosted target. Arbitrary arity and open type classes remain outside this implementation.",
     "start": [
-      "tests/targets/scalars.sh"
+      "tests/targets/scalars.sh",
+      "tests/targets/constrained.sh"
     ]
   },
   {

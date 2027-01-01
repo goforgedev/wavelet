@@ -1,0 +1,44 @@
+module Choices
+
+export
+    Part,
+    Goods,
+    Token,
+    Amount,
+    reserve,
+    redeem,
+    move,
+    pass
+
+struct Part
+{
+    n: Int
+}
+
+struct Goods
+{
+    n: Int
+}
+
+type Token = linear Int
+type Amount = linear Int
+
+fn reserve(i: Int) -> Amount
+{
+    linear(i)
+}
+
+fn redeem(x: Amount) -> Int
+{
+    consume(x)
+}
+
+fn move < T: Amount or Token > (x: T) -> T
+{
+    x
+}
+
+fn pass < T: Part or Goods > (x: T) -> T
+{
+    x
+}

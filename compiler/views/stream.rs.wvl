@@ -384,18 +384,25 @@ fn generic(c: Pos, begin: Pos, target: Text) -> Read
         }
         else
         {
-            if !stack && peek(follow, ",") && kind(n) == 1
+            if !stack && peek(follow, ":") && kind(n) == 1
             {
-                close_type(
-                    c,
-                    next(n),
-                    text_concat(here(begin), text_concat("@", here(n))),
-                    target
-                )
+                choices(c, begin, n, next(next(n)), target)
             }
             else
             {
-                close_type(c, follow, here(begin), target)
+                if !stack && peek(follow, ",") && kind(n) == 1
+                {
+                    close_type(
+                        c,
+                        next(n),
+                        text_concat(here(begin), text_concat("@", here(n))),
+                        target
+                    )
+                }
+                else
+                {
+                    close_type(c, follow, here(begin), target)
+                }
             }
         }
     }
@@ -546,5 +553,24 @@ fn first(t: Tree, dialect: Int, extended: Bool, names: Arities) -> Pos
     else
     {
         c
+    }
+}
+
+fn choices(c: Pos, first: Pos, a: Pos, b: Pos, target: Text) -> Read
+{
+    let terms = text_concat(here(a), text_concat(" or ", here(b)));
+    let bound = text_concat(here(first), text_concat(":", terms));
+    if !peek(next(a), "or") || kind(b) != 1 || here(a) == here(b)
+        || here(first) == here(a) || here(first) == here(b)
+        || text_len(here(first)) != 1
+    {
+        Read(
+            fail(first, "!expected distinct concrete type choices"),
+            leaf(c, "error")
+        )
+    }
+    else
+    {
+        close_type(c, next(b), bound, target)
     }
 }
