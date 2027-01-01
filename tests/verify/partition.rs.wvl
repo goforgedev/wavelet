@@ -156,8 +156,8 @@ fn wrongProducts() -> Bool needs { State }
 // decision can be detected only if the selected guard is also checked.
 fn branch(src: Text, ok: Bool) -> Bool needs { State }
 {
-    let f = Children_get(Report_declarations(parse_source(utf8(src))), 1);
-    accepted(affineGoal(f), ok)
+    let ns = Report_declarations(parse_source(utf8(src)));
+    accepted(affineGoal(Children_get(ns, 1), ns), ok)
 }
 
 fn branches(ok: Bool) -> Bool needs { State }

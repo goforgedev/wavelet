@@ -31,6 +31,13 @@ reject() {
 }
 replay S "$bytes" 42
 replay H "$hex" 42
+replay D "$hex" 42
+sed '/^fn digit(/,/^}/s/n > 15/n > 16/g' "$hex" > "$tmp/high.rs.wvl"
+reject D BinaryHex "$tmp/high.rs.wvl" 'byte index out of bounds for n=16' "$bytes"
+sed '/^fn digit(/,/^}/s/n < 0/n < -1/g' "$hex" > "$tmp/low.rs.wvl"
+reject D BinaryHex "$tmp/low.rs.wvl" 'byte index out of bounds for n=-1' "$bytes"
+sed '/^        byte_at(/s/0123456789abcdef/01234X6789abcdef/' "$hex" > "$tmp/letter.rs.wvl"
+reject D BinaryHex "$tmp/letter.rs.wvl" 'unmatched byte lookup for n=0' "$bytes"
 replay P "$shp" 42
 sed '/^fn order(/,/^}/s/^        (-9223372036854775807 - 1) - bits$/        -9223372036854775807 - bits/' \
     "$shp" > "$tmp/negative.rs.wvl"
@@ -88,6 +95,52 @@ invalid 'proves{if x==41 {result==42} else {result==x}} {x}' 'proof failed for x
 invalid 'proves{result==x} {if x==41 {42} else {x}}' 'proof failed for x=41'
 invalid 'proves{result>=0} {x*x}' 'proof needs lower and upper Int bounds'
 invalid 'proves{result!=0} {x}' 'proof needs lower and upper Int bounds'
+# The index expression may be affine. Endpoint reads themselves
+# do not suffice to compare tables that differ only in the middle.
+valid 'requires{x>=65 && x<69}
+    proves{result==byte_at(b"abcd",x-65)} {byte_at(b"abcd",x-65)}' offset
+cp "$tmp/line.rs.wvl" "$tmp/offset.rs.wvl"
+valid 'requires{x>=65 && x<69}
+    proves{result==byte_at(b"aZcd",x-65)} {byte_at(b"aZcd",x-65)}' other
+if "$wvl" verify --entry Line.apply "$tmp/offset.rs.wvl" \
+    --against "$tmp/line.rs.wvl" >"$tmp/log" 2>&1; then
+    echo 'Accepted a receipt for a changed byte table' >&2; exit 1
+fi
+grep -Fq 'kernel replay rejected' "$tmp/log" || { cat "$tmp/log"; exit 1; }
+valid 'requires{x>=0 && x<=3}
+    proves{result==byte_at(b"a1b2c3d4",2*x+1)} {byte_at(b"a1b2c3d4",2*x+1)}' stride
+valid 'requires{x>=65 && x<69}
+    proves{result==byte_at(b"abcd",68-x)} {byte_at(b"abcd",68-x)}' reverse
+invalid 'requires{x>=65 && x<69}
+    proves{result==byte_at(b"abcd",x-64)} {byte_at(b"abcd",x-65)}' \
+    'unmatched byte lookup for x=65'
+invalid 'requires{x>=9223372036854775805}
+    proves{result==byte_at(b"abcd",x+3)} {byte_at(b"abcd",x+3)}' \
+    'signed overflow in byte index for x=9223372036854775807'
+invalid 'requires{x>=0 && x<=3}
+    proves{result==byte_at(b"ab\x63d",x)} {byte_at(b"ab\x63d",x)}' \
+    'unsupported proof fragment'
+line 'requires{x>=0 && x<=3}
+    proves{result==byte_at(b"abcd",x)} {byte_at(b"abcd",x)}'
+echo 'fn byte_at(a:Bytes,i:Int)->Int {7}' >> "$tmp/line.rs.wvl"
+reject A Line "$tmp/line.rs.wvl" 'ambiguous'
+sed '2i\
+import Override (byte_at)
+' "$tmp/offset.rs.wvl" > "$tmp/override.rs.wvl"
+replay A "$tmp/override.rs.wvl" 1
+sed '2i\
+struct byte { at: Int }
+' "$tmp/offset.rs.wvl" > "$tmp/accessor.rs.wvl"
+reject A Line "$tmp/accessor.rs.wvl" 'ambiguous'
+sed 's/apply(x:/apply(byte_at:/;s/x >=/byte_at >=/g;s/x </byte_at </g;s/x - 65/byte_at - 65/g' \
+    "$tmp/offset.rs.wvl" > "$tmp/local.rs.wvl"
+reject A Line "$tmp/local.rs.wvl" 'expected function'
+table=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+valid "requires{x>=0 && x<=63}
+    proves{result==byte_at(b\"$table\",x)} {byte_at(b\"$table\",x)}" edge
+invalid "requires{x>=0 && x<=63}
+    proves{result==byte_at(b\"${table}a\",x)} {byte_at(b\"${table}a\",x)}" \
+    'unsupported proof fragment'
 valid 'requires{x>=1} proves{result>0} {1}' first
 cp "$tmp/line.rs.wvl" "$tmp/first.rs.wvl"
 valid 'requires{x>=2} proves{result>0} {1}' second
@@ -101,7 +154,10 @@ grep -Fq 'kernel replay rejected' "$tmp/log" || { cat "$tmp/log"; exit 1; }
     node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import {microdegrees} from './shp.mjs'
-import {encodedLen} from './hex.mjs'
+import {encodedLen,digit} from './hex.mjs'
+import {apply as offset} from './offset.mjs'
+import {apply as reverse} from './reverse.mjs'
+import {apply as stride} from './stride.mjs'
 import {apply as scale} from './scale.mjs'
 import {apply as wide} from './wide.mjs'
 import {apply as minus} from './minus.mjs'
@@ -111,6 +167,19 @@ for (const n of [min,min+1n,-1n,0n,1n,max/2n,max/2n+1n,max]) {
     assert.equal(identity(n),n)
     assert.equal(encodedLen(n),n<0n||n>max/2n ? -1n : 2n*n)
 }
+for (let n=-1n; n<=16n; n++) {
+    const expected = '0123456789abcdef'[Number(n)]
+    assert.equal(digit(n),expected ? BigInt(expected.charCodeAt(0)) : -1n)
+}
+assert.equal(digit(min),-1n)
+assert.equal(digit(max),-1n)
+for (let i=0n; i<4n; i++) {
+    assert.equal(offset(65n+i),97n+i)
+    assert.equal(reverse(65n+i),100n-i)
+    assert.equal(stride(i),49n+i)
+}
+assert.throws(()=>offset(64n),/requires failed/)
+assert.throws(()=>offset(69n),/requires failed/)
 const b=new DataView(new ArrayBuffer(8))
 for (const x of [-180,-90.5,-1,-0,0,1,90.5,180]) {
     b.setFloat64(0,x)
@@ -125,7 +194,7 @@ assert.throws(()=>scale(max/4n+1n),/requires failed/)
 assert.throws(()=>scale(min/4n-1n),/requires failed/)
 JS
 )
-echo 'Signed affine bounds, three shipped functions, 17 refused declarations and stale replay passed'
+echo 'Signed affine bounds, four shipped functions, 27 refused declarations and stale replay passed'
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
 sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, fromWord/' \

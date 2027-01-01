@@ -491,11 +491,45 @@ fn affine(g: Grid, n: Node, post: Bool) -> Bool
     }
 }
 
+// Literal indexing is confined to raw, nonempty, printable byte
+// strings. Escapes and non-ASCII source characters require decoding
+// and cannot use the character count as a byte count.
+fn printable(s: Text, i: Int, end: Int) -> Bool
+{
+    let c = char_code(text_at(s, i));
+    c >= 32 && c < 127 && c != 34 && c != 92
+        && (i + 1 == end || printable(s, i + 1, end))
+}
+
+fn fixedBytes(n: Node) -> Bool
+{
+    let s = Node_value(n);
+    let end = text_len(s) - 1;
+    shape(n, "literal", 0) && end >= 3 && end <= 66
+        && text_slice(s, 0, 2) == "b\"" && text_slice(s, end, end + 1) == "\""
+        && printable(s, 2, end)
+}
+
+fn atByte(n: Node) -> Bool
+{
+    shape(n, "call", 2) && Node_value(n) == "byte_at"
+}
+
+fn tableArm(g: Grid, n: Node) -> Bool
+{
+    atByte(n) && fixedBytes(part(n, 0)) && affine(g, part(n, 1), false)
+}
+
+fn tableClaim(n: Node) -> Bool
+{
+    shape(n, "==", 2) && named(part(n, 0), "result") && atByte(part(n, 1))
+}
+
 fn acceptable(g: Grid, n: Node, post: Bool) -> Bool
 {
     if !post
     {
-        affine(g, n, false)
+        affine(g, n, false) || tableArm(g, n)
     }
     else
     {
@@ -511,16 +545,21 @@ fn acceptable(g: Grid, n: Node, post: Bool) -> Bool
     }
 }
 
+fn supportedArm(g: Grid, n: Node, post: Bool) -> Bool
+{
+    acceptable(g, n, post) || (post && tableClaim(n) && tableArm(g, part(n, 1)))
+}
+
 fn inspect(g: Grid, n: Node, post: Bool) -> Grid
 {
-    if acceptable(g, n, post)
+    if supportedArm(g, n, post)
     {
         g
     }
     else
     {
-        if shape(n, "if", 3) && acceptable(g, part(n, 1), post)
-            && acceptable(g, part(n, 2), post)
+        if shape(n, "if", 3) && supportedArm(g, part(n, 1), post)
+            && supportedArm(g, part(n, 2), post)
         {
             condition(g, part(n, 0))
         }
@@ -1142,12 +1181,12 @@ fn selected(test: Term, index: Int, arm: Term) -> Term
 
 // Already validated guards have arity at most two. Identical guard
 // trees in the body and claim can share a single decision and proof.
-fn sameGuard(a: Node, b: Node) -> Bool
+fn sameTree(a: Node, b: Node) -> Bool
 {
     Node_tag(a) == Node_tag(b) && Node_value(a) == Node_value(b)
         && len(a) == len(b) && len(a) <= 2
-        && (len(a) == 0 || sameGuard(part(a, 0), part(b, 0)))
-        && (len(a) < 2 || sameGuard(part(a, 1), part(b, 1)))
+        && (len(a) == 0 || sameTree(part(a, 0), part(b, 0)))
+        && (len(a) < 2 || sameTree(part(a, 1), part(b, 1)))
 }
 
 fn armIndex(t: Trial, p: Node) -> Int
@@ -1192,7 +1231,111 @@ fn valueEvidence(t: Trial, post: Node, body: Node) -> Term
     }
 }
 
+// Include each literal bit so that changing both the body and the
+// claim cannot replay an old receipt for a table of the same size.
+fn asciiBits(x: Int, y: Int, remaining: Int) -> Term
+{
+    if remaining == 1
+    {
+        equalBit(x == 1, y == 1)
+    }
+    else
+    {
+        conjunction(
+            equalBit(x % 2 == 1, y % 2 == 1),
+            asciiBits(x / 2, y / 2, remaining - 1)
+        )
+    }
+}
+
+fn contents(a: Text, b: Text, i: Int, j: Int) -> Term
+{
+    let m = (i + j) / 2;
+    if i + 1 == j
+    {
+        asciiBits(char_code(text_at(a, i)), char_code(text_at(b, i)), 7)
+    }
+    else
+    {
+        conjunction(contents(a, b, i, m), contents(a, b, m, j))
+    }
+}
+
+fn indexProof(t: Trial, index: Node, size: Int) -> Term
+{
+    let v = compute(t, index);
+    if Num_sign(v) == 0
+    {
+        bad()
+    }
+    else
+    {
+        conjunction(
+            safe(t, index),
+            conjunction(
+                orderBits(0, word(v), false, false),
+                orderBits(word(v), size, false, true)
+            )
+        )
+    }
+}
+
+fn readLimits(t: Trial, c: Span, post: Node, body: Node) -> Term
+{
+    let a = Node_value(part(body, 0));
+    let b = Node_value(part(post, 0));
+    let index = part(body, 1);
+    let size = text_len(a) - 3;
+    if text_len(a) == text_len(b) && sameTree(index, part(post, 1))
+    {
+        conjunction(
+            contents(a, b, 2, 2 + size),
+            conjunction(
+                indexProof(t, index, size),
+                if Span_left(c) == Span_right(c)
+                {
+                    bit(true)
+                }
+                else
+                {
+                    indexProof(
+                        with_Trial_value(t, fromWord(Span_right(c))),
+                        index,
+                        size
+                    )
+                }
+            )
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+// Equality of reads follows from the same immutable table and
+// identical index expression. Only the index is affine. Inferring
+// bounds on an arbitrary byte value from endpoint reads is unsound.
 fn limits(t: Trial, c: Span, post: Node, body: Node) -> Term
+{
+    if atByte(body) && tableClaim(post)
+    {
+        readLimits(t, c, part(post, 1), body)
+    }
+    else
+    {
+        if atByte(body) || tableClaim(post)
+        {
+            bad()
+        }
+        else
+        {
+            scalarLimits(t, c, post, body)
+        }
+    }
+}
+
+fn scalarLimits(t: Trial, c: Span, post: Node, body: Node) -> Term
 {
     let left = valueEvidence(t, post, body);
     if Span_left(c) == Span_right(c)
@@ -1242,7 +1385,7 @@ fn bodyArm(t: Trial, c: Span, post: Node, body: Node) -> Term
     let p = part(body, 0);
     let index = armIndex(t, p);
     let b = part(body, index);
-    let checks = if shape(post, "if", 3) && sameGuard(p, part(post, 0))
+    let checks = if shape(post, "if", 3) && sameTree(p, part(post, 0))
     {
         limits(t, c, part(post, index), b)
     }
@@ -1536,20 +1679,83 @@ fn field(n: Node, k: Text) -> Bool
         && Node_value(n) != "result"
 }
 
-fn affineGoal(n: Node) -> Term
+fn importSafe(d: Node, i: Int) -> Bool
+{
+    i == len(d)
+        || (
+        shape(part(d, i), "name", 0) && Node_value(part(d, i)) != "byte_at"
+            && Node_value(part(d, i)) != "byte" && importSafe(d, i + 1)
+    )
+}
+
+fn unshadowed(d: Node) -> Bool
+{
+    let tag = Node_tag(d);
+    if tag == "import"
+    {
+        importSafe(d, 0)
+    }
+    else
+    {
+        tag == "export"
+            || (
+            Node_value(d) != "byte_at"
+                && (tag == "fn" || (tag == "struct" && Node_value(d) != "byte"))
+        )
+    }
+}
+
+fn trustedScope(ns: Children, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (unshadowed(Children_get(ns, i)) && trustedScope(ns, i + 1))
+}
+
+fn lookupBranch(n: Node) -> Bool
+{
+    atByte(n) || tableClaim(n)
+        || (
+        shape(n, "if", 3)
+            && (
+            atByte(part(n, 1)) || tableClaim(part(n, 1)) || atByte(part(n, 2))
+                || tableClaim(part(n, 2))
+        )
+    )
+}
+
+fn scoped(n: Node, ns: Children, flag: Text) -> Term
+{
+    let body = part(part(n, len(n) - 1), 0);
+    let claim = part(part(n, len(n) - 2), 0);
+    if (!lookupBranch(body) && !lookupBranch(claim))
+        || (
+        flag != "byte_at" && Node_value(part(n, 0)) != "byte_at"
+            && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
+            && trustedScope(ns, 1)
+    )
+    {
+        analyze(n, flag)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn affineGoal(n: Node, ns: Children) -> Term
 {
     if len(n) >= 4 && field(part(n, 0), "Int")
     {
         if signature(n, 1)
         {
-            analyze(n, "")
+            scoped(n, ns, "")
         }
         else
         {
             if signature(n, 2) && field(part(n, 1), "Bool")
                 && Node_value(part(n, 0)) != Node_value(part(n, 1))
             {
-                analyze(n, Node_value(part(n, 1)))
+                scoped(n, ns, Node_value(part(n, 1)))
             }
             else
             {

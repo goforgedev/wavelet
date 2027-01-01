@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Eleven functions carry their contracts in the library itself.
+Twelve functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -718,6 +718,7 @@ The normal project builds check them before running the callers.
 | [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
 | [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
+| [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
 | [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
@@ -726,7 +727,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all eleven proofs.
+compiler, but cannot itself check all twelve proofs.
 The parser, number grammar and complete path policy remain outside
 these ten claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -1041,6 +1042,7 @@ Exhausting replay fuel always fails.
 wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
 wvl verify --entry Shapefile.order stdlib/encoding/shapefile.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
+wvl verify --entry BinaryHex.digit stdlib/encoding/binary_hex.rs.wvl
 bash tests/verify/affine.sh wvl
 bash tests/verify/affine.sh wvl --oracle
 ```
@@ -1055,6 +1057,48 @@ and differences exercise both the overflow check and the exact
 certificate. Its 200 products exercise the shift-and-add check.
 A fixed seed covers overflow boundaries and interior values. The default
 gate and production checker run without Python.
+
+### Affine indices into immutable byte tables
+
+[BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) reads one
+byte from the hexadecimal alphabet after rejecting negative indices
+and values above 15. The checker accepts other functions using the
+same principle. The following example chooses the odd positions.
+
+```rust
+fn code(x: Int) -> Int
+    requires { x >= 0 && x <= 3 }
+    proves { result == byte_at(b"a1b2c3d4", 2*x + 1) }
+{
+    byte_at(b"a1b2c3d4", 2*x + 1)
+}
+```
+
+The selected body must be a primitive read. Its selected claim
+must equate the result to the same read. Each arm may also use
+the existing scalar rules. The index must be a signed affine
+expression in the input. For each permitted cell, the compiler
+and the independent elaborator check that the index calculation
+does not overflow and that it stays between zero and the table
+length minus one. A decreasing index is fine. Under these conditions
+the two reads of an immutable table are equal. The byte values
+themselves need not increase or decrease with the index.
+
+Both translations require the same index syntax, a raw printable
+ASCII table of 1 through 64 bytes and an unshadowed primitive.
+Escapes are excluded since printed width may differ from byte length.
+The kernel checks all seven bits of every character, including bytes
+that are never read at a cell endpoint. Changing a middle byte in both
+the body and claim produces a valid new proof but an old receipt
+fails replay. The gate also checks a shadowing function, local
+parameter, imported name and generated struct accessor. A module
+with unsupported declaration kinds cannot use this rule.
+
+This fragment trusts primitive lookup semantics and the connection
+between source syntax and the generated proposition. It does not
+supply general dependent function types, arbitrary table decoding,
+or an inference rule for the contents of a dynamically supplied
+collection.
 
 ### UTF-8 continuation payloads
 

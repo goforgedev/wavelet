@@ -3394,7 +3394,13 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
     {
         if Node_tag(operand(n, i)) == "proves"
         {
-            obligation(c, n, i, ns, checkAffine(n))
+            obligation(
+                c,
+                n,
+                i,
+                ns,
+                checkAffine(n, ns, !Globals_has(Context_locals(c), "byte_at"))
+            )
         }
         else
         {

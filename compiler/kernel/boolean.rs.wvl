@@ -1343,7 +1343,7 @@ fn shiftWitness(t: Term) -> Term
     two("lam", high, two("lam", low, fold))
 }
 
-fn theorem(n: Node) -> Term needs { State }
+fn theorem(n: Node, nodes: Children) -> Term needs { State }
 {
     let w = count(n) - 3;
     if (w == 2 || w == 3) && Node_tag(arg(n, 0)) == "field"
@@ -1362,7 +1362,7 @@ fn theorem(n: Node) -> Term needs { State }
         }
         else
         {
-            affineOrSimple(n, affineGoal(n))
+            affineOrSimple(n, affineGoal(n, nodes))
         }
     }
 }
@@ -1434,7 +1434,7 @@ fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term needs {
         }
         else
         {
-            selected(nodes, i, key, theorem(n))
+            selected(nodes, i, key, theorem(n, nodes))
         }
     }
     else

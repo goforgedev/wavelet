@@ -72,7 +72,14 @@ fn main() -> Int needs { Input, State }
             }
             else
             {
-                verdict(src, "Line", "apply")
+                if tag == 68
+                {
+                    verdict(src, "BinaryHex", "digit")
+                }
+                else
+                {
+                    verdict(src, "Line", "apply")
+                }
             }
         }
     }

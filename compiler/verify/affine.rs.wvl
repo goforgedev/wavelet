@@ -306,15 +306,51 @@ fn comparisons(p: Plan, n: Node) -> Bool
     }
 }
 
+// Raw printable bytes have one byte per source character. Reject
+// escapes rather than treating their printed width as the table size.
+fn plainBytes(s: Text, i: Int) -> Bool
+{
+    i == text_len(s) - 1
+        || (
+        char_code(text_at(s, i)) >= 32 && char_code(text_at(s, i)) <= 126
+            && char_code(text_at(s, i)) != 34 && char_code(text_at(s, i)) != 92
+            && plainBytes(s, i + 1)
+    )
+}
+
+fn table(n: Node) -> Bool
+{
+    let s = Node_value(n);
+    Node_tag(n) == "literal" && arity(n) == 0 && text_len(s) >= 4
+        && text_len(s) <= 67 && char_code(text_at(s, 0)) == 98
+        && char_code(text_at(s, 1)) == 34
+        && char_code(text_at(s, text_len(s) - 1)) == 34 && plainBytes(s, 2)
+}
+
+fn lookup(n: Node) -> Bool
+{
+    bin(n, "call") && Node_value(n) == "byte_at"
+}
+
+fn tableRead(p: Plan, n: Node) -> Bool
+{
+    lookup(n) && table(node(n, 0)) && line(p, node(n, 1), false)
+}
+
+fn readClaim(n: Node) -> Bool
+{
+    bin(n, "==") && isName(node(n, 0), "result") && lookup(node(n, 1))
+}
+
 fn member(p: Plan, n: Node, post: Bool) -> Bool
 {
     if post
     {
-        comparisons(p, n)
+        comparisons(p, n) || (readClaim(n) && tableRead(p, node(n, 1)))
     }
     else
     {
-        line(p, n, false)
+        line(p, n, false) || tableRead(p, n)
     }
 }
 
@@ -599,6 +635,55 @@ fn checkResult(t: Point, post: Node, v: Value) -> Outcome
     }
 }
 
+fn indexMatch(a: Node, b: Node) -> Bool
+{
+    Node_tag(a) == Node_tag(b) && Node_value(a) == Node_value(b)
+        && arity(a) == arity(b) && arity(a) <= 2
+        && (arity(a) == 0 || indexMatch(node(a, 0), node(b, 0)))
+        && (arity(a) < 2 || indexMatch(node(a, 1), node(b, 1)))
+}
+
+fn address(t: Point, body: Node, offset: Value) -> Outcome
+{
+    let size = text_len(Node_value(node(body, 0))) - 3;
+    if !Value_ok(offset)
+    {
+        failed(t, "signed overflow in byte index for ")
+    }
+    else
+    {
+        if Value_x(offset) < 0 || Value_x(offset) >= size
+        {
+            failed(t, "byte index out of bounds for ")
+        }
+        else
+        {
+            Outcome(true, "")
+        }
+    }
+}
+
+fn selectedResult(t: Point, post: Node, body: Node) -> Outcome
+{
+    if lookup(body) || readClaim(post)
+    {
+        if lookup(body) && readClaim(post)
+            && Node_value(node(body, 0)) == Node_value(node(node(post, 1), 0))
+            && indexMatch(node(body, 1), node(node(post, 1), 1))
+        {
+            address(t, body, eval(t, node(body, 1)))
+        }
+        else
+        {
+            failed(t, "unmatched byte lookup for ")
+        }
+    }
+    else
+    {
+        checkResult(t, post, eval(t, body))
+    }
+}
+
 fn trial(n: Node, t: Point, last: Int) -> Outcome
 {
     let body = node(node(n, last), 0);
@@ -610,7 +695,7 @@ fn trial(n: Node, t: Point, last: Int) -> Outcome
     }
     else
     {
-        checkResult(t, select(t, post), eval(t, select(t, body)))
+        selectedResult(t, select(t, post), select(t, body))
     }
 }
 
@@ -685,7 +770,57 @@ fn shape(n: Node, k: Int) -> Bool
         && single(node(n, arity(n) - 1), "body")
 }
 
-fn plan(n: Node, k: Int, flag: Text) -> Text
+fn importsClear(n: Node, i: Int) -> Bool
+{
+    i == arity(n)
+        || (
+        Node_tag(node(n, i)) == "name" && Node_value(node(n, i)) != "byte_at"
+            && Node_value(node(n, i)) != "byte" && importsClear(n, i + 1)
+    )
+}
+
+fn noOverride(n: Node) -> Bool
+{
+    let tag = Node_tag(n);
+    Node_value(n) != "byte_at"
+        && (
+        tag == "fn" || tag == "export"
+            || (tag == "struct" && Node_value(n) != "byte")
+            || (tag == "import" && importsClear(n, 0))
+    )
+}
+
+fn clearModule(ns: Children, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (noOverride(Children_get(ns, i)) && clearModule(ns, i + 1))
+}
+
+fn reads(n: Node) -> Bool
+{
+    lookup(n) || readClaim(n)
+        || (
+        divided(n)
+            && (
+            lookup(node(n, 1)) || lookup(node(n, 2)) || readClaim(node(n, 1))
+                || readClaim(node(n, 2))
+        )
+    )
+}
+
+fn clearRead(n: Node, k: Int, ns: Children, free: Bool) -> Bool
+{
+    let last = arity(n) - 1;
+    (!reads(node(node(n, last), 0)) && !reads(node(node(n, last - 1), 0)))
+        || (
+        free && Node_value(node(n, 0)) != "byte_at"
+            && (k == 1 || Node_value(node(n, 1)) != "byte_at")
+            && Children_len(ns) > 0 && Node_tag(Children_get(ns, 0)) == "module"
+            && clearModule(ns, 1)
+    )
+}
+
+fn plan(n: Node, k: Int, flag: Text, ns: Children, free: Bool) -> Text
 {
     let p = Plan(
         Node_value(node(n, 0)),
@@ -703,7 +838,7 @@ fn plan(n: Node, k: Int, flag: Text) -> Text
     };
     let r = validate(q, node(node(n, arity(n) - 2), 0), true);
     let s = validate(r, node(node(n, arity(n) - 1), 0), false);
-    if Plan_ok(s)
+    if Plan_ok(s) && clearRead(n, k, ns, free)
     {
         summary(visit(n, s, 0))
     }
@@ -713,20 +848,20 @@ fn plan(n: Node, k: Int, flag: Text) -> Text
     }
 }
 
-fn checkAffine(n: Node) -> Text
+fn checkAffine(n: Node, ns: Children, free: Bool) -> Text
 {
     if arity(n) >= 4 && hasType(node(n, 0), "Int")
     {
         if shape(n, 1)
         {
-            plan(n, 1, "")
+            plan(n, 1, "", ns, free)
         }
         else
         {
             if shape(n, 2) && hasType(node(n, 1), "Bool")
                 && Node_value(node(n, 0)) != Node_value(node(n, 1))
             {
-                plan(n, 2, Node_value(node(n, 1)))
+                plan(n, 2, Node_value(node(n, 1)), ns, free)
             }
             else
             {

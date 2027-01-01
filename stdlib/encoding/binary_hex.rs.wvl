@@ -70,6 +70,17 @@ fn decodedLen(n: Int) -> Int
 }
 
 fn digit(n: Int) -> Int
+    proves
+    {
+        if n < 0 || n > 15
+        {
+            result == -1
+        }
+        else
+        {
+            result == byte_at(b"0123456789abcdef", n)
+        }
+    }
 {
     if n < 0 || n > 15
     {
