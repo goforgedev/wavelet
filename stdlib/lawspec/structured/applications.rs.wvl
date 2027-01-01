@@ -21,7 +21,8 @@ import LawUnit (
     take,
     ok,
     fail,
-    checkedName
+    checkedName,
+    comma
 )
 import LawEmit (
     call,
@@ -30,11 +31,14 @@ import LawEmit (
     equality
 )
 import FormatTokens (
-    cat
+    cat,
+    join
 )
 
 export
     Application,
+    algebra,
+    inputsFor,
     applyNamed
 
 struct Application
@@ -52,6 +56,18 @@ struct Arguments
 }
 
 fn applyNamed(u: Scope, c: Cursor, k: Text) -> Application
+{
+    if algebra(k)
+    {
+        binaryLaw(u, c, k, signature(u, next(c)))
+    }
+    else
+    {
+        unaryLaw(u, c, k)
+    }
+}
+
+fn unaryLaw(u: Scope, c: Cursor, k: Text) -> Application
 {
     let count = arity(k);
     let args = readArgs(u, c, count, Functions_empty());
@@ -203,4 +219,88 @@ fn render(u: Scope, e: Expr) -> Text
         Call(n, x), call(Signature_target(signature(u, n)), render(u, x)),
         _, ""
     )
+}
+
+// Prelude.hs quantifies homogeneous binary operations over a single
+// carrier. Keep every variable distinct for sampling, examples and replay.
+fn inputsFor(k: Text, t: Text) -> Fields
+{
+    let x = Fields_push(Fields_empty(), Field("x", t));
+    let xy = Fields_push(x, Field("y", t));
+    if k == "associative"
+    {
+        Fields_push(xy, Field("z", t))
+    }
+    else
+    {
+        if k == "commutative"
+        {
+            xy
+        }
+        else
+        {
+            x
+        }
+    }
+}
+
+fn algebra(k: Text) -> Bool
+{
+    k == "commutative" || k == "associative" || k == "idempotent operation"
+}
+
+fn sameCarrier(f: Signature, t: Text, count: Int) -> Bool
+{
+    let args = Signature_args(f);
+    t != "" && t != "@a" && Signature_name(f) != "" && Signature_result(f) == t
+        && Fields_len(args) == count && Field_ty(Fields_get(args, 0)) == t
+        && (count == 1 || Field_ty(Fields_get(args, 1)) == t)
+}
+
+fn pair(f: Text, x: Text, y: Text) -> Text
+{
+    call(f, comma(x, y))
+}
+
+fn invalid(c: Cursor, reason: Text) -> Application
+{
+    Application(fail(c, reason), "", "", "")
+}
+
+fn binaryLaw(u: Scope, c: Cursor, k: Text, f: Signature) -> Application
+{
+    let t = Signature_result(f);
+    if !sameCarrier(f, t, 2)
+    {
+        invalid(c, cat("expected a closed binary operation, found ", next(c)))
+    }
+    else
+    {
+        binaryApply(u, checkedName(c), k, t, Signature_target(f))
+    }
+}
+
+fn binaryApply(u: Scope, c: Cursor, k: Text, t: Text, f: Text) -> Application
+{
+    let test = simpleBinary(k, t, f, local("x"), local("y"), local("z"));
+    Application(equality(c, u, t), t, test, "true")
+}
+
+fn simpleBinary(k: Text, t: Text, f: Text, x: Text, y: Text, z: Text) -> Text
+{
+    if k == "commutative"
+    {
+        compareCode(t, pair(f, x, y), pair(f, y, x))
+    }
+    else
+    {
+        if k == "associative"
+        {
+            compareCode(t, pair(f, pair(f, x, y), z), pair(f, x, pair(f, y, z)))
+        }
+        else
+        {
+            compareCode(t, pair(f, x, x), x)
+        }
+    }
 }

@@ -1,0 +1,33 @@
+unit demo.closed
+
+function smaller (a :: Int32) (b :: Int32) -> Int32 is
+  if a < b then
+    a
+  else
+    b
+  end if
+end function
+
+law "|order| is
+  definition:
+    apply law "|commutative| smaller
+  end definition
+end law
+
+law "|group| is
+  definition:
+    apply law "|associative| smaller
+  end definition
+  example "|three|:
+    x = 4 y = 3 z = 2
+    expect smaller x (smaller y z) = 2
+  end example
+end law
+
+law "|same| is
+  definition:
+    apply law "|idempotent operation| smaller
+  end definition
+end law
+
+end unit

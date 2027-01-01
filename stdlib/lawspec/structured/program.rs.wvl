@@ -13,6 +13,8 @@ import LawHarness (
 )
 import LawApplications (
     Application,
+    algebra,
+    inputsFor,
     applyNamed
 )
 import LawRules (
@@ -291,6 +293,37 @@ fn scalarDefinition(c: Cursor, i: Int, end: Int) -> Bool
     }
 }
 
+// Unit functions with :: can also belong to the scalar reader, which
+// only understands unary applications. A binary prelude claim needs the
+// structured reader even if a unary claim appears earlier in the unit.
+fn binaryDefinition(c: Cursor, i: Int, end: Int) -> Bool
+{
+    let mid = i + (end - i) / 2;
+    if i >= end
+    {
+        false
+    }
+    else
+    {
+        if i + 1 == end
+        {
+            at(c, i) == "apply" && at(c, i + 1) == "law"
+                && binaryTitle(at(c, i + 2))
+        }
+        else
+        {
+            binaryDefinition(c, i, mid) || binaryDefinition(c, mid, end)
+        }
+    }
+}
+
+fn binaryTitle(t: Text) -> Bool
+{
+    text_len(t) >= 4 && prefix(t, "\"|")
+        && text_slice(t, text_len(t) - 1, text_len(t)) == "|"
+        && algebra(text_slice(t, 2, text_len(t) - 1))
+}
+
 fn extended(source: Text) -> Bool
 {
     let c = start(source);
@@ -299,6 +332,7 @@ fn extended(source: Text) -> Bool
         && (
         next(p) != "function" || at(p, 4) != "::"
             || !scalarDefinition(c, 0, Tokens_size(Cursor_stream(c)))
+            || binaryDefinition(c, 0, Tokens_size(Cursor_stream(c)))
     )
 }
 
@@ -1978,27 +2012,24 @@ fn preludeLaw(s: State, n: Text, c: Cursor) -> Progress
     }
     else
     {
-        application(
-            s,
-            n,
-            applyNamed(
-                State_scope(s),
-                take(c, 1),
-                text_slice(t, 2, text_len(t) - 1)
-            )
-        )
+        namedApplication(s, n, take(c, 1), text_slice(t, 2, text_len(t) - 1))
     }
 }
 
-fn application(s: State, n: Text, a: Application) -> Progress
+fn namedApplication(s: State, n: Text, c: Cursor, k: Text) -> Progress
 {
-    let fields = Fields_push(Fields_empty(), Field("x", Application_input(a)));
+    application(s, n, k, applyNamed(State_scope(s), c, k))
+}
+
+fn application(s: State, n: Text, k: Text, a: Application) -> Progress
+{
+    let fields = inputsFor(k, Application_input(a));
     let rest = inputChecks(
         prepareInputs(s, fields, Application_rest(a)),
         Scope_history(State_scope(s)),
         Application_input(a)
     );
-    let valid = acceptsInput(rest, Application_input(a), local("x"));
+    let valid = argumentChecks(rest, fields, 0);
     finishAssertion(
         s,
         n,
