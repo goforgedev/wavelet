@@ -51,7 +51,8 @@ import TypeData (
 import TypeState (
     summary,
     closureGrant,
-    resultOrigin
+    resultOrigin,
+    memoryEffects
 )
 import TypeFunction (
     check_function
@@ -1368,7 +1369,7 @@ fn inspectGrant(m: ModuleInput, n: Node, pass: Pass) -> Pass
     let needsList = Ty_needs(ty);
     if contains(needsList, "Streams", 0) || contains(needsList, "Files", 0)
         || contains(needsList, "Process", 0) || resultOrigin(result_type(ty))
-        || closureGrant(result_type(ty))
+        || closureGrant(result_type(ty)) || memoryEffects(ty)
     {
         recordGrant(m, n, pass, world)
     }

@@ -164,6 +164,21 @@ indirect and conditional ownership, two independent arenas and reacquisition
 from the returned value. Runtime checks still enforce owner generations
 and lease validity. This change does not establish general memory safety.
 
+## Arena release and spent checkpoints
+
+The compiler now rejects reuse after `arena_release`. It also retires the
+checkpoint argument of `arena_commit` and `arena_rewind`. The same summaries
+carry these endings through imported and recursive functions. Passing a
+known read-only callback leaves the arena usable. A matching callback of
+unknown behavior with State permission is treated conservatively.
+[Retirement checks](../../tests/resources/aliases/retirement.sh) cover both
+branches, saved callbacks, nested marks and repeated release attempts.
+
+A checkpoint belongs to a particular runtime arena generation and must
+be closed in stack order. The static checks here track a known token's
+use. They do not prove that the token belongs to its receiver or is the
+topmost active checkpoint. The host still checks those conditions.
+
 ## Language features still missing
 
 The comparisons below refer to the pinned sources. They describe behavior

@@ -43,6 +43,7 @@ export
     summary,
     grantType,
     resultOrigin,
+    memoryEffects,
     closureGrant,
     recordResult,
     bad,
@@ -234,7 +235,18 @@ fn lookup(c: Context, n: Node) -> Value
         {
             if inactive(c, k)
             {
-                problem(c, n, "use of closed or revoked resource")
+                problem(
+                    c,
+                    n,
+                    if memoryHandle(Globals_get(locals, k))
+                    {
+                        "use of retired memory resource"
+                    }
+                    else
+                    {
+                        "use of closed or revoked resource"
+                    }
+                )
             }
             else
             {
@@ -373,6 +385,22 @@ fn arenaOwner(t: Ty) -> Bool
 {
     Ty_kind(t) == "name"
         && (Ty_name(t) == "Arena" || Ty_name(t) == "WriteLease")
+}
+
+fn memoryHandle(t: Ty) -> Bool
+{
+    arenaOwner(t) || (Ty_kind(t) == "name" && Ty_name(t) == "Checkpoint")
+}
+
+fn hasMemory(args: Args, i: Int) -> Bool
+{
+    i < Args_len(args)
+        && (memoryHandle(Args_get(args, i)) || hasMemory(args, i + 1))
+}
+
+fn memoryEffects(f: Ty) -> Bool
+{
+    contains(Ty_needs(f), "State", 0) && hasMemory(Ty_args(f), 0)
 }
 
 fn sameOwner(a: Ty, b: Ty) -> Bool
@@ -899,7 +927,7 @@ fn closureGrant(t: Ty) -> Bool
     Ty_kind(t) == "fn"
         && (
         contains(effects, "Streams", 0) || contains(effects, "Files", 0)
-            || contains(effects, "Process", 0)
+            || contains(effects, "Process", 0) || memoryEffects(t)
     )
 }
 
@@ -2184,7 +2212,14 @@ fn unknownArg(c: Context, n: Node, effects: Names, t: Ty, i: Int) -> Context
     }
     else
     {
-        c
+        if memoryHandle(t) && contains(effects, "State", 0)
+        {
+            stop(c, origins(c, operand(n, i), t, Names_empty()), 0, false)
+        }
+        else
+        {
+            c
+        }
     }
 }
 
@@ -2198,7 +2233,7 @@ fn callbackFormal(c: Context, n: Node, t: Ty, i: Int) -> Context
     if Calls_survey(Context_calls(c)) && Ty_kind(t) == "fn"
         && (
         contains(effects, "Streams", 0) || contains(effects, "Files", 0)
-            || contains(effects, "Process", 0)
+            || contains(effects, "Process", 0) || memoryEffects(t)
     )
     {
         with_Context_targets(
@@ -2229,7 +2264,7 @@ fn forwarded(c: Context, n: Node, t: Ty) -> Text
     }
     else
     {
-        if grantType(t) && Node_tag(n) == "call"
+        if (grantType(t) || memoryHandle(t)) && Node_tag(n) == "call"
         {
             solePosition(
                 rights(c, origins(c, n, t, Names_empty()), 0, Names_empty())
@@ -2370,7 +2405,8 @@ fn unaryGrant(c: Context, n: Node, k: Text, t: Ty, result: Ty, offset: Int) ->
 {
     let ty = Ty_name(t);
     let close = (k == "close_reader" && ty == "@grant.Reader")
-        || (k == "close_writer" && ty == "@grant.Writer");
+        || (k == "close_writer" && ty == "@grant.Writer")
+        || (k == "arena_release" && ty == "Arena" && Ty_name(result) == "Int");
     let revoke = (k == "revoke_reader" && ty == "@grant.Reader")
         || (k == "revoke_writer" && ty == "@grant.Writer")
         || (k == "revoke_tool" && ty == "@grant.Tool")
@@ -2460,7 +2496,8 @@ fn formal(c: Context, n: Node, t: Ty, i: Int) -> Context
     let bound = callbackFormal(define(c, n, Node_value(n), t), n, t, i);
     if grantType(t)
         || (
-        Calls_survey(Context_calls(c)) && (scalarCapture(k) || resultOrigin(t))
+        Calls_survey(Context_calls(c))
+            && (scalarCapture(k) || resultOrigin(t) || memoryHandle(t))
     )
         || (
         k == "Text"
@@ -2648,7 +2685,28 @@ fn namedCall(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
         }
         else
         {
-            c
+            if (k == "arena_rewind" || k == "arena_commit")
+                && Args_len(Ty_args(f)) == 2
+                && Children_len(Node_children(n)) == 2 + offset
+                && Ty_name(Args_get(Ty_args(f), 0)) == "Arena"
+                && Ty_name(Args_get(Ty_args(f), 1)) == "Checkpoint"
+            {
+                stop(
+                    c,
+                    origins(
+                        c,
+                        operand(n, offset + 1),
+                        Args_get(Ty_args(f), 1),
+                        Names_empty()
+                    ),
+                    0,
+                    false
+                )
+            }
+            else
+            {
+                c
+            }
         }
     }
 }

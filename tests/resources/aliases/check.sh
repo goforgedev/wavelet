@@ -98,3 +98,4 @@ overlapping "$base/argument-reader.rs.wvl"
 echo 'Resource alias, transfer and argument checks passed.'
 bash "$base/arena.sh" "$wvl"
 bash "$base/origins.sh" "$wvl"
+bash "$base/retirement.sh" "$wvl"
