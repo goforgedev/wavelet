@@ -1,0 +1,46 @@
+module EndianChecks
+
+import ByteView (
+    view,
+    window,
+    Word,
+    Wide,
+    u16be,
+    i16be,
+    u32be,
+    i32be,
+    i64be,
+    u64be,
+    u16le,
+    u32le,
+    i64le,
+    u64le
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let v = window(view(b"\x00\x80\x01\x02\x03\x04\x05\x06\x07\x88"), 1, 8);
+    let first = u64be(v, 0);
+    let last = u64le(v, 0);
+    if Word_value(u16be(v, 0)) == 32769 && Word_value(i16be(v, 0)) == -32767
+        && Word_value(u16le(v, 0)) == 384
+        && Word_value(u32be(v, 0)) == 2147549699
+        && Word_value(i32be(v, 0)) == -2147417597
+        && Word_value(u32le(v, 0)) == 50463104
+        && Word_value(i64be(v, 0)) == -9223088349902469625
+        && Word_value(i64le(v, 0)) == 506097522914230656
+        && Wide_low(first) == 67438087 && Wide_high(first) == 2147549699
+        && Wide_low(last) == 50463104 && Wide_high(last) == 117835012
+        && Wide_error(u64be(v, 1)) != "" && Word_error(u16be(v, -1)) != ""
+        && Word_error(i64be(window(v, 0, 7), 0)) != ""
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

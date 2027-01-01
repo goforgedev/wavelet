@@ -10,6 +10,12 @@ export
     available,
     valid,
     octet,
+    u16be,
+    i16be,
+    u32be,
+    i32be,
+    i64be,
+    u64be,
     u16le,
     i16le,
     u32le,
@@ -96,7 +102,7 @@ fn octet(v: View, i: Int) -> Int
 
 // Fold from the sign byte down so the most negative 64-bit value never
 // overflows a positive Int. Unsigned 64-bit words retain both 32-bit halves.
-fn fold(v: View, i: Int, n: Int, acc: Int) -> Int
+fn fold(v: View, i: Int, step: Int, n: Int, acc: Int) -> Int
 {
     if n == 0
     {
@@ -104,11 +110,11 @@ fn fold(v: View, i: Int, n: Int, acc: Int) -> Int
     }
     else
     {
-        fold(v, i, n - 1, acc * 256 + octet(v, i + n - 1))
+        fold(v, i + step, step, n - 1, acc * 256 + octet(v, i))
     }
 }
 
-fn word(v: View, i: Int, n: Int, signed: Bool) -> Word
+fn word(v: View, i: Int, n: Int, signed: Bool, little: Bool) -> Word
 {
     if !available(v, i, n)
     {
@@ -116,19 +122,75 @@ fn word(v: View, i: Int, n: Int, signed: Bool) -> Word
     }
     else
     {
-        Word(
-            fold(
+        Word(readWord(v, i, n, signed, little), "")
+    }
+}
+
+fn readWord(v: View, i: Int, n: Int, signed: Bool, little: Bool) -> Int
+{
+    let high = if little
+    {
+        i + n - 1
+    }
+    else
+    {
+        i
+    };
+    let step = if little
+    {
+        -1
+    }
+    else
+    {
+        1
+    };
+    let prefix = if signed && octet(v, high) >= 128
+    {
+        -1
+    }
+    else
+    {
+        0
+    };
+    fold(v, high, step, n, prefix)
+}
+
+fn wide(v: View, i: Int, little: Bool) -> Wide
+{
+    if !available(v, i, 8)
+    {
+        Wide(0, 0, "read outside byte view")
+    }
+    else
+    {
+        Wide(
+            readWord(
                 v,
-                i,
-                n,
-                if signed && octet(v, i + n - 1) >= 128
+                if little
                 {
-                    -1
+                    i
                 }
                 else
                 {
-                    0
+                    i + 4
+                },
+                4,
+                false,
+                little
+            ),
+            readWord(
+                v,
+                if little
+                {
+                    i + 4
                 }
+                else
+                {
+                    i
+                },
+                4,
+                false,
+                little
             ),
             ""
         )
@@ -137,39 +199,62 @@ fn word(v: View, i: Int, n: Int, signed: Bool) -> Word
 
 fn u16le(v: View, i: Int) -> Word
 {
-    word(v, i, 2, false)
+    word(v, i, 2, false, true)
 }
 
 fn i16le(v: View, i: Int) -> Word
 {
-    word(v, i, 2, true)
+    word(v, i, 2, true, true)
 }
 
 fn u32le(v: View, i: Int) -> Word
 {
-    word(v, i, 4, false)
+    word(v, i, 4, false, true)
 }
 
 fn i32le(v: View, i: Int) -> Word
 {
-    word(v, i, 4, true)
+    word(v, i, 4, true, true)
 }
 
 fn i64le(v: View, i: Int) -> Word
 {
-    word(v, i, 8, true)
+    word(v, i, 8, true, true)
+}
+
+fn u16be(v: View, i: Int) -> Word
+{
+    word(v, i, 2, false, false)
+}
+
+fn i16be(v: View, i: Int) -> Word
+{
+    word(v, i, 2, true, false)
+}
+
+fn u32be(v: View, i: Int) -> Word
+{
+    word(v, i, 4, false, false)
+}
+
+fn i32be(v: View, i: Int) -> Word
+{
+    word(v, i, 4, true, false)
+}
+
+fn i64be(v: View, i: Int) -> Word
+{
+    word(v, i, 8, true, false)
 }
 
 fn u64le(v: View, i: Int) -> Wide
 {
-    if !available(v, i, 8)
-    {
-        Wide(0, 0, "read outside byte view")
-    }
-    else
-    {
-        Wide(fold(v, i, 4, 0), fold(v, i + 4, 4, 0), "")
-    }
+    wide(v, i, true)
+}
+
+fn u64be(v: View, i: Int) -> Wide
+{
+    wide(v, i, false)
 }
 
 fn cursor(v: View) -> Cursor

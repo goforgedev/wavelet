@@ -25,7 +25,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link thirteen public package paths to
-21 of the 23 modules exercised here. IntRange and RangeCursor track
+22 of the 24 modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -90,6 +90,7 @@ in this suite only.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
@@ -113,6 +114,24 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Byte order
+
+Use `ByteView` to read 16, 32 or 64 bits at any byte offset within
+a window. The `be` suffix selects big-endian order and `le` selects
+little-endian. With bytes `80 01`, `u16be` reads 32769, `i16be` reads
+−32767 and `u16le` reads 384. Check `Word_error` before using `Word_value`.
+For `u64be` and `u64le`, check `Wide_error` and use `Wide_low` and
+`Wide_high`. The Go comparison includes both orders at unaligned offsets.
+Go panics on a short read. A failed Wavelet read returns an error and
+zeroes all numeric fields, even when the backing buffer contains bytes
+beyond the requested window.
+
+The [ESRI geometry reader](../../stdlib/encoding/shapefile.rs.wvl)
+uses `u32be` for the file code, file size, record numbers and content
+lengths. Shape types and coordinates are little-endian. The
+[optional Natural Earth check](../encoding.md#inspect-the-layer)
+runs the two orders together on a pinned source archive.
 
 ### Variable-length integers
 
@@ -488,7 +507,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 23 modules have 127 laws and 416,108 direct comparisons altogether.
+The 24 modules have 132 laws and 426,274 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -539,7 +558,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 23 | 127 |
+| JS | 24 | 132 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -561,6 +580,7 @@ Target counts include IntRange and three word modules on every target.
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| ByteView | [5 laws](../../tests/library/encoding/byte_view.lawspec) | Swap the byte order on big-endian 32-bit reads | [10,166](../../tests/library/oracle/byte_view.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |

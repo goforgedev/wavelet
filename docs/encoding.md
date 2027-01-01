@@ -37,6 +37,17 @@ The reader implements the XY PolyLine and Polygon layouts from the [ESRI Shapefi
 
 As an integration check, the [Natural Earth 110m land archive](https://naturalearth.s3.amazonaws.com/110m_physical/ne_110m_land.zip) decoded into seven members. Its `ne_110m_land.shp` layer contained 127 records, 128 parts and 5,143 vertices. The bundled checks use small local fixtures and work offline.
 
+To repeat that check, save the linked archive locally and set
+`WVL_LIBRARY_LAND` to its path. The runner checks the archive digest,
+grants the [Wavelet probe](../tests/library/encoding/land.rs.wvl)
+read access to that copy and checks all four counts. This exercises both
+[byte orders](beta13/library.md#byte-order) through the real geometry reader.
+
+```sh
+WVL_LIBRARY_LAND="$PWD/ne_110m_land.zip" WVL_LIBRARY_TARGETS=js \
+    bash tests/library/check.sh /absolute/path/to/wvl
+```
+
 ## Write and read JSON
 
 [JsonWrite](../stdlib/encoding/json_write.rs.wvl) emits JSON string, signed integer and Boolean tokens. Use `quote(text)`, `decimal(n)` and `boolean(flag)`. The string writer escapes control characters, quotes and backslashes. The [turtle example](../tools/studio/json.rs.wvl) shows how to compose those tokens into a record and read it with [JsonStream](../stdlib/encoding/json_stream.rs.wvl).

@@ -1,0 +1,44 @@
+unit library.byteview
+
+header of type Int32 -> Int32
+asSigned of type Int32 -> Int32
+ends of type Int32 -> Bool
+inRange of type Int32 -> Bool
+decompose of type Text -> Bool
+
+law "|Big endian reads start at the most significant byte| is
+  definition:
+    header 0 = 9994 and header 4 = 44752
+  end definition
+end law
+
+law "|A signed half word extends its first byte| is
+  definition:
+    asSigned 0 = -32768 and asSigned 1 = 127 and asSigned 2 = 32767 and asSigned
+      3 = -1
+  end definition
+end law
+
+law "|The signed endpoints fit without losing the sign bit| is
+  definition:
+    ends 1
+  end definition
+end law
+
+law "|The view bounds constrain every read regardless of backing size| is
+  definition:
+    for all (i of type Int32) =>
+      inRange i
+    end for all
+  end definition
+end law
+
+law "|Signed values agree with the two unsigned halves| is
+  definition:
+    for all (s of type Text) =>
+      decompose s
+    end for all
+  end definition
+end law
+
+end unit

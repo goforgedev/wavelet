@@ -1,0 +1,73 @@
+module LandShape
+grants
+
+import Archive (
+    Index,
+    Entries,
+    Entry,
+    unpack
+)
+import Shapefile (
+    Summary,
+    validate
+)
+import ByteView (
+    View,
+    view
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+fn counts(summary: Summary) -> Text
+{
+    let a = itoa(Summary_records(summary));
+    let b = itoa(Summary_parts(summary));
+    let c = itoa(Summary_points(summary));
+    if Summary_error(summary) == ""
+    {
+        text_concat(a, text_concat(" ", text_concat(b, text_concat(" ", c))))
+    }
+    else
+    {
+        Summary_error(summary)
+    }
+}
+
+fn inspect(files: Entries, i: Int) -> Text
+{
+    if i == Entries_len(files)
+    {
+        "missing geometry"
+    }
+    else
+    {
+        if Entry_name(Entries_get(files, i)) == "ne_110m_land.shp"
+        {
+            counts(validate(Entry_data(Entries_get(files, i)), 200, 6000))
+        }
+        else
+        {
+            inspect(files, i + 1)
+        }
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let file = reader("land");
+    let bytes = read_all_bytes(file);
+    let closed = close_reader(file);
+    let result = unpack(view(bytes), 8, 120000);
+    if Index_error(result) == "" && Entries_len(Index_members(result)) == 7
+    {
+        inspect(Index_members(result), 0)
+    }
+    else
+    {
+        "archive mismatch"
+    }
+}

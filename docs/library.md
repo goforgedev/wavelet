@@ -12,7 +12,9 @@ conversion and [binary64 parsing and shortest formatting](beta13/library.md#bina
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
 use the JS vector profile. The package inventory generator uses those
 operations and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
-to validate the coverage table.
+to validate the coverage table. The shapefile reader uses
+[big-endian and little-endian reads](beta13/library.md#byte-order)
+in the same [geometry records](encoding.md#inspect-the-layer).
 
 ## What to reuse
 

@@ -6,7 +6,7 @@ import ByteView (
     view,
     window,
     available,
-    octet,
+    u32be,
     i32le,
     i64le
 )
@@ -73,8 +73,7 @@ struct Summary
 
 fn big(v: View, i: Int) -> Int
 {
-    ((octet(v, i) * 256 + octet(v, i + 1)) * 256 + octet(v, i + 2)) * 256 +
-        octet(v, i + 3)
+    Word_value(u32be(v, i))
 }
 
 fn little(v: View, i: Int) -> Int

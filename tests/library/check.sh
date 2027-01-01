@@ -81,7 +81,7 @@ verify() {
     fi
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == RangeCursor ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == RangeCursor ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -207,6 +207,27 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
+    'Big endian reads start at the most significant byte'
+[[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
+    tests/encoding/shapefile.rs.wvl) == 42 ]]
+"$wvl" format --check "$d/encoding/land.rs.wvl"
+if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
+    "$wvl" build --target js --entry LandShape.main stdlib/text/strconv.rs.wvl \
+        stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl "$d/encoding/land.rs.wvl" \
+        -o "$work/land.cjs"
+    cp "$WVL_LIBRARY_LAND" "$work/land.zip"
+    (
+        cd "$work"
+        shasum -a 256 -c - <<'SUM'
+1926c621afd6ac67c3f36639bb1236134a48d82226dc675d3e3df53d02d2a3de  land.zip
+SUM
+        echo '{"version":1,"readers":{"land":"land.zip"}}' >grants.json
+        counts=$(node --stack-size=4000 land.cjs --grants grants.json)
+        echo "Natural Earth records, parts, vertices = $counts"
+        [[ $counts == '127 128 5143' ]]
+    )
+fi
 verify encoding varint BinaryVarint 's/i == 9 && b > 1/i == 9 \&\& b > 0/' \
     'The high bit survives an exact ten byte word' stdlib/math/varword.rs.wvl stdlib/encoding/byte_view.rs.wvl
 for entry in broken outside; do
