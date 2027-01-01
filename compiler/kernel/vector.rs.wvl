@@ -8,7 +8,9 @@ import KernelTerm (
     variable,
     one,
     two,
+    three,
     four,
+    six,
     pi_ty,
     ap
 )
@@ -146,8 +148,8 @@ fn binding(s: Scope, x: Text, idx: Term, boolean: Bool) -> Scope
 
 fn generated(alias: Text, x: Text) -> Bool
 {
-    x == text_concat(alias, "_push") || x == text_concat(alias, "_len")
-        || x == text_concat(alias, "_empty")
+    x == text_concat(alias, "_push") || x == text_concat(alias, "_get")
+        || x == text_concat(alias, "_len") || x == text_concat(alias, "_empty")
 }
 
 fn fresh(s: Scope, x: Text) -> Bool
@@ -392,6 +394,66 @@ fn post(s: Scope, n: Node) -> Term
     }
 }
 
+// The last element of a source vector is the head of the reversed
+// kernel representation. The eliminator's zero case cannot discharge an
+// out-of-range lookup: its scrutinee must have a successor index.
+// Recheck the length clause separately by ascribing that same value
+// to the declared family before using it as the scrutinee.
+fn headOf(xs: Term, at: Term) -> Term
+{
+    let motive = lam(atom("Nat"), lam(family(variable(0)), bit()));
+    let step = lam(
+        atom("Nat"),
+        lam(bit(), lam(family(variable(1)), lam(bit(), variable(2))))
+    );
+    six("vecElim", bit(), motive, atom("false"), step, successor(at), xs)
+}
+
+fn withElement(s: Scope, item: Node, expectedBit: Node, xs: Term) -> Derivation
+{
+    let wanted = flag(s, expectedBit);
+    if call(s, item, "_get", 2) && Node_tag(arg(item, 0)) == "var"
+        && Node_value(arg(item, 0)) == "result"
+    {
+        Derivation(
+            two("refl", bit(), wanted),
+            three("Eq", bit(), headOf(xs, expected(s, arg(item, 1))), wanted)
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn obligation(s: Scope, goal: Node, value: Term) -> Derivation
+{
+    if Node_tag(goal) == "and" && count(goal) == 2
+    {
+        withLookup(
+            s,
+            arg(goal, 1),
+            ap(lam(post(s, arg(goal, 0)), variable(0)), value)
+        )
+    }
+    else
+    {
+        Derivation(value, post(s, goal))
+    }
+}
+
+fn withLookup(s: Scope, test: Node, xs: Term) -> Derivation
+{
+    if Node_tag(test) == "==" && count(test) == 2
+    {
+        withElement(s, arg(test, 0), arg(test, 1), xs)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn parameter(s: Scope, n: Node, i: Int, x: Text, kind: Text) -> Derivation
 {
     let k = variable(0);
@@ -433,7 +495,7 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
         if k == "result" && x == Scope_alias(s) && i + 2 < count(n)
             && Node_tag(arg(n, i + 1)) == "proves" && count(arg(n, i + 1)) == 1
         {
-            Derivation(body(s, n, i + 2), post(s, arg(arg(n, i + 1), 0)))
+            obligation(s, arg(arg(n, i + 1), 0), body(s, n, i + 2))
         }
         else
         {

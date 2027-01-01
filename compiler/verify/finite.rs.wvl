@@ -28,7 +28,8 @@ type Values = Map<Text,
 struct Index
 {
     base: Text,
-    step: Int
+    step: Int,
+    last: Text
 }
 
 type Indices = Map<Text,
@@ -770,7 +771,7 @@ fn finish(c: Context, site: Node, answer: Verdict) -> Context
 // a user function with a matching spelling carries no such evidence.
 fn noIndex() -> Index
 {
-    Index("", -1)
+    Index("", -1, "")
 }
 
 fn sameIndex(a: Index, b: Index) -> Bool
@@ -787,7 +788,7 @@ fn successor(a: Index, k: Int) -> Index
     }
     else
     {
-        Index(Index_base(a), Index_step(a) + k)
+        Index(Index_base(a), Index_step(a) + k, "")
     }
 }
 
@@ -805,13 +806,42 @@ fn atomValue(v: Vector, n: Node) -> Bool
         || (k == "literal" && literal(x))
 }
 
+// Keep a symbolic witness only for a known final element. A branch
+// join forgets the value if the two paths cannot establish the same bit.
+fn bitName(n: Node) -> Text
+{
+    let x = Node_value(n);
+    if Node_tag(n) == "var"
+    {
+        text_concat("parameter:", x)
+    }
+    else
+    {
+        if x == "true" || x == "True"
+        {
+            "true"
+        }
+        else
+        {
+            "false"
+        }
+    }
+}
+
 fn conditional(v: Vector, n: Node) -> Index
 {
     let a = lengthOf(v, operand(n, 1));
     let b = lengthOf(v, operand(n, 2));
     if atomValue(v, operand(n, 0)) && sameIndex(a, b)
     {
-        a
+        if Index_last(a) == Index_last(b)
+        {
+            a
+        }
+        else
+        {
+            with_Index_last(a, "")
+        }
     }
     else
     {
@@ -830,13 +860,16 @@ fn lengthOf(v: Vector, n: Node) -> Index
     {
         if generatedOp(v, n, "_empty", 0)
         {
-            Index("", 0)
+            Index("", 0, "")
         }
         else
         {
             if generatedOp(v, n, "_push", 2) && atomValue(v, operand(n, 1))
             {
-                successor(lengthOf(v, operand(n, 0)), 1)
+                with_Index_last(
+                    successor(lengthOf(v, operand(n, 0)), 1),
+                    bitName(operand(n, 1))
+                )
             }
             else
             {
@@ -863,7 +896,7 @@ fn expectedIndex(v: Vector, n: Node) -> Index
     {
         if Node_tag(n) == "literal"
         {
-            successor(Index("", 0), number(Node_value(n)))
+            successor(Index("", 0, ""), number(Node_value(n)))
         }
         else
         {
@@ -883,18 +916,77 @@ fn expectedIndex(v: Vector, n: Node) -> Index
     }
 }
 
+fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
+{
+    let xs = lengthOf(v, operand(item, 0));
+    let i = expectedIndex(v, operand(item, 1));
+    if !atomValue(v, want) || Index_step(xs) < 0 || Index_step(i) < 0
+    {
+        unsupportedIndex()
+    }
+    else
+    {
+        if !sameIndex(xs, successor(i, 1))
+        {
+            Verdict(false, "vector proof needs the final in-bounds index")
+        }
+        else
+        {
+            if Index_last(xs) == bitName(want)
+            {
+                Verdict(true, "")
+            }
+            else
+            {
+                Verdict(false, "vector element proof failed")
+            }
+        }
+    }
+}
+
+fn compareVectors(v: Vector, left: Node, right: Node) -> Verdict
+{
+    if generatedOp(v, left, "_get", 2)
+    {
+        lookupProof(v, left, right)
+    }
+    else
+    {
+        compareLength(expectedIndex(v, left), expectedIndex(v, right))
+    }
+}
+
 fn checkLength(v: Vector, claim: Node) -> Verdict
 {
-    if Node_tag(claim) == "==" && size(claim) == 2
+    if Node_tag(claim) == "and" && size(claim) == 2
     {
-        compareLength(
-            expectedIndex(v, operand(claim, 0)),
-            expectedIndex(v, operand(claim, 1))
+        conjunction(
+            checkLength(v, operand(claim, 0)),
+            checkLength(v, operand(claim, 1))
         )
     }
     else
     {
-        unsupportedIndex()
+        if Node_tag(claim) == "==" && size(claim) == 2
+        {
+            compareVectors(v, operand(claim, 0), operand(claim, 1))
+        }
+        else
+        {
+            unsupportedIndex()
+        }
+    }
+}
+
+fn conjunction(left: Verdict, right: Verdict) -> Verdict
+{
+    if Verdict_accepted(left)
+    {
+        right
+    }
+    else
+    {
+        left
     }
 }
 
@@ -1004,7 +1096,7 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
 {
     if k == Vector_name(v)
     {
-        vectorParams(row(v, x, Index(x, 0)), n, i + 1, last)
+        vectorParams(row(v, x, Index(x, 0, "")), n, i + 1, last)
     }
     else
     {
@@ -1029,6 +1121,7 @@ fn shadowed(c: Context, name: Text) -> Bool
     Globals_has(Context_locals(c), text_concat(name, "_empty"))
         || Globals_has(Context_locals(c), text_concat(name, "_len"))
         || Globals_has(Context_locals(c), text_concat(name, "_push"))
+        || Globals_has(Context_locals(c), text_concat(name, "_get"))
 }
 
 fn indexed(c: Context, n: Node, i: Int) -> Context

@@ -64,8 +64,8 @@ fn changed(src: Bytes) -> Bool needs { State }
 fn main() -> Int needs { Input, State }
 {
     let src = read_source(buffer_new());
-    if checkOne(src, "extend") && checkOne(src, "fresh")
-        && checkOne(src, "pair") && changed(src)
+    if checkOne(src, "checkedPush") && checkOne(src, "extend")
+        && checkOne(src, "fresh") && checkOne(src, "pair") && changed(src)
     {
         42
     }

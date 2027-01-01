@@ -19,11 +19,12 @@ cp "$base/vector.rs.wvl" .
 test "$("$wvl" run vector.rs.wvl)" = 42
 "$wvl" web CheckedVector vector.rs.wvl -o vector.mjs
 node --input-type=module <<'JS'
-import {extend, pair} from "./vector.mjs"
+import {extend, checkedPush, pair} from "./vector.mjs"
 import assert from "node:assert/strict"
 const xs = Array(4096).fill(false)
 assert.deepEqual(extend(xs, true), [...xs, true])
 for (const b of [true,false]) {
+    assert.deepEqual(checkedPush(xs,b), [...xs,b])
     assert.deepEqual(pair(xs,b), [...xs,b,!b])
 }
 JS
@@ -36,6 +37,14 @@ for view in rs py ex ml lisp law logo; do
     if "$wvl" run "bad-$view" >log 2>&1; then exit 1; fi
     grep -Fq 'vector length proof failed' log || { cat log; exit 1; }
 done
+sed 's/Bits_get(result, Bits_len(xs))/Bits_get(result, Bits_len(xs) + 1)/' vector.rs.wvl > past.rs.wvl
+reject past.rs.wvl 'vector proof needs the final in-bounds index'
+sed 's/Bits_push(xs, bit)/Bits_push(xs, false)/g' vector.rs.wvl > payload.rs.wvl
+reject payload.rs.wvl 'vector element proof failed'
+sed 's/Bits_get(result, Bits_len(xs)) == bit/Bits_get(result, Bits_len(xs)) == true/' vector.rs.wvl > want.rs.wvl
+reject want.rs.wvl 'vector element proof failed'
+sed '/fn checkedPush/,/^}/s/Bits_push(xs, bit)/if bit {Bits_push(xs,bit)} else {Bits_push(xs,true)}/' vector.rs.wvl > join.rs.wvl
+reject join.rs.wvl 'vector element proof failed'
 sed 's/Bits_push(once, true)/once/' vector.rs.wvl > branch.rs.wvl
 reject branch.rs.wvl 'unsupported vector proof fragment'
 sed 's/Bits_push(once, true)/pair(once, false)/' vector.rs.wvl > call.rs.wvl
