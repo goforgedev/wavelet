@@ -579,11 +579,60 @@ fn internProgram(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
     }
 }
 
+// Keep the original typed graph intact if a producer creates Text
+// dynamically or an unlinked primitive reads it. Partial interning
+// could otherwise mix Text with integer IDs inside one branch and
+// mask the unsupported signature with a malformed block diagnostic.
+fn finiteInputs(ops: Ops, inputs: Regs, i: Int) -> Bool
+{
+    i == Regs_len(inputs)
+        || (
+        Regs_get(inputs, i) >= 0 && Regs_get(inputs, i) < Ops_len(ops)
+            && Ty_name(Op_ty(Ops_get(ops, Regs_get(inputs, i)))) != "Text"
+            && finiteInputs(ops, inputs, i + 1)
+    )
+}
+
+fn finiteOperation(p: Procedure, ops: Ops, op: Op) -> Bool
+{
+    let k = Op_code(op);
+    k == "const.Text" || k == "var" || k == "if" || k == "==Text"
+        || k == "!=Text" || (call_op(k) && linked(p, Op_value(op)) != "")
+        || (Ty_name(Op_ty(op)) != "Text" && finiteInputs(ops, Op_inputs(op), 0))
+}
+
+fn finiteOps(p: Procedure, ops: Ops, i: Int) -> Bool
+{
+    i == Ops_len(ops)
+        || (
+        finiteOperation(p, ops, Ops_get(ops, i)) && finiteOps(p, ops, i + 1)
+    )
+}
+
 fn internProcedure(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
     Procedures
 {
     let p = Procedures_get(fs, i);
     let ops = Block_code(Procedure_block(p));
+    if finiteOps(p, ops, 0)
+    {
+        internClosed(fs, i, table, out, p, ops)
+    }
+    else
+    {
+        fs
+    }
+}
+
+fn internClosed(
+    fs: Procedures,
+    i: Int,
+    table: NamesByOp,
+    out: Procedures,
+    p: Procedure,
+    ops: Ops
+) -> Procedures
+{
     let x = internOps(p, ops, 0, Interned(table, Ops_empty()));
     let lowered = privateProcedure(p, Interned_ops(x));
     internProgram(fs, i + 1, Interned_codes(x), Procedures_push(out, lowered))

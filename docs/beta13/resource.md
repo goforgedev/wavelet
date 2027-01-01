@@ -294,6 +294,13 @@ The [negative tests](../../tests/resources/portable/status.sh) compile these
 separately and check that no artifact was written. Comparing text with an
 integer fails type checking on every target. Hosted targets retain strings.
 
+When a primitive consumes or produces dynamic text, the compiler keeps
+the original typed program for diagnostics. This prevents a branch from
+mixing a text value with an internal literal index. Run
+`bash tests/targets/adversarial.sh "$WVL" wasm arm64-macos x86_64-linux`
+to check that `Runes.wrap` reports an unsupported signature without
+writing an artifact.
+
 ## Completing a grant from a dispatch
 
 [DispatchTrace](../../tests/resources/portable/dispatch.rs.wvl) uses the

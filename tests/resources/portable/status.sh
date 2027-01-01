@@ -10,6 +10,11 @@
 messages=("$base/../../../stdlib/resources/pool_protocol.rs.wvl"
     "$work/messages.rs.wvl" "$base/status.rs.wvl")
 
+# The dynamic branch and its Text signature must keep the same type.
+fixture dynamicMessage 'fn wrap(s:Text,left:Bool)->Text{
+    if left{text_concat("x",s)}else{s}
+}
+fn main()->Int{if wrap("y",true)=="xy"{42}else{0}}'
 fixture stringEntry 'fn main()->Text{"granted"}'
 fixture stringSlice 'fn main()->Int{
     let s=text_slice("granted",0,3);
@@ -47,6 +52,7 @@ status_probes() {
     case "$target" in
         wasm|arm64-macos|x86_64-linux)
             reject stringEntry 'unsupported signature'
+            reject dynamicMessage 'Reject.wrap: unsupported signature'
             for id in stringSlice stringConcat stringLen stringAt stringChar; do
                 reject "$id" unsupported
             done
