@@ -12,6 +12,15 @@ See [current resource, type and proof checks](../guarantees.md) for the executab
 
 A separate development archive tagged `last-bootstrapped-commit` holds the 0.23 implementation, original graph, test harnesses and evidence. Its 92 recorded completions out of 100 are historical. The Wavelet-only tree must requalify those results. T2 accepts Podman with x86-64 emulation for development. R1 still requires physical Linux x86-64.
 
+## Cross-language review
+
+The [combined feature review](reference/features.md) names the languages
+behind each comparison, its prerequisites in the graph, executable
+evidence and the remaining acceptance test. See the [reference inventory](reference/README.md)
+for the pinned source names and what those names can establish.
+The [latest LiveView example](../beta13/live.md) describes where to place
+a calculation and which behavior the browser integration actually exercises.
+
 ## 0.25 development checks
 
 The [root manifest](../../wavelet.rs.wvl) records thirteen focused runner, formatter, binary reader, JSON, finite-domain and browser checks. [Project commands](../projects.md) describe how to repeat them. The compiler rebuilds reproducibly on the current Arm64 host. The external seed still supplies file, process, HTTP and browser transport. The retained application profile targets browser JavaScript.

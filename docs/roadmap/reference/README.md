@@ -1,5 +1,10 @@
 # Reference inventory
 
+Start with the [combined review](features.md). Edit [families.tsv](families.tsv)
+and run `python3 tools/parity/features.py --write` to refresh it.
+`python3 tools/frontier.py` verifies the dependency names, source list,
+evidence paths and generated table on every run.
+
 [Inventory](inventory.tsv) lists the source names used to plan Wavelet
 work. It has three kinds of rows. A language row points to a grammar,
 manual topic or example. A library row identifies a module, a public Go
