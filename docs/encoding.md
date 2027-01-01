@@ -28,6 +28,26 @@ fields. It checks the 12-byte descriptor or the 16-byte form with the
 optional marker, including both lengths. The [interoperability tests](beta13/library.md#zip-data-descriptors)
 cover both layouts. All readers still require the complete input view.
 
+## Write a stored bundle
+
+Use `Archive.Entry(name, data)` with a ByteView and add each item to an
+`Entries` vector in output order. `Archive.storedSize(files, maxEntries,
+maxBytes)` returns the exact total output size or −1 on invalid input.
+The budget includes all headers and both copies of each name. Use the
+same arguments with `Archive.packStored` in a function with `{State}`.
+Check `Packed_error(result)` first. It is empty on success. Read the
+complete ZIP from `Packed_data(result)`. A failure returns no bytes.
+
+The writer applies the reader's name rules, checks every view and
+rejects repeated names. Output is limited to 65,534 entries and fewer
+than 4,294,967,295 bytes. Use much smaller limits for actual memory
+budgets. The writer builds the whole output in memory. Many tiny files
+can cost quadratic work as the manifest grows. Each member is a regular
+0644 file with DOS date 1980-01-01 and time 00:00:00. There is no
+compression, timestamp preservation, path extraction or filesystem
+metadata lookup. See [Go interoperability](beta13/library.md#writing-stored-zip-files)
+for a runnable example.
+
 ## Inspect the layer
 
 `Shapefile.validate(v, maxRecords, maxPoints)` returns counts for the entire layer. Check `Summary_error` first. On failure, `Summary_offset` gives the byte offset reached by the scan. On success, `Summary_records`, `Summary_parts` and `Summary_points` describe the layer.

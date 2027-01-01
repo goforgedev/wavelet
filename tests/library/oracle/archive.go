@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"hash/crc32"
 	"io"
+	"strings"
 )
 
 func init() { suites["archive"] = archiveCases }
@@ -95,6 +97,7 @@ func probeZip(v []byte) {
 }
 
 func archiveCases() {
+	storeCases()
 	for _, m := range []uint16{zip.Store, zip.Deflate} {
 		for _, payload := range [][]byte{nil, {0, 255, 10, 13}, []byte("a\x50\x4b\x07\x08b"), bytes.Repeat([]byte("abc"), 64)} {
 			b := zipData(entry{m, "data/land", payload})
@@ -135,4 +138,53 @@ func archiveCases() {
 	}
 	check("count", -1, rawBytes(zipData(first, first)))
 	check("count", -1, rawBytes(zipData(entry{zip.Store, "../a", nil})))
+}
+
+// Request known sizes and CRCs from Go's raw interface to obtain
+// non-streaming local headers. Compare the complete output bytes.
+func storedData(files ...entry) []byte {
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, f := range files {
+		size := uint64(len(f.payload))
+		header := &zip.FileHeader{Name: f.name, ReaderVersion: 20, CreatorVersion: 3<<8 | 20,
+			Method: zip.Store, ModifiedDate: 33, CRC32: crc32.ChecksumIEEE(f.payload),
+			CompressedSize64: size, UncompressedSize64: size}
+		header.SetMode(0644)
+		w, err := z.CreateRaw(header)
+		if err != nil {
+			panic(err)
+		}
+		if _, err = w.Write(f.payload); err != nil {
+			panic(err)
+		}
+	}
+	if e := z.Close(); e != nil {
+		panic(e)
+	}
+	return out.Bytes()
+}
+
+func storeCases() {
+	check("emptyZip", rawBytes(storedData()))
+	for _, name := range []string{"a", "dir/a-.shx", strings.Repeat("b", 512)} {
+		for _, n := range []int{0, 1, 2, 63, 64, 255, 256, 1024} {
+			v := make([]byte, n+2)
+			for i := range v {
+				v[i] = byte(random.Intn(256))
+			}
+			b := storedData(entry{zip.Store, name, v[1 : len(v)-1]}, entry{zip.Store, "other", nil})
+			check("pack", rawBytes(b), name, "other", rawBytes(v), len(b))
+			check("plan", len(b), name, "other", rawBytes(v), len(b))
+			check("failed", false, name, "other", rawBytes(v), 2, len(b))
+			check("failed", true, name, "other", rawBytes(v), 2, len(b)-1)
+			check("failed", true, name, "other", rawBytes(v), 1, len(b))
+			check("count", 2, invoke("pack", name, "other", rawBytes(v), len(b)))
+			check("payload", rawBytes(v[1:len(v)-1]), invoke("pack", name, "other", rawBytes(v), len(b)), 0)
+		}
+	}
+	for _, name := range []string{"", "a", "..", "/x", "../a", "a//b", "x./a", "b/", "x\\y", "naïve", "a\x00b", strings.Repeat("b", 513)} {
+		check("failed", true, "a", name, rawBytes([]byte{0, 1, 2}), 2, 4096)
+	}
+	check("failed", true, "a", "b", rawBytes(nil), 2, 4096)
 }

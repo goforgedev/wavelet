@@ -1,0 +1,93 @@
+module LibraryBundle
+grants
+
+import Archive (
+    Entry,
+    Entries,
+    Packed,
+    packStored
+)
+import ByteView (
+    view,
+    window
+)
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readBounded
+)
+
+export
+    main,
+    land
+
+// Only named inputs are collected. A failed bounded read invalidates
+// the entire manifest. Never ask for a writer until packing succeeds.
+fn appendFile(d: Directory, files: Entries, name: Text) -> Entries needs {\
+| Files,
+    Streams, State }
+{
+    let file = open_source(d, name);
+    let result = readBounded(file, 100000);
+    let closed = close_reader(file);
+    let span = view(Block_data(result));
+    let data = if Block_error(result) == ""
+    {
+        span
+    }
+    else
+    {
+        window(span, 0, -1)
+    };
+    Entries_push(files, Entry(name, data))
+}
+
+fn save(data: Bytes) -> Text needs { Streams }
+{
+    let w = writer("destination");
+    let n = write_all(w, data);
+    let done = close_writer(w);
+    if n == byte_len(data)
+    {
+        "saved"
+    }
+    else
+    {
+        "short write"
+    }
+}
+
+fn bundle(files: Entries) -> Text needs { State, Streams }
+{
+    let z = packStored(files, 5, 120000);
+    if Packed_error(z) != ""
+    {
+        Packed_error(z)
+    }
+    else
+    {
+        save(Packed_data(z))
+    }
+}
+
+fn main() -> Text needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let a = appendFile(d, Entries_empty(), "go-stdlib.txt");
+    let b = appendFile(d, a, "go-references.tsv");
+    let c = appendFile(d, b, "xgo-coverage.tsv");
+    let e = appendFile(d, c, "xgo-methods.tsv");
+    let files = appendFile(d, e, "xgo-other.tsv");
+    let retired = revoke_directory(d);
+    bundle(files)
+}
+
+fn land() -> Text needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let a = appendFile(d, Entries_empty(), "ne_110m_land.shp");
+    let files = appendFile(d, a, "ne_110m_land.shx");
+    let retired = revoke_directory(d);
+    bundle(files)
+}

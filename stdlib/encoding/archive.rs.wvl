@@ -20,6 +20,9 @@ export
     unpack,
     unpackDescriptors,
     matchesDescriptor,
+    Packed,
+    storedSize,
+    packStored,
     crc32
 
 // Strict ZIP32 profile for deterministic bundles of binary assets.
@@ -105,6 +108,33 @@ struct Stream
     source: View,
     limit: Int
 }
+
+// ZIP32 Store with regular 0644 files and a fixed DOS date of 1980-01-01.
+// The output limit includes both copies of every name and the end record.
+// Validate the complete manifest before calculating CRCs or emitting bytes.
+struct Packed
+{
+    data: Bytes,
+    error: Text
+}
+
+struct Layout
+{
+    names: Names,
+    local: Int,
+    central: Int,
+    error: Text
+}
+
+struct Header
+{
+    key: Bytes,
+    data: View,
+    offset: Int,
+    crc: Int
+}
+
+type Headers = Vec<Header>
 
 fn u(v: View, i: Int) -> Int
 {
@@ -1204,5 +1234,243 @@ fn inflate(v: View, n: Int) -> View needs { State }
     else
     {
         view(buffer_freeze(bytesOf(result, 0, n, buffer_new())))
+    }
+}
+
+fn inspectItem(s: Layout, item: Entry, budget: Int) -> Layout
+{
+    let key = Entry_name(item);
+    let n = text_len(key);
+    let data = Entry_data(item);
+    if n == 0 || n > 512 || name(view(utf8(key)), 0, n) != key
+        || Names_has(Layout_names(s), key)
+    {
+        with_Layout_error(s, "unsafe or duplicate ZIP name")
+    }
+    else
+    {
+        if !valid(data) || View_length(data) >= 4294967295
+        {
+            with_Layout_error(s, "invalid ZIP member")
+        }
+        else
+        {
+            fitItem(s, key, n, data, budget)
+        }
+    }
+}
+
+fn inspectItems(s: Layout, a: Entries, i: Int, n: Int, budget: Int) -> Layout
+{
+    if n == 0 || Layout_error(s) != ""
+    {
+        s
+    }
+    else
+    {
+        if n == 1
+        {
+            inspectItem(s, Entries_get(a, i), budget)
+        }
+        else
+        {
+            inspectItems(
+                inspectItems(s, a, i, n / 2, budget),
+                a,
+                i + n / 2,
+                n - n / 2,
+                budget
+            )
+        }
+    }
+}
+
+fn layout(a: Entries, count: Int, budget: Int) -> Layout
+{
+    let n = Entries_len(a);
+    if count < n || n >= 65535 || budget < 22
+    {
+        Layout(Names_empty(), 0, 0, "ZIP budget exceeded")
+    }
+    else
+    {
+        inspectItems(Layout(Names_empty(), 0, 0, ""), a, 0, n, budget)
+    }
+}
+
+fn storedSize(a: Entries, maxEntries: Int, maxBytes: Int) -> Int
+{
+    let s = layout(a, maxEntries, maxBytes);
+    if Layout_error(s) == ""
+    {
+        Layout_local(s) + Layout_central(s) + 22
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn nextOffset(h: Headers) -> Int
+{
+    if Headers_len(h) == 0
+    {
+        0
+    }
+    else
+    {
+        afterHeader(Headers_get(h, Headers_len(h) - 1))
+    }
+}
+
+fn headers(t: Table, a: Entries, h: Headers, n: Int) -> Headers
+{
+    if n == 0
+    {
+        h
+    }
+    else
+    {
+        if n == 1
+        {
+            pushHeader(t, a, h)
+        }
+        else
+        {
+            headers(t, a, headers(t, a, h, n / 2), n - n / 2)
+        }
+    }
+}
+
+fn le16(out: Buffer, x: Int) -> Buffer needs { State }
+{
+    buffer_push(buffer_push(out, x % 256), x / 256)
+}
+
+fn le32(out: Buffer, x: Int) -> Buffer needs { State }
+{
+    le16(le16(out, x % 65536), x / 65536)
+}
+
+fn fields(out: Buffer, h: Header) -> Buffer needs { State }
+{
+    let size = View_length(Header_data(h));
+    let version = le16(out, 20);
+    let flagsAndMethod = le32(version, 0);
+    let date = le16(le16(flagsAndMethod, 0), 33);
+    let digest = le32(date, Header_crc(h));
+    let sizes = le32(le32(digest, size), size);
+    le16(le16(sizes, byte_len(Header_key(h))), 0)
+}
+
+fn record(out: Buffer, h: Header, central: Bool) -> Buffer needs { State }
+{
+    if central
+    {
+        centralRecordBytes(out, h)
+    }
+    else
+    {
+        localRecordBytes(out, h)
+    }
+}
+
+fn records(out: Buffer, h: Headers, i: Int, n: Int, central: Bool) -> Buffer
+    needs { State }
+{
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        if n == 1
+        {
+            record(out, Headers_get(h, i), central)
+        }
+        else
+        {
+            records(
+                records(out, h, i, n / 2, central),
+                h,
+                i + n / 2,
+                n - n / 2,
+                central
+            )
+        }
+    }
+}
+
+fn packStored(a: Entries, maxEntries: Int, maxBytes: Int) -> Packed needs {
+    State }
+{
+    let s = layout(a, maxEntries, maxBytes);
+    if Layout_error(s) != ""
+    {
+        Packed(b"", Layout_error(s))
+    }
+    else
+    {
+        finish(a, s)
+    }
+}
+
+fn finish(a: Entries, s: Layout) -> Packed needs { State }
+{
+    let n = Entries_len(a);
+    let h = headers(table(Table_empty(), 0), a, Headers_empty(), n);
+    let local = records(buffer_new(), h, 0, n, false);
+    let central = records(local, h, 0, n, true);
+    let disk = le32(le32(central, 101010256), 0);
+    let count = le16(le16(disk, n), n);
+    let size = le32(count, Layout_central(s));
+    let end = le16(le32(size, Layout_local(s)), 0);
+    Packed(buffer_freeze(end), "")
+}
+
+fn localRecordBytes(out: Buffer, h: Header) -> Buffer needs { State }
+{
+    let meta = fields(le32(out, 67324752), h);
+    let named = buffer_append(meta, Header_key(h));
+    let v = Header_data(h);
+    let pos = View_start(v);
+    buffer_append(named, byte_slice(View_bytes(v), pos, pos + View_length(v)))
+}
+
+fn centralRecordBytes(out: Buffer, h: Header) -> Buffer needs { State }
+{
+    let version = le16(le32(out, 33639248), 788);
+    let meta = fields(version, h);
+    let blank = le16(le32(meta, 0), 0);
+    let mode = le16(le16(blank, 0), 33188);
+    buffer_append(le32(mode, Header_offset(h)), Header_key(h))
+}
+
+fn pushHeader(t: Table, a: Entries, h: Headers) -> Headers
+{
+    let item = Entries_get(a, Headers_len(h));
+    let data = Entry_data(item);
+    let key = utf8(Entry_name(item));
+    Headers_push(h, Header(key, data, nextOffset(h), checksum(t, data)))
+}
+
+fn afterHeader(last: Header) -> Int
+{
+    Header_offset(last) + 30 + byte_len(Header_key(last)) + View_length(
+        Header_data(last)
+    )
+}
+
+fn fitItem(s: Layout, key: Text, n: Int, data: View, budget: Int) -> Layout
+{
+    let p = Layout_local(s) + 30 + n + View_length(data);
+    let q = Layout_central(s) + 46 + n;
+    if p + q + 22 > budget || p + q + 22 >= 4294967295
+    {
+        with_Layout_error(s, "ZIP output exceeds byte budget")
+    }
+    else
+    {
+        Layout(Names_insert(Layout_names(s), key), p, q, "")
     }
 }

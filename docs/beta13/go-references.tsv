@@ -1,5 +1,5 @@
 package	modules	scope
-archive/zip	Archive	Stored and DEFLATE ZIP32 files written with signed or bare data descriptors
+archive/zip	Archive	Read Store and DEFLATE ZIP32 data descriptors and write deterministic Store archives
 bufio	Bufio	ScanBytes and ScanLines split functions with bounded grant-backed line scanning
 encoding/base64	Base64	Standard and URL alphabets, raw and padded, strict and relaxed trailing bits
 encoding/binary	VarintWord,BinaryVarint,ByteView	Unsigned and ZigZag varint octets, widths, byte encoders, bounded readers and fixed-width endian reads

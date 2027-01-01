@@ -2,7 +2,8 @@ module DescriptorChecks
 
 import ByteView (
     View,
-    view
+    view,
+    window
 )
 import Archive (
     Index,
@@ -10,7 +11,10 @@ import Archive (
     Entries,
     stored,
     unpack,
-    unpackDescriptors
+    unpackDescriptors,
+    Packed,
+    packStored,
+    storedSize
 )
 
 export
@@ -20,7 +24,11 @@ export
     payload,
     problem,
     strict,
-    limited
+    limited,
+    pack,
+    plan,
+    failed,
+    emptyZip
 
 fn opened(raw: Bytes) -> Index needs { State }
 {
@@ -102,4 +110,35 @@ fn main() -> Int needs { State }
     {
         0
     }
+}
+
+// Exercise nonzero byte offsets and the empty window in a real bundle.
+fn entries(a: Text, b: Text, raw: Bytes) -> Entries
+{
+    let v = view(raw);
+    let data = window(v, 1, byte_len(raw) - 2);
+    let files = Entries_push(Entries_empty(), Entry(a, data));
+    Entries_push(files, Entry(b, view(b"")))
+}
+
+fn pack(a: Text, b: Text, raw: Bytes, budget: Int) -> Bytes needs { State }
+{
+    Packed_data(packStored(entries(a, b, raw), 2, budget))
+}
+
+fn plan(a: Text, b: Text, raw: Bytes, budget: Int) -> Int
+{
+    storedSize(entries(a, b, raw), 2, budget)
+}
+
+fn failed(a: Text, b: Text, raw: Bytes, count: Int, budget: Int) -> Bool needs {
+    State }
+{
+    let z = packStored(entries(a, b, raw), count, budget);
+    Packed_error(z) != "" && byte_len(Packed_data(z)) == 0
+}
+
+fn emptyZip() -> Bytes needs { State }
+{
+    Packed_data(packStored(Entries_empty(), 0, 22))
 }

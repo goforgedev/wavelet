@@ -4,6 +4,10 @@ matches of type Int32 -> Int32 -> Bool
 slice of type Int32 -> Bool
 magic of type Int32 -> Bool
 bare of type Int32 -> Bool
+size of type Int32 -> Int32
+emptySize of type Int32 -> Int32
+badView of type () -> Int32
+duplicate of type () -> Int32
 
 law "|The optional marker changes only the span length| is
   definition:
@@ -36,6 +40,26 @@ law "|Both length fields remain exact| is
     for all (n of type Int32) =>
       matches n 2 = (n = 2) and matches 2 n = (n = 2)
     end for all
+  end definition
+end law
+
+law "|The output budget counts both copies of the name| is
+  definition:
+    size 102 = 102 and size 101 = -1
+  end definition
+end law
+
+law "|An empty store still needs an end record| is
+  definition:
+    for all (n of type Int32) =>
+      (n >= 22 and emptySize n = 22) or (n < 22 and emptySize n = -1)
+    end for all
+  end definition
+end law
+
+law "|No invalid view or duplicate member is emitted| is
+  definition:
+    badView () = -1 and duplicate () = -1
   end definition
 end law
 

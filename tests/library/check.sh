@@ -80,6 +80,10 @@ verify() {
             "${law[@]}" --bindings "$bad"
     fi
     if [[ "$module" == Archive ]]; then
+        local incomplete="$work/incomplete.rs.wvl"
+        sed 's/Layout_central(s) + 46 + n/Layout_central(s) + 46/' "$src" >"$incomplete"
+        reject_mutation js 'The output budget counts both copies of the name' \
+            "${law[@]}" --bindings "$incomplete"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
     else
         "$wvl" web "$module" "$@" "$src" -o "$web"
@@ -344,6 +348,32 @@ verify encoding archive Archive 's/w(span, first + 4) == packed/true/' \
     'A descriptor cannot substitute different member sizes' stdlib/encoding/byte_view.rs.wvl
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,archive}.rs.wvl \
     tests/encoding/archive.rs.wvl) == 42 ]]
+bundle() {
+    "$wvl" build --target js --entry "LibraryBundle.$1" \
+        stdlib/encoding/{byte_view,archive}.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
+        "$d/encoding/bundle.rs.wvl" -o "$work/bundle-$1.cjs"
+}
+"$wvl" format --check "$d/encoding/bundle.rs.wvl"
+go build -o "$work/inspect" "$d/encoding/bundle.go"
+bundle main
+mkdir "$work/catalog"
+catalog=(go-stdlib.txt go-references.tsv xgo-coverage.tsv xgo-methods.tsv xgo-other.tsv)
+for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
+(
+    cd "$work"
+    echo '{"version":1,"directories":{"source":"catalog"},"writers":{"destination":"catalog.zip"}}' >bundle.json
+    [[ $(node bundle-main.cjs --grants bundle.json) == saved ]]
+    ./inspect catalog.zip catalog "${catalog[@]}"
+    mv catalog.zip reference.zip
+    [[ $(node bundle-main.cjs --grants bundle.json) == saved ]]
+    cmp reference.zip catalog.zip
+    mv catalog.zip repeat.zip
+    head -c 100001 /dev/zero >catalog/xgo-other.tsv
+    [[ $(node bundle-main.cjs --grants bundle.json --audit-grants 2>audit) == 'invalid ZIP member' ]]
+    node -e 'const a=JSON.parse(require("node:fs").readFileSync("audit","utf8"))
+        if(a.active || a.automatic || a.writes || a.opened!==5 || a.closed!==5) process.exit(1)'
+    [[ ! -e catalog.zip ]]
+)
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
@@ -352,6 +382,7 @@ verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, 
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     stdlib/io/section.rs.wvl "$d/encoding/shape_index.rs.wvl") == 42 ]]
 if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
+    bundle land
     "$wvl" build --target js --entry LandShape.main stdlib/text/strconv.rs.wvl \
         stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl \
         stdlib/io/{read,grant_read,section}.rs.wvl "$d"/encoding/{shape_index,land}.rs.wvl \
@@ -373,6 +404,9 @@ SUM
         for suffix in shx shp; do
             unzip -p land.zip "ne_110m_land.$suffix" >"map/ne_110m_land.$suffix"
         done
+        echo '{"version":1,"directories":{"source":"map"},"writers":{"destination":"map.zip"}}' >pair.json
+        [[ $(node bundle-land.cjs --grants pair.json) == saved ]]
+        ./inspect map.zip map ne_110m_land.shp ne_110m_land.shx
         echo '{"version":1,"directories":{"map":"map"}}' >map.json
         points=$(node land_windows.cjs --grants map.json --audit-grants 2>stats)
         echo "Natural Earth records 127, 1 and 64 have $points vertices"

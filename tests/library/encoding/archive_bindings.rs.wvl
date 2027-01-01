@@ -5,14 +5,21 @@ import ByteView (
     window
 )
 import Archive (
-    matchesDescriptor
+    matchesDescriptor,
+    Entry,
+    Entries,
+    storedSize
 )
 
 export
     bind_matches,
     bind_bare,
     bind_magic,
-    bind_slice
+    bind_slice,
+    bind_size,
+    bind_emptySize,
+    bind_badView,
+    bind_duplicate
 
 fn data() -> Bytes
 {
@@ -38,4 +45,30 @@ fn bind_magic(crc: Int) -> Bool
 {
     let raw = b"\x50\x4b\x07\x08\x02\x00\x00\x00\x03\x00\x00\x00";
     matchesDescriptor(view(raw), crc, 2, 3)
+}
+
+fn single(n: Int) -> Entries
+{
+    Entries_push(Entries_empty(), Entry("a", window(view(data()), 0, n)))
+}
+
+fn bind_size(budget: Int) -> Int
+{
+    storedSize(single(2), 1, budget)
+}
+
+fn bind_emptySize(budget: Int) -> Int
+{
+    storedSize(Entries_empty(), 0, budget)
+}
+
+fn bind_badView() -> Int
+{
+    storedSize(single(17), 1, 200)
+}
+
+fn bind_duplicate() -> Int
+{
+    let pair = Entries_push(single(2), Entry("a", view(data())));
+    storedSize(pair, 2, 400)
 }
