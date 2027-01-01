@@ -52,6 +52,20 @@ def matrix(src):
     def unit(name):
         return base / (name + ext)
     call('check', unit('data'))
+    call('test', unit('indicator'), '--count', '64', '--engine', 'standalone')
+    source = unit('indicator').read_text()
+    assert 'using direct' in source
+    false = tmp / (src + '-indicator' + ext)
+    false.write_text(source.replace('using direct', 'using inverted', 1))
+    assert 'failed law Positive logic' in call(
+        'test', false, '--engine', 'standalone', bad=True)
+    call('test', unit('quantifiers'), '--count', '64', '--engine', 'standalone')
+    source = unit('quantifiers').read_text()
+    assert 'grade != Heavy' in source
+    false = tmp / (src + '-quantifiers' + ext)
+    false.write_text(source.replace('grade != Heavy', 'grade != Light'))
+    assert 'failed law An empty subset' in call(
+        'test', false, '--engine', 'standalone', bad=True)
     call('test', unit('choice'), '--count', '128', '--engine', 'standalone')
     choice = tmp / (src + '-choice' + ext)
     source = unit('choice').read_text()
@@ -186,7 +200,7 @@ def witnesses():
             ('a and not b', 'a and b', 'failed law Both'),
             ('a of type Bool', 'a of type Integer', 'witness needs'),
             ('| Zinc', '| Zinc of type Bool', 'witness needs'),
-            ('b of type Bool', 'a of type Bool', 'duplicate witness'),
+            ('b of type Bool', 'a of type Bool', 'unsupported expression b'),
             ('where false', 'where 0', 'expected Bool'),
             ('such that', 'such', 'unmatched'),
             ('| Zinc', '| | Zinc', 'expected an identifier'),
@@ -196,6 +210,34 @@ def witnesses():
         diagnostic = call('test', path, '--engine', 'standalone', bad=True)
         assert error in diagnostic, (old, new, diagnostic)
     print('Finite witnesses, absence, nested binders and rejection controls passed')
+
+
+def abilities():
+    source = (gold / 'canonical/indicator.lawspec').read_text()
+    path = tmp / 'ability.lawspec'
+    path.write_text(source)
+    generated = tmp / 'indicator.rs.wvl'
+    call('generate', path, '--target', 'wavelet', '-o', generated)
+    output = generated.read_text()
+    assert 'fn lawCase3(' in output
+    assert 'spec_lit' not in output and 'spec_lamp' not in output
+    for old, new, message in [
+            ('uses Indicator', 'uses Other', 'expected Indicator'),
+            ('using direct', 'using missing', 'select a declared handler'),
+            ('handler inverted', 'handler direct', 'distinct handlers'),
+            ('operation lit x', 'operation code x', 'duplicate handler operation'),
+            ('operation lit x', 'operation typo x', 'unknown or duplicate'),
+            ('lit of type Bool -> Bool', 'lit of type Bool -> Int32',
+             'expected Int32'),
+            ('operation lit x is\n    x\n  end operation', '',
+             'missing an operation')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        assert message in call('check', path, bad=True)
+        output = tmp / 'invalid-ability'
+        call('convert', path, '--to', 'py', '-o', output, bad=True)
+        assert not output.exists()
+    print('Missing, duplicate, ill-typed and unbound handler operations rejected')
 
 
 def tree():
@@ -246,4 +288,5 @@ with tempfile.TemporaryDirectory() as work:
     templates()
     metadata()
     witnesses()
+    abilities()
     print('64 LawSpec pairs passed')

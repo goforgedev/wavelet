@@ -950,17 +950,70 @@ fn checkedArithmetic(c: Cursor, result: Text, expression: Text) -> Term
 
 // Resolve a witness by exhaustive evaluation. A failed sample search
 // cannot establish absence. Reject carriers without a complete enumeration.
+// Lexical shadowing removes the outer argument from the new helper only.
+// The enclosing environment remains unchanged for the following clause.
+fn visibleFields(xs: Fields, n: Text, i: Int, out: Fields) -> Fields
+{
+    if i == Fields_len(xs)
+    {
+        out
+    }
+    else
+    {
+        if Field_name(Fields_get(xs, i)) == n
+        {
+            visibleFields(xs, n, i + 1, out)
+        }
+        else
+        {
+            visibleFields(xs, n, i + 1, Fields_push(out, Fields_get(xs, i)))
+        }
+    }
+}
+
 fn witness(env: Context, c: Cursor) -> Term
 {
-    let negative = at(c, 1) == "must" && at(c, 2) == "not";
-    let start = if negative
+    let aux = at(c, 1);
+    let neg = (aux == "must" || aux == "does") && at(c, 2) == "not";
+    let start = if neg
     {
         want(take(c, 3), "exist")
     }
     else
     {
-        want(take(c, 1), "exists")
+        if aux == "must"
+        {
+            want(take(c, 2), "exist")
+        }
+        else
+        {
+            want(take(c, 1), "exists")
+        }
     };
+    let binder = if next(start) == "a" || next(start) == "an"
+    {
+        take(start, 1)
+    }
+    else
+    {
+        start
+    };
+    finiteBinder(
+        env,
+        binder,
+        if neg
+        {
+            "none"
+        }
+        else
+        {
+            "exists"
+        }
+    )
+}
+
+fn finiteBinder(env: Context, start: Cursor, mode: Text) -> Term
+{
     let nameAt = want(start, "(");
     let n = next(nameAt);
     let binder = checkedName(nameAt);
@@ -972,17 +1025,16 @@ fn witness(env: Context, c: Cursor) -> Term
     {
         want(want(binder, "of"), "type")
     };
-    if member(Context_locals(env), n) != ""
-    {
-        bad(nameAt, "duplicate witness parameter")
-    }
-    else
-    {
-        witnessType(env, n, readType(Context_unit(env), ty), negative)
-    }
+    let outer = visibleFields(Context_locals(env), n, 0, Fields_empty());
+    witnessType(
+        with_Context_locals(env, outer),
+        n,
+        readType(Context_unit(env), ty),
+        mode
+    )
 }
 
-fn witnessType(env: Context, n: Text, ref: ReadType, negative: Bool) -> Term
+fn witnessType(env: Context, n: Text, ref: ReadType, mode: Text) -> Term
 {
     let t = ReadType_ty(ref);
     let d = dataAt(Scope_history(Context_unit(env)), t, 0);
@@ -990,11 +1042,15 @@ fn witnessType(env: Context, n: Text, ref: ReadType, negative: Bool) -> Term
     let c = ReadType_rest(ref);
     if ok(c) && (t == "Bool" || finiteChoices(d))
     {
-        witnessBody(env, entered, d, t, negative, witnessFilter(entered, c))
+        witnessBody(env, entered, d, t, mode, witnessFilter(entered, c))
     }
     else
     {
-        bad(c, "witness needs Bool or an enum without payloads")
+        bad(
+            c,
+            "finite quantifier or witness needs Bool or an enum without\
+| payloads"
+        )
     }
 }
 
@@ -1015,18 +1071,44 @@ fn witnessBody(
     entered: Context,
     d: TypeDef,
     t: Text,
-    negative: Bool,
+    mode: Text,
     guard: Term
 ) -> Term
 {
-    let p = want(want(want(Term_rest(guard), ")"), "such"), "that");
+    let close = want(Term_rest(guard), ")");
+    let p = if mode == "for"
+    {
+        want(close, "=>")
+    }
+    else
+    {
+        want(want(close, "such"), "that")
+    };
     let test = requireType(bodyHint(entered, p, "Bool"), "Bool");
-    let end = want(want(Term_rest(test), "end"), "exists");
+    let last = want(Term_rest(test), "end");
+    let end = if mode == "for"
+    {
+        want(want(last, "for"), "all")
+    }
+    else
+    {
+        want(last, "exists")
+    };
+    // A universal fails exactly when a value satisfies its restriction
+    // and falsifies the body. Short-circuit the body outside its domain.
+    let predicate = if mode == "for"
+    {
+        cat("!", group(Term_code(test)))
+    }
+    else
+    {
+        Term_code(test)
+    };
     let key = cat("lawWitness", instanceId(end));
     let code = join(
         "if ",
         Term_code(guard),
-        join(" { ", Term_code(test), " } else { false }")
+        join(" { ", predicate, " } else { false }")
     );
     let helper = generated(
         key,
@@ -1047,7 +1129,7 @@ fn witnessBody(
     {
         witnessCalls(key, args, TypeDef_tagPrefix(d), TypeDef_fields(d), 0)
     };
-    let result = if negative
+    let result = if mode != "exists"
     {
         cat("!", group(found))
     }
@@ -1075,13 +1157,20 @@ fn witnessCalls(key: Text, args: Text, stem: Text, fs: Fields, i: Int) -> Text
 fn atom(env: Context, c: Cursor, hint: Text) -> Term
 {
     if ok(c) && next(c) == "there"
-        && (at(c, 1) == "exists" || at(c, 1) == "must")
+        && (at(c, 1) == "exists" || at(c, 1) == "must" || at(c, 1) == "does")
     {
         witness(env, c)
     }
     else
     {
-        ordinaryAtom(env, c, hint)
+        if ok(c) && next(c) == "for" && at(c, 1) == "all"
+        {
+            finiteBinder(env, take(c, 2), "for")
+        }
+        else
+        {
+            ordinaryAtom(env, c, hint)
+        }
     }
 }
 

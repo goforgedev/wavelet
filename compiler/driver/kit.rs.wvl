@@ -720,7 +720,8 @@ fn bootstrap() -> Names
         "stdlib/lawspec/structured/harness.rs.wvl"
     );
     let list110 = Names_push(list109, "compiler/driver/draws.rs.wvl");
-    Names_push(list110, "compiler/browser/checked.rs.wvl")
+    let list111 = Names_push(list110, "compiler/browser/checked.rs.wvl");
+    Names_push(list111, "stdlib/lawspec/structured/abilities.rs.wvl")
 }
 
 fn modelFiles() -> Names

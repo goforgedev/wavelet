@@ -87,7 +87,9 @@ replay() {
 # Only Brass makes the changed witness impossible. Require exact replay.
 cp "$base"/examples/lawspec/views/canonical/choice.lawspec .
 cp "$base"/tests/property/choices.lawspec .
-for file in choice choices; do
+cp "$base"/examples/lawspec/views/canonical/quantifiers.lawspec .
+cp "$base"/examples/lawspec/views/canonical/indicator.lawspec .
+for file in choice choices quantifiers indicator; do
     "$wvl" spec test "$file.lawspec" --count 128 --seed 7331 >log
     grep -F 'Hegel passed lawCase2' log
 done

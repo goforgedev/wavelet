@@ -11,9 +11,15 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| BloodLang, Unison, Idris 2, Rattle | [Ability handlers](../../examples/lawspec/views/py/indicator.py.lawspec) run the same procedures with opposite wiring selected per law. | Closed, pure procedures over one ability. |
+| Lean 4, Idris 2, Rattle | [Provider proofs](../../tests/verify/imported/cli.sh) check the complete generated collections model and reject stale evidence on either side. | One provider and a checked structural fragment. |
+| Go, Erlang/OTP | [Gzip output](../../tests/library/oracle/gzip_writer.go) matches Go headers, payload and trailer for bounded inputs. | Single member with stored DEFLATE blocks. |
+| Go, Go+/XGo, Erlang/OTP | [Two-word arithmetic](../../stdlib/math/wide.rs.wvl) feeds PCG. Go and Wavelet resume each other’s worker checkpoints. | Signed and unsigned 128-bit pairs. No arbitrary precision. |
+| Lean 4, Idris 2, Rattle | [Byte windows](../../tests/verify/subrange.sh) carry checked offsets. A [separate proof gate](../../tests/verify/octet.sh) checks the indexed read. | Direct window creation costs more with the runtime contract. No extra per-byte assertion ships. |
+| Lean 4, Idris 2, Rattle | [Nested quantifiers](../../examples/lawspec/views/py/quantifiers.py.lawspec) keep their own bindings and check the next condition even after an empty domain. | Booleans and payload-free enums only. |
 | Go, Lean 4, Unison, Rattle | [Checked JavaScript exports](../browser.md#checked-javascript-exports) carry record and variant identities across modules. All seven views reject a lookalike type. | Opt-in. Handles are local to one linked instance. |
 | Go, Go+/XGo, Rattle | The [text pipeline](../../tests/library/text/pipeline/check.sh) processes 131,072 Unicode pieces and matches Go. | JS collection operations with bounded input. |
-| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The compiler used 3,830 of 3,900 emitted operations. A broader pool consumer remains open. |
+| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The Wasm plan fell from 3,830 to 2,089 operations. The [original live queue](../../tests/resources/portable/real-queue.sh) also runs on nine targets. TaskChecks remains open. |
 | Go, Go+/XGo, Rattle, Erlang/OTP | [Integer strategies](../../tests/property/direct/ranges.sh) shrank to 9 and replayed in seven direct Hegel runners. | One quantified Int32 input and one binding. |
 | Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
 | Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |
@@ -66,8 +72,13 @@ same probe accepts 239 paths and 140 distinct inputs, retaining all
 previous successes. Adding harnesses increased that to 256 paths and 149
 distinct inputs without losing any previous success. Binding integer draws into list
 strategies brought the counts to 272 paths and 153 distinct inputs,
-again without losing a previous success. These results measure
-conversion. Both laws from the original rc1 law-metadata
+again without losing a previous success. The next grammar pass accepted
+286 paths and 164 distinct inputs, retaining all previous successes.
+These results measure conversion. Some retained constructs, including
+stateful handlers, have no execution path. The unmodified
+`acceptance/rc1-composition/effects.lawspec` passed standalone.
+The [indicator](../../examples/lawspec/views/py/indicator.py.lawspec)
+passed Hegel and Chrome with two alternative handlers. Both laws from the original rc1 law-metadata
 example ran in the standalone engine. The [review fixture](../../examples/lawspec/views/py/review.py.lawspec)
 also runs in Chrome. Its deliberately false companion fails in all eight views.
 

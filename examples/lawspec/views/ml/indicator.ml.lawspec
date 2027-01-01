@@ -1,0 +1,75 @@
+module catalog.lamp = struct
+  -- The same stock signal can drive either kind of indicator.
+
+  ability Indicator = begin
+    lit of type Bool -> Bool
+    code of type Bool -> Int32
+  end
+
+  handler direct for Indicator = begin
+    operation lit x = begin
+      x
+    end
+    operation code x = begin
+      if x then
+        1
+      else
+        0
+      end if
+    end
+  end
+
+  handler inverted for Indicator = begin
+    operation code x = begin
+      if x then
+        0
+      else
+        1
+      end if
+    end
+    operation lit x = begin
+      not x
+    end
+  end
+
+  procedure lamp (available of type Bool) -> Bool uses Indicator = begin
+    lit available
+  end
+
+  procedure value (available of type Bool) -> Int32 uses Indicator = begin
+    code available
+  end
+
+  law "Positive logic preserves availability" using direct = begin
+    check = begin
+      forall (x of type Bool) = begin
+        lamp x = x and value x = (if x then
+          1
+        else
+          0
+        end if)
+      end
+    end
+  end
+
+  law "Active low logic inverts availability" using inverted = begin
+    check = begin
+      forall (x of type Bool) = begin
+        lamp x != x and value x = (if x then
+          0
+        else
+          1
+        end if)
+      end
+    end
+  end
+
+  law "A local cannot change the selected handler" using direct = begin
+    check = begin
+      (for all (lamp of type Bool) =>
+        lamp must be lamp
+      end for all) and lamp true must be true
+    end
+  end
+
+end

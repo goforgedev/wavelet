@@ -508,8 +508,8 @@ fn proofCommand() -> Text
     let s1 = text_concat(s0, "  if(args[0]==='verify'){\n");
     let s2 = text_concat(
         s1,
-        "    const usage='wvl verify --entry Module.function [--vector Alias]\
-| [--against FILE] FILE'\n"
+        "    const usage='wvl verify --entry Module.function [--vector Alias\
+| [--provider FILE]] [--against FILE [--against-provider FILE]] FILE'\n"
     );
     let s3 = text_concat(
         s2,
@@ -531,85 +531,112 @@ fn proofCommand() -> Text
         "      console.log('Use --against to replay on another checked source\
 | view.')\n"
     );
-    let s8 = text_concat(s7, "      return 0\n");
-    let s9 = text_concat(s8, "    }\n");
-    let s10 = text_concat(s9, "    const opts=args.slice(1)\n");
-    let s11 = text_concat(s10, "    function option(key){\n");
-    let s12 = text_concat(s11, "      const i=opts.indexOf(key)\n");
-    let s13 = text_concat(s12, "      if(i<0)return ''\n");
-    let s14 = text_concat(
-        s13,
+    let s8 = text_concat(
+        s7,
+        "      console.log('A vector module can import one --provider. Replay\
+| reuses it unless --against-provider is set.')\n"
+    );
+    let s9 = text_concat(s8, "      return 0\n");
+    let s10 = text_concat(s9, "    }\n");
+    let s11 = text_concat(s10, "    const opts=args.slice(1)\n");
+    let s12 = text_concat(s11, "    function option(key){\n");
+    let s13 = text_concat(s12, "      const i=opts.indexOf(key)\n");
+    let s14 = text_concat(s13, "      if(i<0)return ''\n");
+    let s15 = text_concat(
+        s14,
         "      if(!opts[i+1]||opts[i+1].startsWith('-'))throw Error(usage)\n"
     );
-    let s15 = text_concat(s14, "      return opts.splice(i,2)[1]\n");
-    let s16 = text_concat(s15, "    }\n");
-    let s17 = text_concat(
-        s16,
+    let s16 = text_concat(s15, "      return opts.splice(i,2)[1]\n");
+    let s17 = text_concat(s16, "    }\n");
+    let s18 = text_concat(
+        s17,
         "    const entry=option('--entry'),alias=option('--vector'),against=opt\
 |ion('--against')\n"
     );
-    let s18 = text_concat(
-        s17,
-        "    const [owner,name,...extra]=entry.split('.')\n"
-    );
     let s19 = text_concat(
         s18,
-        "    const word=x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]*$/.test\
-|(x)\n"
+        "    const provider=option('--provider'),alternate=option('--against-pr\
+|ovider')\n"
     );
-    let s20 = text_concat(s19, "    const file=opts[0], other=against||file\n");
+    let s20 = text_concat(s19, "    const otherDep=alternate||provider\n");
     let s21 = text_concat(
         s20,
-        "    if(opts.length!==1||file.startsWith('-')||extra.length||!word(owne\
-|r)||!word(name)||\n"
+        "    if((provider&&!alias)||(alternate&&(!against||!provider)))throw\
+| Error(usage)\n"
     );
     let s22 = text_concat(
         s21,
-        "       (alias&&!word(alias))||![file,other].every(f=>M['Formatter.wave\
-|let'](f)))throw Error(usage)\n"
+        "    const [owner,name,...extra]=entry.split('.')\n"
     );
     let s23 = text_concat(
         s22,
+        "    const word=x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]*$/.test\
+|(x)\n"
+    );
+    let s24 = text_concat(s23, "    const file=opts[0], other=against||file\n");
+    let s25 = text_concat(
+        s24,
+        "    if(opts.length!==1||file.startsWith('-')||extra.length||!word(owne\
+|r)||!word(name)||\n"
+    );
+    let s26 = text_concat(
+        s25,
+        "       (alias&&!word(alias))||![file,other,provider,otherDep].filter(B\
+|oolean).every(f=>M['Formatter.wavelet'](f)))throw Error(usage)\n"
+    );
+    let s27 = text_concat(
+        s26,
         "    const rt=M['BuildDriver.Runtime'](sites(SEED.plain),sites(SEED.gra\
 |nts),primitiveInterface(SEED.plain),primitiveInterface(SEED.grants),SEED.heade\
 |r,SEED.footer,SEED.grantHeader,SEED.grantFooter)\n"
     );
-    let s24 = text_concat(s23, "    const checked=f=>{\n");
-    let s25 = text_concat(
-        s24,
-        "      const [,status,msg]=M['WaveletKit.inspect'](rt,['check',f],selec\
-|ted,header,allViews)\n"
+    let s28 = text_concat(s27, "    const checked=(f,dep)=>{\n");
+    let s29 = text_concat(s28, "      const inputs=dep?[f,dep]:[f]\n");
+    let s30 = text_concat(
+        s29,
+        "      const [,status,msg]=M['WaveletKit.inspect'](rt,['check',...input\
+|s],selected,header,allViews)\n"
     );
-    let s26 = text_concat(
-        s25,
-        "      if(status)throw Error(msg||'source verification failed')\n"
-    );
-    let s27 = text_concat(
-        s26,
-        "      if(!snapshot.has(f))throw Error('expected the checked source\
-| snapshot')\n"
-    );
-    let s28 = text_concat(s27, "      return snapshot.get(f)\n");
-    let s29 = text_concat(s28, "    }\n");
-    let s30 = text_concat(s29, "    const source=checked(file)\n");
     let s31 = text_concat(
         s30,
-        "    const candidate=file===other?source:checked(other)\n"
+        "      if(status)throw Error(msg||'source verification failed')\n"
     );
-    let s32 = text_concat(
-        s31,
-        "    const error=M['KernelCommand.verify'](file,source,other,candidate,\
-|owner,name,alias)\n"
+    let s32 = text_concat(s31, "      return inputs.map(path=>{\n");
+    let s33 = text_concat(
+        s32,
+        "        if(!snapshot.has(path))throw Error('expected the checked\
+| source snapshot')\n"
     );
-    let s33 = text_concat(s32, "    if(error)throw Error(entry+': '+error)\n");
-    let s34 = text_concat(
-        s33,
+    let s34 = text_concat(s33, "        return snapshot.get(path)\n");
+    let s35 = text_concat(s34, "      })\n");
+    let s36 = text_concat(s35, "    }\n");
+    let s37 = text_concat(s36, "    const originals=checked(file,provider)\n");
+    let s38 = text_concat(s37, "    const [source,dep]=originals\n");
+    let s39 = text_concat(
+        s38,
+        "    const [candidate,depCandidate]=file===other&&provider===otherDep\n"
+    );
+    let s40 = text_concat(s39, "        ?originals:checked(other,otherDep)\n");
+    let s41 = text_concat(s40, "    const error=provider\n");
+    let s42 = text_concat(
+        s41,
+        "        ?M['KernelCommand.verifyImported'](file,source,provider,dep,ot\
+|her,candidate,otherDep,depCandidate,owner,name,alias)\n"
+    );
+    let s43 = text_concat(
+        s42,
+        "        :M['KernelCommand.verify'](file,source,other,candidate,owner,n\
+|ame,alias)\n"
+    );
+    let s44 = text_concat(s43, "    if(error)throw Error(entry+': '+error)\n");
+    let s45 = text_concat(
+        s44,
         "    console.log(entry+' — kernel-checked'+(against?' and replayed on\
 | '+other:''))\n"
     );
-    let s35 = text_concat(s34, "    return 0\n");
-    let s36 = text_concat(s35, "  }\n");
-    s36
+    let s46 = text_concat(s45, "    return 0\n");
+    let s47 = text_concat(s46, "  }\n");
+    s47
 }
 
 fn review() -> Text

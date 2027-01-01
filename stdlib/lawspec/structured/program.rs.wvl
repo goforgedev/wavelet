@@ -1,5 +1,8 @@
 module LawProgram
 
+import LawAbilities (
+    elaborate
+)
 import LawHarness (
     Harness,
     blankHarness,
@@ -183,7 +186,8 @@ struct State
     symbolic: Fields,
     hegel: Bool,
     extra: Exports,
-    harness: Harness
+    harness: Harness,
+    handled: Bool
 }
 
 enum Progress
@@ -327,7 +331,17 @@ fn harnessUnit(
     harness: Harness
 ) -> Program
 {
-    let begin = want(start(source), "unit");
+    let original = start(source);
+    let handled = next(original) == "unit"
+        && next(path(take(original, 1))) == "ability";
+    let begin = if handled && Harness_target(harness) != ""
+    {
+        fail(original, "separate harnesses for handler laws are unsupported")
+    }
+    else
+    {
+        want(elaborate(original), "unit")
+    };
     let c = if Harness_target(harness) != ""
         && Harness_target(harness) != unitName(begin)
     {
@@ -355,7 +369,8 @@ fn harnessUnit(
         Fields_empty(),
         hegel,
         Exports("", ""),
-        harness
+        harness,
+        handled
     );
     let result = steps(MoreDeclarations(path(c), state), text_len(source) + 1);
     cases(
@@ -4724,11 +4739,17 @@ fn library(
     {
         caseNames(laws, 1, comma(exports, "LawVerdict"))
     };
-    let api = publicAPI(
-        Scope_functions(State_scope(s)),
-        0,
-        hegelAPI(c, s, bindings, names)
-    );
+    // The last law's handler is private. Exporting its operation under
+    // the ordinary unqualified model name would select it implicitly.
+    let casesAPI = hegelAPI(c, s, bindings, names);
+    let api = if State_handled(s)
+    {
+        casesAPI
+    }
+    else
+    {
+        publicAPI(Scope_functions(State_scope(s)), 0, casesAPI)
+    };
     let moduleName = State_moduleName(s);
     if Exports_names(api) == ""
     {

@@ -367,10 +367,11 @@ fn suffix(key: Text, d: Text) -> Text
                 {
                     if d == "law"
                     {
-                        if key == "function" || key == "law" || key == "unit"
-                            || key == "type" || key == "refinement"
-                            || key == "wrapper" || key == "harness"
-                            || key == "strategy" || key == "bind"
+                        if abilityBlock(key) || key == "function"
+                            || key == "law" || key == "unit" || key == "type"
+                            || key == "refinement" || key == "wrapper"
+                            || key == "harness" || key == "strategy"
+                            || key == "bind"
                         {
                             " is"
                         }
@@ -392,6 +393,11 @@ fn suffix(key: Text, d: Text) -> Text
 fn documentary(key: Text) -> Bool
 {
     key == "description" || key == "rationale" || key == "references"
+}
+
+fn abilityBlock(k: Text) -> Bool
+{
+    k == "ability" || k == "handler" || k == "operation" || k == "procedure"
 }
 
 fn bare(key: Text) -> Bool
@@ -447,9 +453,9 @@ fn ordinaryHeader(key: Text) -> Header
         }
         else
         {
-            if key == "function" || key == "law" || key == "refinement"
-                || key == "type" || key == "wrapper" || key == "harness"
-                || key == "strategy"
+            if abilityBlock(key) || key == "function" || key == "law"
+                || key == "refinement" || key == "type" || key == "wrapper"
+                || key == "harness" || key == "strategy"
             {
                 " is"
             }
@@ -676,6 +682,39 @@ fn lawPart(x: Text, d: Text) -> Text
 }
 
 fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == "unit" && isHeader(x, "ability", d)
+    {
+        "ability"
+    }
+    else
+    {
+        if context == "unit" && isHeader(x, "handler", d)
+        {
+            "handler"
+        }
+        else
+        {
+            if context == "unit" && isHeader(x, "procedure", d)
+            {
+                "procedure"
+            }
+            else
+            {
+                if context == "handler" && isHeader(x, "operation", d)
+                {
+                    "operation"
+                }
+                else
+                {
+                    priorOpening(x, context, d)
+                }
+            }
+        }
+    }
+}
+
+fn priorOpening(x: Text, context: Text, d: Text) -> Text
 {
     if context == "" && isHeader(x, "harness", d)
     {
@@ -1424,9 +1463,9 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
         text_len(Header_prefix(a)),
         text_len(x) - text_len(Header_suffix(a))
     );
-    let rendered = if key == "strategy" || key == "bind" || key == "law"
-        || key == "function" || key == "for all" || key == "exists"
-        || key == "none"
+    let rendered = if abilityBlock(key) || key == "strategy" || key == "bind"
+        || key == "law" || key == "function" || key == "for all"
+        || key == "exists" || key == "none"
     {
         translate(f, key, body, true)
     }

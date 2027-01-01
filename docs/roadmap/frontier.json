@@ -491,11 +491,13 @@
       "poolWorker",
       "queueCompaction",
       "queuedPair",
-      "queueSchedule"
+      "queueSchedule",
+      "poolObserver",
+      "liveQueueOriginal"
     ],
-    "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
+    "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
-    "evidence": "The full QueueReference schedule and its timed variant passed all nine targets. Remaining work includes the unmodified broader pool, queue and task consumers."
+    "evidence": "The full QueueReference schedule, timed variant, LiveQueue and PoolSmoke passed all nine targets. TaskChecks remains open."
   },
   {
     "group": "Wavelet",
@@ -2836,7 +2838,7 @@
     ],
     "done": true,
     "note": "Propagate only checked scalar decisions and consider only reachable immutable versions. Respect the fixed analysis and output bounds.",
-    "evidence": "tests/resources/portable/observer-boundary.sh requires 22201, 20201, 20211 and their negatives on all nine targets. The compiler emitted 3830 operations under the 3900 limit. Linux x86-64 used emulation."
+    "evidence": "tests/resources/portable/observer-boundary.sh requires 22201, 20201, 20211 and their negatives on all nine targets. The compiler emitted 2089 operations (previously 3830) under the 3900 limit. Linux x86-64 used emulation."
   },
   {
     "group": "Wavelet",
@@ -2872,5 +2874,132 @@
     "done": true,
     "note": "Pass an inclusive range or a finite choice set to a direct property over one signed integer without changing the tested function.",
     "evidence": "tests/property/direct/ranges.sh compares the same implementation and property on the JVM, CLR, Go, Python, Rust, JS and TS. Selecting 1, 2 and 8 passes. Widening the draw to 8 through 80 shrinks to 9 and replays on each."
+  },
+  {
+    "group": "Wavelet",
+    "key": "widePcg",
+    "title": "Use two-word arithmetic in PCG transitions",
+    "needs": [
+      "pcgStream",
+      "portableBits"
+    ],
+    "done": true,
+    "note": "Preserve signed and unsigned comparison and wrapping 128-bit arithmetic with overflow flags.",
+    "evidence": "17,486 Go math/big comparisons and 17,486 pinned XGo ng operator comparisons, nine targets, Hegel and PCG replay passed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "binaryPut",
+    "title": "Write fixed-width integers at a checked offset",
+    "needs": [
+      "byteDecode"
+    ],
+    "done": true,
+    "note": "Append and update immutable bytes in both byte orders.",
+    "evidence": "tests/library/oracle and docs/beta13/library.md record 16,682 encoding/binary comparisons, six laws, two rejected mutations and four rejected invalid entry cases."
+  },
+  {
+    "group": "Wavelet",
+    "key": "pcgCheckpoint",
+    "title": "Resume PCG worker draws across Go and Wavelet",
+    "needs": [
+      "widePcg",
+      "binaryPut"
+    ],
+    "done": true,
+    "note": "Round-trip the complete generator state between worker partitions.",
+    "evidence": "tests/library/math/pcg/check.sh checks 16 real worker checkpoints with 128 matching draws and continuation back in Go, plus 7,434 Go comparisons. Swapped words fail."
+  },
+  {
+    "group": "Wavelet",
+    "key": "byteWindow",
+    "title": "Check a view relative to its backing buffer",
+    "needs": [
+      "guardedQuotient"
+    ],
+    "done": true,
+    "note": "Carry start and length through ByteView.window. Replay the success and invalid-marker paths independently.",
+    "evidence": "tests/verify/subrange.sh covers all seven views, 13,122 tuples and fourteen mutations. The runtime assertion adds measurable cost to direct calls."
+  },
+  {
+    "group": "Wavelet",
+    "key": "byteAccess",
+    "title": "Verify the exact byte read from a subview",
+    "needs": [
+      "byteWindow"
+    ],
+    "done": true,
+    "note": "Check the sentinel and the exact backing index of ByteView.octet on a copy with a proof clause.",
+    "evidence": "tests/verify/octet.sh covers seven views, 2,000 boundary tuples per reader, all 256 values, 15 rejected mutations and three runtime controls. The byte reader itself is unchanged."
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolObserver",
+    "title": "Check both guarded branches of the original pool observer",
+    "needs": [
+      "queueSchedule"
+    ],
+    "done": true,
+    "note": "Evaluate the original PoolSmoke program and preserve active precondition failures.",
+    "evidence": "tests/resources/portable/real-pool.sh checks PoolSmoke=42 on all nine targets as well as branch and trap controls."
+  },
+  {
+    "group": "LawSpec",
+    "key": "innerForAll",
+    "title": "Enumerate nested universal subclaims in lexical scope",
+    "needs": [
+      "boundLists"
+    ],
+    "done": true,
+    "note": "Test every eligible Boolean or payload-free enum. Short-circuit the body when the restriction is false and restore the previous binding on exit.",
+    "evidence": "tests/lawspec/dialects/check.py verifies 64 conversions and fails the changed second conjunct in every view. The three laws pass in standalone JS, Hegel and Chrome."
+  },
+  {
+    "group": "LawSpec",
+    "key": "pureHandlers",
+    "title": "Select a pure ability handler for each law",
+    "needs": [
+      "innerForAll",
+      "hostGrants"
+    ],
+    "done": true,
+    "note": "Resolve every operation against the declared ability. Keep the selected implementation private to each law. Reject missing, duplicate and unused definitions.",
+    "evidence": "tests/lawspec/dialects/check.py exercises two implementations of an indicator and negative controls. The original rc1-composition/effects example passed standalone. The indicator passed Hegel and Chrome. Stateful handlers remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "importedProofCLI",
+    "title": "Replay a vector proof with an explicit provider",
+    "needs": [
+      "kernelCommand",
+      "byteAccess"
+    ],
+    "done": true,
+    "note": "Check the consumer and a single provider together, resolve the exported record by declaration and reject stale evidence.",
+    "evidence": "tests/verify/imported/cli.sh checks the complete generated collections model with LawNumbers, four structural proofs, mixed syntax and independent field renames."
+  },
+  {
+    "group": "Wavelet",
+    "key": "gzipWrite",
+    "title": "Write one bounded gzip member",
+    "needs": [
+      "binaryPut",
+      "archiveWire"
+    ],
+    "done": true,
+    "note": "Check sizes and metadata before encoding stored blocks. Preserve the complete payload and trailer.",
+    "evidence": "tests/library/oracle/gzip_writer.go compares headers, trailers and decoded bytes with Go. Six LawSpec laws exercise the writer. Streaming writes remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "liveQueueOriginal",
+    "title": "Execute the unmodified LiveQueue consumer",
+    "needs": [
+      "poolObserver",
+      "queueSchedule"
+    ],
+    "done": true,
+    "note": "Keep immutable receipt projections attached to the right pool identity. Make withdrawal observable in a real caller.",
+    "evidence": "tests/resources/portable/real-queue.sh requires 42 from the original queue, 0 after changing the withdrawal and 42 from two independent identities on nine targets. Linux x86-64 used emulation."
   }
 ]

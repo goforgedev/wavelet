@@ -696,7 +696,8 @@ fn bracket(d: Draft, t: Tokens, i: Int) -> Draft
 fn mainBlock(key: Text) -> Bool
 {
     key == "function" || key == "type" || key == "law" || key == "refinement"
-        || key == "wrapper"
+        || key == "wrapper" || key == "ability" || key == "handler"
+        || key == "procedure"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -714,7 +715,8 @@ fn complete(d: Draft) -> Bool
     let k = kind(d);
     let s = phase(d);
     let previous = Draft_previous(d);
-    let done = if k == "law" || k == "if" || k == "function"
+    let done = if k == "law" || k == "if" || k == "function" || k == "operation"
+        || k == "procedure" || k == "handler" || k == "ability"
     {
         s == 2
     }
@@ -1204,7 +1206,61 @@ fn inside(d: Draft, t: Tokens, i: Int) -> Draft
     }
     else
     {
-        ordinaryInside(d, t, i)
+        if k == "ability" || k == "handler" || k == "operation"
+        {
+            capability(d, t, i, k, raw(t, i))
+        }
+        else
+        {
+            ordinaryInside(d, t, i)
+        }
+    }
+}
+
+fn capability(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
+{
+    let n = margin(d);
+    if phase(d) == 0
+    {
+        heading(d, t, i)
+    }
+    else
+    {
+        if k == "ability"
+        {
+            if following(t, i) == "::" || following(t, i) == "of"
+                && following(t, ahead(t, i + 1)) == "type"
+            {
+                written(breakBefore(d, 1), x, n)
+            }
+            else
+            {
+                written(d, x, n)
+            }
+        }
+        else
+        {
+            if k == "handler"
+            {
+                if x == "operation"
+                {
+                    enter(
+                        written(breakBefore(d, 1), x, n),
+                        "operation",
+                        i,
+                        n + 2
+                    )
+                }
+                else
+                {
+                    unexpected(d, t, i)
+                }
+            }
+            else
+            {
+                ordinaryInside(d, t, i)
+            }
+        }
     }
 }
 

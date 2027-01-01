@@ -111,6 +111,28 @@ still fail this comparison. This check covers the supported declaration
 and its proof dependencies. It cannot certify an entire project, host
 runtime or target compiler. The receipt exists only for this invocation.
 
+### Replay against an imported vector element type
+
+When a vector proof needs one imported definition, pass the file that
+declares it with `--provider`. For example, the
+[generated collection test](../tests/verify/imported/check.sh) exposes a
+pair-list helper from LawSpec and checks it together with LawNumbers.
+In the test's proof directory run
+
+```sh
+kind=Pair_6_UInt16_UInt64
+wvl verify --entry "LawModel.lawSlice_takeList_$kind" \
+  --vector "List_$kind" model.rs.wvl --provider numbers.rs.wvl
+```
+
+`--against FILE` reuses the checked provider by default. Supply
+`--against-provider FILE` as well to replay against a second pair, for
+example after converting both modules to the Python syntax. The command
+checks each module pair together. The kernel receives the same source
+snapshots as the type checker. A changed layout can invalidate a proof
+even if the second pair type checks. This path handles a single provider
+in the supported vector fragment.
+
 ## Reference executable
 
 The CLI never searches your home directory for a legacy compiler.

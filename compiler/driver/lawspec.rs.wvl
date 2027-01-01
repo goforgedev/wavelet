@@ -29,6 +29,7 @@ import LawProgram (
     namesText
 )
 import LawUnit (
+    path,
     unitName,
     take,
     start,
@@ -1829,7 +1830,19 @@ fn convertSpec(input: Text, from: Text, to: Text) -> Formatted
     }
     else
     {
-        checkedHarnessSpec(source, to, validated(source, source))
+        if next(start(source)) == "unit"
+            && next(path(take(start(source), 1))) == "ability"
+        {
+            checkedHarnessSpec(
+                source,
+                to,
+                Formatted(source, Program_problem(compileUnit(source, 42, 1)))
+            )
+        }
+        else
+        {
+            checkedHarnessSpec(source, to, validated(source, source))
+        }
     }
 }
 

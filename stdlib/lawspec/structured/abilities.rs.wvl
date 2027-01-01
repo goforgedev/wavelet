@@ -1,0 +1,479 @@
+module LawAbilities
+
+import FormatTokens (
+    cat,
+    join,
+    row,
+    col,
+    decimal
+)
+import LawUnit (
+    Cursor,
+    at,
+    next,
+    start,
+    ok,
+    fail,
+    take,
+    want,
+    checkedName,
+    path,
+    unitName
+)
+import TypeData (
+    Names,
+    contains
+)
+
+export
+    elaborate
+
+// A closed ability selects pure model functions at the law boundary.
+// The normal LawProgram reader checks each operation body against the
+// declared argument and result. There is no fallback or ambient handler.
+struct Operation
+{
+    name: Text,
+    argument: Text,
+    result: Text
+}
+
+type Methods = Vec<Operation>
+
+struct Contract
+{
+    name: Text,
+    methods: Methods
+}
+
+struct Handler
+{
+    name: Text,
+    code: Text
+}
+
+type Choices = Vec<Handler>
+
+struct Block
+{
+    rest: Cursor,
+    code: Text
+}
+
+struct Bundle
+{
+    name: Text,
+    handlers: Choices,
+    body: Text
+}
+
+fn error(c: Cursor, message: Text) -> Block
+{
+    Block(fail(c, message), "")
+}
+
+fn arrow(c: Cursor) -> Cursor
+{
+    if next(c) == "::"
+    {
+        take(c, 1)
+    }
+    else
+    {
+        want(want(c, "of"), "type")
+    }
+}
+
+fn find(ms: Methods, key: Text, i: Int) -> Int
+{
+    if i == Methods_len(ms) || Operation_name(Methods_get(ms, i)) == key
+    {
+        i
+    }
+    else
+    {
+        find(ms, key, i + 1)
+    }
+}
+
+fn lookup(hs: Choices, key: Text, i: Int) -> Int
+{
+    if i == Choices_len(hs) || Handler_name(Choices_get(hs, i)) == key
+    {
+        i
+    }
+    else
+    {
+        lookup(hs, key, i + 1)
+    }
+}
+
+fn gap(c: Cursor) -> Text
+{
+    let i = Cursor_index(c);
+    let ts = Cursor_stream(c);
+    if i > 0 && row(ts, i - 1) == row(ts, i)
+        && col(ts, i - 1) + text_len(at(c, -1)) == col(ts, i)
+    {
+        ""
+    }
+    else
+    {
+        " "
+    }
+}
+
+fn part(c: Cursor, stop: Text, closing: Bool, n: Int, out: Text) -> Block
+{
+    let token = next(c);
+    let end = if closing
+    {
+        token == "end" && at(c, 1) == stop
+    }
+    else
+    {
+        token == stop
+    };
+    if !ok(c) || token == "" || n > 512
+    {
+        error(c, cat("missing or oversized ability block before ", stop))
+    }
+    else
+    {
+        if end
+        {
+            if n == 0
+            {
+                error(c, "expected nonempty ability clause")
+            }
+            else
+            {
+                Block(
+                    take(
+                        c,
+                        if closing
+                        {
+                            2
+                        }
+                        else
+                        {
+                            1
+                        }
+                    ),
+                    out
+                )
+            }
+        }
+        else
+        {
+            if token == "unit" || token == "law" || token == "function"
+                || token == "ability" || token == "procedure"
+                || token == "handler" || token == "operation"
+            {
+                error(c, "unexpected declaration in ability clause")
+            }
+            else
+            {
+                part(take(c, 1), stop, closing, n + 1, join(out, gap(c), token))
+            }
+        }
+    }
+}
+
+fn operation(c: Cursor, op: Operation) -> Block
+{
+    let param = take(c, 2);
+    let begin = want(checkedName(param), "is");
+    let body = part(begin, "operation", true, 0, "");
+    let arg = join(next(param), " :: ", Operation_argument(op));
+    let head = join("function ", Operation_name(op), join(" (", arg, ") -> "));
+    let code = join(
+        head,
+        Operation_result(op),
+        join(" is ", Block_code(body), " end function\n")
+    );
+    Block(Block_rest(body), code)
+}
+
+fn methods(c: Cursor, ms: Methods, names: Names, code: Text) -> Block
+{
+    let k = at(c, 1);
+    let i = find(ms, k, 0);
+    if !ok(c)
+    {
+        Block(c, "")
+    }
+    else
+    {
+        if next(c) == "end"
+        {
+            if Names_len(names) == Methods_len(ms)
+            {
+                Block(want(take(c, 1), "handler"), code)
+            }
+            else
+            {
+                error(c, "handler is missing an operation")
+            }
+        }
+        else
+        {
+            if next(c) != "operation" || i == Methods_len(ms)
+                || contains(names, k, 0)
+            {
+                error(c, cat("unknown or duplicate handler operation ", k))
+            }
+            else
+            {
+                moreMethods(
+                    ms,
+                    Names_push(names, k),
+                    code,
+                    operation(c, Methods_get(ms, i))
+                )
+            }
+        }
+    }
+}
+
+fn moreMethods(ms: Methods, names: Names, code: Text, b: Block) -> Block
+{
+    methods(Block_rest(b), ms, names, cat(code, Block_code(b)))
+}
+
+fn handlers(c: Cursor, a: Contract, u: Bundle) -> Cursor
+{
+    let hs = Bundle_handlers(u);
+    let k = at(c, 1);
+    if !ok(c)
+    {
+        c
+    }
+    else
+    {
+        if next(c) == "handler"
+        {
+            if Choices_len(hs) >= 16 || lookup(hs, k, 0) < Choices_len(hs)
+            {
+                fail(c, "expected up to 16 distinct handlers")
+            }
+            else
+            {
+                addHandler(
+                    want(
+                        want(
+                            want(checkedName(take(c, 1)), "for"),
+                            Contract_name(a)
+                        ),
+                        "is"
+                    ),
+                    a,
+                    u,
+                    k
+                )
+            }
+        }
+        else
+        {
+            procedures(c, a, u)
+        }
+    }
+}
+
+fn addHandler(c: Cursor, a: Contract, u: Bundle, name: Text) -> Cursor
+{
+    let b = methods(c, Contract_methods(a), Names_empty(), "");
+    let h = Handler(name, Block_code(b));
+    handlers(
+        Block_rest(b),
+        a,
+        with_Bundle_handlers(u, Choices_push(Bundle_handlers(u), h))
+    )
+}
+
+fn procedures(c: Cursor, a: Contract, u: Bundle) -> Cursor
+{
+    if !ok(c)
+    {
+        c
+    }
+    else
+    {
+        if next(c) == "procedure"
+        {
+            procedure(part(take(c, 1), "uses", false, 0, ""), a, u)
+        }
+        else
+        {
+            laws(c, u, Names_empty(), 0, "")
+        }
+    }
+}
+
+fn procedure(header: Block, a: Contract, u: Bundle) -> Cursor
+{
+    let c = want(want(Block_rest(header), Contract_name(a)), "is");
+    let body = part(c, "procedure", true, 0, "");
+    let head = join("function ", Block_code(header), " is ");
+    let code = join(head, Block_code(body), " end function\n");
+    procedures(
+        Block_rest(body),
+        a,
+        with_Bundle_body(u, cat(Bundle_body(u), code))
+    )
+}
+
+// Give each law its own instance of the procedure environment. Preserve
+// declaration order, lexical scopes, titles and the ordinary law numbers.
+fn laws(c: Cursor, u: Bundle, used: Names, i: Int, out: Text) -> Cursor
+{
+    let hs = Bundle_handlers(u);
+    let k = at(c, 3);
+    let slot = lookup(hs, k, 0);
+    if !ok(c)
+    {
+        c
+    }
+    else
+    {
+        if next(c) == "end"
+        {
+            done(want(take(c, 1), "unit"), used, hs, out)
+        }
+        else
+        {
+            if next(c) != "law" || at(c, 2) != "using"
+                || slot == Choices_len(hs)
+            {
+                fail(
+                    c,
+                    "each ability law must select a declared handler using its\
+| name"
+                )
+            }
+            else
+            {
+                if i >= 32
+                {
+                    fail(c, "expected at most 32 handler laws")
+                }
+                else
+                {
+                    instance(c, u, used, i, out, Choices_get(hs, slot))
+                }
+            }
+        }
+    }
+}
+
+fn done(c: Cursor, used: Names, hs: Choices, code: Text) -> Cursor
+{
+    if !ok(c) || next(c) != "" || code == ""
+    {
+        fail(c, "expected one closed ability unit with laws")
+    }
+    else
+    {
+        if Names_len(used) != Choices_len(hs)
+        {
+            fail(c, "each handler must be selected by a law")
+        }
+        else
+        {
+            start(code)
+        }
+    }
+}
+
+fn instance(c: Cursor, u: Bundle, used: Names, i: Int, out: Text, h: Handler) ->
+    Cursor
+{
+    let key = Handler_name(h);
+    let names = if contains(used, key, 0)
+    {
+        used
+    }
+    else
+    {
+        Names_push(used, key)
+    };
+    let b = part(want(take(c, 4), "is"), "law", true, 0, "");
+    let rest = Block_rest(b);
+    let suffix = if next(rest) == "law"
+    {
+        cat(".instance", decimal(i))
+    }
+    else
+    {
+        ""
+    };
+    let header = join("unit ", Bundle_name(u), cat(suffix, "\n"));
+    let code = join(header, Handler_code(h), Bundle_body(u));
+    let claim = join(
+        "law ",
+        at(c, 1),
+        join(" is ", Block_code(b), " end law\nend unit\n")
+    );
+    if text_len(out) + text_len(code) + text_len(claim) > 262144
+    {
+        fail(c, "handler expansion exceeds 262144 characters")
+    }
+    else
+    {
+        laws(rest, u, names, i + 1, join(out, code, claim))
+    }
+}
+
+fn signature(c: Cursor, a: Contract, u: Bundle) -> Cursor
+{
+    let arg = arrow(checkedName(c));
+    let result = want(checkedName(arg), "->");
+    let m = Operation(next(c), next(arg), next(result));
+    let ms = Methods_push(Contract_methods(a), m);
+    declarations(checkedName(result), with_Contract_methods(a, ms), u)
+}
+
+fn declarations(c: Cursor, a: Contract, u: Bundle) -> Cursor
+{
+    let ms = Contract_methods(a);
+    if !ok(c)
+    {
+        c
+    }
+    else
+    {
+        if next(c) == "end" && Methods_len(ms) > 0
+        {
+            handlers(want(take(c, 1), "ability"), a, u)
+        }
+        else
+        {
+            if Methods_len(ms) >= 16 || find(ms, next(c), 0) < Methods_len(ms)
+            {
+                fail(c, "expected up to 16 distinct ability operations")
+            }
+            else
+            {
+                signature(c, a, u)
+            }
+        }
+    }
+}
+
+fn elaborate(c: Cursor) -> Cursor
+{
+    let name = take(c, 1);
+    let ability = path(name);
+    if next(c) == "unit" && ok(ability) && next(ability) == "ability"
+    {
+        declarations(
+            want(checkedName(take(ability, 1)), "is"),
+            Contract(at(ability, 1), Methods_empty()),
+            Bundle(unitName(name), Choices_empty(), "")
+        )
+    }
+    else
+    {
+        c
+    }
+}

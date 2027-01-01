@@ -1,0 +1,30 @@
+spec catalog.grades:
+
+  type Grade:
+    one of | Light | Medium | Heavy
+  # The inner flag shadows the outer flag only for this choice.
+
+  property "A gate can be tested in both positions":
+    check:
+      forall (flag :: Bool):
+        there must exist a (saved :: Bool where saved == flag) such that
+          (for all (flag :: Bool where flag != saved) =>
+            flag != saved
+          end for all) and saved == flag
+        end exists
+
+  property "An empty subset cannot hide the next requirement":
+    check:
+      (for all (grade :: Grade where False) =>
+        grade == Light
+      end for all) and (for all (grade :: Grade where grade != Heavy) =>
+        grade == Light or grade == Medium
+      end for all)
+
+  property "Each grade has an alternative":
+    check:
+      there does not exist a (x :: Grade) such that
+        (for all (other :: Grade) =>
+          other == x
+        end for all)
+      end exists

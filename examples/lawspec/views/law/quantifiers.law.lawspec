@@ -1,0 +1,40 @@
+specification catalog.grades is
+
+  type Grade is
+    one of | Light | Medium | Heavy
+  end type
+  -- The inner flag shadows the outer flag only for this choice.
+
+  law "A gate can be tested in both positions" is
+    definition:
+      forall (flag :: Bool):
+        there must exist a (saved :: Bool where saved = flag) such that
+          (for all (flag :: Bool where flag != saved) =>
+            flag != saved
+          end for all) and saved = flag
+        end exists
+      end for all
+    end definition
+  end law
+
+  law "An empty subset cannot hide the next requirement" is
+    definition:
+      (for all (grade :: Grade where false) =>
+        grade = Light
+      end for all) and (for all (grade :: Grade where grade != Heavy) =>
+        grade = Light or grade = Medium
+      end for all)
+    end definition
+  end law
+
+  law "Each grade has an alternative" is
+    definition:
+      there does not exist a (x :: Grade) such that
+        (for all (other :: Grade) =>
+          other = x
+        end for all)
+      end exists
+    end definition
+  end law
+
+end unit

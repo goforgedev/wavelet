@@ -373,3 +373,46 @@ Development checks covered js, ts, wasm, arm64-macos, jvm, clr, go, beam and x86
 The [unary regression cases](../tests/lawspec/unary.rs.wvl) cover guarded inverses, impossible guards, overflow, round trips and differing predicates on all nine targets. After adding forward-call examples for inverse laws, all nine also accepted the flag codec and rejected a false example outside the guard. Standalone LawSpec 0.31.1 passed 22 JavaScript tests for the same codec with seed 42.
 
 Full parity remains open for multi-argument functions, the rest of the prelude, custom quantified claims, rich data and effects, project workflows, ecosystem adapters, editor integrations and authoring models in every view.
+
+## Nested finite claims
+
+In [the grade example](../examples/lawspec/views/py/quantifiers.py.lawspec)
+a universal inside a proposition checks every Boolean or payload-free
+enum value that meets its restriction. An empty domain satisfies that
+clause. It cannot make a false sibling clause pass. A witness has to
+satisfy the restriction and the body. The checker rejects carriers
+without a complete enumeration for these inner quantifiers. A leading
+universal input still uses the ordinary test generator.
+
+An inner name shadows its outer binding until the end of its own
+quantifier. The reader accepts `there must exist a` and
+`there does not exist a` in addition to `there exists` and
+`there must not exist`.
+
+## Pure ability handlers
+
+The [indicator specification](../examples/lawspec/views/py/indicator.py.lawspec)
+declares a stock indicator. A direct circuit lights up on a high signal.
+An active-low circuit lights up on a low signal. Two handlers implement
+the same operations. Each procedure declares the ability it uses and
+each law selects a handler.
+
+```sh
+spec=examples/lawspec/views/py/indicator.py.lawspec
+lawspec check "$spec"
+lawspec test "$spec" --engine standalone --count 128
+lawspec test "$spec" --target browser --count 128
+```
+
+Change only the first `using direct` to `using inverted`. The positive
+logic law fails. The final law still selects the direct handler.
+
+Each selected law gets a private model environment. The checker verifies
+the argument and result of every operation in that environment before
+generating the ordinary property. Conversion preserves the declarations
+and the handler selected by each law. The initial profile supports one
+closed unit with one ability, 1–16 unary operations over named primitive
+types, 1–16 stateless handlers and up to 32 laws. Every declared handler
+must be selected. Clause bodies are limited to 512 tokens and the
+expanded model to 262,144 characters. Imports, mutable handlers,
+separate harnesses and workflow scheduling remain open.

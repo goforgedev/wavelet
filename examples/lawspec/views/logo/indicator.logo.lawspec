@@ -1,0 +1,75 @@
+program catalog.lamp
+  ; The same stock signal can drive either kind of indicator.
+
+  ability Indicator
+    lit of type Bool -> Bool
+    code of type Bool -> Int32
+  end
+
+  handler direct for Indicator
+    operation lit x
+      x
+    end
+    operation code x
+      if x then
+        1
+      else
+        0
+      end if
+    end
+  end
+
+  handler inverted for Indicator
+    operation code x
+      if x then
+        0
+      else
+        1
+      end if
+    end
+    operation lit x
+      not x
+    end
+  end
+
+  procedure lamp (available of type Bool) -> Bool uses Indicator
+    lit available
+  end
+
+  procedure value (available of type Bool) -> Int32 uses Indicator
+    code available
+  end
+
+  law "Positive logic preserves availability" using direct
+    check
+      forall (x of type Bool)
+        lamp x = x and value x = (if x then
+          1
+        else
+          0
+        end if)
+      end
+    end
+  end
+
+  law "Active low logic inverts availability" using inverted
+    check
+      forall (x of type Bool)
+        lamp x != x and value x = (if x then
+          0
+        else
+          1
+        end if)
+      end
+    end
+  end
+
+  law "A local cannot change the selected handler" using direct
+    check
+      (for all (lamp of type Bool) =>
+        lamp must be lamp
+      end for all) and lamp true must be true
+    end
+  end
+
+end
