@@ -51,7 +51,7 @@ move an [implementation task](../frontier.json) into the checked set.
 [Module results](library-run.json) record a compiler digest, reference pins,
 Go comparison counts and passing target programs. The
 [operation table](library-coverage.tsv) joins those results to the explicit
-bounds of 31 Go packages and 56 XGo methods. All 87 entries have partial
+bounds of 32 Go packages and 56 XGo methods. All 88 entries have partial
 coverage. A comparison count applies to its entire module. Do not sum
 repeated operations or interpret a target program as all the laws of a
 module running on that backend.

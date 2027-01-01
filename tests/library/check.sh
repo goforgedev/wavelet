@@ -2,6 +2,7 @@
 set -euo pipefail
 selection=${WVL_LIBRARY_GROUP-all}
 if [[ ${2:-} == --utf8 ]]; then selection=archives; fi
+if [[ ${2:-} == --headers ]]; then selection=service; fi
 case "$selection" in
     all|text|scalar|streams|archives|binary|service) ;;
     *) echo "Unknown WVL_LIBRARY_GROUP '$selection'" >&2; exit 2 ;;
@@ -174,6 +175,12 @@ verify() {
         reject_mutation js 'The first byte after the sample is ignored' \
             "${law[@]}" --bindings "$longer"
         "$wvl" web ContentProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == HttpHeaders ]]; then
+        local append="$work/headers-append.rs.wvl"
+        sed 's/insert(h, canonical(key), value, false)/insert(h, canonical(key), value, true)/' "$src" >"$append"
+        reject_mutation js 'Replacing and deleting leave prior versions intact' \
+            "${law[@]}" --bindings "$append"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == Utf8Bytes ]]; then
         local suffix="$work/trailing.rs.wvl" prefix="$work/too-short.rs.wvl"
         sed 's/Decoded_size(r) == View_length(v) - i/true/' "$src" >"$suffix"
@@ -365,7 +372,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|Utf8Bytes|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonObject|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|ProblemRead|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpHeaders|HttpRoutes|JsonObject|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|ProblemRead|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -874,6 +881,13 @@ bash "$d/net/check.sh" "$wvl" "$work"
 fi # library_group
 
 if library_group service; then
+verify net headers HttpHeaders 's/char_of(n - 32)/char_of(n)/' \
+    'Each hyphen starts a new word' stdlib/text/search.rs.wvl
+if [[ ${2:-} == --headers ]]; then
+    [[ $(cat "$work/verified") == HttpHeaders ]]
+    echo 'Library focus HttpHeaders verified'
+    exit 0
+fi
 verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl

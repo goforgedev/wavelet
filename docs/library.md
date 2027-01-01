@@ -367,3 +367,34 @@ Only a newly registered module can be added to an existing baseline with
 log must include the successful focus marker, positive Go comparison count
 and passing JS program. A subsequent full [library run](roadmap/reference/README.md#library-execution-evidence)
 replaces the combined record.
+
+## HTTP and MIME header fields
+
+[HttpHeaders](../stdlib/net/headers.rs.wvl) uses scalar Text and immutable
+header tables. Import the module with [TextSearch](../stdlib/text/search.rs.wvl).
+The operations below follow Go's [net/http](https://pkg.go.dev/net/http#Header)
+and [net/textproto](https://pkg.go.dev/net/textproto#MIMEHeader).
+
+| Operation | Behavior |
+| --- | --- |
+| `canonical(key)` | Uppercase an initial ASCII letter or a letter after a hyphen, lowercase other ASCII letters. Keep the whole input if any character falls outside the token alphabet. |
+| `trimString(value)` | Drop only space, tab, CR and LF at either end. |
+| `empty()`, `add(h,key,value)`, `set(h,key,value)`, `del(h,key)` | Return a fresh table. Add appends in order and set replaces every value for the canonical key. |
+| `has(h,key)`, `count(h)`, `get(h,key)`, `all(h,key)` | Test membership, count distinct fields, read the first value or read the full vector. Use has to distinguish absence from an empty first value. |
+
+The table stores invalid names and arbitrary values verbatim. A trusted
+sender must still decide which fields can go on the wire and validate the
+values. This subset excludes wire parsing, arbitrary non-UTF-8 strings,
+serialization and mutation of earlier tables through aliases.
+
+```sh
+bash tests/library/check.sh "$WVL" --headers
+```
+
+The [Go comparison](../tests/library/oracle/headers.go) checks mixed-case
+aliases, every ASCII character in a name, invalid keys, replacement,
+deletion, repeated values, whitespace and a 12,288-character name. The
+[six laws](../tests/library/net/headers.lawspec) include 512 trials each
+for canonicalization and ordered insertion. Two deliberate changes to
+capitalization and replacement must fail. The focused JS result counts
+14,998 comparisons once across both reference mappings.

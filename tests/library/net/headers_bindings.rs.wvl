@@ -1,0 +1,51 @@
+module Bindings
+
+import HttpHeaders (
+    Values,
+    canonical,
+    trimString,
+    empty,
+    add,
+    set,
+    del,
+    count,
+    has,
+    get,
+    all
+)
+
+export
+    bind_canonical,
+    bind_trimmed,
+    bind_valuesPreserved,
+    bind_update
+
+fn bind_canonical(key: Text) -> Text
+{
+    canonical(key)
+}
+
+fn bind_trimmed(value: Text) -> Text
+{
+    trimString(value)
+}
+
+fn bind_valuesPreserved(a: Text, b: Text) -> Bool
+{
+    let prior = add(empty(), "ALLoW", a);
+    let h = add(prior, "allow", b);
+    let both = all(h, "Allow");
+    count(h) == 1 && has(h, "aLLow") && get(h, "allow") == a
+        && Values_len(both) == 2 && Values_get(both, 0) == a
+        && Values_get(both, 1) == b && Values_len(all(prior, "allow")) == 1
+}
+
+fn bind_update() -> Bool
+{
+    let old = add(add(empty(), "k", "a"), "K", "b");
+    let fresh = set(old, "k", "c");
+    let gone = del(fresh, "K");
+    count(fresh) == 1 && Values_len(all(fresh, "K")) == 1
+        && get(fresh, "K") == "c" && !has(gone, "k") && count(gone) == 0
+        && count(del(gone, "K")) == 0 && get(old, "k") == "a"
+}

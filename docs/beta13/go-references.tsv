@@ -21,6 +21,8 @@ math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate m
 math/rand/v2	Pcg,PcgBinary	PCG binary checkpoints, raw words, skip ahead and bounded positive Int64N draws with explicit rejection budgets
 mime	MediaType	Bounded type/subtype with ordinary MIME parameters and explicit JSON acceptability policy
 net/http	ContentType,HttpRoutes,HttpProblem,ProblemRead	Strict about:blank replies, content detection over 512 bytes, fixed-depth method-aware routes, StatusText and checked JSON problem replies
+net/http	HttpHeaders	CanonicalHeaderKey and immutable Add, Set, Del, Get and Values on scalar Text
+net/textproto	HttpHeaders	CanonicalMIMEHeaderKey, TrimString and immutable MIMEHeader Add, Set, Del, Get and Values on scalar Text
 net/url	EscapedText,UrlQuery,LocalRoute	Query and path escaping, strict multi-value queries, canonical encoding and local reference resolution
 os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors
 path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching

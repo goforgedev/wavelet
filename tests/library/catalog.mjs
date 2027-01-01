@@ -44,6 +44,8 @@ for (const name of ['addHigh','addLow','subHigh','subLow','mulHigh','mulLow','co
     registered.get('WideArithmetic').add(name)
 for (const name of ['code','size','complete','clean','count','lead','legal','sizeOf'])
     registered.get('Utf8Bytes').add(name)
+for (const name of ['canonical','trimString','count','has','get','all'])
+    registered.get('HttpHeaders').add(name)
 for (const name of ['validWidth','canPut','wireByte','pack','append','put'])
     registered.get('BinaryFixed').add(name)
 for (const name of ['marshalBinary','appendBinary','accepted','highWord','lowWord'])

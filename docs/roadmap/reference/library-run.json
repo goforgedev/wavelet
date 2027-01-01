@@ -145,6 +145,13 @@
         "js"
       ]
     },
+    "HttpHeaders": {
+      "comparisons": 14998,
+      "compiler": "d94bc7294d5a0a684da8baaffaecdbbe5bd976a4f82c0425ad02c3c73695b9d1",
+      "programs": [
+        "js"
+      ]
+    },
     "HttpProblem": {
       "comparisons": 1859,
       "programs": [

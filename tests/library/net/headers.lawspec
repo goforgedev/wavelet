@@ -1,0 +1,48 @@
+unit library.headers
+
+canonical of type Text -> Text
+trimmed of type Text -> Text
+valuesPreserved of type Text -> Text -> Bool
+update of type () -> Bool
+
+law "|Each hyphen starts a new word| is
+  definition:
+    canonical "x-cUSTOM-id" = "X-Custom-Id" and canonical "--x-9ab" = "--X-9ab"
+  end definition
+end law
+
+law "|An invalid key preserves the entire original| is
+  definition:
+    canonical "x-Foo bar" = "x-Foo bar" and canonical "x:ID" = "x:ID"
+  end definition
+end law
+
+law "|Canonicalization is idempotent| is
+  definition:
+    for all (key of type Text) =>
+      canonical (canonical key) = canonical key
+    end for all
+  end definition
+end law
+
+law "|Trimming leaves embedded spaces unchanged| is
+  definition:
+    trimmed "  one  two   " = "one  two" and trimmed "   " = " "
+  end definition
+end law
+
+law "|Repeated names retain order even for empty values| is
+  definition:
+    for all (a of type Text) (b of type Text) =>
+      valuesPreserved a b
+    end for all
+  end definition
+end law
+
+law "|Replacing and deleting leave prior versions intact| is
+  definition:
+    update ()
+  end definition
+end law
+
+end unit

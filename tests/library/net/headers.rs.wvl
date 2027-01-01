@@ -1,0 +1,36 @@
+module CheckHeaders
+
+import HttpHeaders (
+    Values,
+    canonical,
+    trimString,
+    empty,
+    add,
+    set,
+    del,
+    count,
+    has,
+    get,
+    all
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let h = add(set(empty(), "x-id", ""), "X-ID", "test");
+    let after = del(add(h, "allow", "GET"), "x-ID");
+    if has(h, "X-Id") && count(h) == 1 && get(h, "x-id") == ""
+        && Values_get(all(h, "X-ID"), 1) == "test"
+        && get(after, "Allow") == "GET" && !has(after, "X-ID")
+        && trimString("\t abc\r\n") == "abc" && canonical("x-1a") == "X-1a"
+        && canonical("x\nfoo") == "x\nfoo"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

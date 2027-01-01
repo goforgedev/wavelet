@@ -1,0 +1,216 @@
+module HttpHeaders
+
+import TextSearch (
+    containsRune,
+    trim
+)
+
+export
+    Headers,
+    Values,
+    canonical,
+    trimString,
+    empty,
+    add,
+    set,
+    del,
+    has,
+    get,
+    all,
+    count
+
+type Values = Vec<Text>
+type Fields = Map<Text,
+    Values>
+
+struct Headers
+{
+    fields: Fields,
+    count: Int
+}
+
+// Only the ASCII HTTP token alphabet is eligible for canonicalization.
+// Go keeps every character of a malformed name, even a valid prefix.
+fn token(n: Int) -> Bool
+{
+    (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+        || containsRune("!#$%&'*+-.^_\x60|~", n)
+}
+
+fn letter(n: Int, upper: Bool) -> Text
+{
+    if !token(n)
+    {
+        ""
+    }
+    else
+    {
+        if upper && n >= 97 && n <= 122
+        {
+            char_text(char_of(n - 32))
+        }
+        else
+        {
+            if !upper && n >= 65 && n <= 90
+            {
+                char_text(char_of(n + 32))
+            }
+            else
+            {
+                char_text(char_of(n))
+            }
+        }
+    }
+}
+
+fn combine(a: Text, b: Text) -> Text
+{
+    if a == "" || b == ""
+    {
+        ""
+    }
+    else
+    {
+        text_concat(a, b)
+    }
+}
+
+// Each nonempty half returns either a canonical substring or the empty
+// invalid marker. Propagate the actual previous character across the split.
+fn convertKey(key: Text, upper: Bool) -> Text
+    requires
+    {
+        text_len(key) > 0
+    }
+{
+    let n = text_len(key);
+    let half = n / 2;
+    if n == 1
+    {
+        letter(char_code(text_at(key, 0)), upper)
+    }
+    else
+    {
+        combine(
+            convertKey(text_slice(key, 0, half), upper),
+            convertKey(text_slice(key, half, n), text_at(key, half - 1) == '-')
+        )
+    }
+}
+
+fn canonical(key: Text) -> Text
+{
+    let name = if key == ""
+    {
+        ""
+    }
+    else
+    {
+        convertKey(key, true)
+    };
+    if name == ""
+    {
+        key
+    }
+    else
+    {
+        name
+    }
+}
+
+fn trimString(value: Text) -> Text
+{
+    trim(value, " \t\r\n")
+}
+
+fn empty() -> Headers
+{
+    Headers(Fields_empty(), 0)
+}
+
+fn count(h: Headers) -> Int
+{
+    Headers_count(h)
+}
+
+fn has(h: Headers, key: Text) -> Bool
+{
+    Fields_has(Headers_fields(h), canonical(key))
+}
+
+fn values(h: Headers, name: Text) -> Values
+{
+    let table = Headers_fields(h);
+    if Fields_has(table, name)
+    {
+        Fields_get(table, name)
+    }
+    else
+    {
+        Values_empty()
+    }
+}
+
+fn all(h: Headers, key: Text) -> Values
+{
+    values(h, canonical(key))
+}
+
+fn get(h: Headers, key: Text) -> Text
+{
+    let xs = all(h, key);
+    if Values_len(xs) == 0
+    {
+        ""
+    }
+    else
+    {
+        Values_get(xs, 0)
+    }
+}
+
+fn insert(h: Headers, name: Text, value: Text, append: Bool) -> Headers
+{
+    let table = Headers_fields(h);
+    let n = if Fields_has(table, name)
+    {
+        count(h)
+    }
+    else
+    {
+        count(h) + 1
+    };
+    let old = if append
+    {
+        values(h, name)
+    }
+    else
+    {
+        Values_empty()
+    };
+    Headers(Fields_put(table, name, Values_push(old, value)), n)
+}
+
+fn add(h: Headers, key: Text, value: Text) -> Headers
+{
+    insert(h, canonical(key), value, true)
+}
+
+fn set(h: Headers, key: Text, value: Text) -> Headers
+{
+    insert(h, canonical(key), value, false)
+}
+
+fn del(h: Headers, key: Text) -> Headers
+{
+    let name = canonical(key);
+    let table = Headers_fields(h);
+    if Fields_has(table, name)
+    {
+        Headers(Fields_remove(table, name), count(h) - 1)
+    }
+    else
+    {
+        h
+    }
+}
