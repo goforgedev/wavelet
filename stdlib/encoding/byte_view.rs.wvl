@@ -108,17 +108,76 @@ fn octet(v: View, i: Int) -> Int
     }
 }
 
-// Fold from the sign byte down so the most negative 64-bit value never
-// overflows a positive Int. Unsigned 64-bit words retain both 32-bit halves.
-fn fold(v: View, i: Int, step: Int, n: Int, acc: Int) -> Int
-{
-    if n == 0
+// One final byte can be appended to at most 55 unsigned prefix bits.
+fn appendByte(acc: Int, b: Int) -> Int
+    requires
     {
-        acc
+        (0 <= acc && acc <= 36028797018963967) && (0 <= b && b <= 255)
+    }
+    proves
+    {
+        0 <= result && result <= 9223372036854775807
+    }
+{
+    acc * 256 + b
+}
+
+// Fold only nonnegative bits. For a negative word complement all
+// octets, then recover the sign once at the end. The checked prefix
+// never forms the positive magnitude of the most negative Int.
+fn restoreSign(acc: Int, negative: Bool) -> Int
+    requires
+    {
+        acc >= 0
+    }
+    ensures
+    {
+        if negative
+        {
+            -1 - result == acc
+        }
+        else
+        {
+            result == acc
+        }
+    }
+{
+    if negative
+    {
+        -1 - acc
     }
     else
     {
-        fold(v, i + step, step, n - 1, acc * 256 + octet(v, i))
+        acc
+    }
+}
+
+fn fold(v: Bytes, i: Int, step: Int, n: Int, acc: Int, negative: Bool) -> Int
+{
+    if n == 0
+    {
+        restoreSign(acc, negative)
+    }
+    else
+    {
+        fold(
+            v,
+            i + step,
+            step,
+            n - 1,
+            appendByte(
+                acc,
+                if negative
+                {
+                    255 - byte_at(v, i)
+                }
+                else
+                {
+                    byte_at(v, i)
+                }
+            ),
+            negative
+        )
     }
 }
 
@@ -135,6 +194,10 @@ fn word(v: View, i: Int, n: Int, signed: Bool, little: Bool) -> Word
 }
 
 fn readWord(v: View, i: Int, n: Int, signed: Bool, little: Bool) -> Int
+    requires
+    {
+        available(v, i, n) && (n == 2 || n == 4 || (n == 8 && signed))
+    }
 {
     let high = if little
     {
@@ -152,15 +215,10 @@ fn readWord(v: View, i: Int, n: Int, signed: Bool, little: Bool) -> Int
     {
         1
     };
-    let prefix = if signed && octet(v, high) >= 128
-    {
-        -1
-    }
-    else
-    {
-        0
-    };
-    fold(v, high, step, n, prefix)
+    let data = View_bytes(v);
+    let pos = View_start(v) + high;
+    let negative = signed && byte_at(data, pos) >= 128;
+    fold(data, pos, step, n, 0, negative)
 }
 
 fn wide(v: View, i: Int, little: Bool) -> Wide

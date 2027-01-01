@@ -249,15 +249,15 @@ fn digits(n: Int, width: Int) -> Term
     }
 }
 
-fn appended(f: Term, h: Int, x: Int, y: Int, expected: Int) -> Bool needs {
-    State }
+fn appended(f: Term, h: Int, k: Int, x: Int, y: Int, expected: Int) -> Bool
+    needs { State }
 {
-    let expr = ap(ap(f, digits(x, h)), digits(y, 4));
+    let expr = ap(ap(f, digits(x, h)), digits(y, k));
     let ans = normalize(expr, 500000);
     Answer_error(ans) == ""
         && same(
         Answer_value(ans),
-        digits(expected, h + 4),
+        digits(expected, h + k),
         stack_push(stack_new(), 500000)
     )
 }
@@ -289,12 +289,12 @@ fn radixCases(r: Receipt, src: Bytes, large: Bool) -> Bool needs { State }
     ) && !recheck(r, src, "JsonStream", "appendHex", 2) && (
         if large
         {
-            appended(f, 59, 576460752303423487, 15, 9223372036854775807)
+            appended(f, 59, 4, 576460752303423487, 15, 9223372036854775807)
         }
         else
         {
-            appended(f, 12, 1, 2, 18) && appended(f, 12, 4095, 15, 65535)
-                && appended(f, 12, 0, 0, 0) && differentSplit(r)
+            appended(f, 12, 4, 1, 2, 18) && appended(f, 12, 4, 4095, 15, 65535)
+                && appended(f, 12, 4, 0, 0, 0) && differentSplit(r)
         }
     )
 }
@@ -313,17 +313,6 @@ fn projection(r: Receipt) -> Term
     ap(ap(Receipt_proof(r), f), two("lam", get_arg(a, 0), high))
 }
 
-fn pairExample(f: Term, h: Int, l: Int, v: Int) -> Bool needs { State }
-{
-    let ans = normalize(ap(ap(f, digits(h, 10)), digits(l, 10)), 500000);
-    Answer_error(ans) == ""
-        && same(
-        Answer_value(ans),
-        digits(v, 20),
-        stack_push(stack_new(), 500000)
-    )
-}
-
 fn pairCases(r: Receipt, src: Bytes) -> Bool needs { State }
 {
     let changed = utf8(
@@ -333,8 +322,8 @@ fn pairCases(r: Receipt, src: Bytes) -> Bool needs { State }
     );
     let moved = certify(changed, "JsonStream", "pairCode");
     let t = projection(r);
-    pairExample(t, 0, 0, 0) && pairExample(t, 1023, 1023, 1048575)
-        && pairExample(t, 1, 2, 1026)
+    appended(t, 10, 10, 0, 0, 0) && appended(t, 10, 10, 1023, 1023, 1048575)
+        && appended(t, 10, 10, 1, 2, 1026)
         && recheck(moved, changed, "JsonStream", "pairCode", 500000)
         && !recheck(r, changed, "JsonStream", "pairCode", 500000)
         && !recheck(moved, src, "JsonStream", "pairCode", 500000)
@@ -350,20 +339,27 @@ fn pairCases(r: Receipt, src: Bytes) -> Bool needs { State }
 fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
     State }
 {
-    if tag == 82 || tag == 76
+    let f = Receipt_proof(r);
+    if tag == 87
     {
-        radixCases(r, src, tag == 76)
+        appended(f, 55, 8, 36028797018963967, 255, 9223372036854775807)
+            && appended(f, 55, 8, 1, 0, 256) && appended(f, 55, 8, 0, 255, 255)
     }
     else
     {
-        owner == "Octets" || (
+        if tag == 82 || tag == 76
+        {
+            radixCases(r, src, tag == 76)
+        }
+        else
+        {
             if tag == 83
             {
                 pairCases(r, src)
             }
             else
             {
-                (
+                owner == "Octets" || (
                     if tag == 72
                     {
                         checkDigit(get_arg(Receipt_claim(r), 1), 0)
@@ -374,13 +370,13 @@ fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
                     }
                 )
             }
-        )
+        }
     }
 }
 
 fn sourceName(tag: Int) -> Text
 {
-    if tag == 85
+    if tag == 85 || tag == 87
     {
         "ByteView"
     }
@@ -406,9 +402,16 @@ fn sourceName(tag: Int) -> Text
 
 fn sourceKey(tag: Int) -> Text
 {
-    if tag == 85
+    if tag == 85 || tag == 87
     {
-        "continuation"
+        if tag == 85
+        {
+            "continuation"
+        }
+        else
+        {
+            "appendByte"
+        }
     }
     else
     {

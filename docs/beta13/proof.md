@@ -708,12 +708,13 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Six private functions carry their contracts in the library itself.
+Seven private functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
 | --- | --- | --- |
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
+| [ByteView.appendByte](../../stdlib/encoding/byte_view.rs.wvl) | A 55-bit prefix and one octet fit in a nonnegative signed word | Both byte orders and both signs |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
@@ -721,9 +722,9 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all six proofs.
+compiler, but cannot itself check all seven proofs.
 The parser, number grammar and complete path policy remain outside
-these six claims. In particular, the archive reader treats slash as
+these seven claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -856,6 +857,35 @@ across the two diagonals, six malformed sequences and two mutations
 that admit an out-of-range argument. A separate test exports the
 private body in scratch and compares every permitted pair against
 JavaScript's `String.fromCharCode(h,l).codePointAt(0)`.
+
+### Signed word accumulation
+
+The [word reader](../../stdlib/encoding/byte_view.rs.wvl) folds bytes
+from the most significant end in either byte order. It now uses the
+same radix proof with a 55-bit prefix and 8-bit digit. Unsigned
+64-bit reads still return two 32-bit halves. The proof checks the
+nonnegative step through 9,223,372,036,854,775,807.
+
+The signed reader inspects the first byte and complements every
+octet of a negative word before the checked step. At the end it
+restores the sign with `-1 - acc`. The greatest nonnegative prefix
+therefore yields the most negative signed integer without ever
+forming its positive magnitude.
+
+The internal reader requires a valid window for the full word and
+permits eight bytes only for signed reads. It validates the range at
+entry and passes backing byte offsets to the loop. Each step checks
+its prefix and byte. The signed conversion checks its inverse at
+runtime. The recursive offset, sign and length invariants remain
+outside the static proof.
+
+The [byte order tests](../../tests/verify/words.sh) read all 65,536
+half words, both signed endpoints and every octet value at every
+position in longer words against zero and all-one backgrounds.
+The tests check both byte orders against JavaScript DataView
+encodings. Three mutations change an octet complement, omit the
+window check and break the final sign restoration. Each must trip
+a precondition or postcondition.
 
 ### Operator pairs and comment markers
 
@@ -1350,7 +1380,7 @@ modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
 octets in each of five public cases, including the final byte of JSON
 Unicode escapes with prefixes `000` and `FFF`. Independent replay
 checks the same files and normalizes all 1,024 table entries plus
-the hexadecimal accumulation witness. The 31 negative controls
+the hexadecimal accumulation witness. The 34 negative controls
 include stripping each proof, changing a digit value, leaving a
 hole in an interval and returning zero for invalid input. Even
 matching edits to both sides must fail for unguarded subtraction
