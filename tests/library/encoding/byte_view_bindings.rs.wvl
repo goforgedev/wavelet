@@ -4,6 +4,14 @@ import ByteView (
     Word,
     Wide,
     view,
+    equal,
+    compare,
+    indexByte,
+    lastIndexByte,
+    index,
+    lastIndex,
+    hasPrefix,
+    hasSuffix,
     window,
     u32be,
     i16be,
@@ -18,7 +26,11 @@ export
     bind_asSigned,
     bind_ends,
     bind_inRange,
-    bind_decompose
+    bind_decompose,
+    bind_byteOrder,
+    bind_overlaps,
+    bind_emptyNeedle,
+    bind_octet
 
 fn bind_header(i: Int) -> Int
 {
@@ -69,4 +81,46 @@ fn bind_decompose(s: Text) -> Bool
 {
     let v = view(utf8(text_concat(s, "........")));
     same(i64be(v, 0), u64be(v, 0)) && same(i64le(v, 0), u64le(v, 0))
+}
+
+fn bind_byteOrder() -> Bool
+{
+    let a = view(b"\x7f");
+    let b = view(b"\x80");
+    let c = view(b"\x80\x00");
+    compare(a, b) == -1 && compare(b, a) == 1 && compare(b, c) == -1
+        && equal(b, window(c, 0, 1)) && compare(c, c) == 0 && !equal(c, b)
+        && hasPrefix(c, b) && !hasSuffix(c, b)
+}
+
+fn bind_overlaps() -> Bool
+{
+    let raw = window(view(b"bababab"), 1, 5);
+    let needle = view(b"aba");
+    index(raw, needle) == 0 && lastIndex(raw, needle) == 2
+        && index(raw, view(b"babab")) == -1 && indexByte(raw, 98) == 1
+        && lastIndexByte(raw, 98) == 3
+}
+
+fn bind_emptyNeedle(s: Text) -> Bool
+{
+    let bytes = utf8(s);
+    let v = view(bytes);
+    let empty = view(b"");
+    index(v, empty) == 0 && lastIndex(v, empty) == byte_len(bytes)
+        && hasPrefix(v, empty) && hasSuffix(v, empty)
+}
+
+fn bind_octet(n: Int) -> Bool
+{
+    let raw = window(view(b"\x00\xff\x00"), 1, 1);
+    let i = if n == 255
+    {
+        0
+    }
+    else
+    {
+        -1
+    };
+    indexByte(raw, n) == i && lastIndexByte(raw, n) == i
 }

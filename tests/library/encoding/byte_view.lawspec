@@ -5,6 +5,10 @@ asSigned of type Int32 -> Int32
 ends of type Int32 -> Bool
 inRange of type Int32 -> Bool
 decompose of type Text -> Bool
+byteOrder of type () -> Bool
+overlaps of type () -> Bool
+emptyNeedle of type Text -> Bool
+octet of type Int32 -> Bool
 
 law "|Big endian reads start at the most significant byte| is
   definition:
@@ -37,6 +41,34 @@ law "|Signed values agree with the two unsigned halves| is
   definition:
     for all (s of type Text) =>
       decompose s
+    end for all
+  end definition
+end law
+
+law "|Unsigned byte ordering breaks a tie by length| is
+  definition:
+    byteOrder ()
+  end definition
+end law
+
+law "|Both overlapping matches remain inside the window| is
+  definition:
+    overlaps ()
+  end definition
+end law
+
+law "|An empty needle matches both byte boundaries| is
+  definition:
+    for all (s of type Text) =>
+      emptyNeedle s
+    end for all
+  end definition
+end law
+
+law "|An octet search never narrows an invalid integer| is
+  definition:
+    for all (n of type Int32) =>
+      octet n
     end for all
   end definition
 end law

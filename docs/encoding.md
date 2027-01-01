@@ -13,6 +13,21 @@ wvl exec ShapefileChecks.main stdlib/encoding/byte_view.rs.wvl stdlib/encoding/s
 
 The archive checks cover stored files, three DEFLATE block types, CRC failures, unsafe and duplicate names, and a stream that expands beyond its declared length. The geometry checks include a polygon with a hole, broken part offsets, an open ring and exhausted budgets.
 
+## Search a byte window
+
+`ByteView.compare(a, b)` requires two valid views. It returns −1, 0 or
+1 in unsigned byte order. Use `equal`, `hasPrefix` and `hasSuffix` for
+Boolean checks. They return false on invalid views. The `index` and
+`lastIndex` searches take a second view. The `indexByte` and
+`lastIndexByte` searches take a single integer octet. These return
+zero-based offsets relative to the first view, or −1 for an invalid
+view, a missing match or an octet outside 0 through 255.
+
+For an empty needle, the first match is at zero and the last match is
+at the end of the view. All operations use raw bytes without UTF-8
+decoding. See [Go comparison cases](beta13/library.md#byte-window-search)
+for shifted windows and overlapping matches.
+
 ## Open the archive
 
 `ByteView.view(bytes)` creates a window covering the full input. Call `Archive.unpack(v, maxEntries, maxBytes)` with limits on the number of files and their **combined uncompressed size**. It needs `{State}` to construct output bytes. Use `Archive.stored` with the same arguments to reject compressed files entirely. Bound the size of the incoming bytes separately. Decoding is synchronous and uses additional memory for the output and lookup tables.

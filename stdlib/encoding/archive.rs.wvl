@@ -8,6 +8,7 @@ import ByteView (
     available,
     window,
     octet,
+    indexByte,
     u16le,
     u32le
 )
@@ -1585,20 +1586,14 @@ fn fitItem(s: Layout, key: Text, n: Int, data: View, budget: Int) -> Layout
 // Like Go's reader, allow at most 511 bytes before each terminator.
 fn skipLabel(v: View, i: Int, limit: Int) -> Int
 {
-    if i >= limit
+    let pos = indexByte(window(v, i, limit - i), 0);
+    if pos < 0
     {
         -1
     }
     else
     {
-        if octet(v, i) == 0
-        {
-            i + 1
-        }
-        else
-        {
-            skipLabel(v, i + 1, limit)
-        }
+        i + pos + 1
     }
 }
 

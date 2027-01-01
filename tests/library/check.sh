@@ -79,6 +79,15 @@ verify() {
         reject_mutation js 'Equidistant decimal candidates select an even last digit' \
             "${law[@]}" --bindings "$bad"
     fi
+    if [[ "$module" == ByteView ]]; then
+        local order="$work/no-order.rs.wvl" reverse="$work/no-reverse.rs.wvl"
+        sed 's/order(x, y)/0/' "$src" >"$order"
+        reject_mutation js 'Unsigned byte ordering breaks a tie by length' \
+            "${law[@]}" --bindings "$order"
+        sed 's/locate(v, needle, true)/locate(v, needle, false)/' "$src" >"$reverse"
+        reject_mutation js 'Both overlapping matches remain inside the window' \
+            "${law[@]}" --bindings "$reverse"
+    fi
     if [[ "$module" == Archive ]]; then
         local incomplete="$work/incomplete.rs.wvl"
         sed 's/Layout_central(s) + 46 + n/Layout_central(s) + 46/' "$src" >"$incomplete"
@@ -425,6 +434,14 @@ verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
 bash "$d/encoding/gzip/check.sh" "$wvl"
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'
+if "$wvl" run --target js --entry EndianChecks.invalidComparison \
+    stdlib/encoding/byte_view.rs.wvl "$d/encoding/byte_view.rs.wvl" >"$work/failed" 2>&1; then
+    echo 'Invalid byte view accepted for comparison' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+"$work/oracle" source_lines | node "$d/compare.mjs" "$work/byte_view.mjs" ByteView \
+    | sed 's/Go comparisons passed/FlatRun line positions matched/'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     tests/encoding/shapefile.rs.wvl) == 42 ]]
 "$wvl" format --check "$d"/encoding/{land,land_windows,shape_index}.rs.wvl

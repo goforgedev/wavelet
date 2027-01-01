@@ -25,7 +25,7 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 21 public package paths to
+The [Go references](go-references.tsv) link 22 public package paths to
 30 of the 32 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -105,6 +105,7 @@ in this suite only.
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
+| ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
@@ -510,6 +511,28 @@ mkdir -p .artifacts
 curl -fsSL https://raw.githubusercontent.com/qiniu/x/v1.19.3/osx/osx.go -o .artifacts/osx.go
 WVL_LIBRARY_XGO_LINES="$PWD/.artifacts/osx.go" bash tests/library/check.sh /absolute/path/to/wvl
 ```
+
+### Byte window search
+
+[ByteView](../encoding.md#search-a-byte-window) compares arbitrary
+binary data as unsigned octets. The first differing octet determines the
+order. If one view prefixes another, the shorter one sorts first. Equality
+uses the bytes in the windows. It does not compare backing storage or
+start offsets. Empty needles match at both boundaries. Overlapping
+matches are included. All searches use balanced recursion. Byte searches
+are linear and subsequence searches can take the product of the two
+window lengths on repetitive data.
+
+The [Go byte checks](../../tests/library/oracle/bytes.go) position
+nonzero sentinels outside views and exercise malformed UTF-8, repeated
+needles, high octets, invalid windows and integer values outside the
+octet range. The separate source check scans for LF at each logical line
+start in [FlatRun](../../compiler/driver/flat.rs.wvl). Its count varies
+by source revision and is excluded from the table. The compiler keeps
+its existing scanner. The [USTAR reader](../../stdlib/encoding/tar.rs.wvl)
+uses equality for the magic and version and indexByte for fixed-length
+names. The [gzip reader](../../stdlib/encoding/archive.rs.wvl) uses
+indexByte to find the bounded name and comment terminators.
 
 ### Byte order
 
@@ -946,7 +969,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 32 modules have 184 laws and 476,195 direct comparisons altogether.
+The 32 modules have 188 laws and 485,402 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1023,7 +1046,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 32 | 184 |
+| JS | 32 | 188 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1052,7 +1075,7 @@ Target counts include IntRange and three word modules on every target.
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
-| ByteView | [5 laws](../../tests/library/encoding/byte_view.lawspec) | Swap the byte order on big-endian 32-bit reads | [10,166](../../tests/library/oracle/byte_view.go) |
+| ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |

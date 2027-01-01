@@ -28,6 +28,8 @@ preserve the spelling of its manifest tokens. [JSON Lines](beta13/library.md#jso
 reads the real Go comparison stream through bounded grants.
 [Directory globbing](beta13/library.md#glob-over-a-directory-grant)
 checks ordered regular-file matches across the compiler and stdlib trees.
+[Byte window search](encoding.md#search-a-byte-window) supports the
+package readers and checks source line positions against Go.
 
 ## What to reuse
 

@@ -2,6 +2,9 @@ module Tar
 
 import ByteView (
     View,
+    view,
+    indexByte,
+    equal,
     valid,
     available,
     window,
@@ -109,26 +112,20 @@ fn field(v: View, i: Int, n: Int) -> Int
 
 fn labelSize(v: View, i: Int, end: Int) -> Int
 {
-    if i == end
+    let stop = indexByte(window(v, i, end - i), 0);
+    if stop == -1
     {
-        i
+        end
     }
     else
     {
-        if octet(v, i) == 0
+        if zeros(v, i + stop, end - i - stop)
         {
-            if zeros(v, i, end - i)
-            {
-                i
-            }
-            else
-            {
-                -1
-            }
+            i + stop
         }
         else
         {
-            labelSize(v, i + 1, end)
+            -1
         }
     }
 }
@@ -170,15 +167,10 @@ fn sum(v: View, i: Int, n: Int) -> Int
 
 fn header(v: View) -> Bool
 {
-    let pos = View_start(v) + 257;
-    let magic = byte_slice(View_bytes(v), pos, pos + 8);
+    let magic = view(b"ustar\x0000");
     let kind = octet(v, 156);
-    (kind == 48 || kind == 0) && byte_at(magic, 0) == 117
-        && byte_at(magic, 1) == 115 && byte_at(magic, 2) == 116
-        && byte_at(magic, 3) == 97 && byte_at(magic, 4) == 114
-        && byte_at(magic, 5) == 0 && byte_at(magic, 6) == 48
-        && byte_at(magic, 7) == 48 && zeros(v, 157, 100)
-        && field(v, 108, 8) >= 0 && field(v, 116, 8) >= 0
+    (kind == 48 || kind == 0) && equal(window(v, 257, 8), magic)
+        && zeros(v, 157, 100) && field(v, 108, 8) >= 0 && field(v, 116, 8) >= 0
         && field(v, 136, 12) >= 0 && field(v, 329, 8) == 0
         && field(v, 337, 8) == 0 && zeros(v, 500, 12)
         && field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)

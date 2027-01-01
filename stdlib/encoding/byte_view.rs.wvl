@@ -10,6 +10,14 @@ export
     available,
     valid,
     octet,
+    equal,
+    compare,
+    index,
+    lastIndex,
+    indexByte,
+    lastIndexByte,
+    hasPrefix,
+    hasSuffix,
     u16be,
     i16be,
     u32be,
@@ -430,5 +438,254 @@ fn advance(c: Cursor) -> Cursor
     else
     {
         Cursor(v, i + n, row, col)
+    }
+}
+
+// Lexical ordering is over unsigned octets, even for malformed UTF-8.
+// Each search offset is relative to the view, never the backing bytes.
+fn order(a: Int, b: Int) -> Int
+{
+    if a == b
+    {
+        0
+    }
+    else
+    {
+        if a < b
+        {
+            -1
+        }
+        else
+        {
+            1
+        }
+    }
+}
+
+fn segment(a: View, b: View, i: Int, n: Int) -> Int
+{
+    if n <= 0
+    {
+        0
+    }
+    else
+    {
+        if n == 1
+        {
+            order(octet(a, i), octet(b, i))
+        }
+        else
+        {
+            continueOrder(a, b, i + n / 2, n - n / 2, segment(a, b, i, n / 2))
+        }
+    }
+}
+
+fn continueOrder(a: View, b: View, i: Int, n: Int, first: Int) -> Int
+{
+    if first == 0
+    {
+        segment(a, b, i, n)
+    }
+    else
+    {
+        first
+    }
+}
+
+fn compare(a: View, b: View) -> Int
+    requires
+    {
+        valid(a) && valid(b)
+    }
+{
+    let x = View_length(a);
+    let y = View_length(b);
+    let n = if x < y
+    {
+        x
+    }
+    else
+    {
+        y
+    };
+    let first = segment(a, b, 0, n);
+    if first == 0
+    {
+        order(x, y)
+    }
+    else
+    {
+        first
+    }
+}
+
+fn equal(a: View, b: View) -> Bool
+{
+    valid(a) && valid(b) && View_length(a) == View_length(b)
+        && segment(a, b, 0, View_length(a)) == 0
+}
+
+fn hasPrefix(v: View, prefix: View) -> Bool
+{
+    valid(prefix) && equal(window(v, 0, View_length(prefix)), prefix)
+}
+
+fn hasSuffix(v: View, suffix: View) -> Bool
+{
+    valid(v) && valid(suffix)
+        && equal(
+        window(v, View_length(v) - View_length(suffix), View_length(suffix)),
+        suffix
+    )
+}
+
+// The same balanced walk handles forward and reverse searches. Test
+// the first octet before comparing a longer needle. A zero-length
+// needle here requests an octet-only search.
+fn hit(v: View, i: Int, first: Int, needle: View) -> Bool
+{
+    octet(v, i) == first
+        && (
+        View_length(needle) <= 1
+            || equal(window(v, i, View_length(needle)), needle)
+    )
+}
+
+fn find(v: View, needle: View, first: Int, i: Int, step: Int, n: Int) -> Int
+{
+    if n <= 0
+    {
+        -1
+    }
+    else
+    {
+        if n == 1
+        {
+            if hit(v, i, first, needle)
+            {
+                i
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            more(
+                v,
+                needle,
+                first,
+                i + step * (n / 2),
+                step,
+                n - n / 2,
+                find(v, needle, first, i, step, n / 2)
+            )
+        }
+    }
+}
+
+fn more(
+    v: View,
+    needle: View,
+    first: Int,
+    i: Int,
+    step: Int,
+    n: Int,
+    found: Int
+) -> Int
+{
+    if found < 0
+    {
+        find(v, needle, first, i, step, n)
+    }
+    else
+    {
+        found
+    }
+}
+
+fn indexByte(v: View, b: Int) -> Int
+{
+    if !valid(v) || b < 0 || b > 255
+    {
+        -1
+    }
+    else
+    {
+        find(v, view(b""), b, 0, 1, View_length(v))
+    }
+}
+
+fn lastIndexByte(v: View, b: Int) -> Int
+{
+    if !valid(v) || b < 0 || b > 255
+    {
+        -1
+    }
+    else
+    {
+        find(v, view(b""), b, View_length(v) - 1, -1, View_length(v))
+    }
+}
+
+fn locate(v: View, needle: View, back: Bool) -> Int
+{
+    let end = View_length(v) - View_length(needle);
+    let first = if back
+    {
+        end
+    }
+    else
+    {
+        0
+    };
+    let step = if back
+    {
+        -1
+    }
+    else
+    {
+        1
+    };
+    if end < 0
+    {
+        -1
+    }
+    else
+    {
+        if View_length(needle) == 0
+        {
+            first
+        }
+        else
+        {
+            find(v, needle, octet(needle, 0), first, step, end + 1)
+        }
+    }
+}
+
+fn index(v: View, needle: View) -> Int
+{
+    if valid(v) && valid(needle)
+    {
+        locate(v, needle, false)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn lastIndex(v: View, needle: View) -> Int
+{
+    if valid(v) && valid(needle)
+    {
+        locate(v, needle, true)
+    }
+    else
+    {
+        -1
     }
 }
