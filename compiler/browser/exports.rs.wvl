@@ -443,8 +443,8 @@ fn legacy(s: Source) -> Text
     let events = public(s, "event", 0);
     let dispatch = if events
     {
-        "function route(kind,id,x,y,value){return $public_event(kind,id,x,y,val\
-|ue)}\n"
+        "function route(kind,id,x,y,value){if($closed)return false;try{return\
+| $public_event(kind,id,x,y,value)}catch(e){$failPage(e)}}\n"
     }
     else
     {
@@ -460,11 +460,26 @@ fn legacy(s: Source) -> Text
     }
 }
 
+// Ordinary pages have one lifetime. A cached page may resume with all of
+// its resources intact. A fatal handler failure retires them immediately.
 fn startup() -> Text
 {
-    "\nfunction $boot(){if(!$public_main())throw Error('Wavelet application\
-| failed to start')}\nif(document.readyState==='loading')document.addEventListe\
-|ner('DOMContentLoaded',$boot,{once:true});else $boot();\n"
+    let failure =
+        "\nfunction $failPage(e){try{$close()}catch(other){throw new\
+| AggregateError([e,other],'Wavelet page failure')}throw e}\n";
+    let hide =
+        "function $hidePage(e){if(!e.persisted)$close()}window.addEventListener\
+|('pagehide',$hidePage);\n";
+    let off =
+        "$dispose(()=>{window.removeEventListener('pagehide',$hidePage);documen\
+|t.removeEventListener('DOMContentLoaded',$boot)});\n";
+    let boot =
+        "function $boot(){if($closed)return;try{if(!$public_main())throw\
+| Error('Wavelet application failed to start')}catch(e){$failPage(e)}}\n";
+    let ready =
+        "if(document.readyState==='loading')document.addEventListener('DOMConte\
+|ntLoaded',$boot,{once:true});else $boot();\n";
+    join(failure, hide, join(off, boot, ready))
 }
 
 fn document(encoded: Text) -> Text

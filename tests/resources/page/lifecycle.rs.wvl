@@ -1,0 +1,41 @@
+module PageLifecycle
+
+import Browser (
+    Float64
+)
+import DOMHost (
+    domFind,
+    domOn,
+    domExists,
+    domOff,
+    domFrame,
+    domSetText
+)
+import PackedHost (
+    packOpen,
+    packSize
+)
+import AssetHost (
+    assetStart,
+    assetCurrent
+)
+
+export
+    main,
+    event
+
+fn event(kind: Text, id: Text, x: Float64, y: Float64, value: Text) -> Bool
+{
+    domSetText(domFind("app"), kind)
+}
+
+fn main() -> Bool
+{
+    let root = domFind("app");
+    let hook = domOn(root, "click");
+    let ticket = domFrame("next");
+    let w = packOpen(0, 3);
+    let request = assetStart("probe", "", "bytes", 1, 1, 0, 0, 1);
+    domExists(root) && hook > 0 && ticket > 0 && packSize(w, true) == 3
+        && request > 0 && assetCurrent("probe") == request && !domOff(0)
+}
