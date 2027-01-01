@@ -291,6 +291,7 @@ fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
     let p = settings(Integer_value(minimum), Integer_value(limit));
     let budget = Integer_value(size);
     if !ready(header) || !matches(config, settingsFields())
+        || Integer_value(limit) < 1 || Integer_value(limit) > 1048576
         || Integer_value(stop) < 0 || budget < 0 || budget > 33554432
         || (!isEnd(when) && stamp == "")
     {

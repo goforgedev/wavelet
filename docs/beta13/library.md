@@ -546,7 +546,7 @@ also run as one input. Five malformed or mixed problem shapes must
 stop before the bad event. A query with an explicit false error flag
 keeps its previous behavior when the other query fields are complete.
 
-Eight additional cases bring the total to 44. Both batches now include
+Eight additional cases check the remaining routes. Both batches include
 `/read/today` and `/read/%E6%96%87/A%3FB%23C`. The previous reader stopped
 at the first of these paths after 13 events. The reader now sends a
 `today` or `chapter` event with just the index. The Go check compares
@@ -557,6 +557,18 @@ flag, false today, a numeric chapter and an extra setting. The reader
 also checks types of hidden fields before masking. Incomplete or
 extended records that once succeeded are now rejected. This changes
 no grant interfaces or successful service response bytes.
+
+Fourteen boundary cases bring the total to 58. A zero line limit used to
+pass on an empty batch. A line limit above 1,048,576 could pass if the
+threshold filtered every event. Validate all limits when reading the
+header, before filtering or consuming replies. The tests include both
+valid line limits, total size and cancellation bounds, negative layer
+counts, a changed key case, a NUL suffix, a valid escaped key and an
+escaped duplicate of a hidden name. They pass 9,007,199,254,740,993
+and 9,223,372,036,854,775,807 through the granted writer. The oracle
+uses [Int64](https://pkg.go.dev/log/slog#Int64) and
+[UseNumber](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L35-L39)
+to retain these values during canonicalization.
 
 The comparison uses [Go slog.Time](https://pkg.go.dev/log/slog#Time)
 with JSONHandler on the same records, covering pre-epoch nanoseconds,

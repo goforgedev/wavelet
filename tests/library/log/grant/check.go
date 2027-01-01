@@ -29,7 +29,7 @@ type reply struct {
 	Status  int
 	Key     string
 	Next    string
-	Layers  int
+	Layers  int64
 	Empty   bool
 }
 
@@ -63,7 +63,7 @@ func logged(raw []byte, index, minimum int, observed *time.Time) []byte {
 	} else if r.Error {
 		message, level = "rejected", slog.LevelWarn
 	} else {
-		attrs = append(attrs, slog.String("key", r.Key), slog.String("next", r.Next), slog.Int("layers", r.Layers), slog.Bool("empty", r.Empty))
+		attrs = append(attrs, slog.String("key", r.Key), slog.String("next", r.Next), slog.Int64("layers", r.Layers), slog.Bool("empty", r.Empty))
 	}
 	if observed != nil {
 		attrs = append(attrs, slog.Time("observed", *observed))
@@ -76,7 +76,10 @@ func logged(raw []byte, index, minimum int, observed *time.Time) []byte {
 	record.AddAttrs(slog.GroupAttrs("props", attrs...))
 	must(handler.Handle(ctx, record))
 	var canonical map[string]any
-	must(json.Unmarshal(out.Bytes(), &canonical))
+	// Preserve every signed Int64, including counts wider than 53 bits.
+	decoder := json.NewDecoder(&out)
+	decoder.UseNumber()
+	must(decoder.Decode(&canonical))
 	data, err := json.Marshal(canonical)
 	must(err)
 	return append(data, '\n')
@@ -213,6 +216,23 @@ func main() {
 	trial("badToday", [][]byte{rows[0], []byte(`{"today":false}`)}, full, 3, true)
 	trial("badChapter", [][]byte{rows[0], []byte(`{"book":"文","chapter":1}`)}, full, 3, true)
 	trialAt("unknownSetting", rows, full, 2, false, `"2027-01-01T00:00:00Z","debug":true`, false)
+	// Header limits are checked even on empty or fully filtered input.
+	trialAt("lineZero", nil, settings{0, 65536, 0, 0}, 1, false, "", false)
+	trialAt("lineOverflow", rows[:1], settings{8, 65536, 1048577, 0}, 1, false, "", false)
+	trialAt("lineNegative", rows[:1], settings{0, 65536, -1, 0}, 1, false, "", false)
+	trialAt("totalNegative", nil, settings{0, -1, 1024, 0}, 1, false, "", false)
+	trialAt("totalOverflow", nil, settings{0, 33554433, 1024, 0}, 1, false, "", false)
+	trialAt("cancelNegative", nil, settings{0, 65536, 1024, -1}, 1, false, "", false)
+	trial("lineOne", rows[:1], settings{0, 65536, 1, 0}, 1, false)
+	trial("ceilings", rows[:1], settings{0, 33554432, 1048576, 0}, 1, false)
+	wide := bytes.Replace(rows[0], []byte(`"layers":0`), []byte(`"layers":9007199254740993`), 1)
+	maximum := bytes.Replace(rows[0], []byte(`"layers":0`), []byte(`"layers":9223372036854775807`), 1)
+	trial("wideLayers", [][]byte{wide, maximum}, full, 1, false)
+	mutate("negativeLayers", `"layers":0`, `"layers":-1`)
+	mutate("caseFoldedKey", `"key":`, `"Key":`)
+	mutate("nulKey", `"key":`, `"key\u0000":`)
+	trial("escapedKey", [][]byte{bytes.Replace(rows[0], []byte(`"key":`), []byte(`"\u006bey":`), 1)}, full, 1, false)
+	trial("hiddenDuplicate", [][]byte{rows[0], add(`"n\u0065xt":"another"`)}, full, 1, true)
 	trial("shortTransfers", rows, full, 1, false)
 	trial("exact", rows[:1], settings{0, first, first, 0}, 3, false)
 	trial("shortBudget", rows, settings{0, first*2 - 2, 1024, 0}, 1, false)
@@ -244,5 +264,5 @@ func main() {
 	trialAt("stampNull", rows, full, 1, false, `null`, false)
 	trialAt("unknownTime", rows, full, 1, false, `"2026-12-31T19:00:00-00:00"`, false)
 	trialAt("stampRange", rows, full, 1, false, `"2026-02-29T00:00:00Z"`, false)
-	fmt.Println("46 checked HTTP replies, 44 bounded delivery cases and Go slog.Time output passed")
+	fmt.Println("46 checked HTTP replies, 58 bounded delivery cases and Go slog.Time output passed")
 }
