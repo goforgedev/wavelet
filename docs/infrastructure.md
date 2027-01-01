@@ -361,3 +361,56 @@ No identity is created and no workload receives these rights automatically.
 Review the chosen principal's existing rights and provider prerequisites
 separately. Real provider authorization, identity propagation and denial
 checks are still required on each deployment.
+
+## Scope a provider export before initialization
+
+From a Wavelet source checkout, point `WVL` at the matching CLI.
+Use a fresh directory for each export. The review command consumes the
+existing `wvl up` output and reads the matching provider template in this
+checkout. These commands prepare and recheck a configuration locally.
+
+```sh
+out=$(mktemp -d)
+"$WVL" up --env aws examples/cloud --emit "$out/aws"
+node tools/cloud-scope.mjs "$out/aws" --target aws --environment staging \
+  --account 123456789012 --region us-east-1 --max-resources 11
+node tools/cloud-scope.mjs "$out/aws" --target aws --environment staging \
+  --account 123456789012 --region us-east-1 --max-resources 11 --check
+```
+
+Use your own destination identifiers. The defaults of each reviewed
+configuration are fixed to those identifiers. Use lowercase environment
+names beginning with a letter, with optional digits.
+
+| Target | Destination settings | Example stack resource count |
+| --- | --- | --- |
+| `aws` | Twelve-digit `--account` and `--region`. The AWS provider receives a single allowed account ID. | 11 |
+| `gcp` | Google project ID as `--account`. | 5 |
+| `azure` | Lowercase subscription UUID as `--account`, location such as `--region eastus` and a `--namespace` base. The environment suffix becomes part of the Service Bus namespace. | 7 |
+
+The [review tool](../tools/cloud-scope.mjs) preserves `main.tf.json` and
+adds `scope_override.tf.json` and `scope.tf.json`. Physical names use an
+environment suffix on the stack prefix. Local state and workspace paths
+include target, account, stack and environment. Each declared resource
+receives `prevent_destroy`. Output preconditions reject conflicting
+variable values and changed links or topics. The optional
+`--max-resources` bounds the expanded resource count, including per-queue
+policies. It does not estimate usage or price.
+
+Repeat the command to verify a match. `--check` refuses missing review
+files. Add `--previous PATH` to compare another reviewed export of the same
+destination and refuse stack replacement, removed topics or subscriptions
+and redirected subscriptions. This compares declarations only. It does
+not move state, inspect live resources or authenticate review. Use trusted
+directories, keep both files with the configuration, and discard incomplete
+exports after interruption. Removing configuration can also remove
+destruction guards. Separate directories do not share a state lock.
+
+Run the [scoped export tests](../tests/cloud/scope.py) with
+`python3 -B tests/cloud/scope.py "$WVL"`. Add `--providers` for OpenTofu
+schema validation and two mock-provider plans per target. Alternatively
+pass `--mirror PATH` for a trusted local provider mirror. The mock tests
+use OpenTofu 1.13.1 with the export's pinned provider schemas. They do
+not contact cloud accounts or run apply. Real credentials, remote locks,
+state migration, billing limits, drift, rollback and teardown remain
+separate qualification work.
