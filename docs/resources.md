@@ -101,6 +101,10 @@ subsequent body substitution returns the listener's standard HTTP 500.
 Request cleanup runs on normal return and failure. The listener suppresses
 HEAD, 204 and 304 bodies as before.
 
+[HeaderReply](../stdlib/node/header_reply.rs.wvl) consumes the same owner
+when [sending a typed header table](library.md#sending-a-typed-header-table).
+Only the host's existing Allow field is writable.
+
 The compiler rejects missing authority, unused and duplicated owners,
 unbalanced branches and direct use of the private redemption token.
 The host enforces request lifetime. Direct `ReplyHost` imports with the

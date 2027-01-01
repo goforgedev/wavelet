@@ -398,3 +398,26 @@ deletion, repeated values, whitespace and a 12,288-character name. The
 for canonicalization and ordered insertion. Two deliberate changes to
 capitalization and replacement must fail. The focused JS result counts
 14,998 comparisons once across both reference mappings.
+
+### Sending a typed header table
+
+[HeaderReply](../stdlib/node/header_reply.rs.wvl) sends through the
+[owned Node reply](resources.md#a-single-reply-per-request). This listener
+accepts an empty table or one `Allow` field. For example, a handler can
+append two methods under different spellings of the same field name.
+
+```rs
+fn reject(owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    let h = add(set(empty(), "aLLow", "GET"), "ALLOW", "HEAD");
+    sendHeaders(owner, 405, h, "{\"result\":false}")
+}
+```
+
+The listener receives `Allow: GET, HEAD`. Empty values, extra fields and
+oversized lists consume the owner by cancellation (503). The host also
+refuses malformed or duplicate method tokens and discards the response
+(500). The [live test](../tests/resources/reply/live.mjs) checks the
+512-byte boundary, an injected line break, repeated names, deleted
+fields and HEAD without a body. Arbitrary response header writing remains
+outside this listener's authority.

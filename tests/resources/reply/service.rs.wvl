@@ -14,13 +14,70 @@ import OwnedReply (
     send,
     cancelReply
 )
+import HttpHeaders (
+    empty,
+    add,
+    set,
+    del
+)
+import HeaderReply (
+    sendHeaders
+)
 
 export
     serve
 
 fn reject(owner: ReplyOwner) -> Text needs { HttpReply }
 {
-    send(owner, 405, "GET, HEAD", "{\"result\":false}")
+    let h = add(set(empty(), "aLLow", "GET"), "ALLOW", "HEAD");
+    sendHeaders(owner, 405, h, "{\"result\":false}")
+}
+
+fn headerCases(path: Text, owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    let get = set(empty(), "allow", "GET");
+    let over = add(get, "Content-Length", "0");
+    let emptyMethod = add(get, "Allow", "");
+    let injected = set(get, "Allow", "GET\r\nOther: 1");
+    if path == "/unsupported"
+    {
+        sendHeaders(owner, 201, over, "true")
+    }
+    else
+    {
+        if path == "/empty"
+        {
+            sendHeaders(owner, 201, emptyMethod, "true")
+        }
+        else
+        {
+            if path == "/inject"
+            {
+                sendHeaders(owner, 201, injected, "true")
+            }
+            else
+            {
+                sendHeaders(owner, 201, del(get, "ALLOW"), "true")
+            }
+        }
+    }
+}
+
+fn route(path: Text, owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    if text_len(path) >= 7 && text_slice(path, 0, 7) == "/limit/"
+    {
+        sendHeaders(
+            owner,
+            405,
+            set(empty(), "ALLOW", text_slice(path, 7, text_len(path))),
+            "true"
+        )
+    }
+    else
+    {
+        headerCases(path, owner)
+    }
 }
 
 fn choose(path: Text, owner: ReplyOwner) -> Text needs { HttpReply }
@@ -63,7 +120,7 @@ fn choose(path: Text, owner: ReplyOwner) -> Text needs { HttpReply }
                     }
                     else
                     {
-                        send(owner, 201, "", "true")
+                        route(path, owner)
                     }
                 }
             }

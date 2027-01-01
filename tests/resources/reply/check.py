@@ -32,9 +32,11 @@ with TemporaryDirectory() as work:
     host = tmp / 'node_modules/wavelet-node/host.mjs'
     host.parent.mkdir(parents=True)
     app = tmp / 'app.mjs'
-    run('format', '--check', provider, wrapper, hostlib/'host.rs.wvl', here)
+    headers = [Path('stdlib/text/search.rs.wvl'), Path('stdlib/net/headers.rs.wvl'),
+               hostlib/'header_reply.rs.wvl']
+    run('format', '--check', provider, wrapper, hostlib/'host.rs.wvl', here, *headers)
     host.write_text(run('run', hostlib/'host.rs.wvl'))
-    run('web', 'ReplyService', hostlib/'http_host.rs.wvl', provider, wrapper,
+    run('web', 'ReplyService', hostlib/'http_host.rs.wvl', provider, wrapper, *headers,
         here/'service.rs.wvl', '-o', app)
     subprocess.run(['node', here/'live.mjs', host, app], check=True)
 
@@ -84,6 +86,19 @@ fn bad()->Bool {settleReply(1,200,"","true")}''', provider)
     ]:
         reject(reason, api + src, provider, wrapper)
 
+    header_api = """import OwnedReply (ReplyOwner, cancelReply)
+import HeaderReply (sendHeaders)
+import HttpHeaders (empty)
+export bad
+"""
+    reject('undeclared effects', header_api +
+           'fn bad(o:ReplyOwner)->Text{sendHeaders(o,200,empty(),"true")}',
+           provider, wrapper, *headers)
+    reject('duplicate linear use', header_api + """
+fn bad(o:ReplyOwner)->Text needs {HttpReply} {
+    let reply = sendHeaders(o,200,empty(),"true");
+    cancelReply(o)
+}""", provider, wrapper, *headers)
     fake = tmp/'foreign.rs.wvl'
     raw = (root/provider).read_text()
     for decl in [

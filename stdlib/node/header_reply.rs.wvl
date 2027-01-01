@@ -1,0 +1,94 @@
+module HeaderReply
+
+import OwnedReply (
+    ReplyOwner,
+    send,
+    cancelReply
+)
+import HttpHeaders (
+    Headers,
+    Values,
+    count,
+    all
+)
+
+export
+    sendHeaders
+
+// This listener grants only Allow. Do not silently discard extra fields
+// or supply empty values that the raw host would interpret as no header.
+fn extend(out: Text, value: Text) -> Text
+    requires
+    {
+        value != "" && text_len(value) <= 512
+    }
+{
+    if out == ""
+    {
+        value
+    }
+    else
+    {
+        text_concat(out, text_concat(", ", value))
+    }
+}
+
+fn collect(xs: Values, i: Int, out: Text) -> Text
+{
+    if text_len(out) > 512
+    {
+        ""
+    }
+    else
+    {
+        if i == Values_len(xs)
+        {
+            out
+        }
+        else
+        {
+            appendField(xs, i, out, Values_get(xs, i))
+        }
+    }
+}
+
+fn appendField(xs: Values, i: Int, out: Text, v: Text) -> Text
+{
+    if v == "" || text_len(v) > 512
+    {
+        ""
+    }
+    else
+    {
+        collect(xs, i + 1, extend(out, v))
+    }
+}
+
+// No more than 171 one-letter methods plus separators can fit in 512
+// octets. The host also rejects duplicate and malformed method names.
+fn methods(h: Headers) -> Text
+{
+    let xs = all(h, "Allow");
+    if count(h) == 1 && Values_len(xs) <= 171
+    {
+        collect(xs, 0, "")
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn sendHeaders(owner: ReplyOwner, status: Int, h: Headers, body: Text) -> Text
+    needs { HttpReply }
+{
+    let allow = methods(h);
+    if count(h) == 0 || allow != ""
+    {
+        send(owner, status, allow, body)
+    }
+    else
+    {
+        cancelReply(owner)
+    }
+}

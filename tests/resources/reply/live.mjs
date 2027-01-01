@@ -27,7 +27,14 @@ try {
   await check('/mixed', 405, '{"result":false}', 'GET, HEAD')
   await check('/mixed', 405, '', 'GET, HEAD', 'HEAD')
   await check('/cancel', 503, '{"error":"cancelled"}')
-  for (const reason of ['change', 'abandon', 'bad-allow', 'bad-status', 'bad-json']) {
+  const methods = Array.from({length:16}, (_, i) =>
+    String.fromCharCode(65+i).repeat(i < 2 ? 31 : 30)).join(', ')
+  assert.equal(methods.length, 512)
+  await check('/limit/' + encodeURIComponent(methods), 405, 'true', methods)
+  await check('/limit/' + encodeURIComponent(methods + 'Z'), 503, '{"error":"cancelled"}')
+  for (const path of ['/unsupported', '/empty'])
+    await check(path, 503, '{"error":"cancelled"}')
+  for (const reason of ['inject', 'change', 'abandon', 'bad-allow', 'bad-status', 'bad-json']) {
     await check('/' + reason, 500, '{"error":"invalid service response"}')
     await check('/direct', 202, 'true')
   }
@@ -39,4 +46,4 @@ try {
   child.kill()
   assert.deepEqual(await closed, [0, null])
 }
-console.log('HTTP ownership passed 32 loopback requests, including error recovery')
+console.log('HTTP ownership passed 38 loopback requests, including error recovery')
