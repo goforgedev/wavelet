@@ -3,16 +3,22 @@ module HegelHost
 export
     main,
     typescript,
+    javascript,
     checker
 
 fn main() -> Text
 {
-    runner(false)
+    runner(false, false)
 }
 
 fn typescript() -> Text
 {
-    runner(true)
+    runner(true, true)
+}
+
+fn javascript() -> Text
+{
+    runner(false, true)
 }
 
 fn directVerdict() -> Text
@@ -25,7 +31,7 @@ fn directVerdict() -> Text
     text_concat(a, text_concat(b, c))
 }
 
-fn runner(ts: Bool) -> Text
+fn runner(ts: Bool, direct: Bool) -> Text
 {
     let s0 = "import { Hegel, generators as g } from \"@hegeldev/hegel\";\n";
     let s1 = text_concat(
@@ -126,7 +132,7 @@ fn runner(ts: Bool) -> Text
     );
     let s31 = text_concat(
         s30,
-        if ts
+        if direct
         {
             directVerdict()
         }
