@@ -654,7 +654,7 @@ fn namedTitle(x: Text) -> Bool
 fn exampleValue(d: Draft) -> Bool
 {
     let k = kind(d);
-    k == "table" || k == "example"
+    k == "table" || k == "example" || (k == "let" && phase(d) == 3)
         || ((k == "]" || k == "}" || k == ")") && exampleValue(leave(d)))
 }
 

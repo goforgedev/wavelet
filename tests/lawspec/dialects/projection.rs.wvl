@@ -125,14 +125,23 @@ fn branchBindings() -> Bool
     allTitles(src)
 }
 
+fn boundRecord() -> Bool
+{
+    let src =
+        "unit pair\nfunction view (x of type Bool) -> Bool is\nlet a = Box\
+| record{ value = x } in let b = a.value in b end let end let\nend\
+| function\nend unit\n";
+    allTitles(src)
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n";
-    if branchBindings() && separated() && declarations() && sequences()
-        && malformed() && comments()
+    if boundRecord() && branchBindings() && separated() && declarations()
+        && sequences() && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
