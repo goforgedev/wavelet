@@ -360,8 +360,9 @@ For the length clause in `extend`, the target is
 (n : Nat) → (xs : Vec Bool n) → (b : Bool) → Vec Bool (succ n)
 ```
 
-The witness is the elaborated function body. Vectors are represented in
-reverse order, so a right push becomes a left cons. Boolean branches
+The witness is the elaborated function body. Accumulators are represented
+in reverse order, so a right push becomes a left cons. The two copy loops
+read the separate input slice in processing order. Boolean branches
 become dependent elimination. A local binding becomes an applied lambda
 whose argument type contains the argument's inferred index.
 
@@ -387,7 +388,7 @@ functions, without imports or extra type declarations. For a scalar
 read the receipt identifies the element result separately from a
 vector result. The two can share identical equality terms when the
 scalar is read back from a write. Their receipts cannot substitute
-for one another. For vector results use
+for one another. For straight-line vector results use
 `len(result) == expression` and optionally a second conjunct
 `get(result, index) == value`, in that order. Index expressions use
 parameter lengths, literals or addition of a literal. Individual
@@ -567,7 +568,12 @@ in both directions for all seven views. It covers Boolean, vector
 and scalar results. It rejects false declarations and checks that
 independently valid changes invalidate old receipts. In particular,
 replacing `i != j` with `i < j` proves a new scalar read claim with
-a narrower domain.
+a narrower domain. The view gate also presents both recursive copies
+as `Lexer.trim` with the same vector alias and element type. Each
+function independently certifies. A receipt for one must fail against
+the other in both directions. A third version attempts to read the
+element at `depth`, which may be one past the end, and must fail to
+certify in every view.
 The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls on vector results and eight on scalar reads
 for bounds, empty guards, index identity, unrelated vectors, unsupported

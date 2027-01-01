@@ -19,6 +19,13 @@ import BooleanProofViews (
 export
     main
 
+struct VectorCase
+{
+    owner: Text,
+    name: Text,
+    alias: Text
+}
+
 fn split(b: Bytes, i: Int) -> Int
 {
     if i >= byte_len(b) || byte_at(b, i) == 0
@@ -31,52 +38,63 @@ fn split(b: Bytes, i: Int) -> Int
     }
 }
 
-fn vector(r: Receipt, b: Bytes, v: Text, f: Int) -> Bool needs { State }
+fn vectorCase(tag: Int) -> VectorCase
 {
-    recheckVector(r, b, v, "Payload", "replace", "Items", f)
-}
-
-fn flag(r: Receipt, b: Bytes, v: Text, f: Int) -> Bool needs { State }
-{
-    recheckBoolean(r, b, v, "CheckedFlag", "pick", f)
+    if tag == 67
+    {
+        VectorCase("Lexer", "trim", "Levels")
+    }
+    else
+    {
+        if tag == 82
+        {
+            VectorCase("ReadOther", "after", "Items")
+        }
+        else
+        {
+            VectorCase("Payload", "replace", "Items")
+        }
+    }
 }
 
 fn issue(data: Bytes, view: Text, tag: Int) -> Receipt needs { State }
 {
+    let target = vectorCase(tag);
     if tag == 66
     {
         certifyBoolean(data, view, "CheckedFlag", "pick")
     }
     else
     {
-        if tag == 82
-        {
-            certifyVector(data, view, "ReadOther", "after", "Items")
-        }
-        else
-        {
-            certifyVector(data, view, "Payload", "replace", "Items")
-        }
+        certifyVector(
+            data,
+            view,
+            VectorCase_owner(target),
+            VectorCase_name(target),
+            VectorCase_alias(target)
+        )
     }
 }
 
 fn accept(r: Receipt, data: Bytes, view: Text, tag: Int, f: Int) -> Bool needs {
     State }
 {
+    let target = vectorCase(tag);
     if tag == 66
     {
-        flag(r, data, view, f)
+        recheckBoolean(r, data, view, "CheckedFlag", "pick", f)
     }
     else
     {
-        if tag == 82
-        {
-            recheckVector(r, data, view, "ReadOther", "after", "Items", f)
-        }
-        else
-        {
-            vector(r, data, view, f)
-        }
+        recheckVector(
+            r,
+            data,
+            view,
+            VectorCase_owner(target),
+            VectorCase_name(target),
+            VectorCase_alias(target),
+            f
+        )
     }
 }
 
@@ -125,7 +143,7 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
     }
 }
 
-// Byte tag (B Boolean, V vector, R scalar read), view name, NUL,
+// Byte tag (B Boolean, V vector, R scalar, C copy), view name, NUL,
 // rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
@@ -135,7 +153,10 @@ fn main() -> Int needs { State, Streams }
     let k = split(b, 1);
     let end = split(b, k + 1);
     if k >= byte_len(b) || end >= byte_len(b)
-        || (byte_at(b, 0) != 66 && byte_at(b, 0) != 82 && byte_at(b, 0) != 86)
+        || (
+        byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
+            && byte_at(b, 0) != 86
+    )
     {
         0
     }
