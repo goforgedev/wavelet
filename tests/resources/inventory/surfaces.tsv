@@ -54,6 +54,8 @@ foreign	ambient	clr:
 foreign	ambient	exec:
 foreign	ambient	jvm:
 foreign	ambient	native:
+go:html	value	GoHTML.EscapeString	(Text) -> Text
+go:html	value	GoHTML.UnescapeString	(Text) -> Text
 go:math/bits	value	GoBits.LeadingZeros16	(Int) -> Int
 go:math/bits	value	GoBits.LeadingZeros32	(Int) -> Int
 go:math/bits	value	GoBits.LeadingZeros64	(Int) -> Int
@@ -81,21 +83,34 @@ go:math/bits	value	GoBits.TrailingZeros16	(Int) -> Int
 go:math/bits	value	GoBits.TrailingZeros32	(Int) -> Int
 go:math/bits	value	GoBits.TrailingZeros64	(Int) -> Int
 go:math/bits	value	GoBits.TrailingZeros8	(Int) -> Int
+go:net/url	value	GoURL.PathEscape	(Text) -> Text
+go:net/url	value	GoURL.QueryEscape	(Text) -> Text
 go:path	value	GoPath.Base	(Text) -> Text
 go:path	value	GoPath.Clean	(Text) -> Text
 go:path	value	GoPath.Dir	(Text) -> Text
 go:path	value	GoPath.Ext	(Text) -> Text
 go:path	value	GoPath.IsAbs	(Text) -> Bool
+go:regexp	value	GoRegexp.QuoteMeta	(Text) -> Text
+go:strconv	value	GoStrconv.CanBackquote	(Text) -> Bool
+go:strconv	value	GoStrconv.FormatBool	(Bool) -> Text
+go:strconv	value	GoStrconv.Quote	(Text) -> Text
+go:strconv	value	GoStrconv.QuoteRune	(Char) -> Text
+go:strconv	value	GoStrconv.QuoteRuneToASCII	(Char) -> Text
+go:strconv	value	GoStrconv.QuoteRuneToGraphic	(Char) -> Text
+go:strconv	value	GoStrconv.QuoteToASCII	(Text) -> Text
+go:strconv	value	GoStrconv.QuoteToGraphic	(Text) -> Text
 go:strings	value	GoStrings.Clone	(Text) -> Text
 go:strings	value	GoStrings.Compare	(Text,Text) -> Int
 go:strings	value	GoStrings.Contains	(Text,Text) -> Bool
 go:strings	value	GoStrings.ContainsAny	(Text,Text) -> Bool
+go:strings	value	GoStrings.ContainsRune	(Text,Char) -> Bool
 go:strings	value	GoStrings.Count	(Text,Text) -> Int
 go:strings	value	GoStrings.EqualFold	(Text,Text) -> Bool
 go:strings	value	GoStrings.HasPrefix	(Text,Text) -> Bool
 go:strings	value	GoStrings.HasSuffix	(Text,Text) -> Bool
 go:strings	value	GoStrings.Index	(Text,Text) -> Int
 go:strings	value	GoStrings.IndexAny	(Text,Text) -> Int
+go:strings	value	GoStrings.IndexRune	(Text,Char) -> Int
 go:strings	value	GoStrings.LastIndex	(Text,Text) -> Int
 go:strings	value	GoStrings.LastIndexAny	(Text,Text) -> Int
 go:strings	value	GoStrings.ReplaceAll	(Text,Text,Text) -> Text
@@ -108,7 +123,26 @@ go:strings	value	GoStrings.TrimPrefix	(Text,Text) -> Text
 go:strings	value	GoStrings.TrimRight	(Text,Text) -> Text
 go:strings	value	GoStrings.TrimSpace	(Text) -> Text
 go:strings	value	GoStrings.TrimSuffix	(Text,Text) -> Text
+go:unicode	value	GoUnicode.IsControl	(Char) -> Bool
+go:unicode	value	GoUnicode.IsDigit	(Char) -> Bool
+go:unicode	value	GoUnicode.IsGraphic	(Char) -> Bool
+go:unicode	value	GoUnicode.IsLetter	(Char) -> Bool
+go:unicode	value	GoUnicode.IsLower	(Char) -> Bool
+go:unicode	value	GoUnicode.IsMark	(Char) -> Bool
+go:unicode	value	GoUnicode.IsNumber	(Char) -> Bool
+go:unicode	value	GoUnicode.IsPrint	(Char) -> Bool
+go:unicode	value	GoUnicode.IsPunct	(Char) -> Bool
+go:unicode	value	GoUnicode.IsSpace	(Char) -> Bool
+go:unicode	value	GoUnicode.IsSymbol	(Char) -> Bool
+go:unicode	value	GoUnicode.IsTitle	(Char) -> Bool
+go:unicode	value	GoUnicode.IsUpper	(Char) -> Bool
+go:unicode	value	GoUnicode.SimpleFold	(Char) -> Char
+go:unicode	value	GoUnicode.ToLower	(Char) -> Char
+go:unicode	value	GoUnicode.ToTitle	(Char) -> Char
+go:unicode	value	GoUnicode.ToUpper	(Char) -> Char
+go:unicode/utf8	value	GoUTF8.FullRuneInString	(Text) -> Bool
 go:unicode/utf8	value	GoUTF8.RuneCountInString	(Text) -> Int
+go:unicode/utf8	value	GoUTF8.RuneLen	(Char) -> Int
 go:unicode/utf8	value	GoUTF8.ValidString	(Text) -> Bool
 grant-policy	field	directories
 grant-policy	field	maxTransfer
@@ -241,6 +275,8 @@ wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.moveEndpoint	(Text) -> Bool
 wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.sendEndpoint	(Text,Int) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.hasQuery	(Text,Text) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.queryValue	(Text,Text) -> Text
+wavelet-node/host.mjs	request-HTTP	HttpHost.rawPath	() -> Text
+wavelet-node/host.mjs	request-HTTP	HttpHost.replyAllow	(Text) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.replyStatus	(Int) -> Bool
 wavelet-node/host.mjs	request-SQL	SqlHost.cell	(Int,Int,Int) -> Text
 wavelet-node/host.mjs	request-SQL	SqlHost.releaseRows	(Int) -> Bool
