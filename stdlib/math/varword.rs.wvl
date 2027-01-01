@@ -1,0 +1,188 @@
+module VarintWord
+
+export
+    zigZag,
+    unzigZag,
+    unsignedWidth,
+    signedWidth,
+    unsignedByte,
+    signedByte,
+    addGroup
+
+fn minimum() -> Int
+{
+    -9223372036854775807 - 1
+}
+
+fn quarter() -> Int
+{
+    4611686018427387904
+}
+
+// Shift once without overflowing. Negative inputs are encoded as odd
+// unsigned words. This is Go's signed varint, distinct from signed LEB.
+fn zigZag(x: Int) -> Int
+{
+    let a = if x < 0
+    {
+        -1 - x
+    }
+    else
+    {
+        x
+    };
+    let even = if a >= quarter()
+    {
+        minimum() + (a - quarter()) * 2
+    }
+    else
+    {
+        a * 2
+    };
+    if x < 0
+    {
+        even + 1
+    }
+    else
+    {
+        even
+    }
+}
+
+fn unzigZag(word: Int) -> Int
+{
+    let half = if word < 0
+    {
+        quarter() + (word - minimum()) / 2
+    }
+    else
+    {
+        word / 2
+    };
+    if word % 2 == 0
+    {
+        half
+    }
+    else
+    {
+        -1 - half
+    }
+}
+
+fn shift(word: Int) -> Int
+{
+    if word < 0
+    {
+        72057594037927936 + (word - minimum()) / 128
+    }
+    else
+    {
+        word / 128
+    }
+}
+
+fn unsignedWidth(word: Int) -> Int
+{
+    if word >= 0 && word < 128
+    {
+        1
+    }
+    else
+    {
+        1 + unsignedWidth(shift(word))
+    }
+}
+
+fn signedWidth(value: Int) -> Int
+{
+    unsignedWidth(zigZag(value))
+}
+
+fn chunk(word: Int, i: Int) -> Int
+{
+    let low = if word < 0
+    {
+        word - minimum()
+    }
+    else
+    {
+        word
+    };
+    if i > 0
+    {
+        chunk(shift(word), i - 1)
+    }
+    else
+    {
+        if word < 0 || word >= 128
+        {
+            128 + low % 128
+        }
+        else
+        {
+            word
+        }
+    }
+}
+
+fn unsignedByte(word: Int, i: Int) -> Int
+    requires
+    {
+        i >= 0 && i < unsignedWidth(word)
+    }
+{
+    chunk(word, i)
+}
+
+fn signedByte(value: Int, i: Int) -> Int
+{
+    unsignedByte(zigZag(value), i)
+}
+
+fn power(i: Int) -> Int
+{
+    if i == 0
+    {
+        1
+    }
+    else
+    {
+        power(i - 1) * 128
+    }
+}
+
+// Append a seven-bit payload after exactly i groups, low part first.
+// The tenth group may set only the sign bit of the signed carrier.
+fn addGroup(prior: Int, i: Int, payload: Int) -> Int
+    requires
+    {
+        prior >= 0 && i >= 0 && i <= 9 && payload >= 0
+    }
+    requires
+    {
+        if i == 9
+        {
+            payload < 2
+        }
+        else
+        {
+            prior < power(i) && payload < 128
+        }
+    }
+{
+    if i == 9
+    {
+        if payload == 0
+        {
+            prior
+        }
+        else
+        {
+            minimum() + prior
+        }
+    }
+    else
+    {
+        prior + payload * power(i)
+    }
+}

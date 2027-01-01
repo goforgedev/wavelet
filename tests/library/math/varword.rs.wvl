@@ -1,0 +1,52 @@
+module GroupChecks
+
+import VarintWord (
+    zigZag,
+    unzigZag,
+    unsignedWidth,
+    signedWidth,
+    unsignedByte,
+    signedByte,
+    addGroup
+)
+
+export
+    main,
+    tooWide,
+    tooFar,
+    overlap
+
+fn tooWide() -> Int
+{
+    addGroup(0, 9, 2)
+}
+
+fn tooFar() -> Int
+{
+    signedByte(-64, 1)
+}
+
+fn overlap() -> Int
+{
+    addGroup(128, 1, 0)
+}
+
+fn main() -> Int
+{
+    let lo = -9223372036854775807 - 1;
+    let hi = 9223372036854775807;
+    if zigZag(lo) == -1 && zigZag(hi) == -2 && unzigZag(-1) == lo
+        && unzigZag(-2) == hi && signedWidth(lo) == 10 && signedWidth(-64) == 1
+        && signedWidth(-65) == 2 && unsignedWidth(hi) == 9
+        && unsignedWidth(-1) == 10 && unsignedByte(-1, 9) == 1
+        && unsignedByte(lo, 8) == 128 && signedByte(64, 0) == 128
+        && signedByte(-65, 0) == 129 && addGroup(hi, 9, 1) == -1
+        && addGroup(0, 9, 1) == lo
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

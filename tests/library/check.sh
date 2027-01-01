@@ -82,7 +82,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == RangeCursor ]]; then targets=js; fi
-    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == IntRange ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
@@ -171,6 +171,17 @@ verify math cursor RangeCursor 's/Cursor_offset(c) + 1/Cursor_offset(c) + 0/' \
 for entry in exhausted zero; do
     if "$wvl" run --target js --entry "CursorChecks.$entry" \
         stdlib/math/{range,cursor}.rs.wvl "$d/math/cursor.rs.wvl" \
+        >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
+verify math varword VarintWord 's/even + 1/even + 0/' \
+    'Signed encodings interleave negative and positive values'
+for entry in tooWide tooFar overlap; do
+    if "$wvl" run --target js --entry "GroupChecks.$entry" \
+        stdlib/math/varword.rs.wvl "$d/math/varword.rs.wvl" \
         >"$work/failed" 2>&1; then
         echo "Unexpected success for $entry" >&2
         exit 1

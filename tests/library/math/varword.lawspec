@@ -1,0 +1,48 @@
+unit library.varword
+
+size of type Int32 -> Int32
+octet of type Int32 -> Int32 -> Int32
+restored of type Int32 -> Int32 -> Bool
+framed of type Int32 -> Int32 -> Bool
+inverse of type Int32 -> Int32 -> Bool
+
+law "|Signed encodings interleave negative and positive values| is
+  definition:
+    octet 0 0 = 0 and octet -1 0 = 1 and octet 1 0 = 2 and octet -64 0 = 127 and
+      octet 64 0 = 128 and octet -65 0 = 129 and octet -65 1 = 1
+  end definition
+end law
+
+law "|The first signed width transition is asymmetric| is
+  definition:
+    for all (n of type Int32) =>
+      (size n = 1) = (n >= -64 and n <= 63)
+    end for all
+  end definition
+end law
+
+law "|ZigZag is invertible for all word patterns| is
+  definition:
+    for all (a of type Int32) (b of type Int32) =>
+      inverse a b
+    end for all
+  end definition
+end law
+
+law "|Only the last octet clears its continuation flag| is
+  definition:
+    for all (a of type Int32) (b of type Int32) =>
+      framed a b
+    end for all
+  end definition
+end law
+
+law "|Reassembling all low groups reconstructs the word| is
+  definition:
+    for all (a of type Int32) (b of type Int32) =>
+      restored a b
+    end for all
+  end definition
+end law
+
+end unit

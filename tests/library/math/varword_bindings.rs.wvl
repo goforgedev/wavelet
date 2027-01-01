@@ -1,0 +1,83 @@
+module Bindings
+
+import VarintWord (
+    zigZag,
+    unzigZag,
+    unsignedWidth,
+    signedWidth,
+    unsignedByte,
+    signedByte,
+    addGroup
+)
+
+export
+    bind_size,
+    bind_octet,
+    bind_restored,
+    bind_framed,
+    bind_inverse
+
+fn bind_size(n: Int) -> Int
+{
+    signedWidth(n)
+}
+
+fn bind_octet(n: Int, i: Int) -> Int
+{
+    signedByte(n, i)
+}
+
+fn word(a: Int, b: Int) -> Int
+{
+    a * 4294967296 + if b < 0
+    {
+        b + 4294967296
+    }
+    else
+    {
+        b
+    }
+}
+
+fn bind_inverse(a: Int, b: Int) -> Bool
+{
+    let n = word(a, b);
+    unzigZag(zigZag(n)) == n && zigZag(unzigZag(n)) == n
+}
+
+fn flags(n: Int, i: Int, width: Int) -> Bool
+{
+    let b = unsignedByte(n, i);
+    if i + 1 == width
+    {
+        b < 128 && (b > 0 || width == 1) && (width < 10 || b == 1)
+    }
+    else
+    {
+        b >= 128 && b <= 255 && flags(n, i + 1, width)
+    }
+}
+
+fn bind_framed(a: Int, b: Int) -> Bool
+{
+    let n = word(a, b);
+    flags(n, 0, unsignedWidth(n)) && flags(zigZag(n), 0, signedWidth(n))
+}
+
+fn assemble(n: Int, i: Int, width: Int, prior: Int) -> Int
+{
+    if i == width
+    {
+        prior
+    }
+    else
+    {
+        assemble(n, i + 1, width, addGroup(prior, i, unsignedByte(n, i) % 128))
+    }
+}
+
+fn bind_restored(a: Int, b: Int) -> Bool
+{
+    let n = word(a, b);
+    assemble(n, 0, unsignedWidth(n), 0) == n
+}

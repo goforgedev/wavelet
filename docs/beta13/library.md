@@ -24,8 +24,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link twelve public package paths to
-19 of the 21 modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link thirteen public package paths to
+20 of the 22 modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -90,6 +90,7 @@ in this suite only.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
 | RotateLeft, Reverse, ReverseBytes | [Go word permutations](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L337-L656) | Rotation distances are signed modulo the width. ReverseBytes has 16, 32 and 64-bit forms. |
 | [WordArithmetic](../../stdlib/math/words.rs.wvl) Sum, Carry, Diff, Borrow | [Go Add and Sub](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L749-L808) | Separate 32 and 64-bit results. Carry and borrow inputs must be zero or one. |
@@ -111,6 +112,20 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Variable-length integers
+
+`VarintWord` exposes the encoded width and individual octets on all
+nine scalar targets. A signed Int carries the full 64-bit pattern for
+unsigned inputs. `unsignedWidth(-1)` returns 10. `unsignedByte(-1, 9)`
+returns 1. Signed values use Go's ZigZag convention, so `signedByte(-1, 0)`
+returns 1. WebAssembly's signed LEB128 uses another representation.
+
+For input, `addGroup(prior, i, payload)` adds seven payload bits at
+group index `i`. The prior low groups must fit in 7 × i bits. A tenth
+group can carry only 0 or 1. Invalid payloads, indices and overlapping
+prior values fail contracts. The Go oracle checks each step by terminating
+successive prefixes and decoding each with binary.Uvarint.
 
 ### Fixed-width words
 
@@ -445,7 +460,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 21 modules have 117 laws and 372,478 direct comparisons altogether.
+The 22 modules have 122 laws and 383,310 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -467,8 +482,8 @@ The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
-executables currently lack Text. IntRange, PortableBits and WordArithmetic
-also run on Wasm.
+executables currently lack Text. IntRange, PortableBits, VarintWord and
+WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -496,13 +511,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 21 | 117 |
-| TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
-| Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
+| JS | 22 | 122 |
+| TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
+| Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include IntRange and both word modules on every target.
+Target counts include IntRange and three word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -518,6 +533,7 @@ Target counts include IntRange and both word modules on every target.
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |

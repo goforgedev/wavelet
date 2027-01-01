@@ -1,5 +1,6 @@
 package	modules	scope
 encoding/base64	Base64	Standard and URL alphabets, raw and padded, strict and relaxed trailing bits
+encoding/binary	VarintWord	Unsigned and ZigZag varint octets and widths
 encoding/csv	Csv	Strict CSV and TSV records, cursor byte offsets and field positions, width checks and both line endings
 encoding/hex	EscapedText	UTF-8 text to hex and back
 io/fs	SlashPath	ValidPath for slash paths
