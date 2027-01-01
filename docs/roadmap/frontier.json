@@ -1048,13 +1048,13 @@
   {
     "group": "Atlas",
     "key": "contracts",
-    "title": "Contracts · 127 open",
+    "title": "Contracts · 126 open",
     "needs": [
       "types"
     ],
     "note": "Check wire schemas, refusal cases and generated client vocabulary.",
     "done": false,
-    "evidence": "Atlas d7639d86a compares the generated summary decoder, rendered generator failures and typed edge counts against pinned implementations. The full schema still depends on types."
+    "evidence": "Atlas d7639d86a compares the generated summary decoder, rendered generator failures and typed edge counts against pinned implementations. The full schema still depends on types. Private Atlas 458e91ea5 completed wire/time.rs with 512 exact Rust DateClaim encodings and generated F# round trips, supplied year and node labels, schema checks, 12 original laws and three mutation controls."
   },
   {
     "group": "Atlas",
@@ -1534,7 +1534,7 @@
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check.",
+    "evidence": "inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check. WorkerData.read requires TaskData. Direct and indirect calls, the primitive, callbacks and 17 refusal controls run under tests/resources/effects/check.sh. Arbitrary foreign code remains trusted.",
     "stage": 0,
     "start": [
       "tests/resources/inventory/check.sh",
@@ -1542,7 +1542,8 @@
       "tests/resources/packed/check.sh",
       "tests/resources/page/check.sh",
       "tests/resources/gpu/boundary.sh",
-      "tests/resources/gpu/check.sh"
+      "tests/resources/gpu/check.sh",
+      "tests/resources/effects/check.sh"
     ]
   },
   {
@@ -3624,10 +3625,11 @@
     ],
     "note": "Separate target, account and named environment. Support preview, direct deployment of the reviewed plan, isolated locked state, import, idempotent repeat, drift, partial failure recovery, rollback and scoped teardown. Refuse unexpected replacements and unapproved cost or deletion.",
     "done": false,
-    "evidence": "Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open.",
+    "evidence": "Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open. Reviewed local creation and additive changes now preserve pending orders, refuse stale plans and replacements, and roll back an injected failure between topology and receipt.",
     "start": [
       "tests/cloud/providers.sh",
-      "tests/cloud/state.py"
+      "tests/cloud/state.py",
+      "tests/cloud/review.py"
     ],
     "release": "1.0"
   },
@@ -3731,13 +3733,14 @@
     ],
     "note": "Implement principal schemes, unification with occurs check, let generalization, fresh instantiation, recursive groups and independent inference across module boundaries. Test polymorphic reuse, ambiguous constraints, value restriction for effects, ownership and annotations at dependent boundaries.",
     "done": false,
-    "evidence": "Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md.",
+    "evidence": "Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md. Runtime choices between matching pure scalar families now generalize at a local binding. Seven views, nine targets, one compiled mutation, evaluation order and 18 refusal checks passed.",
     "start": [
       "tests/targets/scalars.sh",
       "tests/targets/constrained.sh",
       "tests/inference/check.sh",
       "tests/inference/principal.sh",
-      "tests/inference/imports.sh"
+      "tests/inference/imports.sh",
+      "tests/inference/conditional.sh"
     ],
     "release": "1.0"
   },

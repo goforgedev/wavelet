@@ -38,7 +38,8 @@ if flag { n } else { 0 }
 ```
 
 [Local generalization](../compiler/driver/deduce.rs.wvl) is restricted to
-bare names of pure scalar families used in saturated direct calls.
+pure scalar families used in saturated direct calls. The binding can be
+a bare function name or a conditional selecting two such names.
 A second alias can refer to the first. This works in both explicitly typed
 and inferred function bodies. In an inferred body, aliases are local to
 one activation of the type checker. A recursive alias reuses the active
@@ -48,6 +49,39 @@ computation, a captured value or a linear owner into multiple calls.
 Partial applications, escaped family names and effectful family aliases
 require explicit specialization. The alias pass conservatively declines
 functions containing contracts, pattern matching or conflicting binders.
+
+## Choosing a function at runtime
+
+A local binding can select between two pure scalar families with the
+same type scheme. In this [example](../tests/inference/conditional),
+`first` has an explicit signature and `last` has an inferred one.
+The two calls to `select` independently instantiate its type.
+
+```rust
+fn route(flag: _, x: _, y: _) -> _
+{
+    let select = if flag { first } else { last };
+    let taken = select(true, false);
+    let value = select(x, y);
+    if taken == flag { value } else { x }
+}
+```
+
+The compiler checks both functions against the same arrow at each call
+in an inferred body. Specialization compares fixed input and result
+positions and varies each scalar parameter independently. Each parameter
+must occur in an input. The conditional supports one or two type
+parameters in matching positions. Different parameter names are fine.
+
+The compiler keeps the Boolean test at the original binding, even when
+the selected function is unused. Each saturated call evaluates one branch
+and its arguments. In an explicitly effectful caller the test can itself
+perform effects. [The trace](../tests/inference/order.rs.wvl) checks that
+the test runs once and both arguments run left to right once. The result
+of this transformation cannot escape as a function or be used as a
+Boolean. A conservative syntax budget of 8,192 nodes per transformation
+bounds expansion of nested calls. The compiler declines specialization
+if that budget is exhausted.
 
 ## Scope and evidence
 
@@ -78,6 +112,7 @@ Run these tests at the repository root with the
 bash tests/inference/check.sh /path/to/wvl
 bash tests/inference/principal.sh /path/to/wvl
 bash tests/inference/imports.sh /path/to/wvl
+bash tests/inference/conditional.sh /path/to/wvl
 ```
 
 The [provider](../tests/inference/principal/ops.rs.wvl) is checked alone

@@ -28,7 +28,7 @@ export
 
 // Only select a candidate. The regular resolver, type checker, effect
 // checker and ownership pass see the complete specialized application.
-// No argument is copied into a different evaluation context.
+// Conditional calls evaluate their arguments on the selected path only.
 type Functions = Map<Text,
     Node>
 type Locals = Map<Text,
@@ -747,11 +747,12 @@ fn replaceLet(n: Node, k: Text, base: Text) -> Node
     }
 }
 
-fn references(n: Node, k: Text, base: Text, i: Int, out: Children) -> Node
+fn references(n: Node, k: Text, base: Text, other: Text, i: Int, out: Children)
+    -> Node
 {
     if i == shape(n)
     {
-        with_Node_children(replaceLet(n, k, base), out)
+        conditionalCall(with_Node_children(n, out), k, base, other)
     }
     else
     {
@@ -759,16 +760,18 @@ fn references(n: Node, k: Text, base: Text, i: Int, out: Children) -> Node
             n,
             k,
             base,
+            other,
             i + 1,
             Children_push(
                 out,
-                references(child(n, i), k, base, 0, Children_empty())
+                references(child(n, i), k, base, other, 0, Children_empty())
             )
         )
     }
 }
 
-fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text) -> Node
+fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text, other: Text)
+    -> Node
 {
     if i == shape(n)
     {
@@ -781,10 +784,11 @@ fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text) -> Node
             i + 1,
             Children_push(
                 out,
-                references(child(n, i), k, base, 0, Children_empty())
+                references(child(n, i), k, base, other, 0, Children_empty())
             ),
             k,
-            base
+            base,
+            other
         )
     }
 }
@@ -796,6 +800,214 @@ fn eligible(fs: Functions, ambient: Table, n: Node, i: Int, k: Text, base: Text)
     width > 0 && k != "result" && !Table_has(ambient, text_concat("v:", k))
         && !Table_has(ambient, text_concat("v:", base))
         && freeIn(n, k, base, i, 0) && safeUse(n, k, width, 0)
+}
+
+// The direct-call scheme of a pure conditional is the common arrow of
+// its two arms. Compare the full Int instance and each independent Bool
+// substitution. This distinguishes a fixed field from either quantified
+// variable, including the result. Reject phantom variables at calls.
+fn sameArrow(a: Node, b: Node, width: Int, i: Int) -> Bool
+{
+    if i == width
+    {
+        result(a, 0) == result(b, 0)
+    }
+    else
+    {
+        !differs(child(a, i), child(b, i)) && sameArrow(a, b, width, i + 1)
+    }
+}
+
+fn sameInstance(fs: Functions, a: Text, b: Text, suffix: Text, width: Int) ->
+    Bool
+{
+    let l = Functions_get(fs, specialize(a, suffix));
+    let r = Functions_get(fs, specialize(b, suffix));
+    checkedWidth(l) == width && checkedWidth(r) == width
+        && sameArrow(l, r, width, 0)
+}
+
+// Each quantified variable must be inferable from an input.
+// A phantom or output-only axis cannot be instantiated at a use.
+fn inputVaries(a: Node, b: Node, i: Int) -> Bool
+{
+    i < shape(a) && Node_tag(child(a, i)) == "field"
+        && (differs(child(a, i), child(b, i)) || inputVaries(a, b, i + 1))
+}
+
+fn axis(fs: Functions, name: Text, x: Text, y: Text) -> Bool
+{
+    inputVaries(
+        Functions_get(fs, specialize(name, x)),
+        Functions_get(fs, specialize(name, y)),
+        0
+    )
+}
+
+fn sameScheme(fs: Functions, a: Text, b: Text) -> Bool
+{
+    let width = schemeWidth(fs, a);
+    let single = Functions_has(fs, specialize(a, "Int"));
+    if width == 0 || schemeWidth(fs, b) != width
+        || single != Functions_has(fs, specialize(b, "Int"))
+    {
+        false
+    }
+    else
+    {
+        if single
+        {
+            sameInstance(fs, a, b, "Int", width)
+                && sameInstance(fs, a, b, "Bool", width)
+                && axis(fs, a, "Int", "Bool")
+        }
+        else
+        {
+            sameInstance(fs, a, b, "Int@Int", width)
+                && sameInstance(fs, a, b, "Bool@Int", width)
+                && sameInstance(fs, a, b, "Int@Bool", width)
+                && axis(fs, a, "Int@Int", "Int@Bool")
+                && axis(fs, a, "Int@Int", "Bool@Int")
+        }
+    }
+}
+
+// Require saturated uses only. Charge both copies of an argument tree
+// before constructing it, to bound growth for nested applications.
+fn allowance(n: Node, k: Text, remaining: Int) -> Int
+{
+    if remaining <= 0 || (Node_tag(n) == "var" && Node_value(n) == k)
+    {
+        -1
+    }
+    else
+    {
+        if Node_tag(n) == "call" && Node_value(n) == k
+        {
+            spend(n, k, 0, spend(n, k, 0, remaining - 4))
+        }
+        else
+        {
+            spend(n, k, 0, remaining - 1)
+        }
+    }
+}
+
+fn spend(n: Node, k: Text, i: Int, remaining: Int) -> Int
+{
+    if remaining < 0 || i == shape(n)
+    {
+        remaining
+    }
+    else
+    {
+        spend(n, k, i + 1, allowance(child(n, i), k, remaining))
+    }
+}
+
+fn selectNode(at: Node, cond: Node, a: Node, b: Node) -> Node
+{
+    let first = Children_push(Children_empty(), cond);
+    Node(
+        "if",
+        "",
+        Node_line(at),
+        Node_column(at),
+        Children_push(Children_push(first, a), b)
+    )
+}
+
+fn conditionalCall(n: Node, k: Text, a: Text, b: Text) -> Node
+{
+    if b == ""
+    {
+        replaceLet(n, k, a)
+    }
+    else
+    {
+        if Node_tag(n) == "call" && Node_value(n) == k
+        {
+            selectNode(
+                n,
+                Node("var", k, Node_line(n), Node_column(n), Children_empty()),
+                with_Node_value(n, a),
+                with_Node_value(n, b)
+            )
+        }
+        else
+        {
+            n
+        }
+    }
+}
+
+// Keep a Boolean at the original binding. A guard still runs once when
+// there are zero calls, and both arm bodies stay under normal checking.
+fn guard(part: Node, rhs: Node) -> Node
+{
+    let yes = Node(
+        "literal",
+        "true",
+        Node_line(rhs),
+        Node_column(rhs),
+        Children_empty()
+    );
+    let tested = selectNode(
+        rhs,
+        child(rhs, 0),
+        yes,
+        with_Node_value(yes, "false")
+    );
+    with_Node_children(part, Children_push(Children_empty(), tested))
+}
+
+fn conditionalLet(
+    fs: Functions,
+    ambient: Table,
+    n: Node,
+    i: Int,
+    out: Children,
+    part: Node,
+    rhs: Node
+) -> Node
+{
+    let k = Node_value(part);
+    let a = Node_value(child(rhs, 1));
+    let b = Node_value(child(rhs, 2));
+    if Node_tag(child(rhs, 1)) == "var" && Node_tag(child(rhs, 2)) == "var"
+        && eligible(fs, ambient, n, i, k, a)
+        && eligible(fs, ambient, n, i, k, b) && sameScheme(fs, a, b)
+        && allowance(n, k, 8192) > 0
+    {
+        guardedTail(
+            fs,
+            ambient,
+            n,
+            i + 1,
+            Children_push(out, guard(part, rhs)),
+            k,
+            a,
+            b
+        )
+    }
+    else
+    {
+        schemes(fs, ambient, n, i + 1, Children_push(out, part))
+    }
+}
+
+fn guardedTail(
+    fs: Functions,
+    ambient: Table,
+    n: Node,
+    i: Int,
+    out: Children,
+    k: Text,
+    a: Text,
+    b: Text
+) -> Node
+{
+    schemes(fs, ambient, rewriteTail(n, i, out, k, a, b), i, out)
 }
 
 fn schemes(fs: Functions, ambient: Table, n: Node, i: Int, out: Children) ->
@@ -828,14 +1040,22 @@ fn schemePart(
         schemes(
             fs,
             ambient,
-            rewriteTail(n, i + 1, out, k, Node_value(child(part, 0))),
+            rewriteTail(n, i + 1, out, k, Node_value(child(part, 0)), ""),
             i,
             out
         )
     }
     else
     {
-        schemes(fs, ambient, n, i + 1, Children_push(out, part))
+        if Node_tag(part) == "let" && shape(part) == 1
+            && Node_tag(child(part, 0)) == "if" && shape(child(part, 0)) == 3
+        {
+            conditionalLet(fs, ambient, n, i, out, part, child(part, 0))
+        }
+        else
+        {
+            schemes(fs, ambient, n, i + 1, Children_push(out, part))
+        }
     }
 }
 

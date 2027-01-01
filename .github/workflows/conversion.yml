@@ -51,6 +51,8 @@ jobs:
           python3 -B tests/cloud/bindings.py "$RUNNER_TEMP/wvl"
           python3 -B tests/cloud/phases.py "$RUNNER_TEMP/wvl"
           python3 -B tests/cloud/state.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/cloud/review.py "$RUNNER_TEMP/wvl"
+          bash tests/resources/effects/check.sh "$RUNNER_TEMP/wvl"
           bash tests/pi/check.sh "$RUNNER_TEMP/wvl"
       - name: Check page teardown and exclusive WebGL ownership in Chrome
         run: |

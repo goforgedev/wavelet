@@ -1,0 +1,34 @@
+module Selectors
+
+export
+    first,
+    last,
+    outer,
+    inner
+
+fn first<T>(left: T, right: T) -> T
+{
+    left
+}
+
+fn last(left: _, right: _) -> _
+{
+    if true
+    {
+        right
+    }
+    else
+    {
+        left
+    }
+}
+
+fn outer<A, B>(left: A, extra: B, right: A) -> A
+{
+    left
+}
+
+fn inner<X, Y>(left: X, extra: Y, right: X) -> X
+{
+    right
+}

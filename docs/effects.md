@@ -88,8 +88,11 @@ and waiting slots and a successful result from surviving capacity.
 
 The JS grant profile provides arena operations. The web worker uses the
 separate [WorkerData](../stdlib/node/worker_data.rs.wvl) foreign module.
-Omitting it fails compilation. Its raw read signature declares no effect,
-so the supervisor is responsible for authorization. The worker check
-does not confer host isolation on arbitrary foreign code. Active abort
+The foreign declaration, primitive and direct and indirect callers require
+`TaskData`. Partial application carries this effect in the callback type.
+[Regression tests](../tests/resources/effects/check.sh) reject missing
+effects, altered signatures and aliases of the worker provider. The supervisor
+checks each grant independently. The worker check does not confer host
+isolation on arbitrary foreign code. Active abort
 is a supervisor operation and does not run a user continuation after
 thread termination.

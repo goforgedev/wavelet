@@ -66,20 +66,23 @@ const groups = {
 for (const name of readdirSync(library, {recursive: true})) {
   if (!name.endsWith('.wvl')) continue
   const s = file(resolve(library, name))
-  const decls = [...s.matchAll(/^\s*foreign\s+(\w+)\s+"([^"]+)"\s*\{([^}]*)\}/gm)]
+  const decls = [...s.matchAll(/^\s*foreign\s+(\w+)\s+"([^"]+)"\s*\{((?:[^{}]|\{[^{}]*\})*)\}/gm)]
   if (decls.length !== [...s.matchAll(/^\s*foreign\b/gm)].length)
     throw Error('Unclassified foreign syntax in ' + name)
   for (const [, mod, provider, body] of decls) {
     const group = groups[provider === 'wavelet-node/host.mjs' ? mod : provider]
     if (!group) throw Error('Unclassified foreign provider ' + provider)
-    const items = [...body.matchAll(/\bfn\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+)/g)]
+    const items = [...body.matchAll(/\bfn\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+)(?:\s+needs\s*\{\s*(\w+)\s*\})?/g)]
     if (!items.length || items.length !== [...body.matchAll(/\bfn\b/g)].length)
       throw Error('Unclassified signatures in ' + mod)
-    for (const [, member, args, ret] of items) {
+    if (items.filter(item => item[4]).length !== [...body.matchAll(/\bneeds\b/g)].length)
+      throw Error('Unclassified foreign effects in ' + mod)
+    for (const [, member, args, ret, effect] of items) {
       const identity = mod + '.' + member
       if (declarations.has(identity)) throw Error('Duplicate foreign member ' + identity)
       declarations.add(identity)
-      add(provider, group, identity, '(' + args.replace(/\s/g, '') + ') -> ' + ret)
+      add(provider, group, identity, '(' + args.replace(/\s/g, '') + ') -> ' + ret
+        + (effect ? ' needs { ' + effect + ' }' : ''))
     }
   }
 }

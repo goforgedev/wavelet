@@ -1,0 +1,77 @@
+module Client
+
+import Selectors (
+    first,
+    last,
+    outer,
+    inner
+)
+
+export
+    main,
+    opposite
+
+fn route(flag: _, x: _, y: _) -> _
+{
+    let select = if flag
+    {
+        first
+    }
+    else
+    {
+        last
+    };
+    let taken = select(true, false);
+    let value = select(x, y);
+    if taken == flag
+    {
+        value
+    }
+    else
+    {
+        x
+    }
+}
+
+fn answer(flag: Bool) -> Int
+{
+    let choose = if flag
+    {
+        first
+    }
+    else
+    {
+        last
+    };
+    let pick = if flag
+    {
+        outer
+    }
+    else
+    {
+        inner
+    };
+    let a = choose(19, 23);
+    let b = pick(false, 12, true);
+    let c = pick(12, '!', 14);
+    let d = choose('x', 'y');
+    if b == !flag && d == route(flag, 'x', 'y') && c == route(flag, 12, 14)
+        && route(flag, "yes", "no") == choose("yes", "no")
+    {
+        a
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    answer(true) + answer(false)
+}
+
+fn opposite() -> Int
+{
+    answer(false) - answer(true)
+}

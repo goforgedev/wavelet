@@ -7,7 +7,7 @@ import WorkerData (
 export
     run
 
-fn run(name: Text) -> Text
+fn run(name: Text) -> Text needs { TaskData }
 {
     text_concat("reply:", read(name, "(unavailable)"))
 }

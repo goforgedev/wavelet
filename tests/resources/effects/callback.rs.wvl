@@ -1,0 +1,20 @@
+module RequestCallback
+
+import WorkerData (
+    read
+)
+
+export
+    run
+
+type Lookup = fn(Text) -> Text needs TaskData
+
+fn invokeLookup(f: Lookup) -> Text needs { TaskData }
+{
+    invoke(f, "missing")
+}
+
+fn run(name: Text) -> Text needs { TaskData }
+{
+    invokeLookup(bind(read, name))
+}

@@ -1,6 +1,6 @@
 // Serialized storage boundary for one local broker. The per-subscription
 // workers mirror committed rows, in sequence order, over ordered IPC.
-module.exports = function localStore(directory, topology) {
+module.exports = function localStore(directory, topology, reviewed) {
   const {DatabaseSync} = require('node:sqlite')
   const {createHash} = require('node:crypto')
   const path = require('node:path')
@@ -8,6 +8,8 @@ module.exports = function localStore(directory, topology) {
   const topologyKey = JSON.stringify([topology.stack,
     Object.keys(topology.topics).sort(),Object.entries(topology.links).sort()])
   const fresh = !fs.existsSync(directory)
+  if(reviewed && fresh!==(reviewed.before===null))
+    throw Error('queue state changed after review')
   if(fresh) {
     fs.mkdirSync(directory,{mode:0o700})
     fs.closeSync(fs.openSync(filename,'wx',0o600))
@@ -44,7 +46,7 @@ module.exports = function localStore(directory, topology) {
       }
       const rows=db.prepare('SELECT * FROM stack LIMIT 2').all()
       if(rows.length!==1 || rows[0].schema_version!==1 ||
-         rows[0].topology!==topologyKey)throw Error('queue state topology mismatch')
+         rows[0].topology!==(reviewed && !fresh?reviewed.before:topologyKey))throw Error('queue state topology mismatch')
       for(const {name,n} of db.prepare(
         'SELECT name,count(*) n FROM pending GROUP BY name').all())
         if(!Object.hasOwn(topology.links,name)||n>64)
@@ -57,6 +59,26 @@ module.exports = function localStore(directory, topology) {
     const log=db.prepare('INSERT INTO sent (topic,request,digest) VALUES (?,?,?)')
     const trim=db.prepare('DELETE FROM sent WHERE seq <= (SELECT seq FROM sent ORDER BY seq DESC LIMIT 1 OFFSET 4096)')
     return {
+      // Hold the exclusive connection across worker startup. Preserve
+      // the prior topology if worker launch, bind or grant creation fails.
+      activate() {
+        if(!reviewed)return
+        atomic(()=>{
+          if(reviewed.replay) {
+            const prior=db.prepare('SELECT body FROM reviewed_plan WHERE id=1')
+            if(prior.get()?.body!==reviewed.raw)
+              throw Error('plan receipt changed after review')
+            return
+          }
+          if(!fresh && reviewed.before!==topologyKey) {
+            const update=db.prepare('UPDATE stack SET topology=? WHERE topology=?')
+            if(update.run(topologyKey,reviewed.before).changes!==1)
+              throw Error('queue state changed after review')
+          }
+          db.exec('CREATE TABLE IF NOT EXISTS reviewed_plan (id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT')
+          db.prepare('INSERT OR REPLACE INTO reviewed_plan VALUES (1,?)').run(reviewed.raw)
+        })
+      },
       restore: name => load.all(name).map(row=>Buffer.from(row.body)),
       remove(name) {
         if(take.run(name).changes!==1)throw Error('subscription state mismatch')

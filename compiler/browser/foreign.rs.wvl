@@ -22,7 +22,8 @@ import GrammarSource (
 )
 import BrowserProfile (
     Profile,
-    register
+    register,
+    registerTaskRead
 )
 import TypeData (
     Args,
@@ -138,7 +139,8 @@ fn syntax() -> Definition
 | ([a-zA-Z0-9_@./:] | '-')* } ";
     let signature_line =
         "rule binding { 'fn' \\s+ <name> \\s* '(' \\s* (<scalar> (\\s* ',' \\s*\
-| <scalar>)*)? \\s* ')' \\s* '->' \\s* <scalar> } ";
+| <scalar>)*)? \\s* ')' \\s* '->' \\s* <scalar> (\\s+ 'needs' \\s* '{' \\s*\
+| <task> \\s* '}')? } token task { 'TaskData' } ";
     let types =
         "token scalar { 'Int' | 'Bool' | 'Char' | 'Float64' | 'F64Buffer' |\
 | 'U8Buffer' | 'Text' | 'Bytes' } }";
@@ -187,9 +189,26 @@ fn parameter(a: Params, key: Text, t: Text, site: Location) -> Params
     )
 }
 
+fn taskRead(p: Parse, n: Int) -> Bool
+{
+    piece(p, n, count(p, n) - 1) == "TaskData"
+}
+
+fn returnIndex(p: Parse, n: Int) -> Int
+{
+    if taskRead(p, n)
+    {
+        count(p, n) - 2
+    }
+    else
+    {
+        count(p, n) - 1
+    }
+}
+
 fn params(p: Parse, n: Int, i: Int, a: Params, site: Location) -> Params
 {
-    if i + 1 == count(p, n)
+    if i == returnIndex(p, n)
     {
         a
     }
@@ -207,7 +226,7 @@ fn params(p: Parse, n: Int, i: Int, a: Params, site: Location) -> Params
 
 fn signature(p: Parse, n: Int, i: Int, types: Names) -> Names
 {
-    if i + 1 == count(p, n)
+    if i == returnIndex(p, n)
     {
         types
     }
@@ -224,7 +243,8 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
         Bindings_len(UnitSource_bindings(s))
     );
     let k = piece(p, n, 0);
-    let t = piece(p, n, count(p, n) - 1);
+    let t = piece(p, n, returnIndex(p, n));
+    let task = taskRead(p, n);
     let args = params(
         p,
         n,
@@ -233,19 +253,34 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
         site
     );
     let host = join("external_", id, cat("_", k));
-    let profile = register(
-        UnitSource_profile(s),
-        host,
-        Params_types(args),
-        qualified(t)
-    );
+    let profile = if task
+    {
+        registerTaskRead(
+            UnitSource_profile(s),
+            host,
+            Params_types(args),
+            qualified(t)
+        )
+    }
+    else
+    {
+        register(UnitSource_profile(s), host, Params_types(args), qualified(t))
+    };
     let sig = Children_push(
         Params_fields(args),
         located(site, "result", t, empty())
     );
+    let header = if task
+    {
+        Children_push(sig, located(site, "effect", "TaskData", empty()))
+    }
+    else
+    {
+        sig
+    };
     let call = located(site, "call", host, Params_variables(args));
     let body = located(site, "body", "", one(call));
-    let decl = located(site, "fn", k, Children_push(sig, body));
+    let decl = located(site, "fn", k, Children_push(header, body));
     let names = Children_push(
         UnitSource_exports(s),
         located(site, "name", k, empty())
@@ -443,9 +478,107 @@ fn checkedPackage(
         }
         else
         {
-            checkProvider(lower(s, p, root(p), id, sites), pkg, path, sites)
+            if validTask(p, root(p), pkg)
+            {
+                checkProvider(lower(s, p, root(p), id, sites), pkg, path, sites)
+            }
+            else
+            {
+                with_Linked_problem(
+                    s,
+                    here(
+                        path,
+                        1,
+                        1,
+                        "invalid WorkerData binding: expected read(Text, Text)\
+| -> Text needs { TaskData }"
+                    )
+                )
+            }
         }
     }
+}
+
+// Require the declared effect for this reserved provider, even when an
+// import is unused. The module name alone cannot select another package.
+fn validTask(p: Parse, n: Int, pkg: Text) -> Bool
+{
+    let worker = pkg == "wavelet-node/worker-data.mjs";
+    let namedTask = piece(p, n, 0) == "WorkerData";
+    if worker || namedTask
+    {
+        worker && namedTask && count(p, n) == 3
+            && taskSignature(p, child(p, n, 2))
+    }
+    else
+    {
+        noTask(p, n, 2) && !workerAlias(pkg)
+    }
+}
+
+// A resolver can collapse empty and dot segments or fold ASCII case.
+// Reserve spellings that contain the worker package and end in its
+// entry point. Arbitrary third-party code still requires a trusted host.
+fn workerAlias(pkg: Text) -> Bool
+{
+    let entry = "/worker-data.mjs";
+    let start = text_len(pkg) - text_len(entry);
+    start >= 0 && matchesPath(pkg, start, entry, 0) && workerNamespace(pkg, 0)
+}
+
+fn workerNamespace(pkg: Text, i: Int) -> Bool
+{
+    if i >= text_len(pkg)
+    {
+        false
+    }
+    else
+    {
+        if (i == 0 || text_at(pkg, i - 1) == '/')
+            && matchesPath(pkg, i, "wavelet-node/", 0)
+        {
+            true
+        }
+        else
+        {
+            workerNamespace(pkg, i + 1)
+        }
+    }
+}
+
+fn matchesPath(pkg: Text, i: Int, value: Text, j: Int) -> Bool
+{
+    j == text_len(value)
+        || (
+        i < text_len(pkg)
+            && pathChar(char_code(text_at(pkg, i))) == char_code(
+            text_at(value, j)
+        ) && matchesPath(pkg, i + 1, value, j + 1)
+    )
+}
+
+fn pathChar(n: Int) -> Int
+{
+    if n >= 65 && n <= 90
+    {
+        n + 32
+    }
+    else
+    {
+        n
+    }
+}
+
+fn taskSignature(p: Parse, n: Int) -> Bool
+{
+    count(p, n) == 5 && piece(p, n, 0) == "read" && piece(p, n, 1) == "Text"
+        && piece(p, n, 2) == "Text" && piece(p, n, 3) == "Text"
+        && taskRead(p, n)
+}
+
+fn noTask(p: Parse, n: Int, i: Int) -> Bool
+{
+    i == count(p, n) || (!taskRead(p, child(p, n, i)) && noTask(p, n, i + 1))
 }
 
 fn foreignFile(s: Linked, raw: Text, path: Text, id: Text, d: Definition) ->
@@ -748,7 +881,7 @@ fn wasmPackage(p: Parse, key: Text) -> Text
     }
     else
     {
-        if count(p, root(p)) != 3
+        if count(p, root(p)) != 3 || !noTask(p, root(p), 2)
         {
             "invalid package"
         }

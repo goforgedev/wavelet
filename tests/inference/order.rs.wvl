@@ -1,0 +1,52 @@
+module Order
+
+import Selectors (
+    first,
+    last
+)
+
+export
+    main
+
+fn onceGate(n: Int, flag: Bool) -> Bool needs { Console }
+{
+    let logged = print(n);
+    flag
+}
+
+fn mark(n: Int) -> Int needs { Console }
+{
+    let logged = print(n);
+    n
+}
+
+fn main() -> Int needs { Console }
+{
+    let unused = if onceGate(1, true)
+    {
+        first
+    }
+    else
+    {
+        last
+    };
+    let select = if onceGate(2, false)
+    {
+        first
+    }
+    else
+    {
+        last
+    };
+    let fixed = mark(3);
+    let a = select(mark(4), mark(5));
+    let b = select(true, false);
+    if !b && a == 5 && fixed == 3
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

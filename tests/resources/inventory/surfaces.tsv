@@ -286,7 +286,7 @@ wavelet-node/host.mjs	request-SQL	SqlHost.releaseRows	(Int) -> Bool
 wavelet-node/host.mjs	request-SQL	SqlHost.rowCount	(Int) -> Int
 wavelet-node/host.mjs	request-SQL	SqlHost.selectRows	(Text,Text,Text) -> Int
 wavelet-node/host.mjs	startup-files	FileHost.resource	(Text) -> Text
-wavelet-node/worker-data.mjs	task-snapshot	WorkerData.read	(Text,Text) -> Text
+wavelet-node/worker-data.mjs	task-snapshot	WorkerData.read	(Text,Text) -> Text needs { TaskData }
 wavelet:assets	fetch/cache	AssetHost.assetAttempts	(Text,Int) -> Int
 wavelet:assets	fetch/cache	AssetHost.assetBytes	(Text,Int) -> Bytes
 wavelet:assets	fetch/cache	AssetHost.assetCached	(Text,Int) -> Bool

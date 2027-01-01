@@ -28,8 +28,8 @@ production graph, 19 gates remain open. Atlas has separate exit criteria.
 | hardware | External dependency | Run on physical x86-64 Linux with provenance. Emulation covers development only. |
 | host | Bootstrap and command checks passed | The Node transport retains process and filesystem authority. Legacy command coverage and V4 replay remain incomplete. |
 | idrisQuantities | [1,800 Idris comparisons](../quantities.md) passed on three variants | General erased source binders, dependent patterns and totality checks remain open. |
-| infraLifecycle | Local locks, retries and transaction rollback passed | Add reviewed remote plans, state import, drift detection, recovery and scoped teardown. |
-| ioCoverage | Surface inventory and failure checks passed | Close raw host and foreign effects including worker reads. Inventory alone cannot establish isolation. |
+| infraLifecycle | [Reviewed local additions](../infrastructure.md#review-a-local-change), locks, retries and rollback passed | Add reviewed remote plans, state import, drift detection, recovery and scoped teardown. |
+| ioCoverage | Surface inventory and failure checks passed | Worker reads now require TaskData. Remaining raw host effects still need enforcement. Inventory alone cannot establish isolation. |
 | lambdaCore | Checked | [Pure reduction and ownership](../lambda.md) covered nine targets. General closure execution was checked on JS and web. |
 | law | [Single-constructor equality](../../tests/lawspec/singleton/check.sh) passed | Finish standalone runtime and reporting parity. |
 | law-tools | Reference formats and worker plan comparisons passed | Complete the independent adapter and diagnostic inventory. |
@@ -38,7 +38,7 @@ production graph, 19 gates remain open. Atlas has separate exit criteria.
 | phaseEffects | Checked | [Local messaging grants](../infrastructure.md) exercised expiry, rotation and isolation. Provider policy exports passed offline validation. |
 | piCore | Checked | [Bounded traces](../pi.md) covered 96 direct and 720 relayed schedules, handoff and cancellation. |
 | portableResources | Restart, idempotent retry and atomic queue delivery passed | Add independently deployable network, identity, storage, database, secret, schedule, function and service resources. |
-| principalTypes | [Scalar inference](../inference.md) passed cross-module tests | Generalize more pure let expressions and higher-order interfaces. |
+| principalTypes | [Scalar inference](../inference.md) passed cross-module tests | Matching function choices generalize. Other let expressions and higher-order interfaces remain open. |
 | rattleRefinement | Checked | [Scalar refinement replay](../refinements.md) compared nine lowerings and a Go foreign call with explicit unsupported-target refusals. |
 | referenceDisposition | [87 partial mappings](reference/library-coverage.tsv) | 7,782 entries outside this mapping still need review. |
 | types | Atlas corpus containers and type comparisons passed | 140 source rows remain open in the type workstream. |
@@ -48,7 +48,7 @@ production graph, 19 gates remain open. Atlas has separate exit criteria.
 
 | Task | Entry evidence | Required before acceptance |
 | --- | --- | --- |
-| contracts | Original naming laws, generator diagnostics and summary decoder | Complete types, remaining wire schemas and client vocabulary. |
+| contracts | Original naming laws, generator diagnostics, summary decoder and 512 exact Rust and F# date encodings | Complete types, remaining wire schemas and client vocabulary. |
 | geography | 416 interactive records and 44,388 polygon edges | Complete types, partition, hole, identifier and stop geometry checks. |
 | infraAws | OpenTofu export and validation | Complete lifecycle and resources, then qualify ECS and EC2. |
 | infraAzure | OpenTofu export and validation | Complete lifecycle and resources, then qualify AKS and workload identity. |
@@ -71,12 +71,17 @@ provisioned during this assessment.
 | graph | Mention adapters, SQLite round trips and 2,048 admission decisions | Complete contracts, ingestion and geography. Rebuild and compare the persisted graph. |
 | wire | Summary decoder, offline recovery and delayed assets | Complete contracts, stale-response, cache and scalar-offset checks. |
 
+The library table records the compiler at `f0c1f63`. Subsequent changes to
+worker effect declarations, conditional function selection and local plan
+application have independent regression suites. Consult the recorded
+compiler digest before using those measurements for another revision.
+
 ## Reproduce
 
 Run from a full checkout with a rebuilt compiler and an authorized Atlas
 checkout for the private checks. The Atlas changes are on
-`lane/codex/WAVELET` at `d7639d86a`, compared with `4a292bae7`. Its ledger
-records 36 implemented, 85 partial and 1,645 pending source paths. Admission
+`lane/codex/WAVELET` at `458e91ea5`, compared with `4a292bae7`. Its ledger
+records 37 implemented, 84 partial and 1,645 pending source paths. Admission
 tests used disposable inputs. They did not serve HTTP or query a live graph.
 
 ```sh

@@ -29,12 +29,12 @@ fn finish(ticket: Ticket, data: Text) -> Reply
     }
 }
 
-fn deliver(next: Continue, name: Text) -> Reply
+fn deliver(next: Continue, name: Text) -> Reply needs { TaskData }
 {
     invoke(next, read(name, "<unavailable>"))
 }
 
-fn run(name: Text) -> Text
+fn run(name: Text) -> Text needs { TaskData }
 {
     let next = bind(finish, linear(8));
     let outcome = deliver(next, name);

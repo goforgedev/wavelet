@@ -76,7 +76,8 @@ struct Search
     defs: Definitions,
     active: Terms,
     locals: Terms,
-    aliases: Keys
+    aliases: Keys,
+    choices: Definitions
 }
 
 struct Scheme
@@ -818,7 +819,8 @@ fn equations(n: Node, defs: Definitions, active: Terms, v: Inferred) -> Inferred
                 defs,
                 Terms_put(active, Node_value(n), t),
                 bindFields(n, t, 0, Terms_empty()),
-                Keys_empty()
+                Keys_empty(),
+                Definitions_empty()
             ),
             Inferred_state(v)
         )
@@ -854,7 +856,7 @@ fn constraints(n: Node, env: Search, s: Solver, i: Int) -> Inferred
     }
 }
 
-// Only a direct name can carry a scheme. This environment is local to
+// Aliases and conditionals use a scheme environment local to
 // the current frame. Recursive uses still see the monomorphic active type.
 // Actual rewriting and saturation checks stay with DeduceScalars.
 fn sourceName(env: Search, k: Text) -> Text
@@ -869,13 +871,72 @@ fn sourceName(env: Search, k: Text) -> Text
     }
 }
 
+// A fresh instance of each branch must satisfy the same function type.
+// Active recursive names retain their existing monomorphic assumptions.
+fn branchPair(rhs: Node, env: Search, s: Solver) -> Inferred
+{
+    let a = sourceName(env, Node_value(child(rhs, 1)));
+    let b = sourceName(env, Node_value(child(rhs, 2)));
+    let left = callee(a, env, s);
+    let right = callee(b, env, Inferred_state(left));
+    Inferred(
+        unify(Inferred_state(right), Inferred_term(left), Inferred_term(right)),
+        Inferred_term(left)
+    )
+}
+
+fn openChoice(n: Node, env: Search, s: Solver, i: Int, k: Text, rhs: Node) ->
+    Inferred
+{
+    let test = synth(child(rhs, 0), env, s);
+    let checked = unify(Inferred_state(test), Inferred_term(test),\
+| leaf("Bool"));
+    let merged = branchPair(rhs, env, checked);
+    if Solver_error(Inferred_state(merged)) != ""
+    {
+        merged
+    }
+    else
+    {
+        constraints(
+            n,
+            with_Search_choices(
+                env,
+                Definitions_put(Search_choices(env), k, rhs)
+            ),
+            Inferred_state(merged),
+            i + 1
+        )
+    }
+}
+
+fn namedArm(n: Node, env: Search) -> Bool
+{
+    let name = Node_value(n);
+    Node_tag(n) == "var" && !Terms_has(Search_locals(env), name)
+        && Definitions_has(Search_defs(env), sourceName(env, name))
+}
+
+fn selectedCall(name: Text, env: Search, s: Solver) -> Inferred
+{
+    if Definitions_has(Search_choices(env), name)
+    {
+        branchPair(Definitions_get(Search_choices(env), name), env, s)
+    }
+    else
+    {
+        callee(sourceName(env, name), env, s)
+    }
+}
+
 fn inferLet(n: Node, env: Search, s: Solver, i: Int, binding: Node, rhs: Node)
     -> Inferred
 {
     let k = Node_value(binding);
     let name = Node_value(rhs);
     let target = sourceName(env, name);
-    if Keys_has(Search_aliases(env), k) || Terms_has(Search_locals(env), k)
+    if Definitions_has(Search_choices(env), k)
+        || Keys_has(Search_aliases(env), k) || Terms_has(Search_locals(env), k)
     {
         refuse(s, "duplicate inference binding")
     }
@@ -888,7 +949,16 @@ fn inferLet(n: Node, env: Search, s: Solver, i: Int, binding: Node, rhs: Node)
         }
         else
         {
-            nextConstraint(n, env, i, synth(rhs, env, s))
+            if Node_tag(rhs) == "if" && shape(rhs) == 3
+                && namedArm(child(rhs, 1), env) && namedArm(child(rhs, 2), env)
+                && !Definitions_has(Search_defs(env), k)
+            {
+                openChoice(n, env, s, i, k, rhs)
+            }
+            else
+            {
+                nextConstraint(n, env, i, synth(rhs, env, s))
+            }
         }
     }
 }
@@ -996,7 +1066,7 @@ fn resultOf(n: Node, env: Search, s: Solver, args: Types) -> Inferred
     let k = Node_tag(n);
     if k == "call"
     {
-        applyType(args, callee(sourceName(env, Node_value(n)), env, s))
+        applyType(args, selectedCall(Node_value(n), env, s))
     }
     else
     {

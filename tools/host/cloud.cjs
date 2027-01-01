@@ -10,8 +10,9 @@ function inbox() {
   process.send({id:0})
 }
 
-async function serve(topology, port, worker, directory, ttl, state, openStore) {
-  const store=state?openStore(state,topology):null
+async function serve(topology, port, worker, directory, ttl, state, openStore, reviewed) {
+  const create=reviewed?.before===null
+  let store=state&&!create?openStore(state,topology,reviewed):null
   const {randomBytes,timingSafeEqual}=require('node:crypto')
   const path=require('node:path')
   const grants=new Map()
@@ -252,6 +253,10 @@ async function serve(topology, port, worker, directory, ttl, state, openStore) {
     if (stopped) return 1
     const url='http://127.0.0.1:'+broker.address().port
     describe(url)
+    // A reviewed creation starts empty. Avoid creating any state until
+    // worker launch, port binding and grant creation have all succeeded.
+    if(create)store=openStore(state,topology,reviewed)
+    if(store)store.activate()
     console.log(JSON.stringify({url,
       ...topology, workers:Object.fromEntries([...workers].map(([k,w])=>[k,w.child.pid]))}))
     return 0
@@ -262,9 +267,9 @@ async function serve(topology, port, worker, directory, ttl, state, openStore) {
   }
 }
 
-async function up(args, entry, templates, serve, worker, openStore) {
+async function up(args, entry, templates, serve, worker, openStore, review) {
   const path=require('node:path'), os=require('node:os')
-  const usage='wvl up --local [DIR] [--port PORT] [--state DIR] [--grants NEW_DIR [--grant-ttl SECONDS]] [--check]\n'+
+  const usage='wvl up --local [DIR] [--port PORT] [--state DIR [--plan NEW_FILE | --apply FILE]] [--grants NEW_DIR [--grant-ttl SECONDS]] [--check]\n'+
     'wvl up --env local|aws|gcp|azure [DIR] [--check | --emit DIR]\n'+
     'Cloud environments export OpenTofu JSON only. No cloud apply.'
   if (args.length===1 && ['--help','-h'].includes(args[0])) {
@@ -272,12 +277,14 @@ async function up(args, entry, templates, serve, worker, openStore) {
     return 0
   }
   const fail=()=>{throw Error(usage)}
-  let env, dir, dest, port, grants, ttl, state, check=false
+  let env, dir, dest, port, grants, ttl, state, preview, apply, check=false
   const take=()=>{if(!args[0]||args[0].startsWith('-'))fail();return args.shift()}
   while(args.length) {
     const a=args.shift()
     if (a==='--env' && !env) env=take()
     else if (a==='--local' && !env) env='local'
+    else if (a==='--plan' && !preview) preview=path.resolve(take())
+    else if (a==='--apply' && !apply) apply=path.resolve(take())
     else if (a==='--state' && !state) state=path.resolve(take())
     else if (a==='--grant-ttl' && !ttl) ttl=take()
     else if (a==='--grants' && !grants) grants=path.resolve(take())
@@ -288,6 +295,7 @@ async function up(args, entry, templates, serve, worker, openStore) {
     else fail()
   }
   if (!env || !(env==='local'||Object.hasOwn(templates,env))) fail()
+  if ((preview||apply)&&(!state||(preview&&apply))) fail()
   if (state&&(env!=='local'||check||state===grants)) fail()
   if (ttl && (!grants||!/^[1-9]\d{0,4}$/.test(ttl)||Number(ttl)>86400)) fail()
   if (grants && (env!=='local'||check)) fail()
@@ -301,7 +309,7 @@ async function up(args, entry, templates, serve, worker, openStore) {
   const source=path.join(root,found[0])
   if (!fs.lstatSync(source).isFile()) throw Error('expected regular infrastructure file')
   if (dest && fs.existsSync(dest)) throw Error('output already exists: '+dest)
-  if (!check && formatTransport(['--',source],false,true)!==0)
+  if (!check && !preview && formatTransport(['--',source],false,true)!==0)
     throw Error('infrastructure formatting failed')
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'wavelet-up-'))
   let lines
@@ -334,7 +342,15 @@ async function up(args, entry, templates, serve, worker, openStore) {
     if (!Object.keys(table).length || Object.keys(table).length>16) fail()
   const plan={stack,topics,links}
   if (check) {console.log(JSON.stringify({env,...plan}));return 0}
-  if (env==='local') return serve(plan,Number(port||0),worker,grants,Number(ttl||0),state,openStore)
+  if (env==='local') {
+    const reviewed=(preview||apply)?review(plan,state,preview,apply,
+      Number(port||0),grants,Number(ttl||0)):null
+    if(preview) {
+      console.log('Wrote local plan to '+preview+' (no resources deployed)')
+      return 0
+    }
+    return serve(plan,Number(port||0),worker,grants,Number(ttl||0),state,openStore,reviewed)
+  }
   const config={...templates[env],locals:plan}
   const out=path.resolve(dest)
   fs.mkdirSync(out,{mode:0o700})
@@ -350,6 +366,7 @@ module.exports=function install(host) {
   const fs=require('node:fs')
   const entry=fs.readFileSync(__dirname+'/cloud/entry.rs.wvl','utf8')
   const store=require("./cloud/state.cjs")
+  const review=require("./cloud/review.cjs")
   const templates=Object.fromEntries(['aws','gcp','azure'].map(env=>
     [env,require('./cloud/'+env+'.tf.json')]))
   const dispatch='function transport(args) {'
@@ -357,6 +374,6 @@ module.exports=function install(host) {
   if (host.split(dispatch).length!==2 || host.split(help).length!==2)
     throw Error('unexpected infrastructure host frame')
   return host.replace(dispatch,()=>dispatch+"\n  if(args[0]==='up')return ("+
-    up+")(args.slice(1),"+JSON.stringify(entry)+","+JSON.stringify(templates)+","+serve+","+inbox+","+store+");")
+    up+")(args.slice(1),"+JSON.stringify(entry)+","+JSON.stringify(templates)+","+serve+","+inbox+","+store+","+review+");")
     .replace(help,'  wvl up --local | --env ENV [DIR] [--check | --emit DIR]\\n'+help)
 }

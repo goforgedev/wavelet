@@ -84,6 +84,18 @@ The [task](../tests/resources/workers/read.rs.wvl) imports
 `read(name, fallback)`. The name only selects an entry in the task's map.
 The adapter never opens a path supplied by the task.
 
+Declare `needs { TaskData }` on every function that reads or calls a
+reader. A callback bound to a name has type
+`fn(Text) -> Text needs TaskData`. The web compiler checks the reserved
+`WorkerData` declaration for exactly one member,
+`fn read(Text, Text) -> Text needs { TaskData }`, in
+`wavelet-node/worker-data.mjs`. It rejects renamed, retyped or unannotated
+declarations and alternate spellings containing the package segment and
+ending in the worker entry name, including ASCII case variants.
+The effect records the ability to request data. The supervisor decides
+whether the caller can read each particular snapshot. Dependency resolution
+and other foreign code remain trusted.
+
 Build the host as above, then compile the example beside its own entry.
 
 ```sh

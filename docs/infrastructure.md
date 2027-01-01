@@ -142,13 +142,49 @@ SQLite database in the state directory. One transaction records all
 destinations and the optional request digest. Each worker receives its
 committed pending rows in order on startup. A read removes the oldest row
 before sending the response. Client disconnection can still lose that
-message. A second broker or a change to the saved topology fails startup.
+message. A second broker or an unreviewed change to the saved topology fails startup.
 State contains plaintext payloads. Protect the directory, keep it outside
 source control and use a separate new grant directory on restart.
 
 [The recovery test](../tests/cloud/state.py) interrupts the broker, tries
 20 concurrent retries and injects a failure on the second subscriber to
 check rollback. Run it with `python3 -B tests/cloud/state.py "$WVL"`.
+
+## Review a local change
+
+From `examples/cloud`, choose a new directory for each environment. The
+local environment identity is the state path. The following commands
+write a plan, show the proposed resources and start the broker.
+
+```sh
+work=$(mktemp -d)
+wvl up --local --state "$work/staging" --plan "$work/create.json"
+cat "$work/create.json"
+wvl up --local --state "$work/staging" --apply "$work/create.json"
+```
+
+Stop the broker before planning the next change. For example, add another
+subscription to `orders`. Keep existing names and their topic bindings.
+Use a new plan file and the same state path. Review the `before` and
+`after` fields. The plan also records the requested port (zero selects
+an ephemeral port), grant directory and lifetime. Repeat any such flags
+on apply. Applying the last successful plan again restarts the broker
+without duplicating deliveries. New subscriptions start empty. Existing
+queues and retry records survive the change.
+
+Preview compiles the topology from a copy and leaves the source and
+database untouched. Apply recomputes the topology, compares the plan
+and rechecks the prior state under the exclusive lock. It refuses
+deletions, redirections, stack renames and stale plans. It commits
+changes to an existing stack and the plan receipt together after worker,
+port and grant setup. An interrupted first creation may require a fresh
+preview. Keep the source, plan and state in trusted directories. This
+comparison detects drift. It does not authenticate the reviewer.
+
+The [lifecycle tests](../tests/cloud/review.py) include port conflicts,
+a forced failure between topology update and receipt, repeated startup
+and delivery across a change. The local CLI has no delete operation.
+The plan format is local only. Cloud targets still export OpenTofu.
 
 ## Export a cloud project
 
