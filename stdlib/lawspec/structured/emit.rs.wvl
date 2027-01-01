@@ -692,19 +692,25 @@ fn appendName(list: Text) -> Text
     cat("lawAppend_", list)
 }
 
-// Match the generated vector's actual Wavelet element type. Exact
-// numeric wrappers and compound payloads cannot use this proof rule.
-fn provableList(list: Text) -> Bool
+// Local enum and record values can be moved opaquely. A Data_ name
+// can also refer to a handle from Bindings. Leave that family on
+// the existing fallback when the model depends on handles.
+fn provableList(c: Cursor, list: Text) -> Bool
 {
     let element = native(entryType(list));
     prefix(list, "List_")
         && (
         element == "Text" || element == "Bool" || element == "Char"
-            || element == "Int" || element == "UInt"
+            || element == "Int" || element == "UInt" || prefix(element, "Pair_")
+            || prefix(element, "Either_") || prefix(element, "Maybe_")
+            || (
+            prefix(element, "Data_")
+                && !contains(Cursor_helpers(c), "handles", 0)
+        )
     )
 }
 
-fn clampedResult(list: Text, take: Bool) -> Text
+fn clampedResult(c: Cursor, list: Text, take: Bool) -> Text
 {
     let size = cat(list, "_len(xs)");
     let test = join("(if count < 0 {0} else {if count > ", size, " {");
@@ -717,7 +723,7 @@ fn clampedResult(list: Text, take: Bool) -> Text
     {
         join(size, " - ", position)
     };
-    if provableList(list)
+    if provableList(c, list)
     {
         join(
             list,
@@ -731,10 +737,10 @@ fn clampedResult(list: Text, take: Bool) -> Text
     }
 }
 
-fn copyResult(list: Text, bound: Text, sum: Text) -> Text
+fn copyResult(c: Cursor, list: Text, bound: Text, sum: Text) -> Text
 {
     let size = join(" proves {", list, "_len(result) == ");
-    if provableList(list)
+    if provableList(c, list)
     {
         join(list, bound, cat(size, sum))
     }
@@ -744,22 +750,22 @@ fn copyResult(list: Text, bound: Text, sum: Text) -> Text
     }
 }
 
-fn appendResult(list: Text) -> Text
+fn appendResult(c: Cursor, list: Text) -> Text
 {
     let len = cat(list, "_len");
     let bound = join(" requires {0 <= i && i <= ", len, "(ys)}");
     let sum = join(len, "(xs) + (", cat(len, "(ys) - i)}"));
-    copyResult(list, bound, sum)
+    copyResult(c, list, bound, sum)
 }
 
-fn sliceResult(list: Text) -> Text
+fn sliceResult(c: Cursor, list: Text) -> Text
 {
     let bound = join(
         " requires {(0 <= i && i <= stop) && stop <= ",
         list,
         "_len(xs)}"
     );
-    copyResult(list, bound, cat(list, "_len(out) + (stop - i)}"))
+    copyResult(c, list, bound, cat(list, "_len(out) + (stop - i)}"))
 }
 
 fn appendSupport(c: Cursor, list: Text) -> Cursor
@@ -770,7 +776,7 @@ fn appendSupport(c: Cursor, list: Text) -> Cursor
     let loop = call(key, cat(push, ",ys,i+1"));
     let body = join(join("if i==", list, "_len(ys) { xs } else { "), loop, "\
 | }");
-    support(c, key, generated(key, params, appendResult(list), body))
+    support(c, key, generated(key, params, appendResult(c, list), body))
 }
 
 fn concatSupport(c: Cursor, list: Text) -> Cursor

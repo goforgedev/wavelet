@@ -50,8 +50,13 @@ seven Wavelet source views.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup of a known element must have an index in the added
   suffix. An input read needs a guard establishing valid bounds.
-* The checker recognizes the three recursive copy loops below.
-  Unsupported operations fail even in dead branches. General arithmetic
+* The three recursive copy loops below and their checked clamp callers
+  also support a vector of a declared record or enum. The qualified
+  element name in the vector metadata must also have a layout from the
+  [record interface](../../compiler/interfaces/records.rs.wvl).
+  Every element moves unchanged. Other proofs over named payloads,
+  including arbitrary reads and updates, remain unsupported.
+* Unsupported operations fail even in dead branches. General arithmetic
   and arbitrary index expressions remain outside this fragment.
 
 A postcondition is checked when a function is compiled. The emitted
@@ -124,13 +129,24 @@ compiler. No special compiler path bypasses proof checking.
 ## Generated LawSpec lists
 
 [LawEmit.appendSupport](../../stdlib/lawspec/structured/emit.rs.wvl)
-emits checked append and bounded copy contracts for scalar elements. The choice
-uses the type of the generated vector after applying LawSpec's numeric
+emits checked append and bounded copy contracts. The choice uses the
+type of the generated vector after applying LawSpec's numeric
 representation. For example, both `List Int32` and `List UInt32` become
 vectors of Wavelet `Int`. The [projection fixture](../../tests/verify/projection.lawspec)
 also covers `List Bool` and the exact-width boundary. A `List UInt64`
 contains `Exact` records and keeps the ordinary unannotated helper, as
-do nested lists, records and other unsupported elements.
+do nested lists and other unsupported elements.
+
+The [application suite](../../tests/lawspec/units/applications.lawspec)
+uses `List Switch`, a vector of an enum. The [collection
+suite](../../tests/lawspec/units/collections.lawspec) uses
+`List (Pair UInt16 UInt64)`, a vector of a record. Copying that record
+does not inspect its `Exact` field. Both suites now generate checked
+append, copy, take and drop helpers. Maybe and Either also project
+to nominal declarations. The checker can use a layout exported by
+an adapter. Importing just the vector alias omits the layout and
+fails this rule. If the model depends on handles, the generator
+conservatively omits these contracts on direct `Data_` payloads.
 
 Both helpers remain private. Their callers and the public model exports
 keep their existing signatures. The generator builds from beta.12
@@ -493,8 +509,13 @@ Replaying a receipt for `Vec<Int>` against `Vec<Text>` fails even when
 both functions elaborate to the same abstract theorem.
 
 The replayable subset accepts one local vector alias, exports and
-functions, without imports or extra type declarations. For a scalar
-read the receipt identifies the element result separately from a
+functions, without imports. For copy proofs it also accepts one local
+payload declaration, either a nullary enum or a record of scalar
+fields. The replay checker rejects duplicate entries and collisions
+between constructors or accessors and checked functions or vector
+operations. The proof is parametric in the element type. No field
+contents or tags enter the claim. For a scalar read the receipt
+identifies the element result separately from a
 vector result. The two can share identical equality terms when the
 scalar is read back from a write. Their receipts cannot substitute
 for one another. For straight-line vector results use
@@ -739,6 +760,11 @@ changed clamps, wrong calls and unverified or incorrect helper bodies.
 The receipt test instantiates all three dependent branches, including
 empty inputs, both equalities and two outside distances. It checks
 normalized contents and rejects incorrect lengths in the kernel.
+It also replays the generated Switch callers and a version with a
+scalar-field record, rejects fabricated values and imported sources,
+and checks the compiler separately with both adapter declarations.
+The real nested pair is checked by the compiler and executed in both
+runtimes. Independent replay excludes its imported `Exact` type.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,

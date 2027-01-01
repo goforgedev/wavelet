@@ -15,6 +15,26 @@ for unit in clamp projection; do
     "$wvl" spec generate "tests/verify/$unit.lawspec" --target wavelet \
         -o "$tmp/$unit.rs.wvl"
 done
+numbers=$PWD/stdlib/lawspec/numbers.rs.wvl
+for unit in applications collections; do
+    "$wvl" spec generate "tests/lawspec/units/$unit.lawspec" --target wavelet \
+        -o "$tmp/$unit.rs.wvl"
+done
+# A handle is supplied by the binding author. Reuse the signed law
+# with an opaque Counter payload and check the unannotated fallback.
+{
+    echo 'unit verify.handles'
+    grep '^handle Counter$' tests/lawspec/units/counter.lawspec
+    sed -n '/^law /,/^end law/p' tests/verify/clamp.lawspec |
+        sed 's/List Text/List Counter/' | sed '/^end law/q'
+    echo 'end unit'
+} > "$tmp/handles.lawspec"
+"$wvl" spec generate "$tmp/handles.lawspec" --target wavelet -o "$tmp/handles.rs.wvl"
+grep -q '^fn lawCopy_List_Counter(' "$tmp/handles.rs.wvl"
+if grep -q 'proves' "$tmp/handles.rs.wvl"; then
+    echo 'Abstract handle assumed a concrete representation' >&2
+    exit 1
+fi
 cd "$tmp"
 # A 2 in each slot means that the kernel checked the actual helper
 # application and normalized a concrete instance. A 1 means rejection.
@@ -51,6 +71,90 @@ deny() {
     test ! -e bad.mjs
     grep -q 'proof fragment' log || { echo "$1"; cat log; exit 1; }
 }
+# Existing LawSpec consumers. The application uses a local enum, the
+# collections suite a local pair with a nested imported Exact value.
+# The checker never needs to compare any of the elements.
+for kind in Switch Pair_6_UInt16_UInt64; do
+    source=applications.rs.wvl
+    args=("$kind.rs.wvl")
+    if [[ $kind == Pair* ]]; then
+        source=collections.rs.wvl
+        args=("$numbers" "$kind.rs.wvl")
+    fi
+    {
+        echo 'module LawModel'
+        if [[ $kind == Pair* ]]; then echo 'import LawNumbers (Exact)'; fi
+        echo "export lawSlice_takeList_$kind,lawSlice_dropList_$kind"
+        if [[ $kind == Switch ]]; then
+            sed -n '/^enum Data_Switch$/,/^}/p' "$source"
+        else
+            sed -n "/^struct $kind$/,/^}/p" "$source"
+        fi
+        grep "^type List_$kind = " "$source"
+        for name in lawAppend_List lawCopy_List lawSlice_takeList lawSlice_dropList; do
+            sed -n "/^fn ${name}_$kind(/,/^}/p" "$source" > part
+            grep -q '^    proves' part || { echo "$name $kind unverified"; exit 1; }
+            cat part
+        done
+    } > "$kind.rs.wvl"
+    "$wvl" web LawModel "${args[@]}" -o "$kind.mjs"
+done
+kernel S Switch.rs.wvl 22
+# Use the very same local copy routine over a simple closed record.
+sed '/^enum Data_Switch$/,/^}/c\
+struct Data_Switch { ordinal: Int, on: Bool }
+' Switch.rs.wvl > record.rs.wvl
+"$wvl" web LawModel record.rs.wvl -o record.mjs
+kernel S record.rs.wvl 22
+# Same length but fabricated payload. Ordinary execution is well typed.
+sed '/^fn lawCopy_List_Switch(/,/^}/s/List_Switch_get(xs, i)/Tag_Off()/' \
+    Switch.rs.wvl > fabricate.rs.wvl
+sed '/^    proves$/,/^    }$/d' fabricate.rs.wvl > ordinary.rs.wvl
+"$wvl" web LawModel ordinary.rs.wvl -o ordinary.mjs
+deny fabricate.rs.wvl
+kernel S fabricate.rs.wvl 11
+# Require the real local payload, and reject constructor collisions.
+sed '/^enum Data_Switch$/,/^}/d' Switch.rs.wvl > absent.rs.wvl
+kernel S absent.rs.wvl 11
+for shadow in List_Switch_len lawCopy_List_Switch Tag_On; do
+    sed "s/Tag_Off/$shadow/" Switch.rs.wvl > conflict.rs.wvl
+    kernel S conflict.rs.wvl 11
+done
+# No general extension to arbitrary functions over enum vectors.
+sed '/^fn lawSlice_takeList_Switch(/,/^}/d' Switch.rs.wvl > direct.rs.wvl
+cat >>direct.rs.wvl <<'WVL'
+fn lawSlice_takeList_Switch(xs:List_Switch)->List_Switch
+    proves {List_Switch_len(result)==List_Switch_len(xs)} {xs}
+WVL
+deny direct.rs.wvl
+kernel S direct.rs.wvl 12
+# An adapter may export both declarations. Imported declarations are
+# checked by the compiler only. Single-source replay stays closed.
+{
+    echo 'module Payload'
+    echo 'export Data_Switch,List_Switch'
+    sed -n '/^enum Data_Switch$/,/^}/p' Switch.rs.wvl
+    grep '^type List_Switch = ' Switch.rs.wvl
+} > payload.rs.wvl
+sed '/^module LawModel/a\
+import Payload (Data_Switch,List_Switch)
+    /^type List_Switch = /d
+' absent.rs.wvl > remote.rs.wvl
+# Importing only the vector gives the ordinary calls their types, but
+# the proof rule cannot recover the element layout.
+sed 's/Payload (Data_Switch,List_Switch)/Payload (List_Switch)/' \
+    remote.rs.wvl > no-layout.rs.wvl
+grep -q '^import Payload (List_Switch)$' no-layout.rs.wvl
+"$wvl" web LawModel payload.rs.wvl remote.rs.wvl -o remote.mjs
+kernel S remote.rs.wvl 11
+sed '/^    proves$/,/^    }$/d' no-layout.rs.wvl > no-proof.rs.wvl
+"$wvl" web LawModel payload.rs.wvl no-proof.rs.wvl -o no-proof.mjs
+if "$wvl" web LawModel payload.rs.wvl no-layout.rs.wvl -o unsupported.mjs >log 2>&1; then
+    echo 'Missing element layout supplied a proof' >&2
+    exit 1
+fi
+grep -q 'proof fragment' log || { cat log; exit 1; }
+test ! -e unsupported.mjs
 reject() {
     sed "$3" Int32.rs.wvl > "$1.rs.wvl"
     deny "$1.rs.wvl"
@@ -130,4 +234,4 @@ for (const kind of ['Int32','UInt32','Bool','Text']) {
     }
 }
 JS
-echo 'Clamped callers and actual copy proofs checked across four projections'
+echo 'Clamped callers and actual copy proofs checked across scalar and local data projections'

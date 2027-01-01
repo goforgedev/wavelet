@@ -1970,7 +1970,21 @@ fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
         }
         else
         {
-            guardedResult(s, src, claim, n, i, classifyAll(s, src, guard, 0, 0))
+            if supported(Scope_payload(s))
+            {
+                guardedResult(
+                    s,
+                    src,
+                    claim,
+                    n,
+                    i,
+                    classifyAll(s, src, guard, 0, 0)
+                )
+            }
+            else
+            {
+                invalid()
+            }
         }
     }
     else
@@ -2057,8 +2071,9 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
     }
     else
     {
-        if k == "result" && x == Scope_alias(s) && i + 2 < count(n)
-            && Node_tag(arg(n, i + 1)) == "proves" && count(arg(n, i + 1)) == 1
+        if k == "result" && x == Scope_alias(s) && supported(Scope_payload(s))
+            && i + 2 < count(n) && Node_tag(arg(n, i + 1)) == "proves"
+            && count(arg(n, i + 1)) == 1
         {
             unguarded(s, n, i + 2, arg(arg(n, i + 1), 0))
         }
@@ -2095,7 +2110,7 @@ fn vectorType(n: Node) -> Bool
 {
     count(n) == 2 && Node_tag(arg(n, 0)) == "collection"
         && Node_value(arg(n, 0)) == "Vec" && Node_tag(arg(n, 1)) == "arg"
-        && supported(Node_value(arg(n, 1)))
+        && Node_value(arg(n, 1)) != ""
 }
 
 // Reading a replacement directly and returning an updated vector
@@ -2577,18 +2592,78 @@ fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
     }
 }
 
+// Independent replay works with a closed slice of the module. For
+// opaque payloads require a local declaration and check that no
+// constructor or field accessor shadows the vector API or any helper.
+// Payloads are never inspected, constructed or compared by the loop.
+fn distinctName(ns: Children, alias: Text, x: Text, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (
+        (
+            Node_tag(Children_get(ns, i)) != "fn"
+                || Node_value(Children_get(ns, i)) != x
+        ) && !generated(alias, x) && distinctName(ns, alias, x, i + 1)
+    )
+}
+
+fn plainEntry(ns: Children, alias: Text, parent: Node, child: Node) -> Bool
+{
+    let x = Node_value(child);
+    let key = text_concat(text_concat(Node_value(parent), "_"), x);
+    if Node_tag(parent) == "enum"
+    {
+        Node_tag(child) == "case" && count(child) == 0
+            && distinctName(ns, alias, x, 1)
+    }
+    else
+    {
+        Node_tag(child) == "field" && count(child) == 1
+            && supported(Node_value(arg(child, 0)))
+            && distinctName(ns, alias, key, 1)
+            && distinctName(ns, alias, text_concat("with_", key), 1)
+    }
+}
+
+fn separateEntry(n: Node, name: Text, i: Int) -> Bool
+{
+    i == count(n)
+        || (Node_value(arg(n, i)) != name && separateEntry(n, name, i + 1))
+}
+
+fn entries(ns: Children, alias: Text, data: Node, i: Int) -> Bool
+{
+    i == count(data)
+        || (
+        plainEntry(ns, alias, data, arg(data, i))
+            && separateEntry(data, Node_value(arg(data, i)), i + 1)
+            && entries(ns, alias, data, i + 1)
+    )
+}
+
+fn dataDeclaration(ns: Children, alias: Text, n: Node) -> Bool
+{
+    let k = Node_tag(n);
+    let x = Node_value(n);
+    (k == "enum" || k == "struct") && !supported(x) && x != alias
+        && count(n) > 0 && distinctName(ns, alias, x, 1)
+        && entries(ns, alias, n, 0)
+}
+
 fn seek(
     ns: Children,
     i: Int,
     name: Text,
     alias: Text,
     found: Text,
+    data: Text,
     selected: Int
 ) -> Derivation
 {
     if i == Children_len(ns)
     {
         if found != "" && selected > 0
+            && ((data == "" && supported(found)) || data == found)
         {
             moduleProof(ns, alias, found, Children_get(ns, selected))
         }
@@ -2599,7 +2674,7 @@ fn seek(
     }
     else
     {
-        visit(ns, i, name, alias, found, selected, Children_get(ns, i))
+        visit(ns, i, name, alias, found, data, selected, Children_get(ns, i))
     }
 }
 
@@ -2609,6 +2684,7 @@ fn visit(
     name: Text,
     alias: Text,
     found: Text,
+    data: Text,
     selected: Int,
     n: Node
 ) -> Derivation
@@ -2617,24 +2693,31 @@ fn visit(
     let k = Node_tag(n);
     if k == "type" && x == alias && vectorType(n) && found == ""
     {
-        seek(ns, i + 1, name, alias, Node_value(arg(n, 1)), selected)
+        seek(ns, i + 1, name, alias, Node_value(arg(n, 1)), data, selected)
     }
     else
     {
         if k == "fn" && x == name && selected == 0 && !generated(alias, x)
             && count(n) > 0
         {
-            seek(ns, i + 1, name, alias, found, i)
+            seek(ns, i + 1, name, alias, found, data, i)
         }
         else
         {
             if k == "export" || (k == "fn" && x != name && !generated(alias, x))
             {
-                seek(ns, i + 1, name, alias, found, selected)
+                seek(ns, i + 1, name, alias, found, data, selected)
             }
             else
             {
-                invalid()
+                if data == "" && dataDeclaration(ns, alias, n)
+                {
+                    seek(ns, i + 1, name, alias, found, x, selected)
+                }
+                else
+                {
+                    invalid()
+                }
             }
         }
     }
@@ -2647,7 +2730,7 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
         && Node_tag(Children_get(ns, 0)) == "module"
         && Node_value(Children_get(ns, 0)) == owner && !supported(alias)
     {
-        seek(ns, 1, name, alias, "", 0)
+        seek(ns, 1, name, alias, "", "", 0)
     }
     else
     {

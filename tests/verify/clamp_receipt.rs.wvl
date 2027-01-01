@@ -282,7 +282,14 @@ fn main() -> Int needs { State, Input }
             }
             else
             {
-                "List_Int32"
+                if tag == 83
+                {
+                    "List_Switch"
+                }
+                else
+                {
+                    "List_Int32"
+                }
             }
         }
     };

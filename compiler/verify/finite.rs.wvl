@@ -9,6 +9,7 @@ import TypeData (
     Ty,
     NamesByOp,
     Globals,
+    Layouts,
     Context
 )
 import TypeState (
@@ -2191,6 +2192,27 @@ fn clampProof(c: Context, v: Vector, n: Node, ns: Children) -> Bool
     )
 }
 
+// Only a real nominal declaration can supply the layout keyed by
+// the vector metadata's qualified element name. Generated LawSpec
+// adapters may export these declarations alongside their vectors.
+// Copy moves values opaquely. No reads, sets or equality claims.
+fn opaqueCopy(c: Context, base: Vector, n: Node, ns: Children, guard: Bool) ->
+    Bool
+{
+    let target = Vector_payload(base);
+    target != "" && !elementType(target) && !shadowed(c, Vector_name(base))
+        && Layouts_has(World_layouts(Context_world(c)), target) && (
+        if guard
+        {
+            loopProof(base, n)
+        }
+        else
+        {
+            clampProof(c, base, n, ns)
+        }
+    )
+}
+
 fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     let globals = World_globals(Context_world(c));
@@ -2237,7 +2259,8 @@ fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
     }
     else
     {
-        if guard && elementType(t) && !shadowed(c, k) && loopProof(base, n)
+        if (guard && elementType(t) && !shadowed(c, k) && loopProof(base, n))
+            || opaqueCopy(c, base, n, ns, guard)
         {
             c
         }

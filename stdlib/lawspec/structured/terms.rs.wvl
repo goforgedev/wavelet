@@ -4617,7 +4617,7 @@ fn sublist(op: Text, n: Term, xs: Term) -> Term
     let helper = generated(
         name,
         cat("count:Int,xs:", t),
-        clampedResult(t, op == "take"),
+        clampedResult(c, t, op == "take"),
         body
     );
     if prefix(t, "List_") || t == "Text"
@@ -4650,7 +4650,7 @@ fn copySupport(c: Cursor, t: Text) -> Cursor
     }
     else
     {
-        support(c, copy, generated(copy, args, sliceResult(t), body))
+        support(c, copy, generated(copy, args, sliceResult(c, t), body))
     }
 }
 
