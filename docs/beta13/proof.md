@@ -990,7 +990,24 @@ decision. Each has to pass before the change and fail with a kernel
 type error afterwards. Cases include admitting and excluding zero,
 a reversed comparison, compound conditions and shared guards.
 
-**Intermediate arithmetic.** For a nonnegative input let its distance
+**Intermediate arithmetic.** Each selected addition, subtraction and
+nonliteral negation has an exact signed result certificate. The
+kernel verifies the proposed result bit by bit from the low end.
+At a pair of equal input bits, the result bit equals the incoming
+carry and the next carry equals the common input bit. At unequal
+input bits the result bit flips the incoming carry and the carry
+itself continues. Subtraction complements the second operand and
+starts with a carry of one. At the sign bit the incoming and outgoing
+carry must match. This rejects signed overflow even if the proposed
+word is the correct wrapped result.
+
+The [test harness](../../tests/verify/partition.rs.wvl) changes a
+limb result from four to five in a scratch evaluator. Both results
+would pass the positive-range postcondition. The exact certificate
+must still reject the altered addition and subtraction.
+
+The internal shifts and additions used to validate a product have
+a separate overflow check. For a nonnegative input let its distance
 from zero be the input itself. For a negative input use `-1 - input`.
 An addition with like signs checks the first distance against the
 complement of the second distance. The comparison is strict for
@@ -1013,12 +1030,12 @@ term into the proof. Conversion still checks the complete claim.
 The trusted source translation still includes recognizing the affine
 fragment, extracting guard syntax, associating a syntax child with
 its proposition, deriving whole-interval facts from endpoints,
-computing limb values and translating those values into bits.
-The kernel checks the resulting concrete proposition. It does
-not independently prove the endpoint theorem
-or the backend's integer implementation. Unsupported declarations
-may use an existing proof fragment or fail. Exhausting replay fuel
-always fails.
+computing the shift-and-add intermediate values for products
+and translating numeric inputs and literals into bits. The kernel
+checks the resulting concrete proposition. The endpoint theorem and
+the backend's integer implementation remain outside the proof.
+Unsupported declarations may use an existing proof fragment or fail.
+Exhausting replay fuel always fails.
 
 ```sh
 wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
@@ -1033,8 +1050,10 @@ negative coefficients, intermediate overflow followed by algebraic
 cancellation, false claims at interior branch points, a moved guard
 and separate compiler and replay failures. The optional
 [Python oracle](../../tests/verify/arithmetic_oracle.py) compares 680
-signed operations with arbitrary-precision results. A fixed seed
-exercises both overflow boundaries and interior values. The default
+signed operations with arbitrary-precision results. Its 480 sums
+and differences exercise both the overflow check and the exact
+certificate. Its 200 products exercise the shift-and-add check.
+A fixed seed covers overflow boundaries and interior values. The default
 gate and production checker run without Python.
 
 ### UTF-8 continuation payloads

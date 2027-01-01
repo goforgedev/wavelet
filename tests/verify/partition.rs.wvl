@@ -17,6 +17,7 @@ import AffineEvidence (
     build,
     adjacent,
     addSafe,
+    exactSum,
     multiplySafe,
     fromWord
 )
@@ -91,6 +92,27 @@ fn sumChecks(lo: Int, hi: Int) -> Bool needs { State }
         && verdict(addSafe(half, half, false), false)
 }
 
+// The oracle checks the overflow-only rule used in multiplication
+// alongside the direct addition certificate. Even an exactly wrapped
+// result must fail when the mathematical operation overflows.
+fn sumCase(x: Int, y: Int, sub: Bool, offered: Int, ok: Bool) -> Bool needs {
+    State }
+{
+    verdict(addSafe(x, y, sub), ok) && verdict(exactSum(x, y, sub, offered), ok)
+}
+
+fn offeredSums(lo: Int, hi: Int) -> Bool needs { State }
+{
+    sumCase(hi, 1, false, lo, false) && sumCase(lo, 1, true, hi, false)
+        && sumCase(0, lo, true, lo, false) && sumCase(lo, -1, false, hi, false)
+        && sumCase(lo, 0, false, lo, true) && sumCase(lo, lo, true, 0, true)
+        && sumCase(-1, lo, true, hi, true) && sumCase(hi, lo, false, -1, true)
+        && sumCase(4294967295, 1, false, 4294967296, true)
+        && verdict(exactSum(4294967295, 1, false, 0), false)
+        && verdict(exactSum(-1, 1, false, lo), false)
+        && verdict(exactSum(0, 1, true, -2), false)
+}
+
 fn productCase(x: Int, k: Int, offered: Int, ok: Bool) -> Bool needs { State }
 {
     verdict(multiplySafe(fromWord(x), fromWord(k), fromWord(offered)), ok)
@@ -148,9 +170,25 @@ fn branches(ok: Bool) -> Bool needs { State }
     )
 }
 
+// A positive result alone would pass even when an intermediate
+// four has been altered to five. These guards do not compare with zero.
+fn alteredSum(ok: Bool) -> Bool needs { State }
+{
+    branch(
+        "module A\nfn f(x:Int)->Int requires{x>=3 && x<=5} proves{result>0}{x+1\
+|}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int)->Int requires{x>=5 && x<=6} proves{result>0}{x-1\
+|}",
+        ok
+    )
+}
+
 fn mutant() -> Int needs { State }
 {
-    if branches(false)
+    if branches(false) && alteredSum(false)
     {
         42
     }
@@ -173,7 +211,8 @@ fn main() -> Int needs { State }
     let c = Span(1, hi);
     let missed = Cells_push(Cells_push(Cells_empty(), a), Span(0, hi));
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
-    if branches(true) && sumChecks(lo, hi) && products(lo, hi)
+    if branches(true) && alteredSum(true) && sumChecks(lo, hi)
+        && offeredSums(lo, hi) && products(lo, hi)
         && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)

@@ -602,7 +602,7 @@ fn conjunction(a: Term, b: Term) -> Term
 
 fn column(x: Bool, y: Bool, equal: Bool, tail: Term) -> Term
 {
-    let sameBit = choose(bit(x), bit(y), bit(!y));
+    let sameBit = equalBit(x, y);
     choose(sameBit, tail, bit(!equal && y))
 }
 
@@ -789,6 +789,103 @@ fn multiplySafe(a: Num, b: Num, v: Num) -> Term
     }
 }
 
+// The low output bit follows carry when x and y match, otherwise
+// it flips. The next carry is their common bit or the old carry.
+fn equalBit(a: Bool, b: Bool) -> Term
+{
+    choose(bit(a), bit(b), bit(!b))
+}
+
+fn carryEqual(carry: Term, x: Bool) -> Term
+{
+    choose(carry, bit(x), bit(!x))
+}
+
+// Equal sign bits propagate their value to the carry out. Unlike
+// signs propagate the incoming carry unchanged. A signed result
+// requires matching input and output carries in the sign position.
+fn signBit(x: Bool, y: Bool, carry: Term, v: Bool) -> Term
+{
+    choose(
+        equalBit(x, y),
+        conjunction(carryEqual(carry, x), carryEqual(carry, v)),
+        carryEqual(carry, !v)
+    )
+}
+
+fn sumDigits(
+    i: Int,
+    a: Int,
+    b: Int,
+    r: Int,
+    carry: Term,
+    sx: Bool,
+    sy: Bool,
+    sv: Bool
+) -> Term
+{
+    let x = a % 2 == 1;
+    let y = b % 2 == 1;
+    let v = r % 2 == 1;
+    let same = equalBit(x, y);
+    if i == 63
+    {
+        signBit(sx, sy, carry, sv)
+    }
+    else
+    {
+        if x == y
+        {
+            choose(
+                same,
+                conjunction(
+                    carryEqual(carry, v),
+                    sumDigits(i + 1, a / 2, b / 2, r / 2, bit(x), sx, sy, sv)
+                ),
+                bit(false)
+            )
+        }
+        else
+        {
+            choose(
+                same,
+                bit(false),
+                conjunction(
+                    carryEqual(carry, !v),
+                    sumDigits(i + 1, a / 2, b / 2, r / 2, carry, sx, sy, sv)
+                )
+            )
+        }
+    }
+}
+
+fn lowBits(x: Int) -> Int
+{
+    if x < 0
+    {
+        9223372036854775807 - magnitude(x)
+    }
+    else
+    {
+        x
+    }
+}
+
+// Subtract with the complement of b and an initial carry.
+fn exactSum(a: Int, b: Int, sub: Bool, v: Int) -> Term
+{
+    let y = if sub
+    {
+        9223372036854775807 - lowBits(b)
+    }
+    else
+    {
+        lowBits(b)
+    };
+    let sy = (b < 0) != sub;
+    sumDigits(0, lowBits(a), y, lowBits(v), bit(sub), a < 0, sy, v < 0)
+}
+
 fn operation(n: Node, a: Num, b: Num, v: Num) -> Term
 {
     if Num_sign(a) == 0 || Num_sign(b) == 0
@@ -810,7 +907,7 @@ fn operation(n: Node, a: Num, b: Num, v: Num) -> Term
         }
         else
         {
-            addSafe(word(a), word(b), Node_tag(n) == "-")
+            exactSum(word(a), word(b), Node_tag(n) == "-", word(v))
         }
     }
 }
@@ -830,7 +927,12 @@ fn safe(t: Trial, n: Node) -> Term
         {
             conjunction(
                 safe(t, part(n, 0)),
-                addSafe(0, word(compute(t, part(n, 0))), true)
+                exactSum(
+                    0,
+                    word(compute(t, part(n, 0))),
+                    true,
+                    word(compute(t, n))
+                )
             )
         }
         else

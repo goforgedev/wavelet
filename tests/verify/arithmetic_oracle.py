@@ -30,8 +30,9 @@ def oracle():
             (power, HIGH - power),
         ):
             for subtract, v in ((False, x + y), (True, x - y)):
-                check = f"addSafe({number(x)}, {number(y)}, {flag(subtract)})"
-                yield f"verdict({check}, {flag(LOW <= v <= HIGH)})"
+                wrapped = LOW + (v - LOW) % 2**64
+                args = f"{number(x)}, {number(y)}, {flag(subtract)}"
+                yield f"sumCase({args}, {number(wrapped)}, {flag(LOW <= v <= HIGH)})"
 
         k = rng.randrange(1, 2**32)
         for x, y in (

@@ -128,15 +128,16 @@ JS
 echo 'Signed affine bounds, three shipped functions, 17 refused declarations and stale replay passed'
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
-sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, multiplySafe, fromWord/' \
+sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, multiplySafe, fromWord/' \
     compiler/kernel/affine.rs.wvl > "$tmp/partition.rs.wvl"
 test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
-echo 'Kernel rejected eight broken partitions and checked successor edges and 24 signed arithmetic cases'
+echo 'Kernel rejected eight broken partitions and checked successor edges and 36 signed arithmetic cases'
 # In a scratch copy, move only the decision at x=0, or invert the flag.
-# The kernel must reject each of these seven otherwise valid receipts.
-sed -e 's/^fn cmp(/fn originalCmp(/' \
+# Also offer 5 in place of 4 on unrelated arithmetic without zero guards.
+sed -e 's/^fn binary(/fn originalBinary(/' \
+    -e 's/^fn cmp(/fn originalCmp(/' \
     -e '/^fn active(/,/^}/s/^        Trial_flag(t)$/        !Trial_flag(t)/' \
     "$tmp/partition.rs.wvl" > "$tmp/decisions.rs.wvl"
 cat >>"$tmp/decisions.rs.wvl" <<'WVL'
@@ -144,11 +145,24 @@ fn cmp(k: Text, x: Int, y: Int) -> Bool
 {
     originalCmp(k, x, y) == (x != 0 || y != 0)
 }
+
+fn binary(t: Trial, op: Text, a: Node, b: Node) -> Num
+{
+    let v = originalBinary(t, op, a, b);
+    if word(v) == 4
+    {
+        fromWord(5)
+    }
+    else
+    {
+        v
+    }
+}
 WVL
 test "$("$wvl" exec PartitionTest.mutant stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/decisions.rs.wvl" tests/verify/partition.rs.wvl)" = 42
-echo 'Kernel rejected seven incorrect guard decisions'
+echo 'Kernel rejected seven incorrect guard decisions and two altered limb results'
 # Keep Python optional for installed compiler users.
 if [[ "${2:-}" = --oracle ]]; then
     python3 tests/verify/arithmetic_oracle.py > "$tmp/batch.rs.wvl"
