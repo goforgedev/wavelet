@@ -1,0 +1,74 @@
+module FloatChecks
+
+import FloatParse (
+    parseFloatBits,
+    floatStatus,
+    validFloat
+)
+
+export
+    main,
+    bounds
+
+fn copies(s: Text, n: Int) -> Text
+{
+    let half = if n < 2
+    {
+        ""
+    }
+    else
+    {
+        copies(s, n / 2)
+    };
+    text_concat(
+        text_concat(half, half),
+        if n % 2 == 0
+        {
+            ""
+        }
+        else
+        {
+            s
+        }
+    )
+}
+
+fn bits(s: Text) -> Int
+{
+    parseFloatBits(s, 47)
+}
+
+fn bounds() -> Bool
+{
+    let large = text_concat("1.", text_concat(copies("3", 1018), "e308"));
+    let edge = text_concat(
+        "0x1.00000000000008",
+        text_concat(copies("0", 980), "1p0")
+    );
+    let tooLong = text_concat(copies("0", 1024), "1");
+    bits(large) == 9216541799172694229 && bits(edge) == 4607182418800017409
+        && floatStatus(tooLong) == 3 && bits(tooLong) == 47
+}
+
+fn main() -> Int
+{
+    let sign = -9223372036854775807 - 1;
+    if bits("-0") == sign && bits("-0x1p-1075") == sign
+        && bits("0x1.1p-1075") == 1 && bits("0.1") == 4591870180066957722
+        && bits("0x1.fffffffffffff7p1023") == 9218868437227405311
+        && floatStatus("0x1.fffffffffffff8p1023") == 2
+        && bits("NaN") == 9221120237041090561
+        && bits("-INFINITY") == -4503599627370496
+        && bits("1.00000000000000011102230246251565404236316680908203125") ==
+        4607182418800017408
+        && bits("1.000000000000000111022302462515654042363166809082031251") ==
+        4607182418800017409 && validFloat("0X_1.P0") && !validFloat("-NaN")
+        && !validFloat("0xff") && floatStatus("1__0") == 1 && bounds()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

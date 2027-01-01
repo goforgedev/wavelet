@@ -1,0 +1,692 @@
+module FloatParse
+
+import TextSearch (
+    index,
+    indexAny,
+    trimLeft,
+    trimRight,
+    contains
+)
+
+export
+    floatStatus,
+    validFloat,
+    parseFloatBits
+
+// Internal results are unsigned binary64 magnitudes, or the negative
+// status. Attach the sign only after distinguishing all failure modes.
+fn infinity() -> Int
+{
+    9218868437227405312
+}
+
+fn pow(base: Int, n: Int) -> Int
+{
+    let h = if n < 2
+    {
+        1
+    }
+    else
+    {
+        pow(base, n / 2)
+    };
+    if n % 2 == 0
+    {
+        h * h
+    }
+    else
+    {
+        h * h * base
+    }
+}
+
+fn digit(c: Int) -> Int
+{
+    if c >= 48 && c <= 57
+    {
+        c - 48
+    }
+    else
+    {
+        if c >= 65 && c <= 70
+        {
+            c - 55
+        }
+        else
+        {
+            if c >= 97 && c <= 102
+            {
+                c - 87
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn at(s: Text, i: Int) -> Int
+{
+    if i < 0 || i >= text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(s, i))
+    }
+}
+
+fn good(s: Text, i: Int, hex: Bool) -> Bool
+{
+    let d = digit(at(s, i));
+    d >= 0 && (hex || d < 10)
+}
+
+// An underscore may follow a hexadecimal prefix or a digit, and must
+// precede a digit. The dot and exponent sign are separate boundaries.
+fn normalize(s: Text, i: Int, j: Int, hex: Bool, prefix: Bool) -> Text
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            if good(s, i, hex)
+            {
+                text_slice(s, i, j)
+            }
+            else
+            {
+                if at(s, i) == 95 && ((i == 0 && prefix) || good(s, i - 1, hex))
+                    && good(s, j, hex)
+                {
+                    ""
+                }
+                else
+                {
+                    "!"
+                }
+            }
+        }
+        else
+        {
+            text_concat(
+                normalize(s, i, mid, hex, prefix),
+                normalize(s, mid, j, hex, prefix)
+            )
+        }
+    }
+}
+
+fn digits(s: Text, hex: Bool, prefix: Bool) -> Text
+{
+    normalize(s, 0, text_len(s), hex, prefix)
+}
+
+fn unsigned(s: Text, i: Int, j: Int, base: Int, total: Int) -> Int
+{
+    if i == j
+    {
+        total
+    }
+    else
+    {
+        unsigned(s, i + 1, j, base, total * base + digit(at(s, i)))
+    }
+}
+
+fn body(s: Text) -> Text
+{
+    if at(s, 0) == 43 || at(s, 0) == 45
+    {
+        text_slice(s, 1, text_len(s))
+    }
+    else
+    {
+        s
+    }
+}
+
+// At most 1024 input characters can adjust the binary exponent by
+// 4096 bits. Larger exponents still receive full lexical validation.
+fn exponent(s: Text) -> Int
+{
+    let ds = digits(body(s), false, false);
+    let sig = trimLeft(ds, "0");
+    let n = text_len(sig);
+    let value = if n > 4
+    {
+        10000
+    }
+    else
+    {
+        unsigned(sig, 0, n, 10, 0)
+    };
+    if ds == "" || contains(ds, "!")
+    {
+        20000
+    }
+    else
+    {
+        if at(s, 0) == 45
+        {
+            0 - value
+        }
+        else
+        {
+            value
+        }
+    }
+}
+// Packed decimal coefficients. Each scalar holds one base-10000 limb.
+// All stored values are valid scalars and preserve internal zeroes.
+fn limb(d: Int) -> Text
+{
+    char_text(char_of(32 + d))
+}
+
+fn coefficient(s: Text, n: Int) -> Text
+{
+    let start = if n > 4
+    {
+        n - 4
+    }
+    else
+    {
+        0
+    };
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(coefficient(s, start), limb(unsigned(s, start, n, 10, 0)))
+    }
+}
+
+fn carryDigits(c: Int) -> Text
+{
+    if c == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(carryDigits(c / 10000), limb(c % 10000))
+    }
+}
+
+fn multiply(s: Text, n: Int, factor: Int, carry: Int) -> Text
+{
+    if n == 0
+    {
+        carryDigits(carry)
+    }
+    else
+    {
+        productWord(s, n, factor,(at(s, n - 1) - 32) * factor + carry)
+    }
+}
+
+fn productWord(s: Text, n: Int, factor: Int, current: Int) -> Text
+{
+    text_concat(
+        multiply(s, n - 1, factor, current / 10000),
+        limb(current % 10000)
+    )
+}
+
+// Convert a binary scale to a decimal multiply. For negative scales,
+// 2^-k = 5^k * 10^-k. Reserve the decimal adjustment for the final cut.
+// 10000 * max(2^49, 5^21) fits in the checked signed word.
+fn scale(s: Text, shift: Int) -> Text
+{
+    let n = if shift > 49
+    {
+        49
+    }
+    else
+    {
+        if shift < -21
+        {
+            -21
+        }
+        else
+        {
+            shift
+        }
+    };
+    let factor = if n < 0
+    {
+        pow(5, 0 - n)
+    }
+    else
+    {
+        pow(2, n)
+    };
+    if shift == 0
+    {
+        s
+    }
+    else
+    {
+        scale(multiply(s, text_len(s), factor, 0), shift - n)
+    }
+}
+
+fn whole(s: Text, i: Int, left: Int, value: Int) -> Int
+{
+    let v = if i < text_len(s)
+    {
+        at(s, i) - 32
+    }
+    else
+    {
+        0
+    };
+    if left < 1
+    {
+        value
+    }
+    else
+    {
+        if left < 4
+        {
+            value * pow(10, left) + v / pow(10, 4 - left)
+        }
+        else
+        {
+            whole(s, i + 1, left - 4, value * 10000 + v)
+        }
+    }
+}
+
+fn remaining(s: Text, i: Int, j: Int) -> Bool
+{
+    let mid = i + (j - i) / 2;
+    if i >= j
+    {
+        false
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            at(s, i) != 32
+        }
+        else
+        {
+            remaining(s, i, mid) || remaining(s, mid, j)
+        }
+    }
+}
+
+fn fraction(s: Text, cut: Int) -> Bool
+{
+    let i = if cut < 0
+    {
+        0
+    }
+    else
+    {
+        cut / 4
+    };
+    if i >= text_len(s)
+    {
+        false
+    }
+    else
+    {
+        cut < 0 || (at(s, i) - 32) % pow(10, 4 - cut % 4) != 0
+            || remaining(s, i + 1, text_len(s))
+    }
+}
+
+fn leading(n: Int) -> Int
+{
+    if n < 2
+    {
+        0
+    }
+    else
+    {
+        1 + leading(n / 2)
+    }
+}
+
+fn rounded(n: Int, drop: Int, tail: Bool) -> Int
+{
+    let factor = if drop > 0
+    {
+        pow(2, drop)
+    }
+    else
+    {
+        1
+    };
+    let keep = n / factor;
+    let extra = n % factor;
+    if drop <= 0
+    {
+        n * pow(2, 0 - drop)
+    }
+    else
+    {
+        if extra > factor / 2
+            || (extra == factor / 2 && (tail || keep % 2 != 0))
+        {
+            keep + 1
+        }
+        else
+        {
+            keep
+        }
+    }
+}
+
+// The exact magnitude is (n + fraction) / 2^shift. For both supported
+// radices, a nonzero fractional tail requires at least one guard bit.
+// The carry from rounding may cross a power of two or reach infinity.
+fn assemble(n: Int, shift: Int, tail: Bool) -> Int
+{
+    let e = leading(n) - shift;
+    let bin = if e < -1022
+    {
+        -1022
+    }
+    else
+    {
+        e
+    };
+    let value = if n == 0 || e < -1075
+    {
+        0
+    }
+    else
+    {
+        if e > 1023
+        {
+            infinity()
+        }
+        else
+        {
+            (bin + 1022) * 4503599627370496 + rounded(n, bin - 52 + shift, tail)
+        }
+    };
+    if value >= infinity()
+    {
+        -2
+    }
+    else
+    {
+        value
+    }
+}
+
+fn hexadecimal(s: Text, point: Int, power: Int) -> Int
+{
+    let n = if text_len(s) > 15
+    {
+        15
+    }
+    else
+    {
+        text_len(s)
+    };
+    // The last digit is nonzero. Fifteen leading nibbles supply 57 to 60
+    // significant bits, more than the 53 needed before rounding.
+    assemble(unsigned(s, 0, n, 16, 0), 4 * (n - point) - power, text_len(s) > n)
+}
+
+fn scaledDecimal(s: Text, point: Int) -> Int
+{
+    // 3.322 approximates log2(10) within 0.0001. In this bounded exponent
+    // range the accumulated error before truncation is below 0.04 bits.
+    // Keep an integer part below 2^61, with extra bits for rounding.
+    let estimate = 56 - (point - 1) * 3322 / 1000;
+    let shift = if estimate > 1077
+    {
+        1077
+    }
+    else
+    {
+        estimate
+    };
+    let packed = scale(coefficient(s, text_len(s)), shift);
+    let cut = 4 * text_len(packed) + point - text_len(s) + if shift < 0
+    {
+        shift
+    }
+    else
+    {
+        0
+    };
+    assemble(whole(packed, 0, cut, 0), shift, fraction(packed, cut))
+}
+
+fn decimal(s: Text, point: Int) -> Int
+{
+    if point > 309
+    {
+        -2
+    }
+    else
+    {
+        if point < -323
+        {
+            0
+        }
+        else
+        {
+            scaledDecimal(s, point)
+        }
+    }
+}
+
+fn mantissa(s: Text, hex: Bool, power: Int) -> Int
+{
+    let n = text_len(s);
+    let dot = index(s, ".");
+    let split = if dot < 0
+    {
+        n
+    }
+    else
+    {
+        dot
+    };
+    let before = digits(text_slice(s, 0, split), hex, hex);
+    let after = if dot < 0
+    {
+        ""
+    }
+    else
+    {
+        digits(text_slice(s, dot + 1, n), hex, false)
+    };
+    let all = text_concat(before, after);
+    let norm = trimLeft(all, "0");
+    let point = text_len(norm) - text_len(after);
+    let significant = trimRight(norm, "0");
+    if power == 20000 || all == "" || contains(all, "!")
+    {
+        -1
+    }
+    else
+    {
+        if significant == ""
+        {
+            0
+        }
+        else
+        {
+            if hex
+            {
+                hexadecimal(significant, point, power)
+            }
+            else
+            {
+                decimal(significant, point + power)
+            }
+        }
+    }
+}
+
+fn number(s: Text) -> Int
+{
+    let hex = at(s, 0) == 48 && (at(s, 1) == 88 || at(s, 1) == 120);
+    let i = if hex
+    {
+        2
+    }
+    else
+    {
+        0
+    };
+    let mark = indexAny(
+        s,
+        if hex
+        {
+            "pP"
+        }
+        else
+        {
+            "eE"
+        }
+    );
+    if mark < 0
+    {
+        if hex
+        {
+            -1
+        }
+        else
+        {
+            mantissa(s, false, 0)
+        }
+    }
+    else
+    {
+        mantissa(
+            text_slice(s, i, mark),
+            hex,
+            exponent(text_slice(s, mark + 1, text_len(s)))
+        )
+    }
+}
+
+fn asciiName(s: Text, i: Int) -> Text
+{
+    let c = at(s, i);
+    if c < 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(
+            char_text(
+                char_of(
+                    if c >= 65 && c <= 90
+                    {
+                        c + 32
+                    }
+                    else
+                    {
+                        c
+                    }
+                )
+            ),
+            asciiName(s, i + 1)
+        )
+    }
+}
+
+fn magnitude(s: Text) -> Int
+{
+    let n = text_len(s);
+    let raw = if n > 1024
+    {
+        ""
+    }
+    else
+    {
+        body(s)
+    };
+    let label = if text_len(raw) <= 8
+    {
+        asciiName(raw, 0)
+    }
+    else
+    {
+        ""
+    };
+    if n > 1024
+    {
+        -3
+    }
+    else
+    {
+        if label == "nan" && n == 3
+        {
+            9221120237041090561
+        }
+        else
+        {
+            if label == "inf" || label == "infinity"
+            {
+                infinity()
+            }
+            else
+            {
+                number(raw)
+            }
+        }
+    }
+}
+
+// 0 success, 1 bad syntax, 2 finite overflow, 3 input above 1024 scalars.
+fn floatStatus(s: Text) -> Int
+{
+    let n = magnitude(s);
+    if n < 0
+    {
+        0 - n
+    }
+    else
+    {
+        0
+    }
+}
+
+fn validFloat(s: Text) -> Bool
+{
+    floatStatus(s) == 0
+}
+
+fn parseFloatBits(s: Text, fallback: Int) -> Int
+{
+    let n = magnitude(s);
+    if n < 0
+    {
+        fallback
+    }
+    else
+    {
+        if at(s, 0) == 45
+        {
+            (-9223372036854775807 - 1) + n
+        }
+        else
+        {
+            n
+        }
+    }
+}

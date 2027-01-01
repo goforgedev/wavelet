@@ -123,3 +123,5 @@ verify encoding base64 Base64 's/strict && extra/false/' \
     'Strict mode checks unused bits' stdlib/text/search.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
+verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
+    'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl

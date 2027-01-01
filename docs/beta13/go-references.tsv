@@ -5,7 +5,7 @@ io/fs	SlashPath	ValidPath for slash paths
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/url	EscapedText	Query value and path component escaping
 path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching
-strconv	Strconv,TextQuote,TextUnquote	Integer and Boolean conversion plus Go literals
+strconv	Strconv,TextQuote,TextUnquote,FloatParse	Integer and Boolean conversion, binary64 parsing and Go literals
 strings	TextSearch,TextReplace,TextParts,TextList,TextCase,TextListCase	Search, trim, splitting, vector transforms and Unicode casing
 unicode	TextCase,TextSearch	Scalar case mappings, simple folds, classification and spacing
 unicode/utf8	TextSearch,EscapedText	Byte offsets, encoding and validation of UTF-8 text

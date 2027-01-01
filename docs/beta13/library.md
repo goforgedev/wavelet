@@ -24,11 +24,11 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link ten public package paths to
-the 15 modules exercised here. Each row covers specific operations.
+the 16 modules exercised here. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
-registry order. It records 34 scalar operations, 20 JS vector operations
-and two open entries. The [catalog check](../../tests/library/catalog.mjs)
+registry order. It records 35 scalar operations, 20 JS vector operations
+and one open entry. The [catalog check](../../tests/library/catalog.mjs)
 validates the inventories and module registrations. The differential
 runner also requires every mapped function to occur in its actual
 comparison stream.
@@ -74,6 +74,7 @@ byte strings are outside the portable Text interface.
 | MulHigh, MulLow, Quotient, Rem | [Go wide products and division](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L966-L1158) | Return the requested half of a double-width product. Quotient requires the unsigned upper word below the divisor. Rem accepts any upper word and a nonzero divisor. |
 | [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
+| [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -188,6 +189,33 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### Binary64 conversion
+
+`parseFloatBits(s, fallback)` returns the signed Int with the corresponding
+binary64 bit pattern. For example, "0.1" yields 4591870180066957722
+and "-0" yields −9223372036854775808. `validFloat` tests success.
+`floatStatus` reports 0 for success, 1 for malformed syntax, 2 for finite
+overflow and 3 for an input longer than 1,024 scalars including signs,
+separators and exponent. All failures use the caller's fallback.
+The package accepts explicit infinities and unsigned NaN, and preserves
+the sign of an underflow to zero. It supplies no floating-point arithmetic,
+binary32 conversion, formatting or locale-dependent parsing.
+
+Within that bound the decimal coefficient is retained in full as groups of
+four decimal digits. Multiplication by powers of two or five moves the
+decimal cut without host floating-point operations. A logarithm estimate
+chooses the scale only. Actual leading bits set the final exponent.
+Hexadecimal input keeps up to 60 leading bits and records whether any
+discarded digit was nonzero. Both paths compare the discarded portion
+against exactly one half and resolve ties toward an even significand.
+
+The oracle checks decimal and hexadecimal renderings for one pattern in
+each finite exponent field, plus all isolated subnormal significand bits.
+It also generates exact halfway values using Go integer powers, checks
+both neighboring decimal values, and exercises a nonzero digit after
+960 trailing zeroes. Numeric comparisons cross the JS test boundary as
+decimal strings decoded to BigInt.
+
 ### Path handling
 
 Use `validPath` before any normalization when checking an io/fs name.
@@ -255,14 +283,14 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
+| FloatParse | [5 laws](../../tests/library/text/float.lawspec) | Ignore discarded nonzero digits above a midpoint | [6,220](../../tests/library/oracle/float.go) |
 
-Of the [56 method references](xgo-methods.tsv), the current gaps are
-Float and slice Cap. Integer conversion has the fallback
+Of the [56 method references](xgo-methods.tsv), slice Cap remains open. Integer conversion has the fallback
 semantics above. Index results count scalars unless named Byte.
 Collection-returning functions require the JS vector profile. The table
 records callable functions and their differences from the reference,
 without implying support for method syntax.
 
 Still open are locale-specific casing, other collection methods,
-floating-point conversions and wider package coverage.
+other floating-point conversions and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

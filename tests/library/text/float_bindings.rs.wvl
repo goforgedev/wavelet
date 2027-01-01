@@ -1,0 +1,37 @@
+module Bindings
+
+import Strconv (
+    itoa,
+    formatUint
+)
+import FloatParse (
+    floatStatus,
+    validFloat,
+    parseFloatBits
+)
+
+export
+    bind_bits,
+    bind_decimal,
+    bind_status,
+    bind_valid
+
+fn bind_bits(s: Text) -> Text
+{
+    formatUint(parseFloatBits(s, 47), 16)
+}
+
+fn bind_decimal(i: Int) -> Text
+{
+    itoa(i)
+}
+
+fn bind_status(s: Text) -> Int
+{
+    floatStatus(s)
+}
+
+fn bind_valid(s: Text) -> Bool
+{
+    validFloat(s)
+}

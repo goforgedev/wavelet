@@ -4,7 +4,7 @@ string	Count	scalar	TextReplace	count	Valid UTF-8 text
 string	Int	scalar	Strconv	atoi	Decimal 64-bit with fallback
 string	Int64	scalar	Strconv	parseInt	Decimal 64-bit with fallback
 string	Uint64	scalar	Strconv	parseUint	Decimal 64-bit with fallback and signed bit pattern
-string	Float	open	-	-	No shared Float64 parser
+string	Float	scalar	FloatParse	parseFloatBits	Binary64 word with fallback. Up to 1024 scalars
 string	Index	scalar	TextSearch	index	Use byteOffset to obtain the Go index
 string	IndexAny	scalar	TextSearch	indexAny	Use byteOffset to obtain the Go index
 string	IndexByte	scalar	TextSearch	indexByte	Exact byte offset

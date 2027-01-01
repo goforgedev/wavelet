@@ -1,0 +1,51 @@
+unit library.floatparse
+
+bits of type Text -> Text
+decimal of type Int32 -> Text
+status of type Text -> Int32
+valid of type Text -> Bool
+
+law "|Binary64 ties round to the nearest even significand| is
+  definition:
+    bits "1.00000000000000011102230246251565404236316680908203125" =
+      "3ff0000000000000" and bits
+      "1.000000000000000111022302462515654042363166809082031251" =
+      "3ff0000000000001" and bits "0x1.00000000000018p+0" = "3ff0000000000002"
+      and bits "0x1.00000000000008p+0" = "3ff0000000000000"
+  end definition
+end law
+
+law "|The zero sign survives exact cancellation and underflow| is
+  definition:
+    bits "0" = "0" and bits "-0" = "8000000000000000" and bits "-1e-9999" =
+      "8000000000000000" and bits "-0x1p-1075" = "8000000000000000" and bits
+      "-0x1.01p-1075" = "8000000000000001"
+  end definition
+end law
+
+law "|A finite overflow is distinct from an infinity literal| is
+  definition:
+    status "1.7976931348623159e308" = 2 and bits "1.7976931348623158e308" =
+      "7fefffffffffffff" and bits "1e99999" = "2f" and bits "+Inf" =
+      "7ff0000000000000" and bits "-Infinity" = "fff0000000000000" and bits
+      "nan" = "7ff8000000000001" and status "-NaN" = 1
+  end definition
+end law
+
+law "|Decimal zeros before a compensating exponent preserve the word| is
+  definition:
+    for all (i of type Int32) =>
+      valid (decimal i) and bits (decimal i ++ "00e-2") = bits (decimal i)
+    end for all
+  end definition
+end law
+
+law "|A trailing digit separator always fails| is
+  definition:
+    for all (s of type Text) =>
+      not (valid (s ++ "_")) and bits (s ++ "_") = "2f"
+    end for all
+  end definition
+end law
+
+end unit
