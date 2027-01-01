@@ -436,6 +436,33 @@ fn built(t: Text, entry: Text, files: Files, project: Project, bindings: Plan)
     }
 }
 
+fn liveProduct(
+    name: Text,
+    files: Files,
+    project: Project,
+    entry: Text,
+    out: Output
+) -> Product needs { State }
+{
+    let view = libraryProduct("", files, project, entry, out);
+    let service = libraryProduct(name, files, project, entry, out);
+    if Product_error(view) != ""
+    {
+        view
+    }
+    else
+    {
+        Product(
+            Product_source(service),
+            Product_data(view),
+            name,
+            entry,
+            "live",
+            Product_error(service)
+        )
+    }
+}
+
 fn namedProduct(
     t: Text,
     files: Files,
@@ -463,7 +490,20 @@ fn namedProduct(
         }
         else
         {
-            scalarProduct(t, entry, out, bindings)
+            if text_len(t) > 5 && text_slice(t, 0, 5) == "live:"
+            {
+                liveProduct(
+                    text_slice(t, 5, text_len(t)),
+                    files,
+                    project,
+                    entry,
+                    out
+                )
+            }
+            else
+            {
+                scalarProduct(t, entry, out, bindings)
+            }
         }
     }
 }
@@ -679,7 +719,31 @@ fn compileTo(
         }
         else
         {
-            compile(rt, t, args, readSource, list, siblings)
+            if t == "live"
+            {
+                if size > 0 && size <= 250 && moduleName(file, 0, size)
+                {
+                    targetRequest(
+                        rt,
+                        cat("live:", file),
+                        args,
+                        readSource,
+                        list,
+                        siblings
+                    )
+                }
+                else
+                {
+                    failure(
+                        "use build --target live with -o lowercase_module_direc\
+|tory"
+                    )
+                }
+            }
+            else
+            {
+                compile(rt, t, args, readSource, list, siblings)
+            }
         }
     }
     else

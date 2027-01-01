@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+wvl=$(command -v "${1:-wvl}")
+case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
+cd "$(dirname "$0")/../../.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export WVL_REFERENCE="$tmp/disabled" WVL_STDLIB="$PWD/stdlib"
+scalar=tests/targets/wasm_library/scalar.rs.wvl
+bundle=$tmp/symbols
+build() {
+    "$wvl" build --target live --entry Symbols.choose "$1" -o "$2"
+}
+reject() {
+    if "$@" >"$tmp/log" 2>&1; then
+        echo "unexpected success: $*" >&2
+        exit 1
+    fi
+    test -s "$tmp/log"
+}
+build "$scalar" "$bundle"
+cp "$bundle/manifest.json" "$tmp/original"
+verify=(node tools/targets/verify-live.mjs "$bundle" "$tmp/original")
+"${verify[@]}"
+reject build "$scalar" "$bundle"
+grep -F 'already exists' "$tmp/log"
+reject build "$scalar" "$tmp/Upper"
+reject "$wvl" run --target live --entry Symbols.choose "$scalar"
+mkdir "$tmp/empty"
+reject build "$scalar" "$tmp/empty"
+test -z "$(ls -A "$tmp/empty")"
+for entry in show hidden effect; do
+    reject "$wvl" build --target live --entry "Value.$entry" \
+        tests/targets/beam_library/value.rs.wvl -o "$tmp/refused"
+    test ! -e "$tmp/refused"
+done
+for file in symbols.erl public/symbols.wasm public/scalar.mjs manifest.json; do
+    cp "$bundle/$file" "$tmp/save"
+    printf x >> "$bundle/$file"
+    reject "${verify[@]}"
+    mv "$tmp/save" "$bundle/$file"
+done
+cp "$bundle/symbols.erl" "$bundle/public/leak"
+reject "${verify[@]}"
+rm "$bundle/public/leak"
+"${verify[@]}"
+for form in py ml ex law lisp logo; do
+    "$wvl" convert "$scalar" --to "$form" -o "$tmp/$form"
+    build "$tmp/$form/scalar.$form.wvl" "$tmp/$form/symbols"
+    diff -r "$bundle" "$tmp/$form/symbols"
+done
+test -z "$(find "$tmp" -name '.wavelet-live-*')"
+cd "$bundle"
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {calculation} from './public/scalar.mjs'
+const mod = new WebAssembly.Module(fs.readFileSync('./public/symbols.wasm'))
+const choose = calculation(mod, 'Symbols.choose', 'Char Bool Char Char')
+assert.equal(choose(true, '🐢', 'β'), '🐢')
+assert.equal(choose(false, '🐢', 'β'), 'β')
+assert.throws(() => choose(1, '🐢', 'β'))
+JS
+erlc -Werror -o .. symbols.erl
+erl -noshell -pa .. -eval '
+    <<"🐢"/utf8>> = symbols:call(true,<<"🐢"/utf8>>,<<"β"/utf8>>),
+    <<"β"/utf8>> = symbols:call(false,<<"🐢"/utf8>>,<<"β"/utf8>>),
+    {'\''EXIT'\'',_} = (catch symbols:call(1,<<"x">>,<<"y">>)),
+    halt().'
+echo 'Seven identical live builds, BEAM and Wasm scalar calls passed'

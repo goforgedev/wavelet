@@ -23,14 +23,14 @@ cp "$d/client.js" "$work/public"
 "$wvl" format --check examples/live stdlib/live
 "$wvl" build --target beam-lib --entry Fastener.fits \
     examples/live/fit.rs.wvl -o "$work/fit.erl"
-"$wvl" build --target beam-lib --entry Alternative.eligible \
-    examples/live/{fit,alternative}.rs.wvl -o "$work/alternative.erl"
+bundle=$work/alternative
+"$wvl" build --target live --entry Alternative.eligible \
+    examples/live/{fit,alternative}.rs.wvl -o "$bundle"
+node tools/targets/verify-live.mjs "$bundle" "$bundle/manifest.json"
+cp "$bundle/alternative.erl" "$work/"
+cp "$bundle"/public/* "$work/public/"
 "$wvl" build --target beam-lib --entry Inventory.available \
     examples/live/inventory.rs.wvl -o "$work/inventory.erl"
-cp tools/targets/scalar.mjs "$work/public/scalar.js"
-"$wvl" build --target wasm-lib --entry Alternative.eligible \
-    examples/live/{fit,alternative}.rs.wvl \
-    -o "$work/public/alternative.wasm"
 "$wvl" web Fastener examples/live/fit.rs.wvl -o "$work/public/fit.js"
 "$wvl" web LiveChannel stdlib/live/channel.rs.wvl -o "$work/public/channel.js"
 "$wvl" web LiveSession stdlib/live/{channel,session}.rs.wvl \

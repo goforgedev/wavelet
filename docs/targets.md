@@ -191,3 +191,37 @@ a third-party module, guarantee termination or constrain resource use.
 calculation afresh in each worker. Only a checked integer from the
 named source reaches the guest. The JS launcher remains trusted and
 can use Node APIs. Do not send it untrusted host code.
+
+## Build a calculation for the browser and BEAM
+
+Use this when a browser can preview a public decision and an OTP service
+must compute the authoritative result again.
+
+```sh
+wvl build --target live --entry Alternative.eligible \
+  examples/live/{fit,alternative}.rs.wvl -o alternative
+node tools/targets/verify-live.mjs alternative alternative/manifest.json
+erlc -Werror -o alternative alternative/alternative.erl
+```
+
+Choose an unused output directory with a lowercase initial and a valid
+Erlang module name. Wavelet takes one source snapshot, checks it once
+and lowers the same procedures into two libraries. The compiler stages
+the output beside its destination and renames it into place. It refuses
+an existing file, link or directory. Use a single writer per destination.
+
+* Serve only `public/`. Its Wasm module has the selected export and no
+  imports. Its `scalar.mjs` checks the signature and call arguments.
+* Load the compiled Erlang module in the service. Call
+  `alternative:call/8`. Keep application secrets, private inputs and
+  effects out of the source set given to this build.
+* Save `manifest.json` with the trusted build record. Before deployment
+  run the verifier on the transferred directory and that saved copy.
+  The local example checks internal consistency. A hash supplied by
+  the same untrusted sender as the files cannot verify provenance.
+
+The common profile accepts pure first-order functions on Int, Bool and
+Char. All included code must lower to the import-free Wasm profile.
+This is ahead-of-time distribution. It does not serialize closures or
+move live capabilities across machines. See the [LiveView integration](beta13/live.md)
+and [cross-language checks](../tests/targets/live/check.sh).

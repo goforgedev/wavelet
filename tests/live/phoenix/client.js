@@ -1,6 +1,6 @@
 import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
-import {calculation} from "./scalar.js";
+import {calculation} from "./scalar.mjs";
 import {fits} from "./fit.js";
 import {route} from "./channel.js";
 import * as S from "./session.js";

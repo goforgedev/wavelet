@@ -94,11 +94,106 @@ fn help() -> Text
 | and internal Char values. JS, TS, Go, BEAM, JVM and CLR also support Text and\
 | Char entry results. Go accepts typed Go imports.\\n  Build-only beam-lib:\
 | --entry Module.function -o name.erl exports name:call/N.\\n  Build-only\
-| wasm-lib: one pure Int, Bool or Char export, no imports.');\n"
+| wasm-lib: one pure Int, Bool or Char export, no imports.\\n  Build-only live:\
+| --entry Module.function -o name creates matched Wasm and BEAM libraries.');\n"
     );
     let line2 = text_concat(line1, "    return 0\n");
     let line3 = text_concat(line2, "  }\n");
     line3
+}
+
+fn live() -> Text
+{
+    let line0 = "";
+    let line1 = text_concat(line0, "    if(target==='live'){\n");
+    let line2 = text_concat(
+        line1,
+        "      const api=WebAssembly.Module, mod=new api(data),\
+| parts=api.customSections(mod,'wavelet.scalar.1');\n"
+    );
+    let line3 = text_concat(line2, "      const names=api.exports(mod);\n");
+    let line4 = text_concat(
+        line3,
+        "      if(ty!=='live'||parts.length!==1||api.imports(mod).length||names\
+|.length!==1||names[0].kind!=='function'||names[0].name!==entry)throw\
+| Error('invalid live calculation');\n"
+    );
+    let line5 = text_concat(
+        line4,
+        "      const signature=new TextDecoder('utf8',{fatal:true}).decode(part\
+|s[0]);\n"
+    );
+    let line6 = text_concat(line5, "      const types=signature.split(' ');\n");
+    let line7 = text_concat(
+        line6,
+        "      if(!types.every(t=>['Int','Char','Bool'].includes(t))||new\
+| WebAssembly.Instance(mod,{}).exports[entry].length!==types.length-1)throw\
+| Error('invalid live signature');\n"
+    );
+    let line8 = text_concat(
+        line7,
+        "      const helper=fs.readFileSync(path.resolve(libraryPath(),'../tool\
+|s/targets/scalar.mjs'));\n"
+    );
+    let line9 = text_concat(
+        line8,
+        "      const artifacts=[[runtime+'.erl',source],['public/'+runtime+'.wa\
+|sm',data],['public/scalar.mjs',helper]];\n"
+    );
+    let line10 = text_concat(
+        line9,
+        "      const files=artifacts.map(([file,content])=>({file,sha256:requir\
+|e('node:crypto').createHash('sha256').update(content).digest('hex')}));\n"
+    );
+    let line11 = text_concat(
+        line10,
+        "      const manifest={format:'wavelet.live.1',entry,signature,files};\\
+|n"
+    );
+    let line12 = text_concat(
+        line11,
+        "      const destination=path.resolve(output);\n"
+    );
+    let line13 = text_concat(line12, "      function vacant(){\n");
+    let line14 = text_concat(
+        line13,
+        "        if(fs.lstatSync(destination,{throwIfNoEntry:false}))throw\
+| Error('live output already exists: '+output);\n"
+    );
+    let line15 = text_concat(line14, "      }\n");
+    let line16 = text_concat(line15, "      vacant();\n");
+    let line17 = text_concat(
+        line16,
+        "      const staging=fs.mkdtempSync(path.join(path.dirname(destination)\
+|,'.wavelet-live-'));\n"
+    );
+    let line18 = text_concat(line17, "      try{\n");
+    let line19 = text_concat(
+        line18,
+        "        fs.mkdirSync(path.join(staging,'public'));\n"
+    );
+    let line20 = text_concat(
+        line19,
+        "        for(const [file,content] of artifacts)fs.writeFileSync(path.jo\
+|in(staging,file),content,{flag:'wx'});\n"
+    );
+    let line21 = text_concat(
+        line20,
+        "        fs.writeFileSync(path.join(staging,'manifest.json'),JSON.strin\
+|gify(manifest,null,2)+'\\n',{flag:'wx'});\n"
+    );
+    let line22 = text_concat(line21, "        vacant();\n");
+    let line23 = text_concat(
+        line22,
+        "        fs.renameSync(staging,destination);\n"
+    );
+    let line24 = text_concat(
+        line23,
+        "      }finally{fs.rmSync(staging,{force:true,recursive:true});}\n"
+    );
+    let line25 = text_concat(line24, "      return 0\n");
+    let line26 = text_concat(line25, "    }\n");
+    line26
 }
 
 fn compileRequest() -> Text
@@ -163,7 +258,7 @@ fn compileRequest() -> Text
 |:'wx',mode});return 0};\n"
     );
     let line15 = text_concat(
-        line14,
+        text_concat(line14, live()),
         "    if(target==='wasm'||target==='wasm-lib'){\n"
     );
     let line16 = text_concat(
