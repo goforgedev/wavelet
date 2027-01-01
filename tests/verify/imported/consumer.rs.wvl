@@ -1,0 +1,106 @@
+module CheckPairs
+
+import LawNumbers (
+    Exact,
+    exact,
+    compareExact
+)
+import LawModel (
+    Pair_6_UInt16_UInt64,
+    List_Pair_6_UInt16_UInt64,
+    lawAppend_List_Pair_6_UInt16_UInt64,
+    lawSlice_takeList_Pair_6_UInt16_UInt64,
+    lawSlice_dropList_Pair_6_UInt16_UInt64
+)
+import VectorEvidence (
+    certifyImported,
+    recheckImported
+)
+import KernelReplay (
+    Receipt
+)
+import ProofSources (
+    model,
+    numbers
+)
+
+export
+    main
+
+fn equal(a: Pair_6_UInt16_UInt64, b: Pair_6_UInt16_UInt64) -> Bool
+{
+    Pair_6_UInt16_UInt64_first(a) == Pair_6_UInt16_UInt64_first(b)
+        && compareExact(
+        Pair_6_UInt16_UInt64_second(a),
+        Pair_6_UInt16_UInt64_second(b)
+    ) == 0
+}
+
+fn execute() -> Bool
+{
+    let top = Pair_6_UInt16_UInt64(65535, exact(false, "18446744073709551615"));
+    let zero = Pair_6_UInt16_UInt64(0, exact(false, "0"));
+    let last = Pair_6_UInt16_UInt64(9, exact(false, "9223372036854775808"));
+    let one = List_Pair_6_UInt16_UInt64_push(
+        List_Pair_6_UInt16_UInt64_empty(),
+        top
+    );
+    let two = List_Pair_6_UInt16_UInt64_push(one, zero);
+    let xs = List_Pair_6_UInt16_UInt64_push(two, last);
+    let left = lawSlice_takeList_Pair_6_UInt16_UInt64(2, xs);
+    let right = lawSlice_dropList_Pair_6_UInt16_UInt64(2, xs);
+    let restored = lawAppend_List_Pair_6_UInt16_UInt64(left, right, 0);
+    List_Pair_6_UInt16_UInt64_len(left) == 2
+        && List_Pair_6_UInt16_UInt64_len(right) == 1
+        && equal(List_Pair_6_UInt16_UInt64_get(left, 0), top)
+        && equal(List_Pair_6_UInt16_UInt64_get(left, 1), zero)
+        && List_Pair_6_UInt16_UInt64_len(restored) == 3
+        && equal(List_Pair_6_UInt16_UInt64_get(right, 0), last)
+        && equal(List_Pair_6_UInt16_UInt64_get(restored, 0), top)
+        && equal(List_Pair_6_UInt16_UInt64_get(restored, 1), zero)
+        && equal(List_Pair_6_UInt16_UInt64_get(restored, 2), last)
+}
+
+fn proved(op: Text) -> Bool needs { State }
+{
+    let alias = "List_Pair_6_UInt16_UInt64";
+    let name = text_concat(op, alias);
+    let unit = utf8(model());
+    let dep = utf8(numbers());
+    let r = certifyImported(unit, dep, "LawModel", name, alias);
+    Receipt_trust(r) == "kernel-checked"
+        && recheckImported(r, unit, dep, "LawModel", name, alias, 500000)
+}
+
+fn main() -> Text needs { State }
+{
+    if !execute()
+    {
+        "unexpected pair fields"
+    }
+    else
+    {
+        if !proved("lawSlice_take")
+        {
+            "take proof rejected"
+        }
+        else
+        {
+            if !proved("lawSlice_drop")
+            {
+                "drop proof rejected"
+            }
+            else
+            {
+                if proved("lawCopy_") && proved("lawAppend_")
+                {
+                    "all four pair proofs checked"
+                }
+                else
+                {
+                    "loop proof rejected"
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,26 @@
+module ProjectFile
+
+import Project (
+    Project,
+    source,
+    Sources,
+    test,
+    build,
+    manifest
+)
+
+export
+    main
+
+fn main() -> Text
+{
+    let base = source("lib/*.rs.wvl");
+    let files = Sources_push(base, "proof/*.rs.wvl");
+    let verify = test(
+        "verify",
+        "CheckPairs.main",
+        files,
+        "all four pair proofs checked"
+    );
+    manifest(Project("", "", build(verify)))
+}

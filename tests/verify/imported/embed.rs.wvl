@@ -1,0 +1,18 @@
+module EmbedSource
+
+import JsonWrite (
+    quote
+)
+import Octets (
+    read_source
+)
+
+export
+    main
+
+// Project tests have no stdin. Pass each formatted source through a
+// Wavelet literal and check both round trips before executing the target.
+fn main() -> Text needs { State, Input }
+{
+    quote(decode_utf8(read_source(buffer_new())))
+}

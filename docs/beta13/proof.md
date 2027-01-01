@@ -717,6 +717,7 @@ bash tests/verify/index_read.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
 bash tests/verify/append.sh "$out/wvl"
 bash tests/verify/clamp.sh "$out/wvl"
+bash tests/verify/imported/check.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -812,6 +813,22 @@ the real nested pair against `LawNumbers`. Negative controls include
 a private or duplicate export, missing fields, mismatched modules,
 a generated accessor collision, stale receipts, a skipped copy and a
 changed clamp. A comment leaves the earlier receipt valid.
+
+The [two-source project gate](../../tests/verify/imported/check.sh)
+builds a fresh Wavelet project from the collection suite's pair and
+list declarations, the original four helper bodies and the complete
+`LawNumbers` file. It exposes those private operations to a typed
+test entry. Project tests have no standard input, so the gate embeds
+both source texts in a generated Wavelet module. It compares the
+decoded bytes with the compiler inputs before each project run.
+
+The [consumer](../../tests/verify/imported/consumer.rs.wvl) executes
+`take` and `drop` on three records including the maximum `UInt64`.
+It appends both pieces, compares the fields and rechecks all four
+receipts using the embedded sources. Deleting either caller's proof
+leaves the runtime example intact but fails the project expectation.
+Advancing the cursor by two fails ordinary compilation. This gate
+checks the staged source pair. Normal project builds are unchanged.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,
