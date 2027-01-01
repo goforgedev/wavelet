@@ -314,6 +314,14 @@ fn hex(b: Int) -> Int
 }
 
 fn appendHex(v: Int, digit: Int) -> Int
+    requires
+    {
+        (0 <= v && v <= 4095) && (0 <= digit && digit <= 15)
+    }
+    proves
+    {
+        0 <= result && result <= 65535
+    }
 {
     v * 16 + digit
 }

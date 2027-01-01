@@ -10,6 +10,9 @@ import KernelTerm (
     Term,
     atom,
     get_arg,
+    same,
+    one,
+    four,
     ap
 )
 import Kernel (
@@ -207,6 +210,115 @@ fn checkDigit(f: Term, b: Int) -> Bool needs { State }
         && (b == 255 || checkDigit(f, b + 1))
 }
 
+fn numeral(n: Int) -> Term
+{
+    if n == 0
+    {
+        atom("zero")
+    }
+    else
+    {
+        one("succ", numeral(n - 1))
+    }
+}
+
+fn digits(n: Int, width: Int) -> Term
+{
+    if width == 0
+    {
+        one("nil", atom("Bool"))
+    }
+    else
+    {
+        four(
+            "cons",
+            atom("Bool"),
+            numeral(width - 1),
+            if n % 2 == 1
+            {
+                atom("true")
+            }
+            else
+            {
+                atom("false")
+            },
+            digits(n / 2, width - 1)
+        )
+    }
+}
+
+fn appended(f: Term, h: Int, x: Int, y: Int, expected: Int) -> Bool needs {
+    State }
+{
+    let expr = ap(ap(f, digits(x, h)), digits(y, 4));
+    let ans = normalize(expr, 500000);
+    Answer_error(ans) == ""
+        && same(
+        Answer_value(ans),
+        digits(expected, h + 4),
+        stack_push(stack_new(), 500000)
+    )
+}
+
+// The same output width admits a different split. A valid proof for
+// eight bits followed by eight bits must not replace the nibble fold.
+fn differentSplit(r: Receipt) -> Bool needs { State }
+{
+    let raw = utf8(
+        "module JsonStream\nfn appendHex(v:Int,digit:Int)->Int requires { (0<=v\
+| && v<=255) && (0<=digit && digit<=255) } proves { 0<=result && result<=65535\
+| } { v*256+digit }"
+    );
+    let other = certify(raw, "JsonStream", "appendHex");
+    Receipt_trust(other) == "kernel-checked"
+        && recheck(other, raw, "JsonStream", "appendHex", 500000)
+        && !recheck(r, raw, "JsonStream", "appendHex", 500000)
+}
+
+fn radixCases(r: Receipt, src: Bytes, large: Bool) -> Bool needs { State }
+{
+    let f = Receipt_proof(r);
+    !recheck(
+        with_Receipt_proof(r, atom("true")),
+        src,
+        "JsonStream",
+        "appendHex",
+        500000
+    ) && !recheck(r, src, "JsonStream", "appendHex", 2) && (
+        if large
+        {
+            appended(f, 59, 576460752303423487, 15, 9223372036854775807)
+        }
+        else
+        {
+            appended(f, 12, 1, 2, 18) && appended(f, 12, 4095, 15, 65535)
+                && appended(f, 12, 0, 0, 0) && differentSplit(r)
+        }
+    )
+}
+
+fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
+    State }
+{
+    if tag == 82 || tag == 76
+    {
+        radixCases(r, src, tag == 76)
+    }
+    else
+    {
+        owner == "Octets" || (
+            if tag == 72
+            {
+                checkDigit(get_arg(Receipt_claim(r), 1), 0)
+            }
+            else
+            {
+                fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+            }
+        )
+    }
+}
+
 fn sourceName(tag: Int) -> Text
 {
     if tag == 85
@@ -215,7 +327,7 @@ fn sourceName(tag: Int) -> Text
     }
     else
     {
-        if tag == 74 || tag == 72
+        if tag == 74 || tag == 72 || tag == 82 || tag == 76
         {
             "JsonStream"
         }
@@ -265,7 +377,14 @@ fn sourceKey(tag: Int) -> Text
                     }
                     else
                     {
-                        "digit"
+                        if tag == 82 || tag == 76
+                        {
+                            "appendHex"
+                        }
+                        else
+                        {
+                            "digit"
+                        }
                     }
                 }
             }
@@ -292,18 +411,7 @@ fn main() -> Int needs { Input, State }
     else
     {
         if ok && (tag != 68 || valid(src, r))
-            && (
-            owner == "Octets" || (
-                if tag == 72
-                {
-                    checkDigit(get_arg(Receipt_claim(r), 1), 0)
-                }
-                else
-                {
-                    fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
-                }
-            )
-        )
+            && observations(r, src, owner, tag)
         {
             42
         }

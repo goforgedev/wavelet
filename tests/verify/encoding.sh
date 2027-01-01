@@ -25,6 +25,7 @@ check() {
 check U "$bytes" 42
 check J "$json" 42
 check H "$json" 42
+check R "$json" 42
 check Z "$zip" 42
 
 # Only negative controls get scratch files. Check the diagnostic,
@@ -72,4 +73,50 @@ for change in 's/^ *-1$/                b - 1/' \
     reject H JsonStream hex "$json" "$change" \
         'proof needs lower and upper Int bounds' "$bytes"
 done
-echo '1,024 public byte cases and kernel table entries passed with 15 negative controls'
+
+# The off-by-one and one-bit-short maxima have different refusal paths
+# in the kernel. The latter still describes a well-formed bit vector.
+stripped R appendHex "$json"
+for max in 65534 32767; do
+    reject R JsonStream appendHex "$json" "s/65535/$max/" \
+        'proof failed for v=4095, digit=15' "$bytes"
+done
+for change in 's/v \* 16/v * 17/' 's/0 <= v/-1 <= v/' \
+    's/v \* 16 + digit/digit * 16 + v/' 's/0 <= digit/0 <= v/'; do
+    reject R JsonStream appendHex "$json" "$change" \
+        'proof needs lower and upper Int bounds' "$bytes"
+done
+
+# Scale the same high field to the exact signed ceiling. The raw
+# control intentionally omits both clauses to observe trap behavior.
+{
+    echo 'module JsonStream'
+    echo 'export appendHex, raw'
+    sed -n '/^fn appendHex(/,/^}/p' "$json" |
+        sed 's/4095/576460752303423487/;s/65535/9223372036854775807/'
+    echo 'fn raw(v:Int,digit:Int)->Int { v * 16 + digit }'
+} > "$tmp/large.rs.wvl"
+"$wvl" web JsonStream "$tmp/large.rs.wvl" -o "$tmp/large.mjs"
+check L "$tmp/large.rs.wvl" 42
+reject L JsonStream appendHex "$tmp/large.rs.wvl" \
+    's/576460752303423487/1152921504606846975/' \
+    'signed overflow for v=1152921504606846975, digit=15'
+(
+    cd "$tmp"
+    node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {appendHex,raw} from './large.mjs'
+const min = -(2n**63n), max = -min-1n, hi = max/16n
+assert.equal(appendHex(hi,15n), max)
+assert.equal(appendHex(hi,14n), max-1n)
+assert.equal(raw(min/16n,0n), min)
+assert.equal(raw(min/16n,1n), min+1n)
+assert.throws(()=>raw(hi+1n,0n), /Int overflow/)
+assert.throws(()=>raw(min/16n-1n,15n), /Int overflow/)
+for (const v of [min, min+1n, min/16n, -1n, hi+1n, max])
+    assert.throws(()=>appendHex(v,0n), /requires failed/)
+for (const d of [min, -1n, 16n, max])
+    assert.throws(()=>appendHex(hi,d), /requires failed/)
+JS
+)
+echo '1,280 public byte cases, 1,024 table entries and two radix widths passed with 23 negative proof controls'

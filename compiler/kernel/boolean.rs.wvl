@@ -14,7 +14,8 @@ import KernelTerm (
     one,
     two,
     three,
-    four
+    four,
+    six
 )
 import KernelReduce (
     subst
@@ -983,6 +984,187 @@ fn completed(t: Term, meter: Stack) -> Term needs { State }
     }
 }
 
+// For little-endian bit vectors prepend the low bits to the high bits.
+// Read the spelling against a generated mask, without parsing an
+// arbitrary decimal literal or trusting the compiler's bounds.
+fn spells(s: Text, i: Int, v: Int) -> Bool
+{
+    i >= 0 && char_code(text_at(s, i)) == 48 + v % 10
+        && ((i == 0 && v < 10) || (v >= 10 && spells(s, i - 1, v / 10)))
+}
+
+fn maskWidth(s: Text, w: Int, mask: Int) -> Int
+{
+    if spells(s, text_len(s) - 1, mask)
+    {
+        w
+    }
+    else
+    {
+        if w == 63
+        {
+            -1
+        }
+        else
+        {
+            maskWidth(s, w + 1, mask * 2 + 1)
+        }
+    }
+}
+
+fn slot(n: Node, varName: Text) -> Bool
+{
+    Node_tag(n) == "var" && Node_value(n) == varName
+}
+
+fn op2(n: Node, kind: Text) -> Bool
+{
+    Node_tag(n) == kind && count(n) == 2
+}
+
+fn bitWidth(n: Node, key: Text) -> Int
+{
+    if op2(n, "and") && op2(arg(n, 0), "<=")
+        && Node_tag(arg(arg(n, 0), 0)) == "literal"
+        && Node_value(arg(arg(n, 0), 0)) == "0" && slot(arg(arg(n, 0), 1), key)
+        && op2(arg(n, 1), "<=") && slot(arg(arg(n, 1), 0), key)
+        && Node_tag(arg(arg(n, 1), 1)) == "literal"
+    {
+        maskWidth(Node_value(arg(arg(n, 1), 1)), 1, 1)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn factor(k: Int, v: Int) -> Int
+{
+    if k == 0
+    {
+        v
+    }
+    else
+    {
+        factor(k - 1, v * 2)
+    }
+}
+
+fn shiftMatches(n: Node, lo: Int) -> Bool
+{
+    let s = Node_value(n);
+    Node_tag(n) == "literal" && spells(s, text_len(s) - 1, factor(lo, 1))
+}
+
+fn widthNat(i: Int) -> Term
+{
+    if i == 0
+    {
+        atom("zero")
+    }
+    else
+    {
+        one("succ", widthNat(i - 1))
+    }
+}
+
+fn bits(w: Term) -> Term
+{
+    two("Vec", bit(), w)
+}
+
+// The result index is taken from the source promise. The kernel
+// must derive that exact length from the two input lengths.
+fn joinedWidth(h: Int, l: Int, out: Int, multiplier: Node) -> Term
+{
+    if h > 0 && l > 0 && out > 0 && h + l <= 63 && shiftMatches(multiplier, l)
+    {
+        pi_ty(bits(widthNat(h)), pi_ty(bits(widthNat(l)), bits(widthNat(out))))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn shiftClaim(n: Node, guard: Node, rhs: Node) -> Term
+{
+    let x = Node_value(arg(n, 0));
+    let y = Node_value(arg(n, 1));
+    if x != y && op2(guard, "and") && op2(rhs, "+") && slot(arg(rhs, 1), y)
+        && op2(arg(rhs, 0), "*") && slot(arg(arg(rhs, 0), 0), x)
+    {
+        joinedWidth(
+            bitWidth(arg(guard, 0), x),
+            bitWidth(arg(guard, 1), y),
+            bitWidth(arg(arg(n, 4), 0), "result"),
+            arg(arg(rhs, 0), 1)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn plainInt(n: Node) -> Bool
+{
+    Node_tag(n) == "field" && count(n) == 1 && Node_value(arg(n, 0)) == "Int"
+        && Node_value(n) != "result"
+}
+
+fn shiftForm(n: Node) -> Bool
+{
+    count(n) == 6 && plainInt(arg(n, 0)) && plainInt(arg(n, 1))
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Int"
+        && Node_tag(arg(n, 3)) == "requires" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "proves" && count(arg(n, 4)) == 1
+        && Node_tag(arg(n, 5)) == "body" && count(arg(n, 5)) == 1
+}
+
+// Count one successor for each prepended bit. The base of the
+// elimination is the original vector of high bits.
+fn prepended(h: Term, len: Term) -> Term
+{
+    let nat = atom("Nat");
+    let result = two("lam", nat, nat);
+    let step = two("lam", nat, two("lam", nat, one("succ", variable(0))));
+    four("natElim", result, h, step, len)
+}
+
+fn prependBit(h: Term) -> Term
+{
+    let pushed = four(
+        "cons",
+        bit(),
+        prepended(h, variable(3)),
+        variable(2),
+        variable(0)
+    );
+    let induction = two("lam", bits(prepended(h, variable(2))), pushed);
+    let tail = two("lam", bits(variable(1)), induction);
+    two("lam", atom("Nat"), abstractBool(tail))
+}
+
+fn shiftWitness(t: Term) -> Term
+{
+    let high = get_arg(t, 0);
+    let low = get_arg(get_arg(t, 1), 0);
+    let h = get_arg(high, 1);
+    let goal = bits(prepended(h, variable(1)));
+    let motive = two("lam", atom("Nat"), two("lam", bits(variable(0)), goal));
+    let fold = six(
+        "vecElim",
+        bit(),
+        motive,
+        variable(1),
+        prependBit(h),
+        get_arg(low, 1),
+        variable(0)
+    );
+    two("lam", high, two("lam", low, fold))
+}
+
 fn theorem(n: Node) -> Term needs { State }
 {
     let w = count(n) - 3;
@@ -996,7 +1178,14 @@ fn theorem(n: Node) -> Term needs { State }
     }
     else
     {
-        simple(n)
+        if shiftForm(n)
+        {
+            shiftClaim(n, arg(arg(n, 3), 0), arg(arg(n, 5), 0))
+        }
+        else
+        {
+            simple(n)
+        }
     }
 }
 
@@ -1132,7 +1321,14 @@ fn witness(t: Term, meter: Stack) -> Term needs { State }
     }
     else
     {
-        prove(t, meter)
+        if Term_tag(t) == "pi" && Term_tag(get_arg(t, 0)) == "Vec"
+        {
+            shiftWitness(t)
+        }
+        else
+        {
+            prove(t, meter)
+        }
     }
 }
 

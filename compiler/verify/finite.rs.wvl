@@ -3127,6 +3127,143 @@ fn byteProof(c: Context, n: Node, ns: Children) -> Bool
     )
 }
 
+// This fragment accepts unsigned digit appends on signed Int. Its large
+// bounds are parsed separately from the finite evaluator's small values.
+fn readBound(s: Text, i: Int, n: Int) -> Int
+{
+    if i == text_len(s)
+    {
+        n
+    }
+    else
+    {
+        readNextBound(s, i, n, char_code(text_at(s, i)) - 48)
+    }
+}
+
+fn readNextBound(s: Text, i: Int, n: Int, d: Int) -> Int
+{
+    if d < 0 || d > 9 || n > (9223372036854775807 - d) / 10
+    {
+        -1
+    }
+    else
+    {
+        readBound(s, i + 1, n * 10 + d)
+    }
+}
+
+fn wordBound(n: Node) -> Int
+{
+    let s = Node_value(n);
+    if Node_tag(n) == "literal" && text_len(s) > 0 && text_len(s) <= 19
+        && (text_len(s) == 1 || char_code(text_at(s, 0)) != 48)
+    {
+        readBound(s, 0, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn wordRange(n: Node, key: Text) -> Int
+{
+    if pairOp(n, "and") && pairOp(operand(n, 0), "<=")
+        && constantIs(operand(operand(n, 0), 0), "0")
+        && variableIs(operand(operand(n, 0), 1), key)
+        && pairOp(operand(n, 1), "<=")
+        && variableIs(operand(operand(n, 1), 0), key)
+    {
+        wordBound(operand(operand(n, 1), 1))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn maskBound(v: Int) -> Bool
+{
+    v == 1 || (v > 1 && v % 2 == 1 && maskBound(v / 2))
+}
+
+fn scaledDigit(n: Node, guard: Node, body: Node) -> Bool
+{
+    let high = Node_value(operand(n, 0));
+    let low = Node_value(operand(n, 1));
+    high != low && pairOp(guard, "and")
+        && maskBound(wordRange(operand(guard, 0), high))
+        && maskBound(wordRange(operand(guard, 1), low)) && pairOp(body, "+")
+        && variableIs(operand(body, 1), low) && pairOp(operand(body, 0), "*")
+        && variableIs(operand(operand(body, 0), 0), high)
+        && wordBound(operand(operand(body, 0), 1)) - 1 == wordRange(
+        operand(guard, 1),
+        low
+    )
+}
+
+fn radixForm(n: Node) -> Bool
+{
+    size(n) == 6 && appendField(operand(n, 0), "Int")
+        && appendField(operand(n, 1), "Int")
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Int"
+        && unaryClause(operand(n, 3), "requires")
+        && unaryClause(operand(n, 4), "proves")
+        && unaryClause(operand(n, 5), "body")
+        && wordRange(operand(operand(n, 4), 0), "result") >= 0
+        && scaledDigit(n, operand(operand(n, 3), 0), operand(operand(n, 5), 0))
+}
+
+// Both terms are monotone. Check the corner before evaluating either
+// operation. That corner also witnesses any false upper bound.
+fn radixProof(n: Node) -> Verdict
+{
+    let guard = operand(operand(n, 3), 0);
+    let high = Node_value(operand(n, 0));
+    let low = Node_value(operand(n, 1));
+    let h = wordRange(operand(guard, 0), high);
+    let l = wordRange(operand(guard, 1), low);
+    let limit = wordRange(operand(operand(n, 4), 0), "result");
+    let w = assign(Witness(Values_empty(), ""), high, h, false);
+    let counter = Witness_label(assign(w, low, l, false));
+    if h > (9223372036854775807 - l) / (l + 1)
+    {
+        Verdict(false, text_concat("signed overflow for ", counter))
+    }
+    else
+    {
+        checkCorner(n, h * (l + 1) + l, limit, counter)
+    }
+}
+
+fn checkCorner(n: Node, largest: Int, limit: Int, counter: Text) -> Verdict
+{
+    if largest > limit
+    {
+        Verdict(false, text_concat("proof failed for ", counter))
+    }
+    else
+    {
+        if largest == limit
+        {
+            Verdict(true, "")
+        }
+        else
+        {
+            if supported(n, 0)
+            {
+                exhaustive(n)
+            }
+            else
+            {
+                Verdict(false, "expected the exact radix result width")
+            }
+        }
+    }
+}
+
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     if i == size(n)
@@ -3137,19 +3274,26 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
     {
         if Node_tag(operand(n, i)) == "proves"
         {
-            if supported(n, 0)
+            if radixForm(n)
             {
-                finish(c, operand(n, i), exhaustive(n))
+                finish(c, operand(n, i), radixProof(n))
             }
             else
             {
-                if byteProof(c, n, ns)
+                if supported(n, 0)
                 {
-                    c
+                    finish(c, operand(n, i), exhaustive(n))
                 }
                 else
                 {
-                    indexed(c, n, i, ns)
+                    if byteProof(c, n, ns)
+                    {
+                        c
+                    }
+                    else
+                    {
+                        indexed(c, n, i, ns)
+                    }
                 }
             }
         }

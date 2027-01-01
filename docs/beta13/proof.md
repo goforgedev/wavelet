@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Four private functions carry their contracts in the library itself.
+Five private functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -716,12 +716,13 @@ The normal project builds check them before running the callers.
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
+| [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check these new signed classifier proofs.
+compiler, but cannot itself check all five proofs.
 The parser, number grammar and complete path policy remain outside
-these four claims. In particular, the archive reader treats slash as
+these five claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -771,6 +772,47 @@ functions of eight Boolean inputs. The natural encoding and the
 reduction of signed inputs to byte representatives are part of the
 source translation. This rule does not prove general arithmetic,
 UTF-16 pair construction or the entire JSON reader.
+
+### Bounded hexadecimal accumulation
+
+The default JSON decoder multiplies the prefix by sixteen and adds
+the next digit. Its last step can start with at most three digits.
+
+```rust
+fn appendHex(v: Int, digit: Int) -> Int
+    requires { (0 <= v && v <= 4095) && (0 <= digit && digit <= 15) }
+    proves { 0 <= result && result <= 65535 }
+{
+    v * 16 + digit
+}
+```
+
+The extra rule recognizes this specific shape for two distinct
+integer parameters. Both inclusive ranges start at zero. The high
+and low maxima must be decimal literals of the form `2^h - 1` and
+`2^k - 1` with positive widths. The literal multiplier is `2^k`.
+For an accepted composition the output range ends at `2^(h+k) - 1`
+and the total width is at most 63. The ordinary small finite checker
+keeps its existing budget.
+
+Multiplication by a positive number and addition are monotone here.
+The compiler checks the maximum corner against the signed ceiling by
+division before computing the product and sum. The corner also gives
+a concrete counterexample for an undersized output bound.
+
+Independent replay matches the decimal spellings against masks,
+interprets the two inputs as little-endian vectors of Boolean bits,
+and prepends the low bits to the high bits by vector elimination.
+The kernel checks that this witness has the promised output length.
+The source translation connects multiplication and addition with
+concatenation for these exact unsigned fields. Integer representation
+and the target arithmetic implementation remain trusted.
+
+The guarantee is local to the default step under its precondition.
+It does not establish the invariant at every recursive call of
+`hex4` or place a contract on the custom `HexStep` supplied to
+`startWith` or `nextWith`. The tests exercise a deliberately
+different callback.
 
 ### Operator pairs and comment markers
 
@@ -1262,13 +1304,19 @@ Syntax coverage does not imply runtime vector support on every backend.
 The [classifier gate](../../tests/verify/classifiers.sh) runs the
 [encoding checks](../../tests/verify/encoding.sh) on the actual library
 modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
-octets in each of four public paths, including the final byte of a
-JSON Unicode escape. Independent replay checks the same files and
-normalizes all 1,024 table entries. The fifteen negative controls
+octets in each of five public cases, including the final byte of JSON
+Unicode escapes with prefixes `000` and `FFF`. Independent replay
+checks the same files and normalizes all 1,024 table entries plus
+the hexadecimal accumulation witness. The 23 negative controls
 include stripping each proof, changing a digit value, leaving a
 hole in an interval and returning zero for invalid input. Even
 matching edits to both sides must fail for unguarded subtraction
-or a result outside the supported digit family.
+or a result outside the supported digit family. The fold tests
+reject a changed multiplier, exchanged operands, weakened guards,
+a one-bit-short output and a 64-bit composition. A positive 59+4
+case reaches the signed maximum. A raw control tests both signed
+limits and traps beyond them. Replay also refuses to substitute
+a valid 8+8 split for a 12+4 split with the same output width.
 
 For the bootstrap library the gate adds only contracts to `Octets.cont`, `blank`, `digit`, `alpha`, `punctuation`,
 `op_pair` and `comment` in scratch. The parser built with those
