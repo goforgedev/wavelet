@@ -94,6 +94,7 @@ import LawEmit (
     equality,
     compareCode,
     mapSupport,
+    predicateBound,
     call,
     local,
     group
@@ -4862,7 +4863,12 @@ fn membership(u: Scope, x: Term, xs: Term) -> Term
                 support(
                     equality(rest, u, t),
                     name,
-                    generated(name, args, "Bool", test)
+                    generated(
+                        name,
+                        args,
+                        predicateBound(rest, list, true),
+                        test
+                    )
                 ),
                 "Bool",
                 call(name, params)

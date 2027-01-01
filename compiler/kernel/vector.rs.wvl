@@ -3192,6 +3192,65 @@ fn predicateCases(ns: Children, s: Scope, n: Node, post: Node, body: Node) ->
     }
 }
 
+fn memberCheck(ns: Children, s: Scope, item: Text, test: Node) -> Bool
+{
+    if equals(test)
+    {
+        supported(Scope_payload(s)) && sameVar(arg(test, 0), item)
+            && reads(s, arg(test, 1), Scope_last(s))
+    }
+    else
+    {
+        localPredicate(ns, s, test, item, Scope_last(s))
+            && atCursor(s, test, Node_value(test), item)
+    }
+}
+
+// Under 0 <= i <= len, the guard takes the empty suffix to false.
+// A bare conjunction is insufficient: both the guard order and the
+// second short circuit control whether a read or recursion runs.
+fn memberCase(ns: Children, s: Scope, n: Node, post: Node, body: Node) ->
+    Derivation
+{
+    let item = Node_value(arg(n, 0));
+    let guard = arg(body, 0);
+    let step = arg(body, 1);
+    if Node_tag(guard) == "<" && count(guard) == 2
+        && sameVar(arg(guard, 0), Scope_point(s))
+        && lengthIs(s, arg(guard, 1), Scope_last(s)) && Node_tag(step) == "or"
+        && count(step) == 2 && memberCheck(ns, s, item, arg(step, 0))
+        && pairCall(arg(step, 1), Node_value(n), item, Scope_last(s))
+        && nextCursor(s, arg(arg(step, 1), 2)) && Node_tag(post) == "or"
+        && testPost(s, post, "", item, true)
+    {
+        testWitness(text_concat(Scope_payload(s), "/member"), true, true)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn scanShape(ns: Children, s: Scope, n: Node, post: Node, body: Node) ->
+    Derivation
+{
+    if Node_tag(body) == "and" && count(body) == 2
+    {
+        memberCase(ns, s, n, post, body)
+    }
+    else
+    {
+        if scanEnd(s, body) && count(arg(body, 2)) == 2
+        {
+            predicateCases(ns, s, n, post, body)
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
 fn predicateModule(ns: Children, s: Scope, n: Node) -> Derivation
 {
     let x = Scope_last(s);
@@ -3203,10 +3262,9 @@ fn predicateModule(ns: Children, s: Scope, n: Node) -> Derivation
     if x != i && item != i && x != item && i != Node_value(n) && fresh(s, i)
         && fresh(s, x) && fresh(s, item) && hasType(arg(n, 0), Scope_payload(s))
         && Node_tag(guard) == "and" && count(guard) == 2
-        && cursorBound(s, x, arg(guard, 0), arg(guard, 1)) && scanEnd(s, body)
-        && count(arg(body, 2)) == 2
+        && cursorBound(s, x, arg(guard, 0), arg(guard, 1))
     {
-        predicateCases(ns, s, n, post, body)
+        scanShape(ns, s, n, post, body)
     }
     else
     {

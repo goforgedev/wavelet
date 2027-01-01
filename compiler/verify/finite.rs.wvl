@@ -2875,26 +2875,70 @@ fn testRest(v: Vector, name: Text, n: Node) -> Bool
         && constantIs(operand(operand(n, 2), 1), "1")
 }
 
+fn localItemTest(v: Vector, ns: Children, n: Node, test: Node) -> Bool
+{
+    let f = Children_get(ns, byteLocal(ns, Node_value(test), 1, 0));
+    localComparison(v, ns, test)
+        && appendField(operand(n, 0), Node_value(operand(operand(f, 0), 0)))
+        && testedItem(v, test, Node_value(test))
+}
+
+// At a bounded cursor the strict guard is false exactly at the
+// terminal position. It must execute before either comparison.
+fn memberGuard(v: Vector, n: Node) -> Bool
+{
+    pairOp(n, "<") && variableIs(operand(n, 0), Vector_point(v))
+        && lengthOfName(v, operand(n, 1), Vector_origin(v))
+}
+
+fn memberTest(v: Vector, ns: Children, n: Node, test: Node) -> Bool
+{
+    let kind = Vector_payload(v);
+    if pairOp(test, "==")
+    {
+        elementType(kind) && appendField(operand(n, 0), kind)
+            && variableIs(operand(test, 0), Vector_other(v))
+            && guardedRead(v, operand(test, 1), Vector_origin(v))
+    }
+    else
+    {
+        localItemTest(v, ns, n, test)
+    }
+}
+
 fn listDecision(v: Vector, ns: Children, n: Node, claim: Node, body: Node) ->
     Bool
 {
     let init = operand(body, 1);
     let step = operand(body, 2);
     let test = operand(step, 0);
-    let name = Node_value(test);
     let any = Node_tag(step) == "or";
-    let f = Children_get(ns, byteLocal(ns, name, 1, 0));
     (
         (any && (constantIs(init, "false") || constantIs(init, "False")))
             || (
             Node_tag(step) == "and"
                 && (constantIs(init, "true") || constantIs(init, "True"))
         )
-    ) && localComparison(v, ns, test)
-        && appendField(operand(n, 0), Node_value(operand(operand(f, 0), 0)))
-        && testedItem(v, test, name)
+    ) && localItemTest(v, ns, n, test)
         && testRest(v, Node_value(n), operand(step, 1))
-        && observedResult(v, name, claim, any)
+        && observedResult(v, Node_value(test), claim, any)
+}
+
+fn listTestBody(v: Vector, ns: Children, n: Node, claim: Node, body: Node) ->
+    Bool
+{
+    if pairOp(body, "and")
+    {
+        memberGuard(v, operand(body, 0)) && pairOp(operand(body, 1), "or")
+            && memberTest(v, ns, n, operand(operand(body, 1), 0))
+            && testRest(v, Node_value(n), operand(operand(body, 1), 1))
+            && pairOp(claim, "or") && observedResult(v, "", claim, true)
+    }
+    else
+    {
+        atLimit(v, body) && size(operand(body, 2)) == 2
+            && listDecision(v, ns, n, claim, body)
+    }
 }
 
 fn listBounds(c: Context, ns: Children, n: Node, alias: Text) -> Bool
@@ -2912,8 +2956,7 @@ fn listBounds(c: Context, ns: Children, n: Node, alias: Text) -> Bool
         && i != item && i != x && item != x && !shadowed(c, alias)
         && appendField(operand(n, 1), alias) && pairOp(bounds, "and")
         && cursorBounds(v, operand(bounds, 0), operand(bounds, 1))
-        && atLimit(v, body) && size(operand(body, 2)) == 2
-        && listDecision(v, ns, n, claim, body)
+        && listTestBody(v, ns, n, claim, body)
 }
 
 fn predicateProof(c: Context, n: Node, ns: Children) -> Bool

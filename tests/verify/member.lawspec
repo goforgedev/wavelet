@@ -1,0 +1,25 @@
+unit verify.member
+
+law "|An appended value is present| is
+  definition:
+    for all (needle of type Text) (items of type List Text) =>
+      prelude.member needle (items ++ [needle])
+    end for all
+  end definition
+end law
+
+law "|An absent value stays absent across duplicates| is
+  definition:
+    not (prelude.member "east" ["west", "west"])
+  end definition
+end law
+
+law "|Membership preserves a wide word| is
+  definition:
+    for all (word of type UInt64) =>
+      prelude.member word [word]
+    end for all
+  end definition
+end law
+
+end unit

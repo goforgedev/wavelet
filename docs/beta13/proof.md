@@ -517,6 +517,31 @@ the unannotated path. Replay requires a supported element layout.
 bash tests/verify/predicate.sh wvl
 ```
 
+### Short-circuit list membership
+
+The same gate also checks the generated `lawMember_Switch` entry.
+Membership compares a fixed item with each visited element. The
+strict guard must execute before the first read and the recursive
+step must stop on a match. For a primitive text list the body is
+
+```rust
+    i < List_Text_len(xs)
+        && ((item == List_Text_get(xs, i)) || lawMember_Text(item, xs, i + 1))
+```
+
+Under the same cursor bounds as `any`, a false guard means the suffix
+is empty and the result is false. The nonempty branch is the same
+indexed fold, with its own receipt label. The proof still treats
+comparison as a Boolean relation. It checks the operands and access
+order without proving the relation implements the intended equality.
+
+The [membership fixture](../../tests/verify/member.lawspec) exercises
+an appended text item, an absent item in a list with duplicates and
+a wide integer. The gate checks primitive equality and rejects an
+altered comparison in both readers. Comparisons that call
+`compareExact` keep their unannotated path. Set membership uses a
+separate search operation outside this proof.
+
 ## A return length equal to a bounded argument
 
 [Lexer.trim](../../compiler/scanner/lex.rs.wvl) reduces the indentation

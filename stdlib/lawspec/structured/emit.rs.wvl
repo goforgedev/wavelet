@@ -60,6 +60,7 @@ export
     equality,
     compareCode,
     mapSupport,
+    predicateBound,
     call,
     local,
     group,
@@ -439,6 +440,20 @@ fn mapSupport(c: Cursor, s: Signature, a: Text, key: Text, op: Text) -> Cursor
 fn predicateResult(c: Cursor, s: Signature, xs: Text, any: Bool) -> Text
 {
     let fs = Signature_args(s);
+    if Fields_len(fs) == 2
+        && Field_ty(Fields_get(fs, 0)) == Field_ty(Fields_get(fs, 1))
+        && prefix(Signature_target(s), "model_")
+    {
+        predicateBound(c, xs, any)
+    }
+    else
+    {
+        "Bool"
+    }
+}
+
+fn predicateBound(c: Cursor, xs: Text, any: Bool) -> Text
+{
     let len = cat(xs, "_len(xs)");
     let bound = join("Bool requires { 0 <= i && i <= ", len, " }");
     // Runtime postconditions must not invoke the predicate twice.
@@ -451,10 +466,7 @@ fn predicateResult(c: Cursor, s: Signature, xs: Text, any: Bool) -> Text
         "result"
     };
     let evidence = join(result, " || i < ", len);
-    if Fields_len(fs) == 2
-        && Field_ty(Fields_get(fs, 0)) == Field_ty(Fields_get(fs, 1))
-        && prefix(Signature_target(s), "model_") && provableList(c, xs)
-        && !contains(Cursor_helpers(c), "handles", 0)
+    if provableList(c, xs) && !contains(Cursor_helpers(c), "handles", 0)
     {
         join(bound, " proves { ", cat(evidence, " }"))
     }

@@ -134,17 +134,9 @@ fn examples(term: Term, any: Bool) -> Bool needs { State }
         && outcomes(atBool(term, any, false, first), off, off, on)
 }
 
-fn inspect(src: Bytes, dep: Bytes, any: Bool) -> Int needs { State }
+fn inspect(src: Bytes, dep: Bytes, alias: Text, key: Text, any: Bool) -> Int
+    needs { State }
 {
-    let alias = "List_Switch";
-    let key = if any
-    {
-        "lawList_any_model_0_matches"
-    }
-    else
-    {
-        "lawList_all_model_0_matches"
-    };
     let r = certifyImported(src, dep, "LawModel", key, alias);
     let ok = recheckImported(r, src, dep, "LawModel", key, alias, 500000);
     if !ok && Receipt_trust(r) == "rejected"
@@ -177,8 +169,24 @@ fn inspect(src: Bytes, dep: Bytes, any: Bool) -> Int needs { State }
 fn main() -> Int needs { State, Input }
 {
     let b = read_source(buffer_new());
-    let i = stop(b, 0);
-    let src = utf8(logicalText(decode_utf8(byte_slice(b, 0, i))));
+    let i = stop(b, 1);
+    let src = utf8(logicalText(decode_utf8(byte_slice(b, 1, i))));
     let dep = utf8(logicalText(decode_utf8(byte_slice(b, i + 1, byte_len(b)))));
-    10 * inspect(src, dep, true) + inspect(src, dep, false)
+    let alias = "List_Switch";
+    if byte_at(b, 0) == 84
+    {
+        10 * inspect(src, dep, "List_Text", "lawMember_Text", true) + inspect(
+            src,
+            dep,
+            "List_UInt64",
+            "lawMember_UInt64",
+            true
+        )
+    }
+    else
+    {
+        100 * inspect(src, dep, alias, "lawList_any_model_0_matches", true) + 10
+            * inspect(src, dep, alias, "lawList_all_model_0_matches", false) +
+            inspect(src, dep, alias, "lawMember_Switch", true)
+    }
 }
