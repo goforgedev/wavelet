@@ -912,16 +912,54 @@ fn indexParameter(s: Scope, x: Text) -> Bool
     visible(s, x) && Slot_kind(Slots_get(Scope_locals(s), x)) == "@index"
 }
 
+// The same projection proves a fact about a returned vector and
+// about a scalar read immediately applied to a direct update.
 fn positioned(
     s: Scope,
-    which: Text,
     receiver: Text,
-    keep: Node,
+    item: Node,
+    original: Node,
     write: Node,
-    pos: Int
+    both: Bool
 ) -> Derivation
 {
-    let other = if which == Scope_last(s)
+    if isSet(s, write) && sameVar(arg(write, 0), receiver)
+    {
+        observeOther(
+            s,
+            receiver,
+            item,
+            original,
+            write,
+            both,
+            sameVar(arg(write, 1), Scope_last(s))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn observeOther(
+    s: Scope,
+    receiver: Text,
+    item: Node,
+    original: Node,
+    write: Node,
+    both: Bool,
+    later: Bool
+) -> Derivation
+{
+    let which = if later
+    {
+        Scope_last(s)
+    }
+    else
+    {
+        Scope_point(s)
+    };
+    let other = if later
     {
         Scope_point(s)
     }
@@ -930,8 +968,8 @@ fn positioned(
         Scope_last(s)
     };
     let obs = with_Scope_point(s, other);
-    if sameVar(arg(write, 1), which) && reads(obs, arg(keep, 0), "result")
-        && reads(obs, arg(keep, 1), receiver)
+    if sameVar(arg(write, 1), which) && atPoint(obs, item)
+        && reads(obs, original, receiver)
     {
         observation(
             element(s),
@@ -939,7 +977,21 @@ fn positioned(
             Vector_element(bound(s, which, "@index")),
             payload(s, arg(write, 2)),
             bad(),
-            pos
+            if both
+            {
+                3
+            }
+            else
+            {
+                if later
+                {
+                    2
+                }
+                else
+                {
+                    0
+                }
+            }
         )
     }
     else
@@ -959,44 +1011,9 @@ fn orderedWrite(
 {
     if equals(length) && lengthIs(s, arg(length, 0), "result")
         && lengthIs(s, arg(length, 1), receiver) && equals(keep)
-        && isSet(s, write) && sameVar(arg(write, 0), receiver)
+        && isGet(s, arg(keep, 0)) && sameVar(arg(arg(keep, 0), 0), "result")
     {
-        if sameVar(arg(write, 1), Scope_last(s))
-        {
-            positioned(
-                s,
-                Scope_last(s),
-                receiver,
-                keep,
-                write,
-                if both
-                {
-                    3
-                }
-                else
-                {
-                    2
-                }
-            )
-        }
-        else
-        {
-            positioned(
-                s,
-                Scope_point(s),
-                receiver,
-                keep,
-                write,
-                if both
-                {
-                    3
-                }
-                else
-                {
-                    0
-                }
-            )
-        }
+        positioned(s, receiver, arg(keep, 0), arg(keep, 1), write, both)
     }
     else
     {
@@ -1253,13 +1270,21 @@ fn orderedBody(s: Scope, src: Text, claim: Node, part: Node, both: Bool) ->
     }
 }
 
+fn oriented(s: Scope, mode: Int) -> Scope
+{
+    if mode == 2
+    {
+        with_Scope_last(with_Scope_point(s, Scope_last(s)), Scope_point(s))
+    }
+    else
+    {
+        s
+    }
+}
+
 fn checkedGuard(s: Scope, src: Text, claim: Node, n: Node, i: Int, mode: Int) ->
     Derivation
 {
-    let swapped = with_Scope_last(
-        with_Scope_point(s, Scope_last(s)),
-        Scope_point(s)
-    );
     if mode <= 0
     {
         invalid()
@@ -1274,20 +1299,7 @@ fn checkedGuard(s: Scope, src: Text, claim: Node, n: Node, i: Int, mode: Int) ->
         {
             if i + 1 == count(n)
             {
-                orderedBody(
-                    if mode == 2
-                    {
-                        swapped
-                    }
-                    else
-                    {
-                        s
-                    },
-                    src,
-                    claim,
-                    arg(n, i),
-                    mode == 3
-                )
+                orderedBody(oriented(s, mode), src, claim, arg(n, i), mode == 3)
             }
             else
             {
@@ -1380,7 +1392,7 @@ fn selectedValue(a: Term, prefix: Vector, q: Term) -> Derivation
     quantify(a, quantify(family(raiseIndex(a, 1), raiseIndex(q, 1)), equality))
 }
 
-fn readExpression(s: Scope, src: Text, value: Node, want: Node) -> Derivation
+fn samePosition(s: Scope, src: Text, value: Node, want: Node) -> Derivation
 {
     let prefix = bound(s, src, Scope_alias(s));
     let q = Vector_element(bound(s, Scope_point(s), "@index"));
@@ -1408,19 +1420,40 @@ fn readExpression(s: Scope, src: Text, value: Node, want: Node) -> Derivation
     }
 }
 
-fn readClaim(s: Scope, src: Text, claim: Node, part: Node) -> Derivation
+fn readExpression(s: Scope, src: Text, value: Node, want: Node, both: Bool) ->
+    Derivation
+{
+    if Scope_point(s) == Scope_last(s)
+    {
+        samePosition(s, src, value, want)
+    }
+    else
+    {
+        if isGet(s, value)
+        {
+            positioned(s, src, value, want, arg(value, 0), both)
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn readClaim(s: Scope, src: Text, claim: Node, part: Node, both: Bool) ->
+    Derivation
 {
     if equals(claim) && Node_tag(part) == "body" && count(part) == 1
     {
         if sameVar(arg(claim, 0), "result")
         {
-            readExpression(s, src, arg(part, 0), arg(claim, 1))
+            readExpression(s, src, arg(part, 0), arg(claim, 1), both)
         }
         else
         {
             if sameVar(arg(claim, 1), "result")
             {
-                readExpression(s, src, arg(part, 0), arg(claim, 0))
+                readExpression(s, src, arg(part, 0), arg(claim, 0), both)
             }
             else
             {
@@ -1439,9 +1472,9 @@ fn guardedResult(s: Scope, src: Text, claim: Node, n: Node, i: Int, mode: Int)
 {
     if Node_value(arg(n, i - 3)) == Scope_payload(s)
     {
-        if mode == 1 && Scope_point(s) == Scope_last(s) && i + 1 == count(n)
+        if mode > 0 && i + 1 == count(n)
         {
-            readClaim(s, src, claim, arg(n, i))
+            readClaim(oriented(s, mode), src, claim, arg(n, i), mode == 3)
         }
         else
         {

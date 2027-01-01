@@ -12,12 +12,13 @@ import KernelReplay (
 )
 
 export
+    scalar,
     main
 
-fn status(src: Bytes, name: Text) -> Int needs { State }
+fn checkSource(src: Bytes, name: Text, owner: Text) -> Int needs { State }
 {
-    let r = certify(src, "Distinct", name, "Items");
-    let checked = recheck(r, src, "Distinct", name, "Items", 500000);
+    let r = certify(src, owner, name, "Items");
+    let checked = recheck(r, src, owner, name, "Items", 500000);
     if Receipt_trust(r) == "rejected" && !checked
     {
         1
@@ -28,7 +29,7 @@ fn status(src: Bytes, name: Text) -> Int needs { State }
             && !recheck(
             with_Receipt_proof(r, Receipt_claim(r)),
             src,
-            "Distinct",
+            owner,
             name,
             "Items",
             500000
@@ -41,6 +42,21 @@ fn status(src: Bytes, name: Text) -> Int needs { State }
             0
         }
     }
+}
+
+fn status(src: Bytes, name: Text) -> Int needs { State }
+{
+    checkSource(src, name, "Distinct")
+}
+
+fn scalar() -> Int needs { State, Input }
+{
+    let src = read_source(buffer_new());
+    checkSource(src, "before", "ReadOther") * 10 + checkSource(
+        src,
+        "after",
+        "ReadOther"
+    )
 }
 
 // If the caller includes a second source after a NUL, also test

@@ -1,0 +1,35 @@
+module ReadOther
+
+export
+    before,
+    after
+
+type Items = Vec<Text>
+
+// The write is later than the read.
+fn before(xs: Items, i: Int, j: Int, x: Text) -> Text
+    requires
+    {
+        i >= 0 && i < j && j < Items_len(xs)
+    }
+    proves
+    {
+        result == Items_get(xs, i)
+    }
+{
+    Items_get(Items_set(xs, j, x), i)
+}
+
+// The write can be on either side of the read.
+fn after(j: Int, x: Text, xs: Items, i: Int) -> Text
+    requires
+    {
+        0 <= i && i < Items_len(xs) && 0 <= j && j < Items_len(xs) && i != j
+    }
+    proves
+    {
+        Items_get(xs, j) == result
+    }
+{
+    Items_get(Items_set(xs, i, x), j)
+}

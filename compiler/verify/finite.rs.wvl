@@ -1273,14 +1273,18 @@ fn guarded(v: Vector, g: Node) -> Vector
     boundedIndices(v, fs, pair, Fact_y(firstFact(fs, 0, "upper")))
 }
 
-fn otherRead(v: Vector, claim: Node, write: Node, target: Text, kept: Text) ->
-    Bool
+fn otherRead(
+    v: Vector,
+    item: Node,
+    original: Node,
+    write: Node,
+    target: Text,
+    kept: Text
+) -> Bool
 {
     let observer = with_Vector_point(v, kept);
-    variableIs(operand(write, 1), target) && Node_tag(claim) == "=="
-        && size(claim) == 2
-        && guardedRead(observer, operand(claim, 0), "result")
-        && guardedRead(observer, operand(claim, 1), Vector_origin(v))
+    variableIs(operand(write, 1), target) && atPoint(observer, item)
+        && guardedRead(observer, original, Vector_origin(v))
 }
 
 fn lengthOfName(v: Vector, n: Node, x: Text) -> Bool
@@ -1288,18 +1292,18 @@ fn lengthOfName(v: Vector, n: Node, x: Text) -> Bool
     isLength(v, n) && variableIs(operand(n, 0), x)
 }
 
-fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
+// Both a vector postcondition and an immediate scalar read must
+// observe the untouched position of this same update.
+fn separatePositions(v: Vector, item: Node, original: Node, write: Node) ->
+    Verdict
 {
     let first = Vector_point(v);
     let last = Vector_other(v);
-    if Node_tag(length) == "==" && size(length) == 2
-        && lengthOfName(v, operand(length, 0), "result")
-        && lengthOfName(v, operand(length, 1), Vector_origin(v))
-        && writesInput(v, write)
+    if writesInput(v, write)
         && atomValue(v, operand(write, 2), Vector_payload(v))
         && (
-        otherRead(v, observer, write, first, last)
-            || otherRead(v, observer, write, last, first)
+        otherRead(v, item, original, write, first, last)
+            || otherRead(v, item, original, write, last, first)
     )
     {
         Verdict(true, "")
@@ -1310,12 +1314,32 @@ fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
     }
 }
 
+fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
+{
+    if Node_tag(length) == "==" && size(length) == 2
+        && lengthOfName(v, operand(length, 0), "result")
+        && lengthOfName(v, operand(length, 1), Vector_origin(v))
+        && Node_tag(observer) == "==" && size(observer) == 2
+        && isGet(v, operand(observer, 0))
+        && variableIs(operand(operand(observer, 0), 0), "result")
+    {
+        separatePositions(v, operand(observer, 0), operand(observer, 1), write)
+    }
+    else
+    {
+        Verdict(false, "vector proof needs distinct guarded positions")
+    }
+}
+
+fn indexParameter(v: Vector, key: Text) -> Bool
+{
+    NamesByOp_has(Vector_values(v), key)
+        && NamesByOp_get(Vector_values(v), key) == "@index"
+}
+
 fn orderedBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
 {
-    let other = Vector_other(v);
-    if NamesByOp_has(Vector_values(v), other)
-        && NamesByOp_get(Vector_values(v), other) == "@index"
-        && Node_tag(claim) == "and" && size(claim) == 2 && i + 1 == size(n)
+    if Node_tag(claim) == "and" && size(claim) == 2 && i + 1 == size(n)
         && Node_tag(operand(n, i)) == "body" && size(operand(n, i)) == 1
     {
         orderedWrite(
@@ -1335,7 +1359,7 @@ fn orderedBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
 // direct update. Both use the same generated get, input and index
 // as the guard. Updating and returning a vector already has a payload
 // check, so reuse it for the scalar observation as well.
-fn readValue(v: Vector, expr: Node, want: Node) -> Verdict
+fn samePosition(v: Vector, expr: Node, want: Node) -> Verdict
 {
     let src = Vector_origin(v);
     if guardedRead(v, expr, src) && guardedRead(v, want, src)
@@ -1358,11 +1382,29 @@ fn readValue(v: Vector, expr: Node, want: Node) -> Verdict
     }
 }
 
+fn readValue(v: Vector, expr: Node, want: Node) -> Verdict
+{
+    if Vector_other(v) == ""
+    {
+        samePosition(v, expr, want)
+    }
+    else
+    {
+        if isGet(v, expr)
+        {
+            separatePositions(v, expr, want, operand(expr, 0))
+        }
+        else
+        {
+            unsupportedIndex()
+        }
+    }
+}
+
 fn readBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
 {
-    if Vector_other(v) == "" && Node_tag(claim) == "==" && size(claim) == 2
-        && i + 1 == size(n) && Node_tag(operand(n, i)) == "body"
-        && size(operand(n, i)) == 1
+    if Node_tag(claim) == "==" && size(claim) == 2 && i + 1 == size(n)
+        && Node_tag(operand(n, i)) == "body" && size(operand(n, i)) == 1
     {
         if variableIs(operand(claim, 0), "result")
         {
@@ -1414,8 +1456,8 @@ fn proofBody(v: Vector, n: Node, i: Int) -> Verdict
     }
     else
     {
-        if NamesByOp_has(Vector_values(v), point)
-            && NamesByOp_get(Vector_values(v), point) == "@index"
+        if indexParameter(v, point)
+            && (Vector_other(v) == "" || indexParameter(v, Vector_other(v)))
             && Indices_has(Vector_lengths(v), Vector_origin(v))
         {
             guardedBody(v, n, i, operand(operand(n, i + 2), 0))

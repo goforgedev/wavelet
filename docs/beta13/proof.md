@@ -189,6 +189,28 @@ updated, the two read operands and the single direct update.
 Both indices are reserved for their index roles, including for
 vectors of integers.
 
+The [scalar version](../../tests/verify/other_index.rs.wvl) reads
+immediately after the update and returns one element. For example,
+this function accepts either order of the two positions.
+
+```rust
+fn after(j: Int, x: Text, xs: Items, i: Int) -> Text
+    requires {
+        0 <= i && i < Items_len(xs)
+            && 0 <= j && j < Items_len(xs)
+            && i != j
+    }
+    proves { Items_get(xs, j) == result }
+{
+    Items_get(Items_set(xs, i, x), j)
+}
+```
+
+Reading from `i` instead of `j` can expose the new value, so this
+change fails the proof. Removing the disequality permits the same
+failure at equal indices. A bound on a different vector or on a
+different integer parameter cannot establish either access.
+
 ## Independent replay
 
 [VectorEvidence][evidence] separately reads a single rs source buffer,
@@ -301,7 +323,9 @@ With an unordered pair the kernel checks preservation of both pieces
 at once. It quantifies over an arbitrary type `C : U0` and observer
 `f : Vec A p → Vec A q → C`. Applying `f` to the two untouched pieces
 gives the same result before and after the update. Either projection
-is an instance. A receipt proving one order cannot cover this case.
+is an instance. This evidence supports the unchanged element read
+both as a postcondition on the updated vector and as a scalar
+return value. A receipt proving one order cannot cover this case.
 
 The replay pass independently checks the guard. Its comparison fragment
 observes only membership below zero, inside the vector or at or above
@@ -420,8 +444,9 @@ checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It rejects false declarations
 and checks that independently valid changes invalidate old receipts.
 The distinct update gate checks both orders on all five element types. It includes
-thirteen negative controls for bounds, empty guards, index identity,
-unrelated vectors, unsupported payloads and length changes. It compares
+thirteen negative controls on vector results and eight on scalar reads
+for bounds, empty guards, index identity, unrelated vectors, unsupported
+payloads and length changes. It compares
 the emitted JavaScript for all seven views and executes every ordered
 pair for a nine-element input and selected pairs at length 4,096.
 The index bounds gate checks equivalent and changed guard receipts,
