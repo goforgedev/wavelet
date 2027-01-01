@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on shipped encoding and I/O functions
 
-Sixteen functions carry their contracts in the library itself.
+Seventeen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -718,6 +718,7 @@ The normal project builds check them before running the callers.
 | [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
 | [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
+| [BinaryHex.decodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Count complete pairs of hexadecimal digits, or return −1 for a negative length | Planning the decoded byte count |
 | [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
 | [BinaryHex.nibble](../../stdlib/encoding/binary_hex.rs.wvl) | Both letter cases and decimal digits decode to 0 through 15. Every other signed input gives −1 | Hexadecimal parsing |
 | [BinaryHex.invalidDigit](../../stdlib/encoding/binary_hex.rs.wvl) | The decoder returns a negative value exactly outside the three hexadecimal digit ranges | Reporting the first malformed input byte |
@@ -731,7 +732,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all sixteen proofs.
+compiler, but cannot itself check all seventeen proofs.
 The parser, number grammar and complete path policy remain outside
 these claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -1084,6 +1085,7 @@ Exhausting replay fuel always fails.
 wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
 wvl verify --entry Shapefile.order stdlib/encoding/shapefile.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
+wvl verify --entry BinaryHex.decodedLen stdlib/encoding/binary_hex.rs.wvl
 wvl verify --entry BinaryHex.digit stdlib/encoding/binary_hex.rs.wvl
 wvl verify --entry Bufio.prefixLast stdlib/io/bufio.rs.wvl
 wvl verify --entry Bufio.dropCR stdlib/io/bufio.rs.wvl
@@ -1106,9 +1108,11 @@ gate and production checker run without Python.
 ### A decoded length with a discarded low bit
 
 [BinaryHex.decodedLen](../../stdlib/encoding/binary_hex.rs.wvl) counts
-complete byte pairs. The [quotient tests](../../tests/verify/quotient.sh)
-insert the following claim above the shipped body in a test copy.
-The library declaration itself is unchanged.
+complete hexadecimal digit pairs. The [quotient tests](../../tests/verify/quotient.sh)
+check the following claim in the complete library file with
+`wvl verify --entry BinaryHex.decodedLen`. The original executable
+expression stays unchanged. A build with runtime contracts checks
+the new length condition after computing the result.
 
 ```rust
 fn decodedLen(n: Int) -> Int
@@ -1146,10 +1150,12 @@ meaning of division on nonnegative Ints are part of the source
 translation. Signed division on negatives, arbitrary divisors and
 claims containing division are outside the rule.
 
-The gate compares the checked program with the shipped implementation,
-compiles and replays all seven views, and tests each supported divisor
-against nonnegative right shift at both machine limits and nearby
-values. It also rejects twelve changed programs and an obsolete
+The gate replays the shipped declaration against all seven views.
+It converts the complete module with its ByteView dependency and
+compares the compiled JavaScript byte for byte. Each supported
+divisor is tested against a right shift for nonnegative inputs
+and the sentinel for negative inputs at both signed limits and
+nearby values. It also rejects twelve changed programs and an obsolete
 receipt. Four altered claims each fail at exactly one corner,
 including separate failures at one and at the largest even input.
 The [partition checks](../../tests/verify/partition.rs.wvl) pass

@@ -12,47 +12,34 @@ if [[ -z ${2:-} ]]; then
         compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
         tests/verify/affine_receipt.rs.wvl -o "$receipt"
 fi
-# Insert one postcondition in a test copy. The executable function
-# comes verbatim from the shipped parser.
-{
-    echo "module BinaryHex"
-    echo "export decodedLen"
-    sed -n '/^fn decodedLen(/,/^}/p' stdlib/encoding/binary_hex.rs.wvl | awk '
-    {print}
-    NR==1 {
-        print "    proves"
-        print "    {"
-        print "        if n < 0"
-        print "        {"
-        print "            result == -1"
-        print "        }"
-        print "        else"
-        print "        {"
-        print "            0 <= result && result * 2 <= n && n <= result * 2 + 1"
-        print "        }"
-        print "    }"
-    }'
-} >"$tmp/length.rs.wvl"
-src="$tmp/length.rs.wvl"
-grep -q '^fn decodedLen(n: Int)' "$src"
+# Check the complete shipped module before constructing variants.
+src=stdlib/encoding/binary_hex.rs.wvl
+bytes=stdlib/encoding/byte_view.rs.wvl
 check() {
     local got
     got=$({ printf L; cat "$1"; } | node --stack-size=4000 "$receipt")
     [[ $got == "$2" ]] || { echo "Replay $got on $1"; exit 1; }
 }
 check "$src" 42
-"$wvl" web BinaryHex stdlib/encoding/{byte_view,binary_hex}.rs.wvl -o "$tmp/shipped.mjs"
 "$wvl" verify --entry BinaryHex.decodedLen "$src"
+"$wvl" web BinaryHex "$bytes" "$src" -o "$tmp/shipped.mjs"
+mkdir "$tmp/in"
+cp "$bytes" "$src" "$tmp/in/"
 for view in rs py ml ex law lisp logo; do
-    "$wvl" convert "$src" --to "$view" -o "$tmp/$view" > "$tmp/log"
-    file="$tmp/$view/length.$view.wvl"
+    "$wvl" convert "$tmp/in" --to "$view" -o "$tmp/$view" > "$tmp/log"
+    file="$tmp/$view/binary_hex.$view.wvl"
     "$wvl" verify --entry BinaryHex.decodedLen "$src" --against "$file" > "$tmp/log"
-    "$wvl" web BinaryHex "$file" -o "$tmp/$view.mjs"
-    cmp "$tmp/rs.mjs" "$tmp/$view.mjs"
+    "$wvl" web BinaryHex "$tmp/$view/byte_view.$view.wvl" "$file" -o "$tmp/$view.mjs"
+    cmp "$tmp/shipped.mjs" "$tmp/$view.mjs"
 done
+variant() {
+    sed "/^fn decodedLen(/,/^}/ {
+        $1
+    }" "$src" > "$2"
+}
 for d in 2 4 8 16 32 64 128 256; do
-    sed "s|n / 2|n / $d|;s/result \* 2/result * $d/g;s/+ 1/+ $((d-1))/" "$src" > "$tmp/$d.rs.wvl"
-    "$wvl" web BinaryHex "$tmp/$d.rs.wvl" -o "$tmp/$d.mjs"
+    variant "s|n / 2|n / $d|;s/result \* 2/result * $d/g;s/+ 1/+ $((d-1))/" "$tmp/$d.rs.wvl"
+    "$wvl" web BinaryHex "$bytes" "$tmp/$d.rs.wvl" -o "$tmp/$d.mjs"
     check "$tmp/$d.rs.wvl" 42
 done
 if "$wvl" verify --entry BinaryHex.decodedLen "$src" --against "$tmp/4.rs.wvl" \
@@ -78,9 +65,9 @@ JS
 )
 reject() {
     local file="$tmp/$1.rs.wvl"
-    sed "$2" "$src" > "$file"
+    variant "$2" "$file"
     if cmp -s "$file" "$src"; then echo "empty mutation $1"; exit 1; fi
-    if "$wvl" web BinaryHex "$file" -o "$tmp/bad.mjs" > "$tmp/log" 2>&1; then
+    if "$wvl" web BinaryHex "$bytes" "$file" -o "$tmp/bad.mjs" > "$tmp/log" 2>&1; then
         echo "unexpected success on $1"; exit 1
     fi
     test ! -e "$tmp/bad.mjs"
