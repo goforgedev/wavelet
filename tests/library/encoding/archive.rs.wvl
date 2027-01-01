@@ -14,7 +14,9 @@ import Archive (
     unpackDescriptors,
     Packed,
     packStored,
-    storedSize
+    storedSize,
+    crc32,
+    crc32Update
 )
 
 export
@@ -28,7 +30,10 @@ export
     pack,
     plan,
     failed,
-    emptyZip
+    emptyZip,
+    ieee,
+    crcAt,
+    joined
 
 fn opened(raw: Bytes) -> Index needs { State }
 {
@@ -141,4 +146,20 @@ fn failed(a: Text, b: Text, raw: Bytes, count: Int, budget: Int) -> Bool needs {
 fn emptyZip() -> Bytes needs { State }
 {
     Packed_data(packStored(Entries_empty(), 0, 22))
+}
+
+fn ieee(bytes: Bytes) -> Int
+{
+    crc32(view(bytes))
+}
+
+fn crcAt(previous: Int, poly: Int, raw: Bytes, pos: Int, size: Int) -> Int
+{
+    crc32Update(previous, poly, window(view(raw), pos, size))
+}
+
+fn joined(previous: Int, poly: Int, raw: Bytes, cut: Int) -> Int
+{
+    let start = crcAt(previous, poly, raw, 0, cut);
+    crcAt(start, poly, raw, cut, byte_len(raw) - cut)
 }

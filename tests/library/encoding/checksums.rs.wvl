@@ -1,0 +1,81 @@
+module ChecksumStream
+grants
+
+import Archive (
+    crc32Update,
+    crc32IEEE,
+    crc32Castagnoli,
+    crc32Koopman
+)
+import ByteView (
+    view
+)
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readFull
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+fn report(a: Int, b: Int, c: Int) -> Text
+{
+    text_concat(
+        itoa(a),
+        text_concat(" ", text_concat(itoa(b), text_concat(" ", itoa(c))))
+    )
+}
+
+fn advanceHash(r: Reader, data: Bytes, remaining: Int, a: Int, b: Int, c: Int)
+    -> Text needs { Streams, State }
+{
+    let v = view(data);
+    let x = crc32Update(a, crc32IEEE(), v);
+    let y = crc32Update(b, crc32Castagnoli(), v);
+    let z = crc32Update(c, crc32Koopman(), v);
+    if byte_len(data) < 4096
+    {
+        report(x, y, z)
+    }
+    else
+    {
+        consumeChunks(r, remaining - 4096, x, y, z)
+    }
+}
+
+// Read one byte beyond the 120,000 byte budget to distinguish EOF.
+// readFull retains the last partial block even when it reports EOF.
+fn consumeChunks(r: Reader, remaining: Int, a: Int, b: Int, c: Int) -> Text
+    needs { Streams, State }
+{
+    let n = if remaining < 4096
+    {
+        remaining + 1
+    }
+    else
+    {
+        4096
+    };
+    let chunk = Block_data(readFull(r, n));
+    if byte_len(chunk) > remaining
+    {
+        "input too long"
+    }
+    else
+    {
+        advanceHash(r, chunk, remaining, a, b, c)
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let input = reader("stream");
+    let result = consumeChunks(input, 120000, 0, 0, 0);
+    let done = close_reader(input);
+    result
+}

@@ -48,6 +48,12 @@ compression, timestamp preservation, path extraction or filesystem
 metadata lookup. See [Go interoperability](beta13/library.md#writing-stored-zip-files)
 for a runnable example.
 
+To validate bytes arriving in separate chunks, call
+`Archive.crc32Update(previous, crc32IEEE(), window)` with an initial
+value of 0. Each returned checksum is ready for the next update.
+An invalid view or word returns −1. See the [streaming example](beta13/library.md#incremental-crc-32)
+for two more polynomials and the real Reader check.
+
 ## Inspect the layer
 
 `Shapefile.validate(v, maxRecords, maxPoints)` returns counts for the entire layer. Check `Summary_error` first. On failure, `Summary_offset` gives the byte offset reached by the scan. On success, `Summary_records`, `Summary_parts` and `Summary_points` describe the layer.

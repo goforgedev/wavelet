@@ -8,7 +8,12 @@ import Archive (
     matchesDescriptor,
     Entry,
     Entries,
-    storedSize
+    storedSize,
+    crc32,
+    crc32Update,
+    crc32IEEE,
+    crc32Castagnoli,
+    crc32Koopman
 )
 
 export
@@ -19,7 +24,11 @@ export
     bind_size,
     bind_emptySize,
     bind_badView,
-    bind_duplicate
+    bind_duplicate,
+    bind_crcExamples,
+    bind_invalidCrc,
+    bind_emptyCrc,
+    bind_checkSplit
 
 fn data() -> Bytes
 {
@@ -71,4 +80,31 @@ fn bind_duplicate() -> Int
 {
     let pair = Entries_push(single(2), Entry("a", view(data())));
     storedSize(pair, 2, 400)
+}
+
+fn bind_crcExamples() -> Bool
+{
+    let v = view(b"123456789");
+    crc32(v) == 3421780262 && crc32Update(0, crc32Castagnoli(), v) == 3808858755
+        && crc32Update(0, crc32Koopman(), v) == 759025838
+}
+
+fn bind_invalidCrc() -> Bool
+{
+    let v = view(b"");
+    crc32Update(-1, 0, v) == -1 && crc32Update(4294967296, 0, v) == -1
+        && crc32Update(0, -1, v) == -1 && crc32Update(0, 4294967296, v) == -1
+        && crc32Update(0, 0, window(v, 1, 0)) == -1
+}
+
+fn bind_emptyCrc(x: Int) -> Bool
+{
+    let seed = x + 2147483648;
+    crc32Update(seed, crc32IEEE(), view(b"")) == seed
+}
+
+fn bind_checkSplit() -> Bool
+{
+    let seed = crc32Update(0, crc32IEEE(), view(b"123"));
+    crc32Update(seed, crc32IEEE(), view(b"456789")) == 3421780262
 }

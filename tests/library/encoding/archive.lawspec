@@ -8,6 +8,10 @@ size of type Int32 -> Int32
 emptySize of type Int32 -> Int32
 badView of type () -> Int32
 duplicate of type () -> Int32
+crcExamples of type () -> Bool
+invalidCrc of type () -> Bool
+emptyCrc of type Int32 -> Bool
+checkSplit of type () -> Bool
 
 law "|The optional marker changes only the span length| is
   definition:
@@ -60,6 +64,32 @@ end law
 law "|No invalid view or duplicate member is emitted| is
   definition:
     badView () = -1 and duplicate () = -1
+  end definition
+end law
+
+law "|The three reflected polynomials preserve their published checks| is
+  definition:
+    crcExamples ()
+  end definition
+end law
+
+law "|An empty CRC update preserves every starting word| is
+  definition:
+    for all (x of type Int32) =>
+      emptyCrc x
+    end for all
+  end definition
+end law
+
+law "|Invalid words and windows fail before an empty update| is
+  definition:
+    invalidCrc ()
+  end definition
+end law
+
+law "|The second chunk resumes the first checksum| is
+  definition:
+    checkSplit ()
   end definition
 end law
 

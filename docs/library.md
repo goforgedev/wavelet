@@ -19,7 +19,8 @@ to validate the coverage table. The shapefile reader uses
 in the same [geometry records](encoding.md#inspect-the-layer).
 Archive also checks [data descriptors](beta13/library.md#zip-data-descriptors)
 from the standard Go ZIP writer and [writes stored bundles](encoding.md#write-a-stored-bundle)
-with an exact output budget.
+with an exact output budget. [Incremental CRC-32](beta13/library.md#incremental-crc-32)
+can check byte windows as they arrive.
 
 ## What to reuse
 

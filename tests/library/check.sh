@@ -84,6 +84,10 @@ verify() {
         sed 's/Layout_central(s) + 46 + n/Layout_central(s) + 46/' "$src" >"$incomplete"
         reject_mutation js 'The output budget counts both copies of the name' \
             "${law[@]}" --bindings "$incomplete"
+        local reset="$work/reset.rs.wvl"
+        sed 's/let start = 4294967295 - previous;/let start = 4294967295;/' "$src" >"$reset"
+        reject_mutation js 'The second chunk resumes the first checksum' \
+            "${law[@]}" --bindings "$reset"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
     else
         "$wvl" web "$module" "$@" "$src" -o "$web"
@@ -355,6 +359,19 @@ bundle() {
 }
 "$wvl" format --check "$d/encoding/bundle.rs.wvl"
 go build -o "$work/inspect" "$d/encoding/bundle.go"
+"$wvl" format --check "$d/encoding/checksums.rs.wvl"
+"$wvl" build --target js --entry ChecksumStream.main stdlib/text/strconv.rs.wvl \
+    stdlib/encoding/{byte_view,archive}.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
+    "$d/encoding/checksums.rs.wvl" -o "$work/checksums.cjs"
+checksum() {
+    printf '{"version":1,"readers":{"stream":"%s"}}\n' "$1" >checksum.json
+    local expected
+    if [[ $# == 2 ]]; then expected=$2; else expected=$(./inspect "$1"); fi
+    [[ $(node checksums.cjs --grants checksum.json --audit-grants 2>stats) == "$expected" ]]
+    node -e 'const a=JSON.parse(require("node:fs").readFileSync("stats","utf8"))
+        if(a.active || a.automatic || a.opened!==1 || a.closed!==1) process.exit(1)'
+    echo "CRC32 $1 checked $expected"
+}
 bundle main
 mkdir "$work/catalog"
 catalog=(go-stdlib.txt go-references.tsv xgo-coverage.tsv xgo-methods.tsv xgo-other.tsv)
@@ -364,6 +381,13 @@ for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
     echo '{"version":1,"directories":{"source":"catalog"},"writers":{"destination":"catalog.zip"}}' >bundle.json
     [[ $(node bundle-main.cjs --grants bundle.json) == saved ]]
     ./inspect catalog.zip catalog "${catalog[@]}"
+    checksum catalog.zip
+    for size in 0 4096 4097 120000; do
+        if ((size)); then head -c "$size" /dev/zero >"input-$size"; else : >"input-0"; fi
+        checksum "input-$size"
+    done
+    head -c 120001 /dev/zero >oversized
+    checksum oversized 'input too long'
     mv catalog.zip reference.zip
     [[ $(node bundle-main.cjs --grants bundle.json) == saved ]]
     cmp reference.zip catalog.zip
@@ -407,6 +431,7 @@ SUM
         echo '{"version":1,"directories":{"source":"map"},"writers":{"destination":"map.zip"}}' >pair.json
         [[ $(node bundle-land.cjs --grants pair.json) == saved ]]
         ./inspect map.zip map ne_110m_land.shp ne_110m_land.shx
+        checksum map.zip
         echo '{"version":1,"directories":{"map":"map"}}' >map.json
         points=$(node land_windows.cjs --grants map.json --audit-grants 2>stats)
         echo "Natural Earth records 127, 1 and 64 have $points vertices"

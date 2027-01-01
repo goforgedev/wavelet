@@ -97,6 +97,7 @@ func probeZip(v []byte) {
 }
 
 func archiveCases() {
+	checksumCases()
 	storeCases()
 	for _, m := range []uint16{zip.Store, zip.Deflate} {
 		for _, payload := range [][]byte{nil, {0, 255, 10, 13}, []byte("a\x50\x4b\x07\x08b"), bytes.Repeat([]byte("abc"), 64)} {
@@ -187,4 +188,46 @@ func storeCases() {
 		check("failed", true, "a", name, rawBytes([]byte{0, 1, 2}), 2, 4096)
 	}
 	check("failed", true, "a", "b", rawBytes(nil), 2, 4096)
+}
+
+func checksumCases() {
+	all := make([]byte, 256)
+	for i := range all {
+		all[i] = byte(i)
+	}
+	examples := [][]byte{nil, []byte("123456789"), all}
+	for _, n := range []int{1, 7, 16, 63, 64, 65, 255, 257, 512, 1024} {
+		v := make([]byte, n)
+		for i := range v {
+			v[i] = byte(random.Intn(256))
+		}
+		examples = append(examples, v)
+	}
+	for _, v := range examples {
+		check("ieee", crc32.ChecksumIEEE(v), rawBytes(v))
+	}
+	for _, poly := range []uint32{crc32.IEEE, crc32.Castagnoli, crc32.Koopman, 0, 1, 0xffffffff, 0x8174e2df} {
+		tab := crc32.MakeTable(poly)
+		for _, v := range examples {
+			raw := rawBytes(v)
+			for _, prior := range []uint32{0, 0xffffffff, random.Uint32()} {
+				expected := crc32.Update(prior, tab, v)
+				check("crcAt", expected, prior, poly, raw, 0, len(v))
+				check("joined", expected, prior, poly, raw, random.Intn(len(v)+1))
+				padded := append(append([]byte{0x55, 0xaa}, v...), 0xaa)
+				check("crcAt", expected, prior, poly, rawBytes(padded), 2, len(v))
+			}
+		}
+		for split := 0; split <= len(all); split++ {
+			prior := random.Uint32()
+			expected := crc32.Update(prior, tab, all)
+			check("joined", expected, prior, poly, rawBytes(all), split)
+		}
+	}
+	for _, x := range []int64{-1, 1 << 32, -1 << 63, 1<<63 - 1} {
+		check("crcAt", -1, integer(x), 0, rawBytes(nil), 0, 0)
+		check("crcAt", -1, 0, integer(x), rawBytes(nil), 0, 0)
+		check("crcAt", -1, 0, 0, rawBytes(all), integer(x), 0)
+		check("crcAt", -1, 0, 0, rawBytes(all), 0, integer(x))
+	}
 }

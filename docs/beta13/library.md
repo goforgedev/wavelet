@@ -25,7 +25,7 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link seventeen public package paths to
+The [Go references](go-references.tsv) link eighteen public package paths to
 27 of the 29 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -95,6 +95,7 @@ in this suite only.
 | [SectionReader](../../stdlib/io/section.rs.wvl) section, fromBytes, seek, readNext, readAt, size, position, issue, part, data | [Go SectionReader](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L482-L565) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L356-L474) | Seek and read within a retained ByteView on JS. Reads return an immutable cursor and a result span. |
 | [Archive](../../stdlib/encoding/archive.rs.wvl) unpackDescriptors and matchesDescriptor | [Go archive/zip writer](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L604-L638), [reader](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/reader.go#L529-L567) and [ZIP specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) §4.3.9 | Read a bounded ZIP32 archive created by a streaming writer. Archive extraction and streaming decompression remain outside the profile. |
 | Archive.storedSize, packStored | [Go ZIP CreateRaw](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L431-L469), [Close](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L78-L206) | Exact sizing and deterministic ZIP32 Store output for regular files with fixed metadata on JS. |
+| Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
@@ -176,6 +177,38 @@ This profile serves data bundles. Wavelet's beta.12 release ZIP contains
 multiple timestamps and 914 compressed members across 1,147 entries.
 The directory grant exposes file bytes without the required metadata.
 Release packaging continues to use its existing ZIP tool.
+
+### Incremental CRC-32
+
+`Archive.crc32(v)` still computes the ZIP checksum. To feed multiple
+windows use `crc32Update(previous, polynomial, v)`. Start with zero and
+pass each result to the next call using the same reflected polynomial.
+The result equals the checksum of the concatenated input. Empty valid
+windows preserve the previous value. An invalid window or either argument
+outside 0 through 4,294,967,295 yields −1, including for an empty input.
+
+`crc32IEEE()`, `crc32Castagnoli()` and `crc32Koopman()` give Go's
+three named polynomials. Arbitrary reflected 32-bit values work too.
+Each nonempty public update constructs its own byte table. Small chunks
+pay that construction cost repeatedly. ZIP packing and decoding share
+one table across members. The portable XOR operation uses a 16 by 16
+lookup on successive nibbles. This implementation uses no host bit
+operations. A CRC can detect accidental changes. It cannot identify a
+sender or prove authenticity.
+
+The [Go comparisons](../../tests/library/oracle/archive.go) exercise
+seven polynomials, nonzero starting states, invalid signed values,
+view offsets, empty input, randomized splits and every split of the
+256-byte sequence containing each possible octet in order. A mutation
+that ignores the previous checksum must fail the split-update law.
+
+The [Wavelet grant reader](../../tests/library/encoding/checksums.rs.wvl)
+updates three checksums in 4,096-byte chunks and reads at most one byte
+beyond a 120,000-byte limit to detect overflow. The gate compares each
+digest with [Go's whole-file check](../../tests/library/encoding/bundle.go)
+on the catalog, empty input, a full chunk, a partial second chunk, the
+exact budget and the optional map bundle. It also checks that an oversized
+input fails and every reader closes explicitly.
 
 ### Copying a prefix
 
@@ -749,7 +782,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 29 modules have 162 laws and 463,020 direct comparisons altogether.
+The 29 modules have 166 laws and 465,667 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -826,7 +859,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 29 | 162 |
+| JS | 29 | 166 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -849,7 +882,7 @@ Target counts include IntRange and three word modules on every target.
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
-| Archive | [8 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size or omit the central name size | [346](../../tests/library/oracle/archive.go) |
+| Archive | [12 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit the central name size or reset a running CRC | [2,993](../../tests/library/oracle/archive.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |

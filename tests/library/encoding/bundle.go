@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
@@ -18,6 +19,12 @@ func must(err error) {
 	}
 }
 func main() {
+	if len(os.Args) == 2 {
+		data, err := os.ReadFile(os.Args[1])
+		must(err)
+		fmt.Println(crc32.ChecksumIEEE(data), crc32.Checksum(data, crc32.MakeTable(crc32.Castagnoli)), crc32.Checksum(data, crc32.MakeTable(crc32.Koopman)))
+		return
+	}
 	path, root, names := os.Args[1], os.Args[2], os.Args[3:]
 	f, err := zip.OpenReader(path)
 	must(err)
