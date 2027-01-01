@@ -82,7 +82,7 @@ fn main() -> Int
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
-| x === True\n\n";
+| x === True\n";
     if sequences() && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
