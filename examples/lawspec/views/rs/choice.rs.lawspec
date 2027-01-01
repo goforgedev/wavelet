@@ -1,0 +1,45 @@
+mod catalog.availability {
+
+  type Finish {
+    one of | Zinc | Black | Brass
+  }
+
+  property "Each finish can be replaced" {
+    check {
+      forall (selected: Finish) {
+        exists (alternate: Finish where alternate != selected) {
+          alternate != Brass
+        }
+      }
+    }
+  }
+
+  property "An excluded choice is never available" {
+    check {
+      forall (selected: Bool) {
+        none (choice: Bool where choice != selected) {
+          choice == selected
+        }
+      }
+    }
+  }
+
+  property "An empty filter supplies no witnesses" {
+    check {
+      none (choice: Bool where false) {
+        true
+      }
+    }
+  }
+
+  property "Both states have a complement" {
+    check {
+      exists (a: Bool) {
+        exists (b: Bool where a != b) {
+          a && ! b
+        }
+      }
+    }
+  }
+
+}

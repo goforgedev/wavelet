@@ -38,7 +38,15 @@ in an isolated archive. Before and after adding phrase names, short
 law names, exports, wrappers and async declarations, the pass counts
 were 161 and 211 out of 424 paths. Of 253 distinct byte sequences,
 103 and 127 passed. No passing file regressed. The archive contains
-negative cases and repeated fixtures. This measures structural conversion
+negative cases and repeated fixtures. With finite witnesses, the
+[reproducible probe](../../tools/parity/lawspec.py) accepted 221 paths
+and 132 distinct inputs, retaining all previous successes.
+
+```sh
+python3 tools/parity/lawspec.py /path/to/standalone-lawspec /path/to/wvl > results.tsv
+```
+
+This measures structural conversion
 only. Execution requires separate checks.
 
 ## How to verify a checkout
@@ -52,7 +60,9 @@ integrity and print the next eligible tasks.
 The integration archive at `0f5e962` passed the 20 test groups used in
 the first rehearsal. The second archive at `ab49db5` passed all 20 groups,
 including direct Python and Rust Hegel on lists and flat products.
-Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet and 64 LawSpec conversion pairs. Subsequent changes need their own evidence. Linux
+Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet and 64 LawSpec conversion pairs. Archive `1f35cd6` passed all
+20 groups including exact Hegel UInt64 draws and process isolation.
+Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication

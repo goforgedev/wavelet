@@ -27,6 +27,15 @@ The formatter can preserve wrapper declarations, exports and asynchronous
 adapters in a converted specification. Those declarations still need
 support in the execution engine.
 
+The [finish selector](py/choice.py.lawspec) illustrates finite existential
+checks. For every selected finish, at least one other finish must remain
+after excluding brass. LawSpec checks the witness predicate for each
+permitted constructor until one succeeds. Absence requires every candidate
+to fail. A filter that excludes all candidates satisfies the absence
+claim. The outer `forall` still uses generated trials. Witness domains
+are currently Bool and enumerations without payloads. An unbounded or
+unsupported domain produces an error.
+
 ## Run the examples
 
 Run from the repository root using the matching package pair.

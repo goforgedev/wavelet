@@ -52,6 +52,13 @@ def matrix(src):
     def unit(name):
         return base / (name + ext)
     call('check', unit('data'))
+    call('test', unit('choice'), '--count', '128', '--engine', 'standalone')
+    choice = tmp / (src + '-choice' + ext)
+    source = unit('choice').read_text()
+    assert 'alternate != Brass' in source
+    choice.write_text(source.replace('alternate != Brass', 'alternate != alternate'))
+    assert 'failed law Each finish' in call(
+        'test', choice, '--engine', 'standalone', bad=True)
     call('test', unit('phrases'), '--count', '128', '--engine', 'standalone')
     # Separate a phrase from a similarly spelled ordinary function. Both
     # compile, but replacing the call must break the non-ASCII law.
@@ -75,6 +82,27 @@ def matrix(src):
         root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
     assert snapshot(base) == before
     print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+
+
+def witnesses():
+    source = (gold / 'canonical/choice.lawspec').read_text()
+    path = tmp / 'mutation.lawspec'
+    for old, new, error in [
+            ('choice = selected', 'choice != selected', 'failed law An excluded'),
+            ('where false', 'where true', 'failed law An empty'),
+            ('a and not b', 'a and b', 'failed law Both'),
+            ('a of type Bool', 'a of type Integer', 'witness needs'),
+            ('| Zinc', '| Zinc of type Bool', 'witness needs'),
+            ('b of type Bool', 'a of type Bool', 'duplicate witness'),
+            ('where false', 'where 0', 'expected Bool'),
+            ('such that', 'such', 'unmatched'),
+            ('| Zinc', '| | Zinc', 'expected an identifier'),
+            ('| Brass', '| Brass |', 'expected an identifier')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        diagnostic = call('test', path, '--engine', 'standalone', bad=True)
+        assert error in diagnostic, (old, new, diagnostic)
+    print('Finite witnesses, absence, nested binders and rejection controls passed')
 
 
 def tree():
@@ -121,4 +149,5 @@ with tempfile.TemporaryDirectory() as work:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
     tree()
+    witnesses()
     print('64 LawSpec pairs passed')

@@ -65,6 +65,7 @@ import LawUnit (
     readType,
     checkedName,
     checkedModel,
+    finiteChoices,
     member,
     native,
     addFunction,
@@ -2916,6 +2917,37 @@ fn fieldTypes(fs: Fields, i: Int, out: Text) -> Text
 
 fn hegelRecord(c: Cursor, d: TypeDef, x: Exports) -> Exports
 {
+    if finiteChoices(d)
+    {
+        hegelEnum(d, x)
+    }
+    else
+    {
+        hegelFields(c, d, x)
+    }
+}
+
+// Keep tag construction inside the typed model. The host draws an
+// ordinal, so replay follows declaration order and respects aliases.
+fn hegelEnum(d: TypeDef, x: Exports) -> Exports
+{
+    let t = TypeDef_name(d);
+    let fs = TypeDef_fields(d);
+    let count = decimal(Fields_len(fs));
+    let size = cat("lawCount_", t);
+    let at = cat("lawChoice_", t);
+    let body = choice(fs, 0, TypeDef_tagPrefix(d));
+    let checked = join(native(t), " requires { k>=0 && k<", cat(count, " }"));
+    let names = comma(comma(Exports_names(x), size), at);
+    let code = cat(
+        generated(size, "", "Int", count),
+        generated(at, "k:Int", checked, body)
+    );
+    Exports(names, cat(Exports_wrappers(x), code))
+}
+
+fn hegelFields(c: Cursor, d: TypeDef, x: Exports) -> Exports
+{
     let t = TypeDef_name(d);
     let shape = cat("lawFields_", t);
     let guard = domainKey(t);
@@ -3117,8 +3149,11 @@ fn supportsDraw(ts: Types, t: Text, localData: Bool, seen: Names) -> Bool
 
 fn supportsRecord(ts: Types, d: TypeDef, seen: Names) -> Bool
 {
-    TypeDef_shape(d) == "record"
-        && supportsFields(ts, TypeDef_fields(d), 0, true, seen)
+    finiteChoices(d)
+        || (
+        TypeDef_shape(d) == "record"
+            && supportsFields(ts, TypeDef_fields(d), 0, true, seen)
+    )
 }
 
 fn supportsFields(ts: Types, fs: Fields, i: Int, own: Bool, seen: Names) -> Bool

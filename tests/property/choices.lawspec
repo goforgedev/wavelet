@@ -1,0 +1,30 @@
+unit catalog.search
+
+type Finish is one of | Zinc | Black | Brass
+end type
+
+type Item is a record {
+  finish of type Finish
+  options of type List Finish
+}
+end type
+
+law "|record equality includes its list of alternatives| is
+  definition:
+    for all (item of type Item) =>
+      item = item
+    end for all
+  end definition
+end law
+
+law "|the current selection is available| is
+  definition:
+    for all (item of type Item) =>
+      there exists (candidate of type Finish) such that
+        candidate = item.finish
+      end exists
+    end for all
+  end definition
+end law
+
+end unit

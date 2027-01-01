@@ -34,6 +34,9 @@ import LawUnit (
     Fields,
     Field,
     TypeDef,
+    ReadType,
+    readType,
+    finiteChoices,
     Signature,
     Scope,
     next,
@@ -944,7 +947,144 @@ fn checkedArithmetic(c: Cursor, result: Text, expression: Text) -> Term
     }
 }
 
+// Resolve a witness by exhaustive evaluation. A failed sample search
+// cannot establish absence. Reject carriers without a complete enumeration.
+fn witness(env: Context, c: Cursor) -> Term
+{
+    let negative = at(c, 1) == "must" && at(c, 2) == "not";
+    let start = if negative
+    {
+        want(take(c, 3), "exist")
+    }
+    else
+    {
+        want(take(c, 1), "exists")
+    };
+    let nameAt = want(start, "(");
+    let n = next(nameAt);
+    let binder = checkedName(nameAt);
+    let ty = if next(binder) == "::"
+    {
+        take(binder, 1)
+    }
+    else
+    {
+        want(want(binder, "of"), "type")
+    };
+    if member(Context_locals(env), n) != ""
+    {
+        bad(nameAt, "duplicate witness parameter")
+    }
+    else
+    {
+        witnessType(env, n, readType(Context_unit(env), ty), negative)
+    }
+}
+
+fn witnessType(env: Context, n: Text, ref: ReadType, negative: Bool) -> Term
+{
+    let t = ReadType_ty(ref);
+    let d = dataAt(Scope_history(Context_unit(env)), t, 0);
+    let entered = localContext(env, n, t);
+    let c = ReadType_rest(ref);
+    if ok(c) && (t == "Bool" || finiteChoices(d))
+    {
+        witnessBody(env, entered, d, t, negative, witnessFilter(entered, c))
+    }
+    else
+    {
+        bad(c, "witness needs Bool or an enum without payloads")
+    }
+}
+
+fn witnessFilter(env: Context, c: Cursor) -> Term
+{
+    if next(c) == "where"
+    {
+        requireType(bodyHint(env, take(c, 1), "Bool"), "Bool")
+    }
+    else
+    {
+        Term(c, "Bool", "true")
+    }
+}
+
+fn witnessBody(
+    env: Context,
+    entered: Context,
+    d: TypeDef,
+    t: Text,
+    negative: Bool,
+    guard: Term
+) -> Term
+{
+    let p = want(want(want(Term_rest(guard), ")"), "such"), "that");
+    let test = requireType(bodyHint(entered, p, "Bool"), "Bool");
+    let end = want(want(Term_rest(test), "end"), "exists");
+    let key = cat("lawWitness", instanceId(end));
+    let code = join(
+        "if ",
+        Term_code(guard),
+        join(" { ", Term_code(test), " } else { false }")
+    );
+    let helper = generated(
+        key,
+        argsText(Context_locals(entered), 0, ""),
+        "Bool",
+        code
+    );
+    let args = values(Context_locals(env), 0, "");
+    let found = if t == "Bool"
+    {
+        join(
+            call(key, comma(args, "false")),
+            " || ",
+            call(key, comma(args, "true"))
+        )
+    }
+    else
+    {
+        witnessCalls(key, args, TypeDef_tagPrefix(d), TypeDef_fields(d), 0)
+    };
+    let result = if negative
+    {
+        cat("!", group(found))
+    }
+    else
+    {
+        group(found)
+    };
+    Term(support(end, key, helper), "Bool", result)
+}
+
+fn witnessCalls(key: Text, args: Text, stem: Text, fs: Fields, i: Int) -> Text
+{
+    let tag = call(cat(stem, Field_name(Fields_get(fs, i))), "");
+    let one = call(key, comma(args, tag));
+    if i + 1 == Fields_len(fs)
+    {
+        one
+    }
+    else
+    {
+        join(one, " || ", witnessCalls(key, args, stem, fs, i + 1))
+    }
+}
+
 fn atom(env: Context, c: Cursor, hint: Text) -> Term
+{
+    if ok(c) && next(c) == "there"
+        && (at(c, 1) == "exists" || at(c, 1) == "must")
+    {
+        witness(env, c)
+    }
+    else
+    {
+        ordinaryAtom(env, c, hint)
+    }
+}
+
+fn ordinaryAtom(env: Context, c: Cursor, hint: Text) -> Term
 {
     let n = next(c);
     if !ok(c)

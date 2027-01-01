@@ -1,0 +1,45 @@
+program catalog.availability
+
+  type Finish
+    one of | Zinc | Black | Brass
+  end
+
+  law "Each finish can be replaced"
+    check
+      forall (selected of type Finish)
+        exists (alternate of type Finish where alternate != selected)
+          alternate != Brass
+        end
+      end
+    end
+  end
+
+  law "An excluded choice is never available"
+    check
+      forall (selected of type Bool)
+        none (choice of type Bool where choice != selected)
+          choice = selected
+        end
+      end
+    end
+  end
+
+  law "An empty filter supplies no witnesses"
+    check
+      none (choice of type Bool where false)
+        true
+      end
+    end
+  end
+
+  law "Both states have a complement"
+    check
+      exists (a of type Bool)
+        exists (b of type Bool where a != b)
+          a and not b
+        end
+      end
+    end
+  end
+
+end

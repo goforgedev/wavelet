@@ -89,6 +89,7 @@ export
     checkedName,
     phraseName,
     checkedModel,
+    finiteChoices,
     dataAt,
     signature,
     emptyUnit,
@@ -1214,8 +1215,30 @@ fn recordField(
     )
 }
 
-fn constructors(u: Scope, c: Cursor, n: Text, fs: Fields) -> Declaration
+// Both exhaustive witness search and the Hegel model draw must have a
+// closed set of constructors that require no payload or generator.
+fn finiteChoices(d: TypeDef) -> Bool
 {
+    let fs = TypeDef_fields(d);
+    TypeDef_shape(d) == "enum" && Fields_len(fs) > 0 && bareChoices(fs, 0)
+}
+
+fn bareChoices(fs: Fields, i: Int) -> Bool
+{
+    i == Fields_len(fs)
+        || (Field_ty(Fields_get(fs, i)) == "" && bareChoices(fs, i + 1))
+}
+
+fn constructors(u: Scope, cursor: Cursor, n: Text, fs: Fields) -> Declaration
+{
+    let c = if next(cursor) == "|" && at(cursor, 1) != "end"
+    {
+        take(cursor, 1)
+    }
+    else
+    {
+        cursor
+    };
     let key = next(c);
     if !ok(c)
     {

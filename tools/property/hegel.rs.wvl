@@ -92,7 +92,17 @@ fn strategies() -> Text
 | eligible(...pair)?pair:tc.draw(focus);\n  });\n"
     );
     let v14 = text_concat(v13, "}\n");
-    let v15 = text_concat(v14, "function data(type,path){\n");
+    let data = text_concat(v14, "function data(type,path){\n");
+    let names = text_concat(
+        data,
+        "  const count=model[\"lawCount_\"+type],at=model[\"lawChoice_\"+type];\
+|\n"
+    );
+    let v15 = text_concat(
+        names,
+        "  if(count&&at)return g.bigIntegers({minValue:0n,maxValue:count()-1n})\
+|.map(i=>at(i));\n"
+    );
     let v16 = text_concat(v15, "  if(type.startsWith(\"Maybe_\")){\n");
     let v17 = text_concat(v16, "    const name=type.slice(6);\n");
     let v18 = text_concat(

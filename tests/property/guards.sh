@@ -83,6 +83,26 @@ replay() {
     grep -F 'const draw_1 =' log >again
     cmp draw again
 }
+# Finite enum ordinals are constructed by the checked Wavelet model.
+# Only Brass makes the changed witness impossible. Require exact replay.
+cp "$base"/examples/lawspec/views/canonical/choice.lawspec .
+cp "$base"/tests/property/choices.lawspec .
+for file in choice choices; do
+    "$wvl" spec test "$file.lawspec" --count 128 --seed 7331 >log
+    grep -F 'Hegel passed lawCase2' log
+done
+sed 's/alternate != Brass/alternate = Brass/' choice.lawspec > wrong.lawspec
+"$wvl" spec hegel wrong.lawspec --seed 42 --count 128 -o finishes
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import * as m from './finishes/model.mjs'
+assert.equal(m.lawCount_Finish(), 3n)
+for (const i of [0n,1n,2n])
+    assert.deepEqual(m.lawChoice_Finish(i), [Number(i)])
+for (const i of [-1n,3n])
+    assert.throws(() => m.lawChoice_Finish(i), /requires failed/)
+JS
+replay finishes lawCase1 '[2]'
 replay word lawCase1 '[0, false, "9223372036854775808"]'
 replay false lawCase1 '[-1n, 2n]'
 replay farFalse lawCase1 '[81106n, 81107n]'

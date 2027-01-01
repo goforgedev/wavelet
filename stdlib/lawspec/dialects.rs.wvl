@@ -295,7 +295,14 @@ fn closing(key: Text, d: Text) -> Text
             {
                 if d == "canonical" || d == "law"
                 {
-                    cat("end ", key)
+                    if d == "canonical" && key == "none"
+                    {
+                        "end exists"
+                    }
+                    else
+                    {
+                        cat("end ", key)
+                    }
                 }
                 else
                 {
@@ -368,6 +375,25 @@ fn bare(key: Text) -> Bool
 }
 
 fn canonical(key: Text) -> Header
+{
+    if key == "exists"
+    {
+        Header("there exists ", " such that")
+    }
+    else
+    {
+        if key == "none"
+        {
+            Header("there must not exist ", " such that")
+        }
+        else
+        {
+            ordinaryHeader(key)
+        }
+    }
+}
+
+fn ordinaryHeader(key: Text) -> Header
 {
     let word = if key == "table"
     {
@@ -624,15 +650,41 @@ fn opening(x: Text, context: Text, d: Text) -> Text
             }
             else
             {
-                if (context == "definition" || context == "for all")
-                    && isHeader(x, "for all", d)
+                if context == "definition" || context == "for all"
+                    || context == "exists" || context == "none"
                 {
-                    "for all"
+                    quantifier(x, d)
                 }
                 else
                 {
                     ""
                 }
+            }
+        }
+    }
+}
+
+fn quantifier(x: Text, d: Text) -> Text
+{
+    if isHeader(x, "for all", d)
+    {
+        "for all"
+    }
+    else
+    {
+        if isHeader(x, "exists", d)
+        {
+            "exists"
+        }
+        else
+        {
+            if isHeader(x, "none", d)
+            {
+                "none"
+            }
+            else
+            {
+                ""
             }
         }
     }
@@ -760,6 +812,7 @@ fn expression(r: Rewrite) -> Bool
             && (
             k == "definition" || k == "function" || k == "for all"
                 || k == "refinement" || k == "type" || k == "wrapper"
+                || k == "exists" || k == "none"
         )
     ) || starts(Rewrite_line(r), "expect ")
 }
@@ -1256,6 +1309,7 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
         text_len(x) - text_len(Header_suffix(a))
     );
     let rendered = if key == "law" || key == "function" || key == "for all"
+        || key == "exists" || key == "none"
     {
         translate(f, key, body, true)
     }

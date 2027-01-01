@@ -721,7 +721,7 @@ fn complete(d: Draft) -> Bool
     else
     {
         if k == "unit" || k == "type" || k == "refinement" || k == "let"
-            || k == "wrapper" || k == "for" || k == "case"
+            || k == "wrapper" || k == "for" || k == "case" || k == "exists"
         {
             s > 0
         }
@@ -731,7 +731,7 @@ fn complete(d: Draft) -> Bool
                 || (k == "table" && s == 1)
         }
     };
-    done && !needsOperand(previous)
+    done && !needsOperand(previous) && (k != "exists" || previous != "that")
 }
 
 fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
@@ -968,16 +968,28 @@ fn heading(d: Draft, t: Tokens, i: Int) -> Draft
     }
 }
 
-fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
+fn branchName(x: Text) -> Text
 {
-    let x = raw(t, i);
-    let k = if x == "first"
+    if x == "first"
     {
         "case"
     }
     else
     {
         x
+    }
+}
+
+fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let x = raw(t, i);
+    let k = if x == "there"
+    {
+        "exists"
+    }
+    else
+    {
+        branchName(x)
     };
     let a = following(t, i);
     let b = following(t, ahead(t, i + 1));
@@ -1014,7 +1026,9 @@ fn branchToken(d: Draft, t: Tokens, i: Int) -> Draft
     let n = margin(d);
     let s = phase(d);
     let header = if s == 0
-        && (k == "case" || k == "if" || k == "let" || k == "for")
+        && (
+        k == "case" || k == "if" || k == "let" || k == "for" || k == "exists"
+    )
     {
         n - 2
     }
@@ -1024,6 +1038,7 @@ fn branchToken(d: Draft, t: Tokens, i: Int) -> Draft
     };
     if x == "if" || x == "let" || (x == "first" && a == "matching")
         || (x == "for" && a == "all")
+        || (x == "there" && (a == "exists" || a == "must" || a == "does"))
     {
         bodyStart(d, t, i)
     }
@@ -1033,6 +1048,10 @@ fn branchToken(d: Draft, t: Tokens, i: Int) -> Draft
             || (x == "then" && k == "if" && s == 0)
             || (x == "=>" && k == "for" && s == 0)
             || (x == ":" && k == "case" && s == 0)
+            || (
+            x == "that" && Draft_previous(d) == "such" && k == "exists"
+                && s == 0
+        )
         {
             transition(d, x, 1, false)
         }

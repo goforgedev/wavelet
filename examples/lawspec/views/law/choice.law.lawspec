@@ -1,0 +1,45 @@
+specification catalog.availability is
+
+  type Finish is
+    one of | Zinc | Black | Brass
+  end type
+
+  law "Each finish can be replaced" is
+    definition:
+      forall (selected of type Finish):
+        exists (alternate of type Finish where alternate != selected):
+          alternate != Brass
+        end exists
+      end for all
+    end definition
+  end law
+
+  law "An excluded choice is never available" is
+    definition:
+      forall (selected of type Bool):
+        none (choice of type Bool where choice != selected):
+          choice = selected
+        end none
+      end for all
+    end definition
+  end law
+
+  law "An empty filter supplies no witnesses" is
+    definition:
+      none (choice of type Bool where false):
+        true
+      end none
+    end definition
+  end law
+
+  law "Both states have a complement" is
+    definition:
+      exists (a of type Bool):
+        exists (b of type Bool where a != b):
+          a and not b
+        end exists
+      end exists
+    end definition
+  end law
+
+end unit

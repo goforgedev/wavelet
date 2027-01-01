@@ -1,0 +1,45 @@
+module catalog.availability = struct
+
+  type Finish = begin
+    one of | Zinc | Black | Brass
+  end
+
+  law "Each finish can be replaced" = begin
+    check = begin
+      forall (selected of type Finish) = begin
+        exists (alternate of type Finish where alternate != selected) = begin
+          alternate != Brass
+        end
+      end
+    end
+  end
+
+  law "An excluded choice is never available" = begin
+    check = begin
+      forall (selected of type Bool) = begin
+        none (choice of type Bool where choice != selected) = begin
+          choice = selected
+        end
+      end
+    end
+  end
+
+  law "An empty filter supplies no witnesses" = begin
+    check = begin
+      none (choice of type Bool where false) = begin
+        true
+      end
+    end
+  end
+
+  law "Both states have a complement" = begin
+    check = begin
+      exists (a of type Bool) = begin
+        exists (b of type Bool where a != b) = begin
+          a and not b
+        end
+      end
+    end
+  end
+
+end

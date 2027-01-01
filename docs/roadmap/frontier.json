@@ -1361,12 +1361,25 @@
   },
   {
     "group": "Wavelet",
+    "key": "finiteWitness",
+    "title": "Exhaustive finite existential checks",
+    "needs": [
+      "phraseCalls"
+    ],
+    "note": "Enumerate every allowed Boolean or nullary constructor. Preserve guards, nested binders and absence. Reject infinite carriers and shadowed names.",
+    "done": true,
+    "evidence": "examples/lawspec/views/py/choice.py.lawspec passes canonical and seven alternative spellings on JS. Four laws pass in Chrome. tests/lawspec/dialects/check.py includes false claims and malformed binders.",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
     "key": "legacyViews",
     "title": "Remaining standalone grammar",
     "needs": [
       "specPairs",
       "functionNotes",
-      "phraseCalls"
+      "phraseCalls",
+      "finiteWitness"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,

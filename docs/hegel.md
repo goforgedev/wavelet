@@ -134,7 +134,12 @@ and arbitrary-precision Integer still need generator support. This path uses str
 LawSpec or native law declarations in any of the seven syntax views.
 
 The default JavaScript engine can also draw local, nonrecursive records,
-Maybe and nested lists in a self-contained structured unit. The compiler
+enums without payloads, Maybe and nested lists in a self-contained
+structured unit. An enum draw uses its declaration index. A checked
+constructor in the Wavelet model enforces the bounds. Replay against
+the same model since reordering constructors changes their indices.
+See the [finite witness example](../examples/lawspec/views/py/choice.py.lawspec)
+and [nested enum inputs](../tests/property/choices.lawspec). The compiler
 supplies constructor field types and checked guard functions. Other
 targets retain their documented profiles. Try the [ordered intervals
 example](../tests/lawspec/refined/ordered.lawspec).

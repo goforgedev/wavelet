@@ -1,0 +1,45 @@
+defmodule catalog.availability do
+
+  type Finish do
+    one of | Zinc | Black | Brass
+  end
+
+  property "Each finish can be replaced" do
+    check do
+      forall (selected: Finish) do
+        exists (alternate: Finish where alternate != selected) do
+          alternate != Brass
+        end
+      end
+    end
+  end
+
+  property "An excluded choice is never available" do
+    check do
+      forall (selected: Bool) do
+        none (choice: Bool where choice != selected) do
+          choice == selected
+        end
+      end
+    end
+  end
+
+  property "An empty filter supplies no witnesses" do
+    check do
+      none (choice: Bool where false) do
+        true
+      end
+    end
+  end
+
+  property "Both states have a complement" do
+    check do
+      exists (a: Bool) do
+        exists (b: Bool where a != b) do
+          a and not b
+        end
+      end
+    end
+  end
+
+end
