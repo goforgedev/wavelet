@@ -11,6 +11,7 @@ import PoolProtocol (
     keepWaiting
 )
 import PoolScope (
+    Queue,
     Requests,
     Task,
     Work,
@@ -93,7 +94,11 @@ fn accepted(d: Dispatch, key: Key, now: Int) -> Int
     let deadline = 50;
     let t = Dispatch_ticket(d);
     let xs = Claims_empty();
-    let claims = Claims_put(xs, slotOf(t), Claim(generation(t), deadline, 0));
+    let empty = Requests_empty();
+    let before = Queue(2, 22, Dispatch_id(d), empty, xs);
+    let map = Claims_put(xs, slotOf(t), Claim(generation(t), deadline, 0));
+    let after = with_Queue_claims(before, map);
+    let claims = Queue_claims(after);
     let task = bind(unlockTask, linear(t(Resume())));
     let p = invoke(task, Resume());
     let slot = Proof_slot(p);
@@ -133,8 +138,11 @@ fn schedule(now: Int, withdrawn: Int) -> Int needs { State }
     let empty = Requests_empty();
     let one = Requests_push(empty, 20);
     let both = Requests_push(one, 22);
-    let a = Requests_get(both, 0);
-    let b = Requests_get(both, 1);
+    let blankClaims = Claims_empty();
+    let before = Queue(2, 22, 1, both, blankClaims);
+    let pending = Queue_pending(before);
+    let a = Requests_get(pending, 0);
+    let b = Requests_get(pending, 1);
     let partial = if !keepWaiting(a, withdrawn)
     {
         empty
@@ -151,8 +159,10 @@ fn schedule(now: Int, withdrawn: Int) -> Int needs { State }
     {
         Requests_push(partial, b)
     };
-    let id = Requests_get(kept, 0);
-    let waiting = Requests_len(kept) - 1;
+    let after = with_Queue_pending(before, kept);
+    let ready = Queue_pending(after);
+    let id = Requests_get(ready, 0);
+    let waiting = Requests_len(ready) - 1;
     let key = Key(7, Live(fresh_resource()));
     let first = nextStamp(0, granted());
     let offered = handoffDecision(first, false, false, waiting + 1);

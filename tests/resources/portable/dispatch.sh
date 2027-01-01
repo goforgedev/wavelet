@@ -12,7 +12,7 @@ printf '%s\n' -22201 -20201 -20211 >"$work/expected"
 diff -u "$work/expected" "$work/queue.timed"
 
 # Selecting the last waiter only changes the third observation.
-sed 's/Requests_get(kept, 0)/Requests_get(kept, Requests_len(kept)-1)/' \
+sed 's/Requests_get(ready, 0)/Requests_get(ready, Requests_len(ready)-1)/' \
     "$base/dispatch.rs.wvl" >"$work/reversed.rs.wvl"
 "$compiler" exec DispatchTrace.compare "${dispatch_api[@]}" \
     "$work/reversed.rs.wvl" >"$work/reversed"

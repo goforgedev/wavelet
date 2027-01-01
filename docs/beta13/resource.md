@@ -323,6 +323,32 @@ compile the full recursive queue and callback-driven `Owner` on native
 targets. Native dispatch tests require stack-passed arguments since even
 a single dispatch contains nine scalar fields after flattening.
 
+## A local queue record with snapshots
+
+The [local queue test](../../tests/resources/portable/localqueue.rs.wvl)
+uses the original `Queue` record. The handoff test above now withdraws
+requests through `Queue_pending` and `with_Queue_pending` and records a
+claim through `with_Queue_claims` before checking it through `Queue_claims`.
+
+A local record can carry supported map and vector snapshots. A map field
+retains one version reference. A vector field retains both its version
+and its length. The record constructor and generated updates accept a
+named local snapshot. Reading a collection into a fresh local restores
+these references. The compiler marks version fields separately from
+ordinary integers. A version refers only to the writes in its own
+procedure. An enclosing record therefore cannot travel through a helper
+signature, return recipe or map entry.
+
+The tests read a prior snapshot after writes to its successor, check
+observable argument order and choose a record using one dynamic test.
+Removing an existing claim must trap on a later lookup. Replacing a
+nonempty request list with an empty list must trap on index zero. The
+[compile controls](../../tests/resources/portable/localqueue.sh) reject
+moving records with local snapshots between functions, returning a product
+derived from a snapshot parameter, nesting a vector construction directly
+inside the record, storing such a record in another map, and substituting
+a vector with an unsupported element type. JS retains its general runtime.
+
 ## Retaining an independent mutable sibling
 
 For Stack and Buffer a direct helper that returns a mutable container

@@ -81,6 +81,7 @@ import IRLower (
     noRecords,
     recordValue,
     productFields,
+    localFields,
     Maker,
     Makers,
     producer,
@@ -706,7 +707,7 @@ fn fillField(
 ) -> Records
 {
     let ty = Args_get(args, i);
-    let parts = productFields(r, ty);
+    let parts = localFields(r, ty);
     let t = recordValue(r, ty);
     let scalar = if Ty_kind(t) == "name"
         && (Ty_name(t) == "Bool" || Ty_name(t) == "Text")
@@ -1005,6 +1006,9 @@ fn resolvedRecords(files: Files, units: Units, before: Records) -> Records
     let after = projectRecords(files, units, 0, before);
     if NamesByOp_len(Records_carriers(before)) == NamesByOp_len(
         Records_carriers(after)
+    )
+        && NamesByOp_len(Records_maps(before)) == NamesByOp_len(
+        Records_maps(after)
     )
         && Layouts_len(Records_products(before)) == Layouts_len(
         Records_products(after)
@@ -1372,6 +1376,17 @@ fn checkedMaker(r: Records, m: ModuleInput, path: Text, n: Node, fields: Names)
     }
 }
 
+// A snapshot number is meaningful only in its own lexical frame.
+// Never serialize one into a producer recipe or an ordinary signature.
+fn localArgument(r: Records, args: Args, i: Int) -> Bool
+{
+    i < Args_len(args)
+        && (
+        contains(localFields(r, Args_get(args, i)), "@snapshot", 0)
+            || localArgument(r, args, i + 1)
+    )
+}
+
 fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
 {
     let k = Node_value(n);
@@ -1383,6 +1398,8 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     let fields = productFields(r, result_type(sig));
     if path != entry && Names_len(fields) > 0
         && !Makers_has(Records_makers(r), path)
+        && !contains(fields, "@snapshot", 0)
+        && !localArgument(r, Ty_args(sig), 0)
     {
         registerReceipt(checkedMaker(r, m, path, n, fields), n, path, sig)
     }

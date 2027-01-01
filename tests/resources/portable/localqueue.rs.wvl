@@ -1,0 +1,104 @@
+module LocalQueue
+
+import PoolScope (
+    Queue,
+    Claim,
+    Claims,
+    Requests
+)
+
+export
+    main,
+    changed,
+    missing,
+    pastEnd
+
+fn seen(n: Int) -> Int needs { Console }
+{
+    let printed = print(n);
+    n
+}
+
+fn main() -> Int needs { Console }
+{
+    let e = Requests_empty();
+    let xs = Requests_push(e, seen(20));
+    let c = Claims_empty();
+    let q = Queue(seen(2), 20, 1, xs, c);
+    let ys = Requests_push(xs, seen(22));
+    let q2 = with_Queue_pending(q, ys);
+    let map = Claims_put(c, 0, Claim(1, seen(40), 0));
+    let q3 = with_Queue_claims(q2, map);
+    let q4 = with_Queue_latest(q3, seen(22));
+    let alias = q4;
+    let v = Queue_pending(alias);
+    let y = Requests_get(v, 1);
+    let a = Queue_pending(q);
+    let x = Requests_get(a, 0);
+    let b = Queue_claims(alias);
+    let old = Queue_claims(q2);
+    let oldSize = Claims_len(old);
+    let d = Claim_deadline(Claims_get(b, 0));
+    if d == 40 && Requests_len(a) == 1 && Requests_len(v) == 2 && oldSize == 0
+        && Queue_limit(q) == 2 && Queue_current(q3) == 1
+        && Queue_latest(q) == 20 && Queue_latest(alias) == 22
+    {
+        x + y
+    }
+    else
+    {
+        0
+    }
+}
+
+fn changed() -> Int needs { Console }
+{
+    let e = Requests_empty();
+    let xs = Requests_push(e, 20);
+    let ys = Requests_push(e, 1);
+    let c = Claims_empty();
+    let previous = Claims_put(c, 0, Claim(1, 1, 0));
+    let next = Claims_put(previous, 0, Claim(2, 22, 0));
+    let old = Queue(3, 20, 1, ys, previous);
+    let fresh = Queue(2, 22, 1, xs, next);
+    let picked = if seen(1) == 1
+    {
+        fresh
+    }
+    else
+    {
+        old
+    };
+    let claims = Queue_claims(picked);
+    let waiting = Queue_pending(picked);
+    let a = Requests_get(waiting, 0);
+    let b = Claim_deadline(Claims_get(claims, 0));
+    a + b
+}
+
+fn missing() -> Int needs { Console }
+{
+    let e = Requests_empty();
+    let c = Claims_empty();
+    let map = Claims_put(c, 0, Claim(1, 40, 0));
+    let one = Queue(2, 20, 1, e, map);
+    let removed = Claims_remove(map, 0);
+    let next = with_Queue_claims(one, removed);
+    let xs = Queue_claims(next);
+    let result = Claim_deadline(Claims_get(xs, 0));
+    let unused = print(66);
+    result
+}
+
+fn pastEnd() -> Int needs { Console }
+{
+    let e = Requests_empty();
+    let c = Claims_empty();
+    let xs = Requests_push(e, 42);
+    let one = Queue(2, 42, 1, xs, c);
+    let next = with_Queue_pending(one, e);
+    let ys = Queue_pending(next);
+    let result = Requests_get(ys, 0);
+    let unused = print(66);
+    result
+}

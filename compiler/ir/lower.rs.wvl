@@ -43,6 +43,7 @@ export
     noRecords,
     recordValue,
     productFields,
+    localFields,
     Maker,
     Makers,
     producer,
@@ -378,6 +379,36 @@ fn productFields(records: Records, t: Ty) -> Names
     else
     {
         Names_empty()
+    }
+}
+
+// Keep local lexical links distinguishable from integer fields in
+// the declaration table. They cannot pass scalar ABI validation or
+// become integer map values. A vector carries a length as well.
+fn localFields(r: Records, t: Ty) -> Names
+{
+    let maps = Records_maps(r);
+    let key = Ty_name(t);
+    if Ty_kind(t) == "name" && NamesByOp_has(maps, key)
+    {
+        collectionFields(NamesByOp_get(maps, key))
+    }
+    else
+    {
+        productFields(r, t)
+    }
+}
+
+fn collectionFields(tag: Text) -> Names
+{
+    let fields = Names_push(Names_empty(), "@snapshot");
+    if text_slice(tag, 0, 1) == ":"
+    {
+        Names_push(fields, "Int")
+    }
+    else
+    {
+        fields
     }
 }
 
@@ -733,6 +764,50 @@ fn next_arg(
     )
 }
 
+// Only materialize a snapshot at an actual product constructor or
+// generated update. Ordinary calls retain their nominal types.
+fn valueArgument(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    let arg = operand_at(n, i);
+    if NamesByOp_len(Records_maps(Plan_records(env))) > 0
+        && Node_tag(n) == "call" && Node_tag(arg) == "var"
+        && !NamesByOp_has(Plan_aliases(env), Node_value(arg))
+        && localMember(env, n, i, Args_get(Plan_types(env), State_cursor(s)))
+        && snapshot(s, arg)
+    {
+        storedValue(s, arg)
+    }
+    else
+    {
+        lower_expr(env, arg, s)
+    }
+}
+
+fn localMember(env: Plan, n: Node, i: Int, t: Ty) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(n);
+    NamesByOp_has(Records_maps(Plan_records(env)), Ty_name(t))
+        && Globals_has(g, k) && Args_len(Ty_args(Globals_get(g, k))) == arity(n)
+        && (
+        productConstructor(env, k, result_type(Globals_get(g, k)))
+            || (i == 1 && selector(env, n) >= 0)
+    )
+}
+
+fn storedValue(s: State, n: Node) -> State
+{
+    let base = advance(stampVar(s, mapName(n)), 1);
+    if hasLength(s, n)
+    {
+        stampVar(base, lengthName(n))
+    }
+    else
+    {
+        base
+    }
+}
+
 fn operands(env: Plan, n: Node, i: Int, prev: Step) -> Step
 {
     if i == arity(n)
@@ -762,7 +837,7 @@ fn operands(env: Plan, n: Node, i: Int, prev: Step) -> Step
                 env,
                 n,
                 i,
-                lower_expr(env, operand_at(n, i), Step_state(prev)),
+                valueArgument(env, n, i, Step_state(prev)),
                 size(Step_state(prev)),
                 Step_inputs(prev),
                 Step_tests(prev)
@@ -1071,7 +1146,16 @@ fn nextLane(n: Node, p: Projection, fields: Names, i: Int, s: State) -> State
         name,
         Regs_empty(),
         Tests_empty(),
-        named(Names_get(fields, i)),
+        named(
+            if Names_get(fields, i) == "@snapshot"
+            {
+                "Int"
+            }
+            else
+            {
+                Names_get(fields, i)
+            }
+        ),
         size(s),
         Node_line(n),
         Node_column(n)
@@ -1701,7 +1785,7 @@ fn selector(env: Plan, call: Node) -> Int
 
 fn width(r: Records, t: Ty) -> Int
 {
-    let count = Names_len(productFields(r, t));
+    let count = Names_len(localFields(r, t));
     if count == 0
     {
         1
@@ -1846,13 +1930,70 @@ fn selectRoot(env: Plan, item: Node, s: State, p: Selection) -> State
     }
 }
 
+fn recoverSnapshot(s: State, item: Node, p: Projection, tag: Text) -> State
+{
+    let name = Projection_name(p);
+    let i = Projection_offset(p);
+    let cursor = advance(s, Projection_depth(p));
+    let base = stampRoot(stampVar(cursor, lane(name, i)), mapName(item));
+    if text_slice(tag, 0, 1) == ":"
+    {
+        stampRoot(stampVar(base, lane(name, i + 1)), lengthName(item))
+    }
+    else
+    {
+        base
+    }
+}
+
+fn projectedRoot(env: Plan, item: Node, call: Node, s: State, p: Projection) ->
+    State
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(call));
+    let key = Ty_name(result_type(sig));
+    let maps = Records_maps(Plan_records(env));
+    if Node_tag(item) == "let" && NamesByOp_has(maps, key)
+    {
+        recoverSnapshot(s, item, p, NamesByOp_get(maps, key))
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn fieldAccess(
+    env: Plan,
+    item: Node,
+    call: Node,
+    s: State,
+    offset: Int,
+    p: Projection
+) -> State
+{
+    if Projection_name(p) == ""
+    {
+        selectRoot(env, item, s, selection(env, call, offset, 1, 0))
+    }
+    else
+    {
+        projectedRoot(env, item, call, s, p)
+    }
+}
+
 fn fieldRoot(env: Plan, item: Node, call: Node, s: State) -> State
 {
     let offset = selector(env, call);
     if offset >= 0
-        && Projection_name(projectLocal(env, call, State_cursor(s))) == ""
     {
-        selectRoot(env, item, s, selection(env, call, offset, 1, 0))
+        fieldAccess(
+            env,
+            item,
+            call,
+            s,
+            offset,
+            projectLocal(env, call, State_cursor(s))
+        )
     }
     else
     {
