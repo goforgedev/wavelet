@@ -2578,6 +2578,67 @@ fn clampProof(c: Context, v: Vector, n: Node, ns: Children) -> Bool
     )
 }
 
+// Rejoin two complementary clamped copies. The cut is computed by
+// each side on the very same request and source. Thus the append
+// precondition holds at zero, and no intermediate length exceeds
+// the original length, including for a negative or oversized cut.
+fn localPart(c: Context, v: Vector, ns: Children, call: Node, take: Bool) ->
+    Bool
+{
+    let key = Node_value(call);
+    let i = byteLocal(ns, key, 1, 0);
+    let n = Children_get(ns, i);
+    pairOp(call, "call") && !Globals_has(Context_locals(c), key)
+        && variableIs(operand(call, 0), Vector_point(v))
+        && variableIs(operand(call, 1), Vector_origin(v)) && i > 0
+        && clampProof(c, v, n, ns)
+        && pairOp(operand(operand(operand(n, 3), 0), 1), "-") != take
+}
+
+fn joinedCall(c: Context, v: Vector, ns: Children, call: Node) -> Bool
+{
+    let key = Node_value(call);
+    let i = byteLocal(ns, key, 1, 0);
+    let n = Children_get(ns, i);
+    Node_tag(call) == "call" && size(call) == 3
+        && constantIs(operand(call, 2), "0")
+        && !Globals_has(Context_locals(c), key) && i > 0 && size(n) == 7
+        && appendField(operand(n, 1), Vector_name(v))
+        && appendField(operand(n, 2), "Int") && loopOrder(v, n, 1)
+        && localPart(c, v, ns, operand(call, 0), true)
+        && localPart(c, v, ns, operand(call, 1), false)
+}
+
+fn joinedBody(c: Context, v: Vector, n: Node, ns: Children) -> Bool
+{
+    let amount = Node_value(operand(n, 0));
+    let input = Node_value(operand(n, 1));
+    let claim = operand(operand(n, 3), 0);
+    amount != input && amount != "result" && input != "result"
+        && pairOp(claim, "==") && lengthOfName(v, operand(claim, 0), "result")
+        && lengthOfName(v, operand(claim, 1), input)
+        && joinedCall(
+        c,
+        with_Vector_point(with_Vector_origin(v, input), amount),
+        ns,
+        operand(operand(n, 4), 0)
+    )
+}
+
+fn copiedResult(c: Context, v: Vector, n: Node, ns: Children) -> Bool
+{
+    clampProof(c, v, n, ns)
+        || (
+        size(n) == 5 && Children_len(ns) > 0
+            && appendField(operand(n, 0), "Int")
+            && appendField(operand(n, 1), Vector_name(v))
+            && Node_tag(operand(n, 2)) == "result"
+            && Node_value(operand(n, 2)) == Vector_name(v)
+            && unaryClause(operand(n, 3), "proves")
+            && unaryClause(operand(n, 4), "body") && joinedBody(c, v, n, ns)
+    )
+}
+
 // Only a real nominal declaration can supply the layout keyed by
 // the vector metadata's qualified element name. Generated LawSpec
 // adapters may export these declarations alongside their vectors.
@@ -2594,7 +2655,7 @@ fn opaqueCopy(c: Context, base: Vector, n: Node, ns: Children, guard: Bool) ->
         }
         else
         {
-            clampProof(c, base, n, ns)
+            copiedResult(c, base, n, ns)
         }
     )
 }
@@ -2634,7 +2695,7 @@ fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
     if Node_tag(previous) == "result" && i + 1 < size(n) && elementType(t)
         && !shadowed(c, k) && (!guard || Vector_point(v) != "")
     {
-        if !guard && clampProof(c, v, n, ns)
+        if !guard && copiedResult(c, v, n, ns)
         {
             c
         }

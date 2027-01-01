@@ -21,6 +21,7 @@ for unit in applications collections; do
     "$wvl" spec generate "tests/lawspec/units/$unit.lawspec" --target wavelet \
         -o "$tmp/$unit.rs.wvl"
 done
+bash tests/verify/rejoin.sh "$wvl" "$tmp/collections.rs.wvl"
 # A handle is supplied by the binding author. Reuse the signed law
 # with an opaque Counter payload and check the unannotated fallback.
 {

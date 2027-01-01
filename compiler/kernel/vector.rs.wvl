@@ -2582,7 +2582,183 @@ fn clipBody(s: Scope, ns: Children, n: Node, claim: Node, run: Node) ->
     }
 }
 
+// Every clamped split partitions the input into two adjacent vectors
+// of lengths p and q. Even the two outside regions are covered here,
+// with p=0 or q=0. Use the universal two-part branch of each verified
+// clamp implementation. Both calls must share their operands.
+fn applyKind(f: Term, kind: Text, a: Term) -> Term
+{
+    if kind == "Bool"
+    {
+        f
+    }
+    else
+    {
+        ap(f, a)
+    }
+}
+
+fn copyPart(side: Derivation, kind: Text, a: Term) -> Term
+{
+    let f = ap(ap(Derivation_proof(side), atom("false")), atom("false"));
+    let left = ap(ap(applyKind(f, kind, a), variable(3)), variable(2));
+    ap(ap(left, variable(1)), variable(0))
+}
+
+// The right copy returns its result in destination order (reversed).
+// The append witness expects its source in processing order. Use the
+// vector eliminator to reverse the right copy and transport its length.
+fn sourceOrder(a: Term, count: Term, result: Term) -> Term
+{
+    let empty = Vector(one("nil", a), atom("zero"));
+    let flip = appendWitness(a, empty, Vector(result, count));
+    let lengths = lam(atom("Nat"), family(raiseIndex(a, 1), variable(0)));
+    three("transport", lengths, freshLength(count), Derivation_proof(flip))
+}
+
+fn joinedPieces(
+    kind: Text,
+    first: Derivation,
+    second: Derivation,
+    join: Derivation
+) -> Derivation
+{
+    let a = if kind == "Bool"
+    {
+        bit()
+    }
+    else
+    {
+        variable(4)
+    };
+    let p = variable(3);
+    let q = variable(1);
+    let left = copyPart(first, kind, a);
+    let right = sourceOrder(a, q, copyPart(second, kind, a));
+    let f = applyKind(Derivation_proof(join), kind, a);
+    let suffix = ap(ap(ap(ap(f, p), left), q), right);
+    let run = ap(suffix, atom("zero"));
+    derived(run, family(a, moreLength(p, q)))
+}
+
+fn joinedWitness(
+    kind: Text,
+    left: Derivation,
+    right: Derivation,
+    both: Derivation
+) -> Derivation
+{
+    let nat = atom("Nat");
+    let a = if kind == "Bool"
+    {
+        bit()
+    }
+    else
+    {
+        variable(0)
+    };
+    let goal = joinedPieces(kind, left, right, both);
+    let tail = quantify(
+        nat,
+        quantify(family(raiseIndex(a, 3), variable(0)), goal)
+    );
+    let all = quantify(
+        nat,
+        quantify(family(raiseIndex(a, 1), variable(0)), tail)
+    );
+    with_Derivation_payload(asFamily(kind, all), text_concat(kind, "/rejoin"))
+}
+
+fn sameSplit(s: Scope, callNode: Node) -> Bool
+{
+    Node_tag(callNode) == "call" && count(callNode) == 2
+        && Node_value(callNode) != Scope_point(s)
+        && Node_value(callNode) != Scope_last(s)
+        && sameVar(arg(callNode, 0), Scope_point(s))
+        && sameVar(arg(callNode, 1), Scope_last(s))
+}
+
+fn joinedParts(ns: Children, s: Scope, append: Node, left: Node, right: Node) ->
+    Derivation
+{
+    let alias = Scope_alias(s);
+    let kind = Scope_payload(s);
+    let first = directProof(ns, alias, kind, left);
+    let second = directProof(ns, alias, kind, right);
+    if Derivation_payload(first) == text_concat(kind, "/take")
+        && Derivation_payload(second) == text_concat(kind, "/drop")
+        && count(append) == 7 && hasType(arg(append, 0), alias)
+        && hasType(arg(append, 1), alias) && hasType(arg(append, 2), "Int")
+        && Node_tag(arg(append, 4)) == "requires"
+        && Node_tag(arg(append, 5)) == "proves"
+        && Node_tag(arg(append, 6)) == "body"
+    {
+        joinedWitness(kind, first, second, specialize(alias, kind, append))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn joinedModule(ns: Children, s: Scope, claim: Node, body: Node) -> Derivation
+{
+    let key = Node_value(body);
+    let x = Scope_point(s);
+    let y = Scope_last(s);
+    let i = sliceLocal(ns, key, 1, 0);
+    let j = sliceLocal(ns, Node_value(arg(body, 0)), 1, 0);
+    let k = sliceLocal(ns, Node_value(arg(body, 1)), 1, 0);
+    if i > 0 && j > 0 && k > 0 && x != y && key != x && key != y && fresh(s, x)
+        && fresh(s, y) && equals(claim) && lengthIs(s, arg(claim, 0), "result")
+        && lengthIs(s, arg(claim, 1), y) && sameSplit(s, arg(body, 0))
+        && sameSplit(s, arg(body, 1)) && exactZero(arg(body, 2))
+    {
+        joinedParts(
+            ns,
+            s,
+            Children_get(ns, i),
+            Children_get(ns, j),
+            Children_get(ns, k)
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
+{
+    if count(n) == 5 && hasType(arg(n, 0), "Int") && hasType(arg(n, 1), alias)
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == alias
+        && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
+        && Node_tag(arg(arg(n, 4), 0)) == "call"
+        && count(arg(arg(n, 4), 0)) == 3
+        && !generated(alias, Node_value(arg(arg(n, 4), 0)))
+    {
+        joinedModule(
+            ns,
+            Scope(
+                alias,
+                Node_value(arg(n, 0)),
+                Node_value(arg(n, 1)),
+                kind,
+                Slots_empty(),
+                0
+            ),
+            arg(arg(n, 3), 0),
+            arg(arg(n, 4), 0)
+        )
+    }
+    else
+    {
+        directProof(ns, alias, kind, n)
+    }
+}
+
+fn directProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
 {
     if count(n) == 7 && hasType(arg(n, 0), "Int") && hasType(arg(n, 1), alias)
         && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == alias

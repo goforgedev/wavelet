@@ -325,8 +325,59 @@ using the existing kernel rules.
 As with the guarded reads, the source translation of the comparisons
 and partition belongs to the trusted boundary. The kernel does not model
 signed machine integers. This composition rule covers the displayed copy
-and the two generated clamp patterns. General interprocedural inference,
-text slices and arbitrary unchecked callees remain outside its scope.
+and the generated clamps and their direct composition below. General
+interprocedural inference, text slices and arbitrary unchecked callees
+remain outside its scope.
+
+### Rejoining a clamped split
+
+The third law in [collections](../../tests/lawspec/units/collections.lawspec)
+compares a list with its first two items followed by its remaining
+items. The [reconstruction test](../../tests/verify/rejoin.sh) retains
+the generated module as a byte-identical prefix and appends a proof
+wrapper in a temporary file. The wrapper takes the actual expression
+from `lawCase3` and replaces both copies of the literal two with a
+single signed parameter. With shortened names the claim reads
+
+```rust
+fn rejoin(split: Int, xs: Items) -> Items
+    proves { Items_len(result) == Items_len(xs) }
+{
+    append(take(split, xs), drop(split, xs), 0)
+}
+```
+
+The compiler checks the direct call, both copies of the same split
+and source, the zero append cursor and the actual local definitions
+of take, drop, their copy loops and append. A declaration with the
+right type but no checked body supplies no evidence. Each intermediate
+list has at most the original number of elements.
+
+Replay partitions the input at the clamped position. Let the prefix
+and suffix lengths be `p` and `q`. The two arbitrary vectors in the
+middle clamp case cover every such partition, including empty pieces
+after negative or oversized requests. Replay applies the two actual
+clamp terms at that partition. The right copy returns an accumulator
+in reverse order. A vector eliminator puts it back into processing
+order and equality transport restores its index `q`. The append term
+takes the prefix accumulator and this suffix, starting at zero.
+Its type must be `Vec A (more p q)`, the length of the whole input.
+The source translation still supplies the correspondence between
+signed clamping and the partition.
+
+The proof establishes length only. It leaves element order, structural
+equality, `compareExact` and the entire law's truth outside the claim.
+The [receipt test](../../tests/verify/rejoin.rs.wvl) separately reduces
+an empty example and an asymmetric example at type Bool. The runtime
+test compares every returned pair and its order at 490 splits,
+including both signed extremes. A reversed expression keeps the
+length, but lies outside the supported source form. Giving drop a
+different split can actually change the length, and the gate also
+checks that counterexample with a runtime assertion.
+
+```sh
+bash tests/verify/rejoin.sh wvl
+```
 
 ## A return length equal to a bounded argument
 
