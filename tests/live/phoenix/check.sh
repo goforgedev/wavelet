@@ -27,6 +27,12 @@ bundle=$work/alternative
 "$wvl" build --target live --entry Alternative.eligible \
     examples/live/{fit,alternative}.rs.wvl -o "$bundle"
 node tools/targets/verify-live.mjs "$bundle" "$bundle/manifest.json"
+# Keep the trusted digest with the service. Compile the same ABI with
+# different semantics outside the public tree to exercise deployment drift.
+cp "$bundle/manifest.json" "$work/paired.json"
+sed 's/axis < 3/axis < 1/' examples/live/alternative.rs.wvl >"$work/wrong.rs.wvl"
+"$wvl" build --target wasm-lib --entry Alternative.eligible \
+    examples/live/fit.rs.wvl "$work/wrong.rs.wvl" -o "$work/wrong.wasm"
 cp "$bundle/alternative.erl" "$work/"
 cp "$bundle"/public/* "$work/public/"
 "$wvl" build --target beam-lib --entry Inventory.available \
@@ -56,6 +62,19 @@ erl -noshell -pa . -eval '
 node - <<'JS'
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const pair = JSON.parse(fs.readFileSync("paired.json"))
+const wasm = pair.files.find(f => f.file === "public/alternative.wasm")
+const bytes = fs.readFileSync(wasm.file)
+const wrong = fs.readFileSync("wrong.wasm")
+function shape(bytes) {
+  const module = new WebAssembly.Module(bytes)
+  const [data] = WebAssembly.Module.customSections(module, "wavelet.scalar.1")
+  return Buffer.from(data)
+}
+if (bytes.equals(wrong) || !shape(bytes).equals(shape(wrong))) {
+  throw Error("expected a distinct module with the same scalar ABI")
+}
+fs.writeFileSync("expected",wasm.sha256)
 const files = fs.readdirSync("public").sort();
 if (files.some(name => name.startsWith("inventory."))) throw Error("private entry was published");
 const manifest = files.map(f => [f, crypto.createHash("sha256")

@@ -1,6 +1,8 @@
 # A loopback-only host for real static render, socket and remount checks.
 defmodule CatalogBuild do
   @revision File.read!("version")
+  @expected File.read!("expected")
+  def expected, do: @expected
   def revision, do: @revision
 end
 
@@ -16,6 +18,7 @@ defmodule Shell do
       <head>
         <link rel="icon" href="data:,"/>
         <title>Socket screws</title>
+        <meta name="preview-sha256" content={CatalogBuild.expected()}/>
         <meta name="viewport" content="width=device-width,initial-scale=1"/>
         <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()}/>
         <script type="module" src={"/#{CatalogBuild.revision()}/client.js"}></script>

@@ -69,8 +69,12 @@ which finds three matches. Load all rows restores local previews.
 [LiveChannel.previewSite](../../stdlib/live/channel.rs.wvl) selects
 a local calculation only for a current deployment, a usable module
 and a complete snapshot. The host checks distinct row identities and
-supplies the expected total. A missing or malformed Wasm module
-falls back to server calculations. A disconnected partial view prompts
+supplies the expected total. The server renders the expected Wasm SHA-256 from
+the trusted paired build manifest. The hook compares the bytes before
+compiling. If the module is absent, malformed or from another build,
+the service handles the calculation. A test substitutes an executable
+with the right signature but a different answer. The digest assumes a
+trusted initial document and hook. A disconnected partial view prompts
 the user to reconnect. A stale deployment discards stock replies.
 This example trusts the rendered snapshot. Row counts alone do not
 establish freshness or authenticity.

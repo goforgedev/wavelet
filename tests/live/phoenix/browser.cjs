@@ -186,12 +186,14 @@ async function test(browser, origin) {
   await wait("#local", submit);
   console.log("Partial data, duplicate rows, reconnect and full refresh passed");
 
-  for (const failure of ["missing", "malformed"]) {
+  for (const failure of ["missing", "malformed", "wrong-build"]) {
     const fallback = await browser.newPage();
     fallback.setDefaultTimeout(7000);
     fallback.on("pageerror", e => problems.push(e.message));
     await fallback.route("**/alternative.wasm", route => failure === "missing"
-      ? route.abort() : route.fulfill({contentType:"application/wasm",body:"bad"}));
+      ? route.abort() : route.fulfill({contentType:"application/wasm",
+          body: failure === "malformed" ? "bad" : require("node:fs").readFileSync("wrong.wasm")
+        }));
     await fallback.goto(origin + "/");
     await fallback.waitForSelector("#local[data-online=yes]");
     await fallback.selectOption("#m", "2");
@@ -206,7 +208,7 @@ async function test(browser, origin) {
     await fallback.locator("#stock-result").filter({hasText:"30 units"}).waitFor();
     await fallback.close();
   }
-  console.log("Missing and malformed Wasm retain filtering and private stock");
+  console.log("Missing, malformed and mismatched Wasm retain filtering and private stock");
   await open("/?id=1");
   await page.click("#stock");
   await wait("#stock-result", "Checking…");

@@ -11,7 +11,11 @@ async function loadPreview() {
     const source = await fetch(new URL("./alternative.wasm", import.meta.url),
       {signal: AbortSignal.timeout(3000)});
     if (!source.ok) return null;
-    const wasm = await WebAssembly.compile(await source.arrayBuffer());
+    const bytes = await source.arrayBuffer();
+    const expected = document.querySelector('meta[name="preview-sha256"]')?.content;
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    if (new Uint8Array(digest).toHex() !== expected) return null;
+    const wasm = await WebAssembly.compile(bytes);
     return calculation(wasm, "Alternative.eligible",
       "Bool Int Int Int Int Int Int Int Int");
   } catch {
