@@ -161,12 +161,25 @@ fork from an older snapshot. Separate entries check empty and missing
 keys, a key present only on the other branch and a fault in the key
 before evaluating the value. The backend’s trap text can vary.
 
-This lowering covers direct local `empty`, `put`, `has` and `get` operations
-at let bindings and scalar lookup results. It accepts local references
-and selection between existing snapshots. It does not yet implement map
-parameters, maps embedded in larger products, iteration or the live queue
-on the scalar targets. Code size grows with the number of reads and
-preceding updates. The normal target limits still apply.
+[GuardedStamps](../../tests/resources/portable/lookup.rs.wvl) checks the
+pool’s `if has {get} else {fallback}` shape. It requires the same snapshot
+and a repeated variable or literal key. Calls in both key positions
+could have effects, so they cannot collapse into one lookup. The fallback
+must run only on a miss. A missing lookup in a producer must still trap
+even when the caller reads a different field of the returned pair.
+
+Removal records a version that ends a matching search with no result.
+It cannot expose a value written earlier. The length counts a write only
+when lookup of its key returns that exact version. The test checks
+overwrites, removal, divergent snapshots and the length before and after
+removal. This length calculation can emit quadratic code in the number
+of preceding updates. Normal target frame limits still apply.
+
+This lowering covers direct local `empty`, `put`, `remove`, `len`, `has` and
+`get` operations at let bindings and scalar lookup results. It accepts
+local references and selection between existing snapshots. It does not
+yet implement map parameters, maps embedded in larger products, iteration
+or the live queue on the scalar targets.
 
 ## Retaining an independent mutable sibling
 

@@ -1,0 +1,166 @@
+module GuardedStamps
+
+import PoolScope (
+    Stamps
+)
+
+export
+    main,
+    trap,
+    missingPair,
+    sizeTrace,
+    removed,
+    retained
+
+struct Pair
+{
+    left: Int,
+    right: Int
+}
+
+fn next(k: Int) -> Int
+{
+    k + 1
+}
+
+fn trace(x: Int) -> Int needs { Console }
+{
+    let seen = print(x);
+    x
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+// An absent key takes the fallback, just as stamp does in ResourcePool.
+// A successful read must skip a faulting or observable fallback.
+fn main() -> Int needs { Console }
+{
+    let slot = next(2);
+    let root = Stamps_empty();
+    let current = Stamps_put(root, slot, 22);
+    let before = if Stamps_has(root, slot)
+    {
+        Stamps_get(root, slot)
+    }
+    else
+    {
+        trace(20)
+    };
+    let actual = if Stamps_has(current, slot)
+    {
+        Stamps_get(current, slot)
+    }
+    else
+    {
+        divide(0)
+    };
+    let latest = if Stamps_has(current, 3)
+    {
+        Stamps_get(current, 3)
+    }
+    else
+    {
+        trace(66)
+    };
+    if actual == latest
+    {
+        before + latest
+    }
+    else
+    {
+        0
+    }
+}
+
+fn trap() -> Int
+{
+    let prior = Stamps_empty();
+    if Stamps_has(prior, 3)
+    {
+        Stamps_get(prior, 3)
+    }
+    else
+    {
+        divide(0)
+    }
+}
+
+fn pair(k: Int) -> Pair
+{
+    let root = Stamps_empty();
+    let lost = Stamps_get(root, k);
+    Pair(lost, k)
+}
+
+// A map failure in a producer must survive expansion even when the
+// caller selects only the other field.
+fn missingPair() -> Int
+{
+    let p = pair(42);
+    Pair_right(p)
+}
+
+fn sizeTrace() -> Int
+{
+    let empty = Stamps_empty();
+    let a = Stamps_put(empty, next(0), 21);
+    let b = Stamps_put(a, next(1), 13);
+    let c = Stamps_put(b, 1, 42);
+    let before = Stamps_len(c);
+    let after = Stamps_remove(c, next(1));
+    let length = Stamps_len(after);
+    let dropped = Stamps_has(after, 2);
+    let still = Stamps_get(after, 1);
+    if before == 2 && length == 1 && !dropped
+    {
+        still
+    }
+    else
+    {
+        0
+    }
+}
+
+fn removed() -> Int
+{
+    let root = Stamps_empty();
+    let a = Stamps_put(root, 1, 42);
+    let b = Stamps_remove(a, next(0));
+    let c = if next(10) == 11
+    {
+        b
+    }
+    else
+    {
+        a
+    };
+    Stamps_get(c, 1)
+}
+
+fn retained() -> Int
+{
+    let root = Stamps_empty();
+    let a = Stamps_put(root, 1, 42);
+    let b = Stamps_remove(a, next(0));
+    let selected = if next(10) == 10
+    {
+        b
+    }
+    else
+    {
+        a
+    };
+    let length = Stamps_len(selected);
+    let value = Stamps_get(selected, 1);
+    if length == 1
+    {
+        value
+    }
+    else
+    {
+        0
+    }
+}

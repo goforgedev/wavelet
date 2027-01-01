@@ -174,6 +174,26 @@ fn main()->Int{let p=make(); Pair_key(p)}'
 fixture dynamicProduct 'struct Pair{key:Int,other:Int}
 fn choose(t:Bool,p:Pair)->Pair{if t {p}else{Pair(1,2)}}
 fn main()->Int{let p=choose(true,Pair(42,1)); Pair_key(p)}'
+fixture otherMap 'type Table=Map<Int,Bool>
+fn main()->Int{
+    let xs=Table_empty();
+    let map=Table_put(xs,1,true);
+    let ok=Table_get(map,1);
+    if ok {42} else {0}
+}'
+fixture changedLookupKey 'type Table=Map<Int,Int>
+fn main()->Int{
+    let xs=Table_empty();
+    let map=Table_put(xs,1,42);
+    if Table_has(map,1){Table_get(map,2)}else{0}
+}'
+fixture evaluatedLookupKey 'type Table=Map<Int,Int>
+fn key()->Int needs {Console}{let x=print(3);1}
+fn main()->Int needs {Console}{
+    let xs=Table_empty();
+    let map=Table_put(xs,1,42);
+    if Table_has(map,key()){Table_get(map,key())}else{0}
+}'
 fixture productVariant 'struct Pair{key:Int,other:Bool}
 fn get(p:Pair)->Int{Pair_key(p)}
 fn main()->Int{get(Pair(42,true))}'
@@ -258,6 +278,31 @@ reject() {
     fi
     grep -Fq "$expected" "$work/log" || { cat "$work/log" >&2; exit 1; }
     test ! -e "$work/bad"
+}
+stamp_trap() {
+    local entry=$1.$2 kind
+    shift 2
+    if "$compiler" run --target "$target" --entry "$entry" "$@" \
+        >"$work/out" 2>"$work/err"; then
+        echo "$target did not trap in $entry" >&2
+        exit 1
+    fi
+    local pattern="$trapPattern|badarith|DivideByZero"
+    case "$entry" in
+        StampTrace.keyFault|GuardedStamps.trap) kind=arithmetic ;;
+        *) kind=missing ;;
+    esac
+    case "$target.$kind" in
+        js.missing) pattern='missing key' ;;
+        wasm.missing) pattern=unreachable ;;
+        arm64-macos.missing|x86_64-linux.missing) pattern='Wavelet trap 1' ;;
+        arm64-macos.arithmetic|x86_64-linux.arithmetic) pattern='Wavelet trap 3' ;;
+    esac
+    if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq "$pattern" \
+        "$work/out" "$work/err"; then
+        cat "$work/out" "$work/err" >&2
+        exit 1
+    fi
 }
 task_reject() {
     local change=$1 expected=$2
@@ -396,19 +441,23 @@ for target do
         "${maps[@]}" >"$work/out"
     printf '3\n20\n4\n33\n3\n22\n30\n3\n3\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
-    for fault in absent emptyRead divergent keyFault; do
-        if "$compiler" run --target "$target" --entry "StampTrace.$fault" \
-            "${maps[@]}" >"$work/out" 2>"$work/err"; then
-            echo "$target did not trap in $fault" >&2
-            exit 1
-        fi
-        if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq \
-            "$trapPattern|badarith|DivideByZero|missing key|unreachable" \
-            "$work/out" "$work/err"; then
-            cat "$work/out" "$work/err" >&2
-            exit 1
-        fi
+    stamp_trap StampTrace absent "${maps[@]}"
+    stamp_trap StampTrace emptyRead "${maps[@]}"
+    stamp_trap StampTrace divergent "${maps[@]}"
+    stamp_trap StampTrace keyFault "${maps[@]}"
+    lookup=("$work/stamps.rs.wvl" "$base/lookup.rs.wvl")
+    "$compiler" run --target "$target" --entry GuardedStamps.main \
+        "${lookup[@]}" >"$work/out"
+    printf '20\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    for id in sizeTrace retained; do
+        answer=$("$compiler" run --target "$target" \
+            --entry "GuardedStamps.$id" "${lookup[@]}")
+        test "$answer" = 42
     done
+    stamp_trap GuardedStamps trap "${lookup[@]}"
+    stamp_trap GuardedStamps missingPair "${lookup[@]}"
+    stamp_trap GuardedStamps removed "${lookup[@]}"
     reject resultEffect 'undeclared effects'
     for id in borrowed record nestedStruct productReturn computedBinder dynamicProduct; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \
@@ -463,6 +512,9 @@ for target do
         reject "$id" 'expected an exported nullary entry'
     done
     if [[ "$target" != js ]]; then
+        for id in otherMap changedLookupKey evaluatedLookupKey; do
+            reject "$id" 'unsupported'
+        done
         reject optionalOptional 'unsupported signature'
         reject wrongPayload 'unsupported signature'
         reject unsupportedCase 'unsupported operation switch'
