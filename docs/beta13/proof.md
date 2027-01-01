@@ -1,0 +1,169 @@
+# Indexed vectors and checked source claims
+
+A push should increase the length by one and store the supplied bit at the
+old length. Both facts can be checked at compile time, for arbitrary input
+lengths. The [example](../../tests/verify/vector.rs.wvl) declares its
+collection and the postcondition in ordinary Wavelet.
+
+```rust
+type Bits = Vec<Bool>
+
+fn checkedPush(xs: Bits, bit: Bool) -> Bits
+    proves {
+        Bits_len(result) == Bits_len(xs) + 1
+            && Bits_get(result, Bits_len(xs)) == bit
+    }
+{
+    Bits_push(xs, bit)
+}
+```
+
+Returning `xs` fails the length check. Appending `false` instead of `bit`
+gets the length right and fails the element check. Reading at
+`Bits_len(xs) + 1` fails before the generated program can attempt an
+out-of-bounds access. The negative tests also cover a branch that writes
+a different bit, an unrelated vector of unknown length, and a record
+with hand-written functions named `Bits_push` and `Bits_len`.
+
+## What compilation checks
+
+The [collection interface](../../compiler/interfaces/collections.rs.wvl)
+registers the element type in compiler-private metadata when it generates
+a vector's operations. Source code cannot introduce that metadata by
+defining identically named functions. The [checker][finite] runs after
+ordinary type and ownership checks. It accepts this fragment in all
+seven Wavelet source views.
+
+* Declare one result vector family with element type `Bool`. The proof
+  function takes parameters of that vector type or `Bool`, and has a
+  single `proves` clause. Parameters are unconstrained. Each vector
+  parameter introduces an independent symbolic length.
+* Use parameters, `empty`, `push`, vector-valued local bindings and
+  conditionals. Pushed bits and conditions are Boolean parameters or
+  literals. Both branches must have the same symbolic length. A
+  branch join keeps the last bit only if both branches agree on it.
+* Lengths normalize to a constant or a parameter's length plus a
+  nonnegative literal offset. Accumulated offsets must stay at or
+  below 1,000,000,000. This bound applies to offsets, not input lengths.
+  Length equalities and conjunctions can be checked without enumerating
+  inputs. A lookup equality requires proof that the index is exactly
+  the final position and the expected bit is known there.
+* The checker rejects unsupported operations, including recursive calls,
+  even in a dead branch. Arbitrary arithmetic, arbitrary indexing and
+  vector contents before the last push remain outside this fragment.
+
+A postcondition is checked when a function is compiled. The emitted
+program also checks it at runtime. The proof concerns the behavior on
+normal return, assuming well-typed values, immutable vectors and the
+specified primitive operations. Host values that violate the interface,
+resource exhaustion and correctness of machine code are outside this
+claim.
+
+## Independent replay
+
+[VectorEvidence][evidence] separately reads a single rs source buffer,
+selects a module, function and collection by name, and constructs
+[dependent terms](../../compiler/kernel/term.rs.wvl). Run the ordinary
+compiler first. Replay is optional and does not run during compilation.
+
+For the length clause in `extend`, the target is
+
+```text
+(n : Nat) → (xs : Vec Bool n) → (b : Bool) → Vec Bool (succ n)
+```
+
+The witness is the elaborated function body. Vectors are represented in
+reverse order, so a right push becomes a left cons. Boolean branches
+become dependent elimination. A local binding becomes an applied lambda
+whose argument type contains the argument's inferred index.
+
+For `checkedPush`, the target is an equality of the supplied bit and
+the head of the reversed result. The checker first ascribes the result
+to the length family in the source clause. Applying the vector
+eliminator then requires that same vector at the successor of the
+requested index. This makes the zero case unreachable. The kernel
+reduces the cons case and checks reflexivity. A body producing the
+wrong value cannot certify the claim just by returning the right size.
+
+The replayable subset currently accepts one local `Vec<Bool>` alias,
+exports and functions, without imports or extra type declarations. Use
+`len(result) == expression` and optionally a second conjunct
+`get(result, index) == bit`, in that order. Index expressions use
+parameter lengths, literals or addition of a literal. Individual
+literals have at most two decimal digits and are at most 64. The
+kernel must establish equality by conversion. A branch over a variable
+can block that reduction even if the ordinary checker proves the same
+result in both arms.
+
+`certify` allows 500,000 kernel steps. `recheck` takes a fresh source
+buffer and a budget for structural comparison and kernel checking.
+Parsing and elaboration are outside the meter. Use trusted input with
+the separate checker. The receipt binds the qualified declaration,
+alias, proof and claim. A second valid body with the same length but a
+different pushed value fails exact replay. Changes to whitespace and
+other declarations need not affect the elaborated terms. The
+connection from source to those terms still relies on the parser and
+the elaborator. No source hash, code generator or runtime is certified.
+
+## Comparison with Idris 2 and Lean 4
+
+These links identify specific language and library features that
+informed the design. The examples above are written in Wavelet.
+
+| Feature | Upstream precedent | Current Wavelet coverage and boundary |
+| --- | --- | --- |
+| Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
+| Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
+| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | Symbolic equality with the last valid index discharges the demonstrated read. There is no general source type carrying an arbitrary bound. |
+| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A last-element equality is checked with the length, including an independent kernel proof by vector elimination. Earlier elements and arbitrary updates still need proofs. |
+| Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
+| Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
+| Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |
+| Erasure and ownership | [Idris 2 multiplicities][idmult] | Synthetic indices exist only during replay. Wavelet separately tracks linear resources. General source multiplicity-zero binders remain open. |
+| Overloaded library operations | [Idris 2 interfaces][idinterfaces], [Lean 4 type classes][leanclasses] | Generated vector names identify these operations. The verifier does not search for user-provided instances or trust arbitrary library lemmas. |
+| Proof authoring | [Lean 4 tactics][leantactics], [Idris 2 theorem proving][idproof] | Wavelet synthesizes this fragment's proof terms and rechecks them. There is no interactive tactic language or hole-filling environment here. |
+
+## Reproduce
+
+Run from the Wavelet checkout using a beta.12 seed. The temporary
+directory must be fresh.
+
+```sh
+out=$(mktemp -d)
+export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$out/disabled"
+wvl rebuild -o "$out/wvl"
+"$out/wvl" rebuild -o "$out/rebuilt"
+cmp "$out/wvl" "$out/rebuilt"
+"$out/wvl" run tests/verify/vector.rs.wvl
+bash tests/verify/vector.sh "$out/wvl"
+bash tests/verify/vector_kernel.sh "$out/wvl"
+bash tests/verify/check.sh "$out/wvl"
+bash tests/verify/kernel.sh "$out/wvl"
+```
+
+The source example returns 42. The first script compiles good and bad
+declarations in seven syntax views, checks a 4,096-element JavaScript
+example and requires rejected web builds to leave no output. The
+second compiles the independent checker and mutates the source,
+receipt identity, proof, claim, trust label and checking budget.
+The other two scripts cover the existing [scalar and Boolean
+checks](../finite-proofs.md). Syntax coverage does not imply runtime
+vector support on every backend.
+
+[finite]: ../../compiler/verify/finite.rs.wvl
+[evidence]: ../../compiler/kernel/vector.rs.wvl
+[idtypes]: https://idris2.readthedocs.io/en/latest/tutorial/typesfuns.html
+[idvect]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L189-L201
+[idfin]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Fin.idr
+[idviews]: https://idris2.readthedocs.io/en/latest/tutorial/views.html
+[idproof]: https://idris2.readthedocs.io/en/latest/tutorial/theorems.html
+[idmult]: https://idris2.readthedocs.io/en/latest/tutorial/multiplicities.html
+[idinterfaces]: https://idris2.readthedocs.io/en/latest/tutorial/interfaces.html
+[leanind]: https://lean-lang.org/theorem_proving_in_lean4/Inductive-Types/
+[leanvec]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L136-L137
+[leanfin]: https://lean-lang.org/doc/reference/latest/Basic-Types/Finite-Natural-Numbers/
+[leanlemmas]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L833-L844
+[leanrec]: https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/
+[leaneq]: https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/
+[leanclasses]: https://lean-lang.org/theorem_proving_in_lean4/Type-Classes/
+[leantactics]: https://lean-lang.org/theorem_proving_in_lean4/Tactics/
