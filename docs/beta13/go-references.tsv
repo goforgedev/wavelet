@@ -12,6 +12,7 @@ encoding/hex	EscapedText,BinaryHex	UTF-8 text and arbitrary byte windows to hex,
 hash/adler32	Zlib	Incremental checksum of a bounded byte window
 hash/crc32	Archive	Chunked CRC-32 with IEEE, Castagnoli, Koopman and other reflected polynomials
 encoding/json	JsonFormat,JsonMarshal	Marshal for typed values and string keys, Compact, Indent and validation for strict scalar JSON, retaining source token spelling
+image/png	Png	Bounded noninterlaced 8-bit samples, five filters, checked chunks and a stored-block writer
 io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks, indexed reads and bounded byte copying
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 log/slog	StructuredLog	Level strings, thresholds, JSON scalar attributes with a trusted group and replacement policy

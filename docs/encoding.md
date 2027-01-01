@@ -155,6 +155,39 @@ corruption and supplies no authenticity guarantee.
 [Go interoperability checks](beta13/library.md#bounded-zlib-streams)
 cover both directions.
 
+## PNG sample data
+
+Include ByteView, Archive, Zlib and [Png](../stdlib/image/png.rs.wvl)
+on JS. `inspect(v, maxBytes)` validates just the signature and IHDR
+including its CRC and returns a Header. The decoder works with 8-bit
+noninterlaced images. Channels 1 through 4 represent grayscale,
+grayscale with alpha, RGB and RGBA. Each pixel occupies consecutive
+bytes in row order. Transparency is straight, so a zero alpha sample
+retains its original color bytes.
+
+`decodePng(v, maxBytes)` requires State. It takes a ByteView window and
+a sample budget of 0 through 1,048,576 bytes. Check `Image_error`
+before reading the width, height, channel count and `Image_pixels`.
+Any error clears both the dimensions and the output bytes. The whole
+file must fit in 1,114,112 bytes and at most 256 chunks. Each side
+must fit in 1 through 4,096. Filtered data, including one additional
+byte per row, must fit in 1,048,576 bytes. `sampleSize(w,h,c)` gives
+the raw size for a supported layout and returns −1 otherwise.
+
+The decoder checks all chunk CRCs, contiguous IDAT, a single complete
+32 KiB window zlib stream, the exact row lengths and all five PNG
+filter types. IEND must end the file. The decoder skips sRGB, bKGD,
+pHYs, tIME, gAMA and tEXt metadata with supported lengths and placement.
+It does not interpret or validate their values, apply color management
+or preserve metadata. It rejects other chunks, including palettes,
+tRNS and animation controls, and does not handle interlaced images.
+
+`encodePng(w,h,c,samples,maxBytes)` checks the ByteView length and
+output budget against `encodedSize(w,h,c)` before writing. The writer
+uses filter zero, stored DEFLATE and one IDAT. It requires State and
+returns Archive.Packed with zero bytes on error. The [sample checks](beta13/library.md#png-sample-checks)
+exercise both directions with Go.
+
 ## Read a single gzip member
 
 Call `Archive.gunzip(view, maxBytes)` with `{State}`. An empty

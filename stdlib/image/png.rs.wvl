@@ -1,0 +1,662 @@
+module Png
+
+import ByteView (
+    View,
+    Word,
+    view,
+    available,
+    valid,
+    window,
+    octet,
+    equal,
+    u32be
+)
+import Archive (
+    Packed,
+    crc32
+)
+import Zlib (
+    decode,
+    encode,
+    storedSize
+)
+
+export
+    Image,
+    Header,
+    sampleSize,
+    encodedSize,
+    inspect,
+    predict,
+    decodePng,
+    encodePng
+
+// Raw unsigned 8-bit samples in row order. One, two, three or four
+// channels represent Y, YA, RGB or RGBA. Alpha is straight.
+struct Image
+{
+    width: Int,
+    height: Int,
+    channels: Int,
+    pixels: Bytes,
+    error: Text
+}
+
+struct Header
+{
+    width: Int,
+    height: Int,
+    channels: Int,
+    error: Text
+}
+
+type Block = Vec<Int>
+type Blocks = Vec<Block>
+
+// Chunked history bounds the cost of appending a byte and permits
+// random access to the left, above and upper-left reconstructed bytes.
+struct History
+{
+    full: Blocks,
+    tail: Block,
+    bad: Bool
+}
+
+struct Scan
+{
+    data: Bytes,
+    stride: Int,
+    channels: Int
+}
+
+fn sampleSize(w: Int, h: Int, c: Int) -> Int
+{
+    if w <= 0 || h <= 0 || w > 4096 || h > 4096 || c < 1 || c > 4
+    {
+        -1
+    }
+    else
+    {
+        if w * h * c + h > 1048576
+        {
+            -1
+        }
+        else
+        {
+            w * h * c
+        }
+    }
+}
+
+// Eight signature bytes, IHDR, one IDAT envelope and IEND.
+fn encodedSize(w: Int, h: Int, c: Int) -> Int
+{
+    let n = sampleSize(w, h, c);
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        57 + storedSize(n + h)
+    }
+}
+
+fn kind(c: Int) -> Int
+{
+    if c == 1
+    {
+        0
+    }
+    else
+    {
+        if c == 2
+        {
+            4
+        }
+        else
+        {
+            if c == 3
+            {
+                2
+            }
+            else
+            {
+                6
+            }
+        }
+    }
+}
+
+fn count(k: Int) -> Int
+{
+    if k == 0
+    {
+        1
+    }
+    else
+    {
+        if k == 2
+        {
+            3
+        }
+        else
+        {
+            if k == 4
+            {
+                2
+            }
+            else
+            {
+                if k == 6
+                {
+                    4
+                }
+                else
+                {
+                    0
+                }
+            }
+        }
+    }
+}
+
+fn signature() -> Bytes
+{
+    b"\x89PNG\x0d\x0a\x1a\x0a"
+}
+
+fn number(v: View, pos: Int) -> Int
+{
+    Word_value(u32be(v, pos))
+}
+
+fn checksum(v: View, pos: Int, n: Int) -> Bool
+{
+    crc32(window(v, pos + 4, n + 4)) == number(v, pos + 8 + n)
+}
+
+fn badHeader(reason: Text) -> Header
+{
+    Header(0, 0, 0, reason)
+}
+
+// Validate the signature and the entire IHDR, including the CRC.
+// This is a size probe. It does not inspect any following chunks.
+fn inspect(v: View, maxBytes: Int) -> Header
+{
+    if !available(v, 0, 33) || View_length(v) > 1114112
+        || !equal(window(v, 0, 8), view(signature())) || number(v, 8) != 13
+        || !equal(window(v, 12, 4), view(b"IHDR")) || !checksum(v, 8, 13)
+    {
+        badHeader("invalid PNG header")
+    }
+    else
+    {
+        dimensions(v, maxBytes)
+    }
+}
+
+fn dimensions(v: View, maxBytes: Int) -> Header
+{
+    let w = number(v, 16);
+    let h = number(v, 20);
+    let c = count(octet(v, 25));
+    let n = sampleSize(w, h, c);
+    if octet(v, 24) != 8 || octet(v, 26) != 0 || octet(v, 27) != 0
+        || octet(v, 28) != 0 || c == 0
+    {
+        badHeader("unsupported PNG format")
+    }
+    else
+    {
+        if n < 0 || maxBytes > 1048576 || n > maxBytes
+        {
+            badHeader("PNG sample limit")
+        }
+        else
+        {
+            Header(w, h, c, "")
+        }
+    }
+}
+
+// Ignore color and descriptive metadata without interpreting it.
+// A text record can also occur after all IDAT chunks.
+fn metadata(tag: View, n: Int, c: Int, first: Bool) -> Bool
+{
+    let bg = if c < 3
+    {
+        2
+    }
+    else
+    {
+        6
+    };
+    (equal(tag, view(b"tEXt")) && n >= 2)
+        || (equal(tag, view(b"tIME")) && n == 7)
+        || (
+        first
+            && (
+            (equal(tag, view(b"sRGB")) && n == 1)
+                || (equal(tag, view(b"bKGD")) && n == bg)
+                || (equal(tag, view(b"pHYs")) && n == 9)
+                || (equal(tag, view(b"gAMA")) && n == 4)
+        )
+    )
+}
+
+fn payload(v: View) -> Bytes
+{
+    let i = View_start(v);
+    byte_slice(View_bytes(v), i, i + View_length(v))
+}
+
+// Phase 0 precedes IDAT, 1 gathers consecutive IDATs, 2 follows them.
+// Validate lengths and CRCs before adding bytes to the single zlib stream.
+fn chunks(v: View, i: Int, c: Int, left: Int, phase: Int, b: Buffer) -> Packed
+    needs { State }
+{
+    if left == 0 || !available(v, i, 12)
+    {
+        Packed(b"", "missing PNG end or too many chunks")
+    }
+    else
+    {
+        nextChunk(v, i, c, left, phase, b)
+    }
+}
+
+fn nextChunk(v: View, i: Int, c: Int, left: Int, phase: Int, b: Buffer) ->
+    Packed needs { State }
+{
+    let n = number(v, i);
+    let tag = window(v, i + 4, 4);
+    let next = i + 12 + n;
+    let state = if phase == 0
+    {
+        0
+    }
+    else
+    {
+        2
+    };
+    if !available(v, i, 12 + n) || !checksum(v, i, n)
+    {
+        Packed(b"", "invalid PNG length or CRC")
+    }
+    else
+    {
+        if equal(tag, view(b"IEND")) && n == 0 && phase != 0
+            && next == View_length(v)
+        {
+            Packed(buffer_freeze(b), "")
+        }
+        else
+        {
+            if equal(tag, view(b"IDAT")) && phase != 2
+            {
+                chunks(
+                    v,
+                    next,
+                    c,
+                    left - 1,
+                    1,
+                    buffer_append(b, payload(window(v, i + 8, n)))
+                )
+            }
+            else
+            {
+                if metadata(tag, n, c, phase == 0)
+                {
+                    chunks(v, next, c, left - 1, state, b)
+                }
+                else
+                {
+                    Packed(b"", "unsupported or misplaced PNG chunk")
+                }
+            }
+        }
+    }
+}
+
+fn magnitude(x: Int) -> Int
+{
+    if x < 0
+    {
+        -x
+    }
+    else
+    {
+        x
+    }
+}
+
+// The Paeth predictor breaks ties in left, above, corner order.
+fn paeth(a: Int, b: Int, c: Int) -> Int
+{
+    let x = magnitude(b - c);
+    let y = magnitude(a - c);
+    let z = magnitude(a + b - c - c);
+    if x <= y && x <= z
+    {
+        a
+    }
+    else
+    {
+        if y <= z
+        {
+            b
+        }
+        else
+        {
+            c
+        }
+    }
+}
+
+fn predictor(f: Int, a: Int, b: Int, c: Int) -> Int
+{
+    if f == 0
+    {
+        0
+    }
+    else
+    {
+        if f == 1
+        {
+            a
+        }
+        else
+        {
+            if f == 2
+            {
+                b
+            }
+            else
+            {
+                if f == 3
+                {
+                    (a + b) / 2
+                }
+                else
+                {
+                    paeth(a, b, c)
+                }
+            }
+        }
+    }
+}
+
+fn predict(f: Int, a: Int, b: Int, c: Int) -> Int
+{
+    if f < 0 || f > 4 || a < 0 || a > 255 || b < 0 || b > 255 || c < 0
+        || c > 255
+    {
+        -1
+    }
+    else
+    {
+        predictor(f, a, b, c)
+    }
+}
+
+fn at(out: History, i: Int) -> Int
+{
+    let blocks = History_full(out);
+    let group = if i / 128 == Blocks_len(blocks)
+    {
+        History_tail(out)
+    }
+    else
+    {
+        Blocks_get(blocks, i / 128)
+    };
+    Block_get(group, i % 128)
+}
+
+fn append(out: History, value: Int) -> History
+{
+    let tail = Block_push(History_tail(out), value);
+    let full = History_full(out);
+    if Block_len(tail) == 128
+    {
+        History(Blocks_push(full, tail), Block_empty(), false)
+    }
+    else
+    {
+        History(full, tail, false)
+    }
+}
+
+fn sample(scan: Scan, out: History, i: Int) -> History
+{
+    let stride = Scan_stride(scan);
+    let start = (i / stride) * (stride + 1);
+    let offset = i % stride;
+    let f = byte_at(Scan_data(scan), start);
+    let c = Scan_channels(scan);
+    let a = if offset < c
+    {
+        0
+    }
+    else
+    {
+        at(out, i - c)
+    };
+    let b = if i < stride
+    {
+        0
+    }
+    else
+    {
+        at(out, i - stride)
+    };
+    let corner = if offset < c || i < stride
+    {
+        0
+    }
+    else
+    {
+        at(out, i - stride - c)
+    };
+    let x = byte_at(Scan_data(scan), start + offset + 1);
+    if f > 4
+    {
+        History(Blocks_empty(), Block_empty(), true)
+    }
+    else
+    {
+        append(out,(x + predictor(f, a, b, corner)) % 256)
+    }
+}
+
+fn reconstruct(s: Scan, out: History, i: Int, n: Int) -> History
+{
+    let mid = n / 2;
+    if n == 0 || History_bad(out)
+    {
+        out
+    }
+    else
+    {
+        if n <= 32
+        {
+            reconstruct(s, sample(s, out, i), i + 1, n - 1)
+        }
+        else
+        {
+            reconstruct(s, reconstruct(s, out, i, mid), i + mid, n - mid)
+        }
+    }
+}
+
+fn collect(out: History, i: Int, n: Int, b: Buffer) -> Buffer needs { State }
+{
+    let mid = n / 2;
+    if n == 0
+    {
+        b
+    }
+    else
+    {
+        if n <= 32
+        {
+            collect(out, i + 1, n - 1, buffer_push(b, at(out, i)))
+        }
+        else
+        {
+            collect(out, i + mid, n - mid, collect(out, i, mid, b))
+        }
+    }
+}
+
+fn failed(reason: Text) -> Image
+{
+    Image(0, 0, 0, b"", reason)
+}
+
+fn pixels(h: Header, z: Bytes) -> Image needs { State }
+{
+    let stride = Header_width(h) * Header_channels(h);
+    let n = stride * Header_height(h);
+    let size = n + Header_height(h);
+    let flat = decode(view(z), size);
+    if Packed_error(flat) != "" || byte_len(Packed_data(flat)) != size
+    {
+        failed("invalid PNG image data")
+    }
+    else
+    {
+        unfilter(h, Scan(Packed_data(flat), stride, Header_channels(h)), n)
+    }
+}
+
+fn unfilter(h: Header, s: Scan, n: Int) -> Image needs { State }
+{
+    let empty = History(Blocks_empty(), Block_empty(), false);
+    let out = reconstruct(s, empty, 0, n);
+    if History_bad(out)
+    {
+        failed("invalid PNG filter")
+    }
+    else
+    {
+        Image(
+            Header_width(h),
+            Header_height(h),
+            Header_channels(h),
+            buffer_freeze(collect(out, 0, n, buffer_new())),
+            ""
+        )
+    }
+}
+
+fn decodePng(v: View, maxBytes: Int) -> Image needs { State }
+{
+    let h = inspect(v, maxBytes);
+    if Header_error(h) != ""
+    {
+        failed(Header_error(h))
+    }
+    else
+    {
+        readData(h, chunks(v, 33, Header_channels(h), 255, 0, buffer_new()))
+    }
+}
+
+fn readData(h: Header, body: Packed) -> Image needs { State }
+{
+    if Packed_error(body) != ""
+    {
+        failed(Packed_error(body))
+    }
+    else
+    {
+        pixels(h, Packed_data(body))
+    }
+}
+
+fn word(b: Buffer, n: Int) -> Buffer needs { State }
+{
+    let a = buffer_push(b, n / 16777216);
+    let mid = buffer_push(a, n / 65536 % 256);
+    buffer_push(buffer_push(mid, n / 256 % 256), n % 256)
+}
+
+fn chunk(b: Buffer, name: Bytes, body: Bytes) -> Buffer needs { State }
+{
+    let prefix = buffer_append(buffer_new(), name);
+    let data = buffer_freeze(buffer_append(prefix, body));
+    let sized = word(b, byte_len(body));
+    word(buffer_append(sized, data), crc32(view(data)))
+}
+
+fn header(w: Int, h: Int, c: Int) -> Bytes needs { State }
+{
+    let size = word(word(buffer_new(), w), h);
+    let color = buffer_push(buffer_push(size, 8), kind(c));
+    buffer_freeze(buffer_append(color, b"\x00\x00\x00"))
+}
+
+fn rows(v: View, i: Int, n: Int, stride: Int, b: Buffer) -> Buffer needs {\
+| State }
+{
+    let mid = n / 2;
+    if n == 0
+    {
+        b
+    }
+    else
+    {
+        if n == 1
+        {
+            buffer_append(
+                buffer_push(b, 0),
+                payload(window(v, i * stride, stride))
+            )
+        }
+        else
+        {
+            rows(v, i + mid, n - mid, stride, rows(v, i, mid, stride, b))
+        }
+    }
+}
+
+fn encodePng(w: Int, h: Int, c: Int, samples: View, maxBytes: Int) -> Packed
+    needs { State }
+{
+    let n = encodedSize(w, h, c);
+    if n < 0 || n > maxBytes || !valid(samples)
+        || View_length(samples) != w * h * c
+    {
+        Packed(b"", "invalid or oversized PNG input")
+    }
+    else
+    {
+        writePng(w, h, c, samples, n - 57)
+    }
+}
+
+fn writePng(w: Int, h: Int, c: Int, samples: View, limit: Int) -> Packed needs {
+    State }
+{
+    let raw = buffer_freeze(rows(samples, 0, h, w * c, buffer_new()));
+    let data = encode(view(raw), limit);
+    if Packed_error(data) != ""
+    {
+        data
+    }
+    else
+    {
+        complete(w, h, c, Packed_data(data))
+    }
+}
+
+fn complete(w: Int, h: Int, c: Int, data: Bytes) -> Packed needs { State }
+{
+    let start = buffer_append(buffer_new(), signature());
+    let info = chunk(start, b"IHDR", header(w, h, c));
+    let body = chunk(info, b"IDAT", data);
+    Packed(buffer_freeze(chunk(body, b"IEND", b"")), "")
+}

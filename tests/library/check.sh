@@ -180,6 +180,15 @@ verify() {
         reject_mutation js 'Indentation preserves final whitespace and prefixes nested lines' \
             "${law[@]}" --bindings "$lost"
         "$wvl" web JsonProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Png ]]; then
+        local ties="$work/ties.rs.wvl" corrupt="$work/corrupt.rs.wvl"
+        sed 's/x <= z/x < z/' "$src" >"$ties"
+        reject_mutation js 'Paeth ties prefer left then above before the corner' \
+            "${law[@]}" --bindings "$ties"
+        sed 's/!checksum(v, 8, 13)/false/' "$src" >"$corrupt"
+        reject_mutation js 'A changed IHDR checksum is refused' \
+            "${law[@]}" --bindings "$corrupt"
+        "$wvl" web PngProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == Zlib ]]; then
         local old="$work/old-checksum.rs.wvl" dictionary="$work/dictionary.rs.wvl"
         sed 's/fold(v, 0, View_length(v), previous)/fold(v, 0, View_length(v), if View_length(v) == 0 { previous } else { 1 })/' "$src" >"$old"
@@ -209,7 +218,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -522,6 +531,10 @@ verify compress zlib Zlib 's/n + 65534/n + 65535/' \
     'Stored blocks split immediately after 65535 bytes' \
     stdlib/encoding/{byte_view,archive}.rs.wvl
 go run "$d/compress/zlib/check.go" "$work/zlib.mjs"
+verify image png Png 's/w \* h \* c + h > 1048576/w * h * c > 1048576/' \
+    'Each row reserves one filter byte in the size bound' \
+    stdlib/encoding/{byte_view,archive}.rs.wvl stdlib/compress/zlib.rs.wvl
+go run "$d/image/png/check.go" "$work/png.mjs"
 verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
     'Both member and payload budgets are enforced' stdlib/encoding/{byte_view,archive}.rs.wvl
 bash "$d/encoding/gzip/check.sh" "$wvl"

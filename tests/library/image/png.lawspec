@@ -1,0 +1,64 @@
+unit library.png
+
+filters of type Int32 -> Int32 -> Int32 -> Bool
+paeth of type () -> Bool
+invalidFilter of type () -> Bool
+planner of type () -> Bool
+bounded of type Int32 -> Bool
+header of type () -> Bool
+crc of type () -> Bool
+reject of type () -> Bool
+
+law "|The first four filters select zero left above or floor average| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (c of type Int32) =>
+      filters 1 4 3 and filters a b c
+    end for all
+  end definition
+end law
+
+law "|Paeth ties prefer left then above before the corner| is
+  definition:
+    paeth ()
+  end definition
+end law
+
+law "|Invalid filters and sample octets are refused| is
+  definition:
+    invalidFilter ()
+  end definition
+end law
+
+law "|Each row reserves one filter byte in the size bound| is
+  definition:
+    planner ()
+  end definition
+end law
+
+law "|Both dimensions are checked before multiplication| is
+  definition:
+    for all (w of type Int32) =>
+      bounded w
+    end for all
+  end definition
+end law
+
+law "|The header probe honors an exact sample budget| is
+  definition:
+    header ()
+  end definition
+end law
+
+law "|A changed IHDR checksum is refused| is
+  definition:
+    crc ()
+  end definition
+end law
+
+law "|Palette images and enormous dimensions are refused| is
+  definition:
+    reject ()
+  end definition
+end law
+
+end unit

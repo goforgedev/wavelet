@@ -1,0 +1,108 @@
+module PngProbe
+
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+import Archive (
+    Packed
+)
+import Png (
+    Image,
+    Header,
+    inspect,
+    sampleSize,
+    encodedSize,
+    encodePng,
+    decodePng
+)
+
+export
+    main,
+    unpack,
+    pack,
+    refused,
+    failedWrite,
+    matches,
+    size,
+    layout
+
+fn inner(raw: Bytes) -> View
+{
+    window(view(raw), 1, byte_len(raw) - 2)
+}
+
+fn size(w: Int, h: Int, c: Int) -> Int
+{
+    encodedSize(w, h, c)
+}
+
+fn layout(raw: Bytes, maxBytes: Int, w: Int, h: Int, c: Int) -> Bool
+{
+    let header = inspect(inner(raw), maxBytes);
+    Header_error(header) == "" && Header_width(header) == w
+        && Header_height(header) == h && Header_channels(header) == c
+}
+
+fn unpack(raw: Bytes, maxBytes: Int) -> Bytes needs { State }
+{
+    Image_pixels(decodePng(inner(raw), maxBytes))
+}
+
+fn matches(raw: Bytes, maxBytes: Int, w: Int, h: Int, c: Int) -> Bool needs {
+    State }
+{
+    let image = decodePng(inner(raw), maxBytes);
+    Image_error(image) == "" && Image_width(image) == w
+        && Image_height(image) == h && Image_channels(image) == c
+        && byte_len(Image_pixels(image)) == sampleSize(w, h, c)
+}
+
+fn empty(image: Image) -> Bool
+{
+    Image_error(image) != "" && Image_width(image) == 0
+        && Image_height(image) == 0 && Image_channels(image) == 0
+        && byte_len(Image_pixels(image)) == 0
+}
+
+fn refused(raw: Bytes, maxBytes: Int) -> Bool needs { State }
+{
+    empty(decodePng(inner(raw), maxBytes))
+}
+
+fn pack(w: Int, h: Int, c: Int, raw: Bytes, maxBytes: Int) -> Bytes needs {
+    State }
+{
+    Packed_data(encodePng(w, h, c, inner(raw), maxBytes))
+}
+
+fn failedWrite(w: Int, h: Int, c: Int, raw: Bytes, maxBytes: Int) -> Bool needs
+    { State }
+{
+    let p = encodePng(w, h, c, inner(raw), maxBytes);
+    Packed_error(p) != "" && byte_len(Packed_data(p)) == 0
+}
+
+fn main() -> Int needs { State }
+{
+    let raw = view(b"\xff\x80\x7f\x00\xde\xad\xbe\xef");
+    let n = size(1, 2, 4);
+    let p = encodePng(1, 2, 4, raw, n);
+    let bytes = view(Packed_data(p));
+    let result = decodePng(bytes, 8);
+    let invalid = window(raw, 0, 9);
+    if Packed_error(p) == "" && byte_len(Packed_data(p)) == n
+        && Image_error(result) == "" && equal(view(Image_pixels(result)), raw)
+        && empty(decodePng(bytes, 7)) && empty(decodePng(invalid, 9))
+        && Packed_error(encodePng(1, 2, 4, raw, n - 1)) != ""
+        && Packed_error(encodePng(1, 2, 4, invalid, n)) != ""
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

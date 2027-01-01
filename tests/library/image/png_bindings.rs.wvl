@@ -1,0 +1,112 @@
+module Bindings
+
+import ByteView (
+    View,
+    view,
+    window
+)
+import Png (
+    Header,
+    inspect,
+    sampleSize,
+    encodedSize,
+    predict
+)
+
+export
+    bind_filters,
+    bind_paeth,
+    bind_invalidFilter,
+    bind_planner,
+    bind_bounded,
+    bind_header,
+    bind_crc,
+    bind_reject
+
+fn octet(n: Int) -> Int
+{
+    (n % 256 + 256) % 256
+}
+
+fn bind_filters(x: Int, y: Int, z: Int) -> Bool
+{
+    let a = octet(x);
+    let b = octet(y);
+    let c = octet(z);
+    let m = predict(3, a, b, c);
+    let p = predict(4, a, b, c);
+    predict(0, a, b, c) == 0 && predict(1, a, b, c) == a
+        && predict(2, a, b, c) == b && 2 * m <= a + b && 2 * m + 1 >= a + b
+        && (p == a || p == b || p == c)
+}
+
+fn bind_paeth() -> Bool
+{
+    predict(4, 1, 4, 3) == 1 && predict(4, 1, 4, 2) == 4
+        && predict(4, 0, 200, 100) == 100 && predict(4, 255, 255, 0) == 255
+}
+
+fn bind_invalidFilter() -> Bool
+{
+    predict(-1, 0, 0, 0) == -1 && predict(5, 0, 0, 0) == -1
+        && predict(1, 256, 0, 0) == -1 && predict(2, 0, -1, 0) == -1
+        && predict(4, 0, 0, 300) == -1
+}
+
+fn bind_planner() -> Bool
+{
+    sampleSize(4095, 256, 1) == 1048320 && encodedSize(4095, 256, 1) == 1048724
+        && sampleSize(4096, 256, 1) == -1 && encodedSize(4096, 256, 1) == -1
+        && encodedSize(1, 1, 4) == 73 && encodedSize(1, 1, 5) == -1
+}
+
+fn bind_bounded(n: Int) -> Bool
+{
+    if n <= 0 || n > 4096
+    {
+        sampleSize(n, 1, 1) == -1 && sampleSize(1, n, 2) == -1
+    }
+    else
+    {
+        sampleSize(n, 1, 1) == n && sampleSize(1, n, 2) == n * 2
+    }
+}
+
+fn raw() -> View
+{
+    view(
+        b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x\
+|00\x03\x08\x02\x00\x00\x00\x36\x88\x49\xd6"
+    )
+}
+
+fn bind_header() -> Bool
+{
+    let h = inspect(raw(), 18);
+    Header_error(h) == "" && Header_width(h) == 2 && Header_height(h) == 3
+        && Header_channels(h) == 3 && Header_error(inspect(raw(), 17)) != ""
+        && Header_error(inspect(window(raw(), 0, 32), 18)) != ""
+}
+
+fn bind_crc() -> Bool
+{
+    let broken = view(
+        b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x\
+|00\x03\x08\x02\x00\x00\x00\x36\x88\x49\xd7"
+    );
+    Header_error(inspect(broken, 18)) != ""
+}
+
+fn bind_reject() -> Bool
+{
+    let palette = view(
+        b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x\
+|00\x03\x08\x03\x00\x00\x00\x8e\x34\x2e\xb3"
+    );
+    let huge = view(
+        b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\xff\xff\xff\xf0\xff\xff\x\
+|ff\xf0\x08\x06\x00\x00\x00\xd2\xab\xc7\x66"
+    );
+    Header_error(inspect(palette, 18)) != ""
+        && Header_error(inspect(huge, 1048576)) != ""
+}
