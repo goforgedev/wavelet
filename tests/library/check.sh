@@ -108,6 +108,12 @@ verify() {
         reject_mutation js 'Decoding stops at the byte budget' \
             "${law[@]}" --bindings "$noBudget"
         "$wvl" web Base64Probe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == ContentType ]]; then
+        local longer="$work/long-sample.rs.wvl"
+        sed 's/window(v, 0, 512)/window(v, 0, 513)/' "$src" >"$longer"
+        reject_mutation js 'The first byte after the sample is ignored' \
+            "${law[@]}" --bindings "$longer"
+        "$wvl" web ContentProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == BinaryHex ]]; then
         local broken="$work/hex-odd.rs.wvl"
         sed 's/if n % 2 == 1/if false/' "$src" >"$broken"
@@ -140,7 +146,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -544,8 +550,12 @@ WVL_CHECK_PAGE="$work/bytes.html" WVL_CHECK_ASSET="$asset" "$work/oracle" page64
     | node "$d/compare.mjs" "$work/binary_base64.mjs" BinaryBase64 \
     | sed 's/Go comparisons passed/compiled page and asset checks passed/'
 if [[ ${WVL_LIBRARY_BROWSER:-0} == 1 ]]; then
-    "$wvl" test-page "$work/bytes.html" --offline --expect 'Binary asset passed'
+    "$wvl" test-page "$work/bytes.html" --offline --expect 'Binary asset passed' \
+        --screenshot "$work/page.png"
 fi
+verify net content_type ContentType 's/i != 12/true/' \
+    'An MP4 version field is not a brand' stdlib/encoding/byte_view.rs.wvl
+bash "$d/net/check.sh" "$wvl" "$work"
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

@@ -1,0 +1,39 @@
+module ContentProbe
+
+import ByteView (
+    view,
+    window
+)
+import ContentType (
+    detect
+)
+
+export
+    main,
+    inside,
+    invalid
+
+fn inside(raw: Bytes) -> Text
+{
+    detect(window(view(raw), 1, byte_len(raw) - 2))
+}
+
+fn invalid() -> Text
+{
+    inside(b"!")
+}
+
+fn main() -> Int
+{
+    if inside(b"!RIFF1234WEBPVP!") == "image/webp"
+        && inside(b"!\x00asm!") == "application/wasm"
+        && inside(b"!  <HeAd>!") == "text/html; charset=utf-8"
+        && inside(b"!<htmlX>!") == "text/plain; charset=utf-8"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

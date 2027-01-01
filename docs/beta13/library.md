@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 22 public package paths to
-32 of the 34 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 23 public package paths to
+33 of the 35 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -106,6 +106,7 @@ in this suite only.
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
+| [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
 | [BinaryBase64](../../stdlib/encoding/binary_base64.rs.wvl) standard, urlSafe, encodedLen, decodedLen, scan, encode, decode | [Go encoding schemes](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L107-L152), [decoder](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L302-L423) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L218-L396) | Bounded binary windows with separate standard and URL alphabets. |
 | [BinaryHex](../../stdlib/encoding/binary_hex.rs.wvl) scan, encode, decode, decodePrefix, encodedLen, decodedLen | [Go byte encoding](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex.go#L39-L124) and [error tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go#L30-L126) | Raw ByteView inputs, lowercase output, mixed case decoding and a diagnostic prefix mode on JS. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
@@ -553,6 +554,31 @@ uses `u32be` for the file code, file size, record numbers and content
 lengths. Shape types and coordinates are little-endian. The
 [optional Natural Earth check](../encoding.md#inspect-the-layer)
 runs the two orders together on a pinned source archive.
+
+### Content type detection
+
+The [detector](../encoding.md#inspect-a-content-type) examines a valid
+byte window, clipping input at 512 bytes. It follows Go's signature
+order for documents, byte order marks, images, audio, video, fonts,
+archives and Wasm. The fallback control-byte test can classify invalid
+UTF-8 as text. It does not distinguish JSON or JavaScript from plain
+text. The [oracle](../../tests/library/oracle/content_type.go) checks tag
+termination, truncated and corrupted signatures, byte order marks,
+MP4 box lengths and brands, each possible final byte inside and
+outside the sample and shifted inputs.
+
+The separate Reader helper applies an exact, case-sensitive expectation
+to the result. It neither parses parameters nor infers any access
+permission. Empty and unidentified binary data never match.
+The [granted consumer](../../tests/library/net/header.rs.wvl) opens its
+writer only for matching headers. The [Go check](../../tests/library/net/check.go)
+compares returned bytes, next-byte offsets and transfer and close counts.
+It tests a generated HTML page and the LawSpec manifest under incorrect
+PNG labels. The Wasm target adds a mislabeled compiled program.
+`WVL_LIBRARY_BROWSER=1` tests a real Chrome screenshot under a WebP label.
+The optional map ZIP and LawSpec tarball exercise archive signatures.
+The gate rejects closed and missing grants as well as invalid views.
+See [test commands](#tests).
 
 ### Binary Base64
 
@@ -1026,7 +1052,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 34 modules have 201 laws and 517,671 direct comparisons altogether.
+The 35 modules have 207 laws and 520,345 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1103,7 +1129,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 34 | 201 |
+| JS | 35 | 207 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1133,6 +1159,7 @@ Target counts include IntRange and three word modules on every target.
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
+| ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |
 | BinaryBase64 | [7 laws](../../tests/library/encoding/binary_base64.lawspec) | Ignore unused bits or exceed the byte budget | [27,400](../../tests/library/oracle/binary_base64.go) |
 | BinaryHex | [6 laws](../../tests/library/encoding/binary_hex.lawspec) | Misread uppercase digits or allow a lone trailing digit | [4,869](../../tests/library/oracle/binary_hex.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |

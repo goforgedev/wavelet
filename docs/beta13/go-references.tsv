@@ -13,6 +13,7 @@ encoding/json	JsonFormat	Compact, Indent and validation for strict scalar JSON, 
 io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks, indexed reads and bounded byte copying
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
+net/http	ContentType	DetectContentType over at most the first 512 bytes of an input window
 net/url	EscapedText	Query value and path component escaping
 os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors
 path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching

@@ -1,0 +1,50 @@
+unit library.contenttype
+
+version of type () -> Bool
+beyond of type () -> Bool
+typeOf of type Text -> Text
+visible of type Text -> Bool
+endMark of type () -> Bool
+truncated of type () -> Bool
+
+law "|An MP4 version field is not a brand| is
+  definition:
+    version ()
+  end definition
+end law
+
+law "|The first byte after the sample is ignored| is
+  definition:
+    beyond ()
+  end definition
+end law
+
+law "|HTML tag matches require a terminator| is
+  definition:
+    typeOf "<head>" = "text/html; charset=utf-8" and typeOf "<header>" =
+      "text/plain; charset=utf-8" and typeOf "<head" =
+      "text/plain; charset=utf-8"
+  end definition
+end law
+
+law "|A recognized mixed case start tag decides the result| is
+  definition:
+    for all (s of type Text) =>
+      visible s
+    end for all
+  end definition
+end law
+
+law "|A byte order mark needs a four byte sample| is
+  definition:
+    endMark ()
+  end definition
+end law
+
+law "|Partial signatures cannot read beyond the view| is
+  definition:
+    truncated ()
+  end definition
+end law
+
+end unit

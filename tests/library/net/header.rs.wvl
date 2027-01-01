@@ -1,0 +1,96 @@
+module CheckHeader
+grants
+
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readBounded
+)
+import GrantContent (
+    Sample,
+    inspect
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+fn expected() -> Text needs { State, Streams }
+{
+    let r = reader("claim");
+    let data = readBounded(r, 96);
+    let closed = close_reader(r);
+    if Block_error(data) == ""
+    {
+        decode_utf8(Block_data(data))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn save(data: Bytes) -> Text needs { Streams }
+{
+    let w = writer("out");
+    let n = write_all(w, data);
+    let done = close_writer(w);
+    if n == byte_len(data)
+    {
+        "match"
+    }
+    else
+    {
+        "short"
+    }
+}
+
+fn report(s: Sample) -> Text needs { Streams }
+{
+    if Sample_matches(s)
+    {
+        save(Sample_prefix(s))
+    }
+    else
+    {
+        if byte_len(Sample_prefix(s)) == 0
+        {
+            "refused"
+        }
+        else
+        {
+            "leaked"
+        }
+    }
+}
+
+fn next(raw: Bytes) -> Text
+{
+    if byte_len(raw) == 0
+    {
+        "EOF"
+    }
+    else
+    {
+        itoa(byte_at(raw, 0))
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let claim = expected();
+    let r = reader("source");
+    let s = inspect(r, claim);
+    let rest = read_some(r, 1);
+    let done = close_reader(r);
+    text_concat(
+        report(s),
+        text_concat(
+            " ",
+            text_concat(next(rest), text_concat(" ", Sample_kind(s)))
+        )
+    )
+}

@@ -1,0 +1,443 @@
+module ContentType
+
+import ByteView (
+    View,
+    Word,
+    view,
+    window,
+    equal,
+    valid,
+    octet,
+    u32be
+)
+
+export
+    detect
+
+// Advisory type detection for a bounded sample. This does not validate
+// the file or replace an authoritative media type supplied by a source.
+// Signatures follow WHATWG MIME Sniffing and Go 1.26.5 net/http/sniff.go.
+// Copyright 2011 The Go Authors. All rights reserved.
+// Copyright 2009 The Go Authors.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google LLC nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+fn at(v: View, i: Int, signature: Bytes) -> Bool
+{
+    equal(window(v, i, byte_len(signature)), view(signature))
+}
+
+fn begins(v: View, signature: Bytes) -> Bool
+{
+    at(v, 0, signature)
+}
+
+fn space(b: Int) -> Bool
+{
+    b == 9 || b == 10 || b == 12 || b == 13 || b == 32
+}
+
+fn first(v: View, i: Int) -> Int
+{
+    if space(octet(v, i))
+    {
+        first(v, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn special(b: Int) -> Bool
+{
+    (b >= 0 && b <= 8) || b == 11 || (b >= 14 && b <= 26)
+        || (b >= 28 && b <= 31)
+}
+
+fn opaque() -> Text
+{
+    "application/octet-stream"
+}
+
+fn plain() -> Text
+{
+    "text/plain; charset=utf-8"
+}
+
+fn fallback(v: View, i: Int) -> Text
+{
+    if i == View_length(v)
+    {
+        plain()
+    }
+    else
+    {
+        if special(octet(v, i))
+        {
+            opaque()
+        }
+        else
+        {
+            fallback(v, i + 1)
+        }
+    }
+}
+
+fn archives(v: View) -> Text
+{
+    if begins(v, b"\x1f\x8b\x08")
+    {
+        "application/x-gzip"
+    }
+    else
+    {
+        if begins(v, b"PK\x03\x04")
+        {
+            "application/zip"
+        }
+        else
+        {
+            if begins(v, b"Rar!\x1a\x07\x00")
+                || begins(v, b"Rar!\x1a\x07\x01\x00")
+            {
+                "application/x-rar-compressed"
+            }
+            else
+            {
+                if begins(v, b"\x00asm")
+                {
+                    "application/wasm"
+                }
+                else
+                {
+                    fallback(v, 0)
+                }
+            }
+        }
+    }
+}
+
+fn fonts(v: View) -> Text
+{
+    if at(v, 34, b"LP")
+    {
+        "application/vnd.ms-fontobject"
+    }
+    else
+    {
+        if begins(v, b"\x00\x01\x00\x00")
+        {
+            "font/ttf"
+        }
+        else
+        {
+            if begins(v, b"OTTO")
+            {
+                "font/otf"
+            }
+            else
+            {
+                if begins(v, b"ttcf")
+                {
+                    "font/collection"
+                }
+                else
+                {
+                    if begins(v, b"wOFF")
+                    {
+                        "font/woff"
+                    }
+                    else
+                    {
+                        if begins(v, b"wOF2")
+                        {
+                            "font/woff2"
+                        }
+                        else
+                        {
+                            archives(v)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn brand(v: View, i: Int, n: Int) -> Bool
+{
+    i < n && ((i != 12 && at(v, i, b"mp4")) || brand(v, i + 4, n))
+}
+
+fn mp4(v: View) -> Bool
+{
+    let n = Word_value(u32be(v, 0));
+    n >= 12 && n <= View_length(v) && n % 4 == 0 && at(v, 4, b"ftyp")
+        && brand(v, 8, n)
+}
+
+fn video(v: View) -> Text
+{
+    if begins(v, b"RIFF") && at(v, 8, b"AVI ")
+    {
+        "video/avi"
+    }
+    else
+    {
+        if begins(v, b"RIFF") && at(v, 8, b"WAVE")
+        {
+            "audio/wave"
+        }
+        else
+        {
+            if mp4(v)
+            {
+                "video/mp4"
+            }
+            else
+            {
+                if begins(v, b"\x1a\x45\xdf\xa3")
+                {
+                    "video/webm"
+                }
+                else
+                {
+                    fonts(v)
+                }
+            }
+        }
+    }
+}
+
+fn sound(v: View) -> Text
+{
+    if begins(v, b"FORM") && at(v, 8, b"AIFF")
+    {
+        "audio/aiff"
+    }
+    else
+    {
+        if begins(v, b"ID3")
+        {
+            "audio/mpeg"
+        }
+        else
+        {
+            if begins(v, b"OggS\x00")
+            {
+                "application/ogg"
+            }
+            else
+            {
+                if begins(v, b"MThd\x00\x00\x00\x06")
+                {
+                    "audio/midi"
+                }
+                else
+                {
+                    video(v)
+                }
+            }
+        }
+    }
+}
+
+fn pictures(v: View) -> Text
+{
+    if begins(v, b"RIFF") && at(v, 8, b"WEBPVP")
+    {
+        "image/webp"
+    }
+    else
+    {
+        if begins(v, b"\x89PNG\x0d\x0a\x1a\x0a")
+        {
+            "image/png"
+        }
+        else
+        {
+            if begins(v, b"\xff\xd8\xff")
+            {
+                "image/jpeg"
+            }
+            else
+            {
+                sound(v)
+            }
+        }
+    }
+}
+
+fn images(v: View) -> Text
+{
+    if begins(v, b"\x00\x00\x01\x00") || begins(v, b"\x00\x00\x02\x00")
+    {
+        "image/x-icon"
+    }
+    else
+    {
+        if begins(v, b"BM")
+        {
+            "image/bmp"
+        }
+        else
+        {
+            if begins(v, b"GIF87a") || begins(v, b"GIF89a")
+            {
+                "image/gif"
+            }
+            else
+            {
+                pictures(v)
+            }
+        }
+    }
+}
+
+fn marked(v: View) -> Text
+{
+    if begins(v, b"\xfe\xff")
+    {
+        "text/plain; charset=utf-16be"
+    }
+    else
+    {
+        if begins(v, b"\xff\xfe")
+        {
+            "text/plain; charset=utf-16le"
+        }
+        else
+        {
+            if begins(v, b"\xef\xbb\xbf")
+            {
+                plain()
+            }
+            else
+            {
+                images(v)
+            }
+        }
+    }
+}
+
+fn documents(v: View) -> Text
+{
+    if begins(v, b"%PDF-")
+    {
+        "application/pdf"
+    }
+    else
+    {
+        if begins(v, b"%!PS-Adobe-")
+        {
+            "application/postscript"
+        }
+        else
+        {
+            if View_length(v) >= 4
+            {
+                marked(v)
+            }
+            else
+            {
+                images(v)
+            }
+        }
+    }
+}
+
+fn upper(b: Int) -> Int
+{
+    if b >= 97 && b <= 122
+    {
+        b - 32
+    }
+    else
+    {
+        b
+    }
+}
+
+fn tag(v: View, name: Bytes, i: Int) -> Bool
+{
+    let b = octet(v, i);
+    if i == byte_len(name)
+    {
+        b == 32 || b == 62
+    }
+    else
+    {
+        upper(b) == byte_at(name, i) && tag(v, name, i + 1)
+    }
+}
+
+fn html(v: View) -> Bool
+{
+    tag(v, b"<!DOCTYPE HTML", 0) || tag(v, b"<HTML", 0) || tag(v, b"<HEAD", 0)
+        || tag(v, b"<SCRIPT", 0) || tag(v, b"<IFRAME", 0) || tag(v, b"<H1", 0)
+        || tag(v, b"<DIV", 0) || tag(v, b"<FONT", 0) || tag(v, b"<TABLE", 0)
+        || tag(v, b"<A", 0) || tag(v, b"<STYLE", 0) || tag(v, b"<TITLE", 0)
+        || tag(v, b"<B", 0) || tag(v, b"<BODY", 0) || tag(v, b"<BR", 0)
+        || tag(v, b"<P", 0) || tag(v, b"<!--", 0)
+}
+
+fn classify(v: View) -> Text
+{
+    let i = first(v, 0);
+    let inner = window(v, i, View_length(v) - i);
+    if octet(inner, 0) == 60 && html(inner)
+    {
+        "text/html; charset=utf-8"
+    }
+    else
+    {
+        if begins(inner, b"<?xml")
+        {
+            "text/xml; charset=utf-8"
+        }
+        else
+        {
+            documents(v)
+        }
+    }
+}
+
+fn detect(v: View) -> Text
+    requires
+    {
+        valid(v)
+    }
+{
+    if View_length(v) > 512
+    {
+        classify(window(v, 0, 512))
+    }
+    else
+    {
+        classify(v)
+    }
+}

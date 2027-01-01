@@ -34,6 +34,8 @@ package readers and checks source line positions against Go.
 byte strings for the integer oracle and the Wasm section inspector.
 [Binary Base64](encoding.md#base64-for-binary-payloads) reads and writes
 generated browser scripts and linked assets in interoperability tests.
+[Content type detection](encoding.md#inspect-a-content-type) identifies
+headers from a byte window or a bounded Reader grant.
 
 ## What to reuse
 

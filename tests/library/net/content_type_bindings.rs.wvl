@@ -1,0 +1,72 @@
+module Bindings
+
+import ContentType (
+    detect
+)
+import ByteView (
+    view,
+    window
+)
+
+export
+    bind_version,
+    bind_beyond,
+    bind_typeOf,
+    bind_visible,
+    bind_endMark,
+    bind_truncated
+
+fn bind_version() -> Bool
+{
+    let version = view(b"\x00\x00\x00\x10ftypisommp41");
+    let other = view(b"\x00\x00\x00\x14ftypisom0000mp41");
+    detect(version) == "application/octet-stream"
+        && detect(other) == "video/mp4"
+}
+
+fn repeated(s: Text, n: Int) -> Text
+{
+    if n == 0
+    {
+        s
+    }
+    else
+    {
+        repeated(text_concat(s, s), n - 1)
+    }
+}
+
+fn bind_beyond() -> Bool
+{
+    let block = repeated("a", 9);
+    let bytes = utf8(text_concat(block, char_text(char_of(0))));
+    detect(view(bytes)) == "text/plain; charset=utf-8"
+        && detect(window(view(bytes), 1, 512)) == "application/octet-stream"
+}
+
+fn bind_typeOf(s: Text) -> Text
+{
+    detect(view(utf8(s)))
+}
+
+fn bind_visible(s: Text) -> Bool
+{
+    let raw = utf8(text_concat(" \n\t", text_concat("<hTmL>", s)));
+    detect(view(raw)) == "text/html; charset=utf-8"
+}
+
+fn bind_endMark() -> Bool
+{
+    let short = detect(view(b"\xff\xfeX"));
+    short == "text/plain; charset=utf-8"
+        && detect(view(b"\xff\xfeXX")) == "text/plain; charset=utf-16le"
+        && detect(view(b"\xef\xbb\xbf\x00")) == "text/plain; charset=utf-8"
+}
+
+fn bind_truncated() -> Bool
+{
+    let raw = view(b"@RIFF1234WEBPVP@");
+    detect(window(raw, 1, 13)) == "text/plain; charset=utf-8"
+        && detect(window(raw, 1, 14)) == "image/webp"
+        && detect(view(b"PK\x03")) == "application/octet-stream"
+}

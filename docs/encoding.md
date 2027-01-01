@@ -13,6 +13,23 @@ wvl exec ShapefileChecks.main stdlib/encoding/byte_view.rs.wvl stdlib/encoding/s
 
 The archive checks cover stored files, three DEFLATE block types, CRC failures, unsafe and duplicate names, and a stream that expands beyond its declared length. The geometry checks include a polygon with a hole, broken part offsets, an open ring and exhausted budgets.
 
+## Inspect a content type
+
+Use `ContentType.detect(view(data))` to identify the kind suggested by
+the first 512 bytes. The input view must be valid. The detector checks
+signatures and control bytes. A successful match does not establish
+that a file is complete or safe to display. Keep the declared media
+type, parser checks and format limits in effect.
+
+For a Reader grant, include `ByteView`, `ReadBlock`, `GrantRead`,
+`ContentType` and `GrantContent`. Call `inspect(reader, expected)`
+with the exact expected type, for example `"application/zip"`.
+Inspect `Sample_kind(result)` and `Sample_matches(result)`.
+A mismatch, an empty input or the generic binary fallback returns
+no prefix. A match provides `Sample_prefix(result)`. These bytes
+have already been consumed. The caller retains the rest of the
+stream and closes the reader. See [compatibility and checks](beta13/library.md#content-type-detection).
+
 ## Base64 for binary payloads
 
 Include `ByteView` and `BinaryBase64`. Choose `standard(raw, strict)`

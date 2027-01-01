@@ -1,0 +1,56 @@
+module GrantContent
+grants
+
+import ContentType (
+    detect
+)
+import ByteView (
+    view
+)
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readFull
+)
+
+export
+    Sample,
+    inspect
+
+// Read and consume at most 512 bytes. A matching prefix says nothing
+// about the rest of a file. The caller owns the reader and must close it.
+struct Sample
+{
+    kind: Text,
+    matches: Bool,
+    prefix: Bytes
+}
+
+fn fromHeader(raw: Bytes, expected: Text) -> Sample
+{
+    let mime = detect(view(raw));
+    if byte_len(raw) > 0 && mime == expected
+        && mime != "application/octet-stream"
+    {
+        Sample(mime, true, raw)
+    }
+    else
+    {
+        Sample(mime, false, b"")
+    }
+}
+
+fn inspect(r: Reader, expected: Text) -> Sample needs { State, Streams }
+{
+    let block = readFull(r, 512);
+    let issue = Block_error(block);
+    if issue == "" || issue == "unexpected EOF" || issue == "EOF"
+    {
+        fromHeader(Block_data(block), expected)
+    }
+    else
+    {
+        Sample("", false, b"")
+    }
+}
