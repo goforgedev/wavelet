@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 38 of the 61 slices. The unchanged module
+Wasm now accepts at least 39 of the 61 slices. The unchanged module
 first fails at `ResourcePool.available` with an unsupported signature.
 It scans for a free slot recursively, with a map lookup at each step.
 
@@ -463,7 +463,7 @@ It scans for a free slot recursively, with a map lookup at each step.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign` |
-| Observers | `inspect`, `inspectState`, `inspectOnce` |
+| Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
 
@@ -588,6 +588,14 @@ that length, changing the result on JS and preventing expansion on
 the scalar profiles. Passing a manual owner or a live owner holding
 a slot trips the original guard on every target. This also checks
 the strict evaluation of a binding whose value is never used.
+
+[ListenerTrace](../../tests/resources/portable/listener.rs.wvl)
+passes a resealed owner and a computed dispatch to a named stateful
+listener. The two arguments use one guarded state. Even a callback
+that ignores mode must never receive a manual owner. Removing the
+guard allows the manual owner through on JS and prevents registration
+of this computed-report path on scalar targets. The computed case
+accepts direct named receivers only.
 
 ## Probing a receipt without consuming its slot
 

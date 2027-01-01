@@ -89,6 +89,7 @@ import IRLower (
     lexicalSeal,
     Lookups,
     Flows,
+    Bridges,
     flowShape,
     indexFlow,
     indexLookup,
@@ -1266,7 +1267,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
 {
     let key = join(unit_name(ModuleInput_src(m)), ".", Node_value(n));
     if Makers_has(Records_makers(Output_records(out)), key)
-        || FlagsByName_has(Records_bridges(Output_records(out)), key)
+        || Bridges_has(Records_bridges(Output_records(out)), key)
         || Flows_has(Records_flows(Output_records(out)), key)
         || vectorProjection(Output_records(out), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)

@@ -425,6 +425,7 @@ source "$base/pending.sh"
 source "$base/event.sh"
 source "$base/assign.sh"
 source "$base/queue-report.sh"
+source "$base/listener.sh"
 for target do
     request_probes
     status_probes
@@ -452,6 +453,7 @@ for target do
     event_probes
     assign_probes
     report_probes
+    listen_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

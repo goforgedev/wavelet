@@ -53,6 +53,7 @@ export
     lexicalSeal,
     Lookups,
     Flows,
+    Bridges,
     flowShape,
     indexFlow,
     indexLookup,
@@ -95,6 +96,18 @@ struct Flow
 type Flows = Map<Text,
     Flow>
 
+// Direct observers receive a field. A computed report retains both
+// the guard and report producer, each resolved in the defining unit.
+struct Bridge
+{
+    offset: Int,
+    guard: Text,
+    report: Text
+}
+
+type Bridges = Map<Text,
+    Bridge>
+
 struct Records
 {
     carriers: NamesByOp,
@@ -106,7 +119,7 @@ struct Records
     maps: NamesByOp,
     seals: NameSet,
     lookups: Lookups,
-    bridges: FlagsByName,
+    bridges: Bridges,
     flows: Flows
 }
 
@@ -162,7 +175,7 @@ fn noRecords() -> Records
         NamesByOp_empty(),
         NameSet_empty(),
         Lookups_empty(),
-        FlagsByName_empty(),
+        Bridges_empty(),
         Flows_empty()
     )
 }
@@ -4152,7 +4165,7 @@ fn indexVector(env: Plan, n: Node, path: Text) -> Records
 
 // A direct observer transfers its owner into the callback exactly
 // once, accompanied by a generated field of the very same record.
-// Keep only the field offset. No closure enters a target signature.
+// No closure enters a target signature.
 fn indexBridge(r: Records, n: Node, w: World, links: NamesByOp, path: Text) ->
     Records
 {
@@ -4217,15 +4230,29 @@ fn bridgeBody(env: Plan, n: Node, path: Text) -> Records
     let s = operand_at(n, arity(n) - 2);
     let opened = operand_at(s, 0);
     let next = operand_at(operand_at(n, arity(n) - 1), 0);
-    if explicitTask(opened, "invoke")
+    let direct = explicitTask(opened, "invoke")
         && sameLocal(operand_at(opened, 0), operand_at(n, 0))
-        && accessToken(env, operand_at(opened, 1)) && Node_tag(next) == "call"
-        && arity(next) == 2 && Node_value(next) == Node_value(operand_at(n, 1))
+        && accessToken(env, operand_at(opened, 1));
+    if (
+        direct
+            || (
+            forwardsReceipt(env, n, opened)
+                && !shadowed(n, arity(n) - 2, Node_value(opened))
+        )
+    ) && Node_tag(next) == "call" && arity(next) == 2
+        && Node_value(next) == Node_value(operand_at(n, 1))
         && Node_value(next) != Node_value(s)
         && !shadowed(n, arity(n) - 1, Node_value(operand_at(next, 0)))
         && !shadowed(n, arity(n) - 1, Node_value(operand_at(next, 1)))
     {
-        bridgeField(env, path, s, operand_at(next, 0), operand_at(next, 1))
+        bridgeField(
+            env,
+            path,
+            s,
+            operand_at(next, 0),
+            operand_at(next, 1),
+            direct
+        )
     }
     else
     {
@@ -4233,14 +4260,19 @@ fn bridgeBody(env: Plan, n: Node, path: Text) -> Records
     }
 }
 
-fn bridgeField(env: Plan, path: Text, s: Node, seal: Node, getter: Node) ->
-    Records
+fn bridgeField(
+    env: Plan,
+    path: Text,
+    s: Node,
+    seal: Node,
+    getter: Node,
+    direct: Bool
+) -> Records
 {
     let r = Plan_records(env);
     let k = Node_value(seal);
     let links = Plan_links(env);
-    let field = selector(env, getter);
-    if field >= 0 && arity(getter) == 1 && sameLocal(operand_at(getter, 0), s)
+    if arity(getter) == 1 && sameLocal(operand_at(getter, 0), s)
         && Node_tag(seal) == "call" && arity(seal) == 1
         && sameLocal(operand_at(seal, 0), s) && NamesByOp_has(links, k)
         && NameSet_has(
@@ -4248,15 +4280,62 @@ fn bridgeField(env: Plan, path: Text, s: Node, seal: Node, getter: Node) ->
         text_concat("+", NamesByOp_get(links, k))
     )
     {
-        with_Records_bridges(
-            r,
-            FlagsByName_put(Records_bridges(r), path, field)
-        )
+        storeBridge(env, path, s, getter, direct)
     }
     else
     {
         r
     }
+}
+
+fn storeBridge(env: Plan, path: Text, s: Node, getter: Node, direct: Bool) ->
+    Records
+{
+    let r = Plan_records(env);
+    let links = Plan_links(env);
+    let k = Node_value(getter);
+    if direct && selector(env, getter) >= 0
+    {
+        with_Records_bridges(
+            r,
+            Bridges_put(
+                Records_bridges(r),
+                path,
+                Bridge(selector(env, getter), "", "")
+            )
+        )
+    }
+    else
+    {
+        if !direct && Node_tag(getter) == "call" && NamesByOp_has(links, k)
+            && Makers_has(Records_makers(r), NamesByOp_get(links, k))
+        {
+            with_Records_bridges(
+                r,
+                Bridges_put(
+                    Records_bridges(r),
+                    path,
+                    Bridge(
+                        -1,
+                        NamesByOp_get(links, Node_value(operand_at(s, 0))),
+                        NamesByOp_get(links, k)
+                    )
+                )
+            )
+        }
+        else
+        {
+            r
+        }
+    }
+}
+
+fn forwarding(env: Plan, x: Node) -> Bridge
+{
+    Bridges_get(
+        Records_bridges(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    )
 }
 
 fn lookupSignature(r: Records, sig: Ty) -> Bool
@@ -4483,7 +4562,7 @@ fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
     let item = operand_at(n, i);
     let call = operand_at(item, 0);
     if (Node_tag(item) == "body" || Node_tag(item) == "let")
-        && FlagsByName_len(Records_bridges(Plan_records(env))) > 0
+        && Bridges_len(Records_bridges(Plan_records(env))) > 0
         && directBridge(env, n, i, call)
     {
         applyBridge(env, item, call, s)
@@ -4500,7 +4579,7 @@ fn directBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
     let k = Node_value(x);
     Node_tag(x) == "call" && arity(x) == 2 && !shadowed(n, i, k)
         && NamesByOp_has(links, k)
-        && FlagsByName_has(
+        && Bridges_has(
         Records_bridges(Plan_records(env)),
         NamesByOp_get(links, k)
     ) && bridgeOwner(env, n, operand_at(x, 0))
@@ -4529,6 +4608,20 @@ fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
 {
     let g = World_globals(Plan_world(env));
     let sig = Globals_get(g, Node_value(x));
+    if Bridge_offset(forwarding(env, x)) < 0
+    {
+        !Ty_once(Args_get(Ty_args(sig), 1)) && Node_tag(cb) == "var"
+            && !shadowed(n, i, Node_value(cb))
+            && directObserver(env, Node_value(cb), false)
+    }
+    else
+    {
+        plainCallback(env, n, i, cb, sig)
+    }
+}
+
+fn plainCallback(env: Plan, n: Node, i: Int, cb: Node, sig: Ty) -> Bool
+{
     if Ty_once(Args_get(Ty_args(sig), 1))
     {
         explicitTask(cb, "bind")
@@ -4674,7 +4767,7 @@ fn flowLeaf(env: Plan, x: Node) -> Bool
     let k = Node_value(x);
     !(
         Node_tag(x) == "call" && NamesByOp_has(links, k)
-            && FlagsByName_has(
+            && Bridges_has(
             Records_bridges(Plan_records(env)),
             NamesByOp_get(links, k)
         )
@@ -4862,6 +4955,106 @@ fn deliverOwner(
 ) -> State
 {
     let cb = operand_at(x, 1);
+    if Bridge_offset(forwarding(env, x)) < 0
+    {
+        computedOwner(env, item, x, s, base, name, forwarding(env, x))
+    }
+    else
+    {
+        localOwner(env, item, x, s, base, name, cb)
+    }
+}
+
+// Check the owner before forming a report, even when the listener
+// ignores the report. Both the report and the resealed owner use
+// exactly the guarded value, with no duplicate execution.
+fn computedOwner(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    b: Bridge
+) -> State
+{
+    let r = Plan_records(env);
+    let makers = Records_makers(r);
+    let guard = Makers_get(makers, Bridge_guard(b));
+    let view = Makers_get(makers, Bridge_report(b));
+    let cb = operand_at(x, 1);
+    let receiver = armBuilder(env, cb);
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(cb))
+    );
+    let fields = productFields(r, Args_get(args, 0));
+    let width = Names_len(fields);
+    let parts = Names_len(productFields(r, Args_get(args, 1)));
+    if Maker_width(guard) == width
+        && Names_len(Block_params(Maker_block(guard))) == width
+        && Maker_width(view) == parts
+        && Names_len(Block_params(Maker_block(view))) == width
+        && Names_len(Block_params(Maker_block(receiver))) == width + parts
+        && Maker_width(receiver) == 1
+    {
+        checkedOwner(
+            env,
+            item,
+            base,
+            guard,
+            view,
+            receiver,
+            projectLanes(
+                operand_at(x, 0),
+                Projection(name, 0, 1),
+                fields,
+                0,
+                base
+            )
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn checkedOwner(
+    env: Plan,
+    item: Node,
+    base: State,
+    guard: Maker,
+    view: Maker,
+    receiver: Maker,
+    value: State
+) -> State
+{
+    let args = operandsSince(
+        State_code(value),
+        size(base),
+        size(value),
+        Regs_empty()
+    );
+    let checked = expandMaker(value, guard, args, temporary(value));
+    let end = Roots_len(State_roots(checked));
+    let owner = latest(Regs_empty(), end - Maker_width(guard), end);
+    let report = preparedCall(checked, view, owner, temporary(checked));
+    let last = Roots_len(State_roots(report));
+    let inputs = latest(owner, last - Maker_width(view), last);
+    let result = preparedCall(report, receiver, inputs, temporary(report));
+    replaceResult(env, item, with_State_cursor(result, State_cursor(base) + 2))
+}
+
+fn localOwner(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node
+) -> State
+{
     if flowTarget(env, Node_value(cb))
     {
         startFlow(env, item, x, s, base, name, cb)
@@ -4950,10 +5143,7 @@ fn applyReceiver(
     let sig = Globals_get(World_globals(Plan_world(env)), callback);
     let last = Args_len(Ty_args(sig)) - 1;
     let width = Names_len(productFields(r, Args_get(Ty_args(sig), last)));
-    let offset = FlagsByName_get(
-        Records_bridges(r),
-        NamesByOp_get(links, Node_value(x))
-    );
+    let offset = Bridge_offset(forwarding(env, x));
     let owner = operand_at(x, 0);
     let fields = productFields(r, Args_get(Ty_args(sig), last - 1));
     let value = projectLanes(owner, Projection(name, 0, 1), fields, 0, args);
@@ -5013,10 +5203,7 @@ fn startFlow(
         size(owner),
         Regs_empty()
     );
-    let offset = FlagsByName_get(
-        Records_bridges(r),
-        NamesByOp_get(links, Node_value(x))
-    );
+    let offset = Bridge_offset(forwarding(env, x));
     let count = Names_len(productFields(r, Args_get(args, arity(cb) + 1)));
     if offset + count <= Regs_len(regs)
     {

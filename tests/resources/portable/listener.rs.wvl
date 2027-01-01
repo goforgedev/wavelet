@@ -1,0 +1,60 @@
+module ListenerTrace
+
+import ResourcePool (
+    Owner,
+    Access,
+    State,
+    Dispatch,
+    Requests,
+    openPool,
+    openQueue,
+    seal,
+    event,
+    pending,
+    inspectQueue,
+    finishQueue
+)
+
+export
+    main,
+    badMode
+
+fn active(o: Owner, r: Dispatch) -> Int needs { State }
+{
+    let done = finishQueue(o);
+    let id = fresh_resource();
+    let another = fresh_resource();
+    if id != another && Dispatch_id(done) == 41 && Dispatch_id(r) == 41
+        && Dispatch_waiting(done) == 1 && Dispatch_waiting(r) == 1
+        && Dispatch_status(r) == Dispatch_status(done)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn ignoreMode(o: Owner, r: Dispatch) -> Int needs { State }
+{
+    let state = invoke(o, Resume());
+    Dispatch_id(r)
+}
+
+fn main() -> Int needs { State }
+{
+    let queue = openQueue(7, 2, 3);
+    let initial = invoke(queue, Resume());
+    let e = pending(initial);
+    let one = Requests_push(e, 41);
+    let updated = event(initial, 41, one);
+    let owner = seal(updated);
+    inspectQueue(owner, active)
+}
+
+fn badMode() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    inspectQueue(owner, ignoreMode)
+}
