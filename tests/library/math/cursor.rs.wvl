@@ -1,0 +1,45 @@
+module CursorChecks
+
+import RangeCursor (
+    newRange,
+    more,
+    current,
+    advance,
+    remaining
+)
+
+export
+    main,
+    exhausted,
+    zero
+
+fn exhausted() -> Int
+{
+    current(advance(newRange(1, 2, 1)))
+}
+
+fn zero() -> Int
+{
+    remaining(newRange(2, 2, 0))
+}
+
+fn main() -> Int
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    let c = newRange(hi, lo, lo);
+    let d = advance(c);
+    let end = advance(d);
+    let single = newRange(hi - 1, hi, hi);
+    if current(c) == hi && current(d) == -1 && remaining(c) == 2
+        && remaining(d) == 1 && remaining(end) == 0 && !more(advance(end))
+        && current(single) == hi - 1 && !more(advance(single))
+        && !more(newRange(0, 4, -1))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

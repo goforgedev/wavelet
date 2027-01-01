@@ -1,0 +1,90 @@
+module RangeCursor
+
+import IntRange (
+    canRange,
+    rangeLength,
+    rangeHas,
+    rangeAt
+)
+
+export
+    Cursor,
+    newRange,
+    remaining,
+    more,
+    current,
+    advance
+
+// Each position is an immutable value. The offset can equal the length
+// after exhaustion. No value past the exclusive stop is ever computed.
+struct Cursor
+{
+    first: Int,
+    stop: Int,
+    step: Int,
+    offset: Int
+}
+
+fn newRange(first: Int, stop: Int, step: Int) -> Cursor
+    requires
+    {
+        canRange(first, stop, step)
+    }
+{
+    Cursor(first, stop, step, 0)
+}
+
+fn count(c: Cursor) -> Int
+{
+    rangeLength(Cursor_first(c), Cursor_stop(c), Cursor_step(c))
+}
+
+fn sound(c: Cursor) -> Bool
+{
+    canRange(Cursor_first(c), Cursor_stop(c), Cursor_step(c))
+        && Cursor_offset(c) >= 0 && Cursor_offset(c) <= count(c)
+}
+
+fn remaining(c: Cursor) -> Int
+    requires
+    {
+        sound(c)
+    }
+{
+    count(c) - Cursor_offset(c)
+}
+
+fn more(c: Cursor) -> Bool
+{
+    rangeHas(Cursor_first(c), Cursor_stop(c), Cursor_step(c), Cursor_offset(c))
+}
+
+fn current(c: Cursor) -> Int
+    requires
+    {
+        more(c)
+    }
+{
+    rangeAt(Cursor_first(c), Cursor_stop(c), Cursor_step(c), Cursor_offset(c))
+}
+
+fn advance(c: Cursor) -> Cursor
+    requires
+    {
+        sound(c)
+    }
+{
+    if more(c)
+    {
+        Cursor(
+            Cursor_first(c),
+            Cursor_stop(c),
+            Cursor_step(c),
+            Cursor_offset(c) + 1
+        )
+    }
+    else
+    {
+        c
+    }
+}

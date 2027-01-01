@@ -1,0 +1,53 @@
+module Bindings
+
+import RangeCursor (
+    Cursor,
+    newRange,
+    more,
+    current,
+    advance,
+    remaining
+)
+
+export
+    bind_head,
+    bind_left,
+    bind_more,
+    bind_copy
+
+fn after(c: Cursor, n: Int) -> Cursor
+{
+    if n == 0
+    {
+        c
+    }
+    else
+    {
+        after(advance(c), n - 1)
+    }
+}
+
+fn bind_head(a: Int, b: Int, step: Int, n: Int) -> Int
+{
+    current(after(newRange(a, b, step), n))
+}
+
+fn bind_left(a: Int, b: Int, step: Int, n: Int) -> Int
+{
+    remaining(after(newRange(a, b, step), n))
+}
+
+fn bind_more(a: Int, b: Int, step: Int, n: Int) -> Bool
+{
+    more(after(newRange(a, b, step), n))
+}
+
+fn bind_copy(a: Int) -> Bool
+{
+    let original = newRange(a, a - 9, -3);
+    let child = advance(original);
+    let later = advance(child);
+    current(later) == a - 6 && remaining(later) == 1 && current(original) == a
+        && remaining(original) == 3 && current(child) == a - 3
+        && remaining(child) == 2 && current(advance(original)) == current(child)
+}

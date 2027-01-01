@@ -1,0 +1,41 @@
+unit library.cursor
+
+head of type Int32 -> Int32 -> Int32 -> Int32 -> Int32
+left of type Int32 -> Int32 -> Int32 -> Int32 -> Int32
+more of type Int32 -> Int32 -> Int32 -> Int32 -> Bool
+copy of type Int32 -> Bool
+
+law "|Advance returns the next position in the requested direction| is
+  definition:
+    head 0 8 3 1 = 3 and head 8 0 -3 1 = 5 and head 8 0 -3 2 = 2 and left 8 0 -3
+      2 = 1
+  end definition
+end law
+
+law "|Exhaustion is stable| is
+  definition:
+    for all (n of type UInt8) =>
+      not (more 5 5 1 (Int32 n)) and not (more 8 0 1 (Int32 n)) and left 0 8 3 (
+        3 + Int32 n) = 0
+    end for all
+  end definition
+end law
+
+law "|Each advance consumes a single value| is
+  definition:
+    for all (i of type UInt8) =>
+      head 1 513 2 (Int32 i) = 1 + 2 * Int32 i and left 513 1 -2 (Int32 i) = 256
+        - Int32 i
+    end for all
+  end definition
+end law
+
+law "|Independent cursors retain their previous positions| is
+  definition:
+    for all (a of type Int32) =>
+      copy a
+    end for all
+  end definition
+end law
+
+end unit

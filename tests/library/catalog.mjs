@@ -29,6 +29,9 @@ for (const [pkg, names, scope] of rows('go-references.tsv').slice(1)) {
 // XGo's range constructor has no matching Go standard package.
 assert(rows('xgo-other.tsv').some(([kind, , name]) =>
     kind === 'function' && name === 'newRange'))
+referenced.add('RangeCursor')
+for (const name of ['current', 'more', 'remaining'])
+    registered.get('RangeCursor').add(name)
 referenced.add('IntRange')
 registered.get('IntRange').add('rangeLength')
 registered.get('IntRange').add('rangeAt')

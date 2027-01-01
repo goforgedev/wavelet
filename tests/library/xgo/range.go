@@ -15,25 +15,40 @@ var output = json.NewEncoder(os.Stdout)
 
 func integer(n int) any { return map[string]string{"integer": strconv.Itoa(n)} }
 
+func invoke(name string, args ...any) any {
+	return map[string]any{"call": name, "args": args}
+}
+func emit(row ...any) {
+	if err := output.Encode(row); err != nil {
+		panic(err)
+	}
+}
+
 func compare(first, stop, step int) {
 	a, b, d := integer(first), integer(stop), integer(step)
 	it := xgo.NewRange__0(first, stop, step).XGo_Enum()
+	cursor := len(os.Args) > 1 && os.Args[1] == "cursor"
+	c := invoke("newRange", a, b, d)
 	for i := 0; ; i++ {
 		if i > 32 {
 			panic("unexpectedly long range")
 		}
 		value, ok := it.Next()
-		if err := output.Encode([]any{"rangeHas", ok, a, b, d, i}); err != nil {
-			panic(err)
-		}
-		if !ok {
-			if err := output.Encode([]any{"rangeLength", i, a, b, d}); err != nil {
-				panic(err)
+		if cursor {
+			emit("more", ok, c)
+			if !ok {
+				emit("remaining", 0, c)
+				return
 			}
-			return
-		}
-		if err := output.Encode([]any{"rangeAt", integer(value), a, b, d, i}); err != nil {
-			panic(err)
+			emit("current", integer(value), c)
+			c = invoke("advance", c)
+		} else {
+			emit("rangeHas", ok, a, b, d, i)
+			if !ok {
+				emit("rangeLength", i, a, b, d)
+				return
+			}
+			emit("rangeAt", integer(value), a, b, d, i)
 		}
 	}
 }
