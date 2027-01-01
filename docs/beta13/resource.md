@@ -463,8 +463,8 @@ node tests/resources/portable/inventory.mjs "$out/wvl" wasm --witnesses
 The unchanged module compiles together with the manual consumer.
 That application returns 102 on all nine targets. A compiler can accept a
 declaration as a checked template and reject an unsupported call site.
-This test exercises the manual API. The larger queue consumer with
-captured listener and worker arguments still needs separate support.
+This test exercises the manual API. The complete queue consumer still fails at `QueueReference.held`,
+which combines two submissions with cancellation and settlement.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -545,6 +545,24 @@ The negative control shows that JS accepts the expression directly.
 The listener receives a guarded report and the owner, then captures
 the report and transfers the owner into the claim. No closure pointer
 or mutable capture enters the target ABI.
+
+[Reference worker](../../tests/resources/portable/reference-worker.sh)
+retains the original `handed` and `worker` functions from
+[the queue consumer](../../tests/resources/portable/live.rs.wvl).
+A smaller caller opens a live one-slot queue, observes its initial blank
+ticket, then submits request 20. The second inspection delivers the first
+grant. The listener passes a time, the previous lease and the dispatch
+to the worker. Inside that worker, stopping a held queue precedes task
+completion and the terminal report. The worker checks the generation
+increase, current grant, held and waiting counts and final stopped state.
+Times 49, 50 and 49 against a deadline of 50 yield 20101, -20101 and
+20101. Requiring a generation jump of two produces -1.
+
+This path allows one outer inspection to capture an immutable receipt
+for a checked listener. A bounded owner chain can include transitions
+taking local or literal arguments after the owner. Each stage consumes
+the previous result once before processing its next arguments. No
+partially failed transition may pass through its input as the result.
 
 A frame that would overflow can contain at most 3,900 additional
 candidate operations before compaction. At a checkpoint the planner

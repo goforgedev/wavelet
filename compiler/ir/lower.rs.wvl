@@ -6095,6 +6095,20 @@ fn transitionBinding(env: Plan, n: Node, i: Int, s: State, item: Node) -> State
 // environment, then returns to the original caller's type cursor.
 fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
 {
+    let args = if arity(x) == 3 && viewSelection(env, operand_at(x, 2))
+    {
+        strictInputs(env, x, s)
+    }
+    else
+    {
+        operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()))
+    };
+    transitionWith(env, x, s, label, args)
+}
+
+fn transitionWith(env: Plan, x: Node, s: State, label: Text, args: Step) ->
+    State
+{
     let t = transitionFor(env, x);
     let raw = Transition_function(t);
     let prefix = text_concat("flow:", text_concat(localNumber(size(s)), "_"));
@@ -6105,14 +6119,6 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
         Plan_records(env),
         Transition_links(t)
     );
-    let args = if arity(x) == 3 && viewSelection(env, operand_at(x, 2))
-    {
-        strictInputs(env, x, s)
-    }
-    else
-    {
-        operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()))
-    };
     let fields = productFields(
         Plan_records(env),
         result_type(
@@ -7477,8 +7483,21 @@ fn workerRelay(r: Records, args: Args, count: Int) -> Bool
 
 fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
 {
-    arity(n) == count + 3 && receiverProducts(r, args, count - 2)
+    (arity(n) == count + 3 || arity(n) == count + 4)
+        && receiverProducts(r, args, count - 2)
         && workerPrefix(r, args, count - 2)
+}
+
+// Only one outer inspection is admitted. It observes an immutable
+// receipt then connects to a registered tail listener, never itself.
+fn observedListener(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    arity(n) == k + 4 && localBindings(n, k + 2)
+        && fieldReceipt(env, letExpr(n, k + 2))
+        && directArmCall(n, letExpr(n, k + 2))
+        && sameLocal(operand_at(letExpr(n, k + 2), 0), operand_at(n, k - 1))
+        && workerBridge(env, n, k + 3, x)
+        && workerName(env, Node_value(operand_at(x, 1)), "listener")
 }
 
 fn listenerBody(env: Plan, n: Node, x: Node, count: Int) -> Bool
@@ -7532,6 +7551,7 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     if workerSink(Plan_records(env), sig)
     {
         if workerBody(env, n, x, Args_len(args) - 2)
+            || terminalWorker(env, n, x, Args_len(args) - 2)
         {
             "sink"
         }
@@ -7544,13 +7564,21 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     {
         if listenerInputs(Plan_records(env), n, args, Args_len(args))
         {
-            if listenerBody(env, n, x, Args_len(args))
+            if arity(n) == Args_len(args) + 3
+                && listenerBody(env, n, x, Args_len(args))
             {
                 "listener"
             }
             else
             {
-                ""
+                if observedListener(env, n, x, Args_len(args))
+                {
+                    "observer"
+                }
+                else
+                {
+                    ""
+                }
             }
         }
         else
@@ -7594,6 +7622,30 @@ fn workerBody(env: Plan, n: Node, x: Node, k: Int) -> Bool
         && arity(letExpr(n, k + 5)) == 1
         && sameLocal(operand_at(letExpr(n, k + 5), 0), operand_at(n, k + 4))
         && safeWritePart(env, x) && directArmCall(n, x)
+}
+
+// A worker can close the owner after a single checked transfer, read
+// the completion report and compute a scalar result in the same frame.
+fn terminalWorker(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    arity(n) == k + 9 && localBindings(n, k + 4)
+        && fieldReceipt(env, letExpr(n, k + 4))
+        && directArmCall(n, letExpr(n, k + 4))
+        && terminalChain(env, n, letExpr(n, k + 5))
+        && transferredWorker(env, n, operand_at(letExpr(n, k + 5), 0), k)
+        && directArmCall(n, letExpr(n, k + 6))
+        && safeWritePart(env, letExpr(n, k + 6))
+        && directArmCall(n, letExpr(n, k + 7))
+        && safeWritePart(env, letExpr(n, k + 7)) && safeWritePart(env, x)
+        && directArmCall(n, x)
+}
+
+fn transferredWorker(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    transitionTarget(env, x) && arity(x) >= 3 && arity(operand_at(x, 0)) == 1
+        && sameLocal(operand_at(operand_at(x, 0), 0), operand_at(n, k))
+        && sameLocal(operand_at(x, 1), operand_at(n, k + 1))
+        && controlValues(env, x, 2)
 }
 
 fn workerTransfer(env: Plan, n: Node, x: Node, k: Int) -> Bool
@@ -7802,7 +7854,7 @@ fn workerFrame(r: Records, w: WorkerEntry, sink: WorkerEntry, args: Step) ->
     };
     let child = lowerPlan(WorkerEntry_source(w), n, r, WorkerEntry_links(w));
     let names = params(child, n, 0, Names_empty());
-    let ps = if role == "sink" || role == "listener"
+    let ps = if role == "sink" || role == "listener" || role == "observer"
     {
         names
     }
@@ -7848,9 +7900,9 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
         }
         else
         {
-            if role == "listener"
+            if role == "listener" || role == "observer"
             {
-                statement(child, n, arity(n) - 1, s)
+                statement(child, n, arity(n) - 1, phase(child, n, "let", 0, s))
             }
             else
             {
@@ -7858,7 +7910,19 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
                     child,
                     n,
                     arity(n) - 1,
-                    transitionBindings(child, n, arity(n) - 3, s)
+                    transitionBindings(
+                        child,
+                        n,
+                        Args_len(
+                            Ty_args(
+                                Globals_get(
+                                    World_globals(Plan_world(child)),
+                                    Node_value(n)
+                                )
+                            )
+                        ) + 2,
+                        s
+                    )
                 )
             }
         }
@@ -8151,8 +8215,10 @@ fn workerBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
         Records_bridges(Plan_records(env)),
         NamesByOp_get(links, key)
     ) && Bridge_offset(forwarding(env, x)) < 0
-        && workerReference(env, n, i, operand_at(x, 1), "listener")
-        && listenerOwner(env, n, i, operand_at(x, 0))
+        && (
+        workerReference(env, n, i, operand_at(x, 1), "listener")
+            || workerReference(env, n, i, operand_at(x, 1), "observer")
+    ) && listenerOwner(env, n, i, operand_at(x, 0))
 }
 
 fn listenerOwner(env: Plan, n: Node, i: Int, x: Node) -> Bool
@@ -9077,9 +9143,11 @@ fn strictSteps(env: Plan, x: Node, left: Int) -> Bool
     else
     {
         left > 0 && Node_tag(x) == "call" && NamesByOp_has(links, k)
-            && Makers_has(
-            Records_makers(Plan_records(env)),
-            NamesByOp_get(links, k)
+            && (
+            Makers_has(
+                Records_makers(Plan_records(env)),
+                NamesByOp_get(links, k)
+            ) || (transitionTarget(env, x) && controlValues(env, x, 1))
         ) && consumesOwner(env, x, true)
             && strictSteps(env, operand_at(x, 0), left - 1)
     }
@@ -9090,7 +9158,14 @@ fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
     let first = operand_at(x, 0);
     if Node_tag(first) == "var"
     {
-        armResult(env, x, label, Maker_width(armBuilder(env, x)), s)
+        if transitionTarget(env, x)
+        {
+            transitionCallSite(env, x, s, label)
+        }
+        else
+        {
+            armResult(env, x, label, Maker_width(armBuilder(env, x)), s)
+        }
     }
     else
     {
@@ -9103,7 +9178,23 @@ fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
                 env,
                 first,
                 s,
-                text_concat(temporary(s), text_concat(localNumber(depth), "_")),
+                if transitionTarget(env, first)
+                {
+                    text_concat(
+                        "flow:inner_",
+                        text_concat(
+                            localNumber(size(s)),
+                            text_concat("_", localNumber(depth))
+                        )
+                    )
+                }
+                else
+                {
+                    text_concat(
+                        temporary(s),
+                        text_concat(localNumber(depth), "_")
+                    )
+                },
                 depth + 1
             )
         )
@@ -9112,6 +9203,29 @@ fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
 
 fn chainStep(env: Plan, x: Node, s: State, label: Text, inner: State) -> State
 {
+    if size(inner) == size(s)
+    {
+        s
+    }
+    else
+    {
+        if frameExceeded(inner)
+        {
+            workerFailure(
+                inner,
+                "owner chain exceeded the 3900-operation frame budget"
+            )
+        }
+        else
+        {
+            advanceOwner(env, x, s, label, inner)
+        }
+    }
+}
+
+fn advanceOwner(env: Plan, x: Node, s: State, label: Text, inner: State) ->
+    State
+{
     let step = writeInput(
         env,
         x,
@@ -9119,6 +9233,43 @@ fn chainStep(env: Plan, x: Node, s: State, label: Text, inner: State) -> State
         Step(s, Regs_empty(), Tests_empty()),
         inner
     );
+    if transitionTarget(env, x)
+    {
+        // Start after the nested stage so formal names are disjoint.
+        // A failed transfer must invalidate the entire chain, even if
+        // its input had exactly the same layout as the intended result.
+        completedStep(
+            s,
+            inner,
+            transitionWith(
+                env,
+                x,
+                inner,
+                label,
+                workerArguments(Step_state(step), Step_inputs(step))
+            )
+        )
+    }
+    else
+    {
+        chainMaker(env, x, s, label, step)
+    }
+}
+
+fn completedStep(s: State, inner: State, next: State) -> State
+{
+    if size(next) > size(inner)
+    {
+        next
+    }
+    else
+    {
+        s
+    }
+}
+
+fn chainMaker(env: Plan, x: Node, s: State, label: Text, step: Step) -> State
+{
     let maker = armBuilder(env, x);
     if Regs_len(Step_inputs(step)) == Names_len(
         Block_params(Maker_block(maker))
