@@ -94,13 +94,34 @@ fn declarations() -> Bool
         && rejects("spec x:\n  wrapper Amount:\n", "py")
 }
 
+fn separated() -> Bool
+{
+    let src =
+        "unit comments\nlaw -- title docs\n \"|truth| is\ndefinition: true end\
+| definition end law end unit";
+    let both =
+        "unit comments\nlaw -- before\n \"|truth| -- after\n is\ndefinition:\
+| true end definition end law end unit";
+    let after =
+        "unit comments\nlaw \"|truth| -- after\n is\ndefinition: true end\
+| definition end law end unit";
+    allTitles(src) && allTitles(both) && allTitles(after)
+}
+
+fn allTitles(src: Text) -> Bool
+{
+    exact(src, "py") && exact(src, "rs") && exact(src, "ml")
+        && exact(src, "lisp") && exact(src, "ex") && exact(src, "logo")
+        && exact(src, "law")
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n";
-    if declarations() && sequences() && malformed() && comments()
+    if separated() && declarations() && sequences() && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")

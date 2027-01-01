@@ -407,6 +407,12 @@ def tree():
         before = snapshot(folder)
         call('convert', '--to', 'rs', cwd=folder, bad=True)
         assert before == snapshot(folder)
+    (folder/'zzz.lawspec').write_text('//@ generate-source\n')
+    before = snapshot(folder)
+    for flags in (['--check'], []):
+        msg = call('convert', '--to', 'rs', *flags, cwd=folder, bad=True)
+        assert 'zzz.lawspec' in msg and '1:1: expected a named unit' in msg, msg
+        assert before == snapshot(folder)
     call('convert','skip.py.wvl','--to','rs',cwd=folder,bad=True)
     print('Mixed tree, no writes during checks, collision and invalid input passed')
 

@@ -11,7 +11,8 @@ import LawProject (
 )
 import LawFormat (
     FormatResult,
-    checkedFormat
+    checkedFormat,
+    checkedLayout
 )
 import LegacySyntax (
     extraHarness,
@@ -1836,12 +1837,33 @@ fn specName(path: Text, from: Text, to: Text) -> Text
     cat(base, specSuffix(to))
 }
 
+// Report the original parser location when canonical projection fails.
+fn rejectedProjection(input: Text, from: Text) -> Formatted
+{
+    let problem = if from == "canonical"
+    {
+        FormatResult_error(checkedLayout(input))
+    }
+    else
+    {
+        ""
+    };
+    if problem == ""
+    {
+        Formatted("", "invalid or unsupported LawSpec input")
+    }
+    else
+    {
+        Formatted("", problem)
+    }
+}
+
 fn convertSpec(input: Text, from: Text, to: Text) -> Formatted
 {
     let source = projectSpec(input, from, "canonical");
     if source == ""
     {
-        Formatted("", "invalid or unsupported LawSpec input")
+        rejectedProjection(input, from)
     }
     else
     {

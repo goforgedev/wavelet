@@ -44,7 +44,8 @@ struct Page
 {
     scope: Scope,
     out: Text,
-    valid: Bool
+    valid: Bool,
+    implicitAt: Int
 }
 
 struct Lines
@@ -1102,7 +1103,8 @@ fn dedent(p: Page, n: Int) -> Page
 {
     if margin(Page_scope(p)) >= n
     {
-        if top(Page_scope(p)) == "signature"
+        if top(Page_scope(p)) == "signature" || top(Page_scope(p)) == "lawTitle"
+            || top(Page_scope(p)) == "lawTail"
         {
             fail(p)
         }
@@ -1864,7 +1866,160 @@ fn finishSignature(p: Page, f: Flow, n: Int, x: Text, last: Text) -> Page
     }
 }
 
+// A line comment between the keyword and the quoted name leaves
+// the law unopened until both the title and its delimiter have arrived.
+fn lawWord(d: Text) -> Text
+{
+    let word = Header_prefix(header("law", d));
+    text_slice(word, 0, text_len(word) - 1)
+}
+
+fn titleStart(p: Page, f: Flow, n: Int) -> Page
+{
+    let at = indent(p, f, n);
+    let s = Inside("lawTitle", at, Page_scope(p));
+    add(with_Page_scope(p, s), at, lawWord(target(f)))
+}
+
+fn splitTail(d: Text) -> Text
+{
+    let tail = Header_suffix(header("law", d));
+    if tail == ""
+    {
+        "is"
+    }
+    else
+    {
+        if starts(tail, " ")
+        {
+            drop(tail, " ")
+        }
+        else
+        {
+            tail
+        }
+    }
+}
+
+fn titlePart(p: Page, f: Flow, n: Int, x: Text, start: Bool) -> Page
+{
+    let s = Page_scope(p);
+    let tail = Header_suffix(header("law", source(f)));
+    let last = Header_suffix(header("law", target(f)));
+    let ready = ends(x, tail);
+    let label = if ready
+    {
+        text_slice(x, 0, text_len(x) - text_len(tail))
+    }
+    else
+    {
+        x
+    };
+    let key = if ready
+    {
+        "law"
+    }
+    else
+    {
+        "lawTail"
+    };
+    let at = indent(p, f, n);
+    let opened = if start
+    {
+        Inside(key, at, s)
+    }
+    else
+    {
+        Inside(key, margin(s), parent(s))
+    };
+    let pre = if start
+    {
+        Header_prefix(header("law", target(f)))
+    }
+    else
+    {
+        ""
+    };
+    let post = if ready
+    {
+        last
+    }
+    else
+    {
+        ""
+    };
+    if starts(label, "\"")
+    {
+        add(with_Page_scope(p, opened), at, join(pre, title(f, label), post))
+    }
+    else
+    {
+        fail(p)
+    }
+}
+
+fn finishTitle(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let s = Page_scope(p);
+    let opened = Inside("law", margin(s), parent(s));
+    if x == splitTail(source(f))
+    {
+        add(with_Page_scope(p, opened), indent(p, f, n), splitTail(target(f)))
+    }
+    else
+    {
+        fail(p)
+    }
+}
+
+fn lawLine(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let h = header("law", source(f));
+    if x == lawWord(source(f))
+    {
+        titleStart(p, f, n)
+    }
+    else
+    {
+        if starts(x, Header_prefix(h)) && !ends(x, Header_suffix(h))
+        {
+            titlePart(p, f, n, drop(x, Header_prefix(h)), true)
+        }
+        else
+        {
+            functionLine(p, f, n, x)
+        }
+    }
+}
+
 fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let key = top(Page_scope(p));
+    if key == "lawTitle"
+    {
+        titlePart(p, f, n, x, false)
+    }
+    else
+    {
+        if key == "lawTail"
+        {
+            finishTitle(p, f, n, x)
+        }
+        else
+        {
+            if key == "unit" || key == "laws"
+            {
+                lawLine(p, f, n, x)
+            }
+            else
+            {
+                functionLine(p, f, n, x)
+            }
+        }
+    }
+}
+
+fn functionLine(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     let key = top(Page_scope(p));
     if key == "signature"
@@ -1930,14 +2085,69 @@ fn ordinary(p: Page, f: Flow, n: Int, x: Text) -> Page
     }
 }
 
+// Lisp and Logo normally omit "is". When a comment separates the
+// title from that token, print it explicitly on the following line.
+// Only an immediate continuation may replace the implicit delimiter.
+fn explicitTail(p: Page, n: Int) -> Page
+{
+    let i = Page_implicitAt(p);
+    let out = Page_out(p);
+    let part = cat(text_slice(out, 0, i), text_slice(out, i + 3,\
+| text_len(out)));
+    add(with_Page_out(with_Page_implicitAt(p, -1), part), n, "is")
+}
+
 fn line(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let d = source(f);
+    let key = top(Page_scope(p));
+    if Page_implicitAt(p) >= 0 && x == "is"
+    {
+        if text_len(Page_out(p)) > Page_implicitAt(p) + 4
+        {
+            explicitTail(p, n)
+        }
+        else
+        {
+            fail(p)
+        }
+    }
+    else
+    {
+        trackLine(p, f, n, x, key, d)
+    }
+}
+
+fn trackLine(p: Page, f: Flow, n: Int, x: Text, key: Text, d: Text) -> Page
+{
+    let next = standardLine(p, f, n, x);
+    if (d == "logo" || d == "lisp")
+        && (key == "unit" || key == "laws" || key == "lawTitle")
+        && top(Page_scope(next)) == "law" && ends(Page_out(next), " is\n")
+    {
+        with_Page_implicitAt(next, text_len(Page_out(next)) - 4)
+    }
+    else
+    {
+        if starts(x, mark(d))
+        {
+            next
+        }
+        else
+        {
+            with_Page_implicitAt(next, -1)
+        }
+    }
+}
+
+fn standardLine(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     let s = Page_scope(p);
     let key = top(s);
     let a = source(f);
     let b = target(f);
-    if key != "" && key != "signature" && x == closing(key, a)
-        && (!Flow_read(f) || n == margin(s))
+    if key != "" && key != "signature" && key != "lawTitle" && key != "lawTail"
+        && x == closing(key, a) && (!Flow_read(f) || n == margin(s))
     {
         pop(p, b)
     }
@@ -2198,7 +2408,7 @@ fn project(input: Text, f: Flow) -> Text
 {
     let b = utf8(logicalText(input));
     let n = byte_len(b);
-    let start = Lines(Page(Root(), "", true), 0, false, false);
+    let start = Lines(Page(Root(), "", true, -1), 0, false, false);
     let c = scan(f, b, start, 0, n);
     let p = Lines_page(
         if Lines_start(c) < n
