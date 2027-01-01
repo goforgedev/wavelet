@@ -60,7 +60,7 @@ fn packageInfo(v: Text) -> Text
     let license = "  \"author\": \"goforge.dev\",\n  \"license\": \"MIT\",\n";
     let repo =
         "  \"repository\": {\"type\": \"git\", \"url\": \"git+https://github.co\
-|m/brain-fuel/wavelet.git\"},\n";
+|m/goforgedev/wavelet.git\"},\n";
     let cli =
         "  \"bin\": {\"wvl\": \"wvl.cjs\"},\n  \"engines\": {\"node\":\
 | \">=26\"},\n";

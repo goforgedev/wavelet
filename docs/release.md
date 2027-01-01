@@ -4,14 +4,14 @@ Use the matching npm compiler or [bootstrap from beta.7](format.md#bootstrap-fro
 
 ## Prepare the source
 
-Use a clean clone of [brain-fuel/wavelet](https://github.com/brain-fuel/wavelet) with the changes for release already committed. Install the formatting hook once per clone with `wvl format --install-hook`. Run each block from the repository root and stop on any error.
+Use a clean clone of [goforgedev/wavelet](https://github.com/goforgedev/wavelet) with the changes for release already committed. Install the formatting hook once per clone with `wvl format --install-hook`. Run each block from the repository root and stop on any error.
 
-Set the version without a leading `v`. The example uses beta.11. Choose an unused version for a new publication.
+Set the version without a leading `v`. The example uses beta.12. Choose an unused version for a new publication.
 
 ```sh
 git switch main
 git pull --ff-only
-VERSION=0.25.0-beta.11
+VERSION=0.25.0-beta.12
 wvl release bump "$VERSION"
 wvl format --check .
 git diff -- README.md compiler/driver/kit.rs.wvl
@@ -77,7 +77,7 @@ test "$("$PREFIX/bin/wvl" --version)" = "Wavelet $VERSION"
 "$PREFIX/bin/wvl" run tests/grammar/arithmetic.rs.wvl
 ```
 
-The GitHub release also hosts the same tarball at `https://github.com/brain-fuel/wavelet/releases/download/v$VERSION/wavelet-$VERSION.tgz`.
+The GitHub release also hosts the same tarball at `https://github.com/goforgedev/wavelet/releases/download/v$VERSION/wavelet-$VERSION.tgz`.
 
 ## Companion LawSpec package
 

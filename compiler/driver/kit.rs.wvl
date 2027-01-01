@@ -86,7 +86,7 @@ struct TargetInvocation
 
 fn version() -> Text
 {
-    "0.25.0-beta.11"
+    "0.25.0-beta.12"
 }
 
 fn error(req: Request, reason: Text) -> Request
