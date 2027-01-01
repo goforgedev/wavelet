@@ -12,6 +12,7 @@ hash/crc32	Archive	Chunked CRC-32 with IEEE, Castagnoli, Koopman and other refle
 encoding/json	JsonFormat,JsonMarshal	Marshal for typed values and string keys, Compact, Indent and validation for strict scalar JSON, retaining source token spelling
 io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks, indexed reads and bounded byte copying
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
+log/slog	StructuredLog	Level strings, thresholds, JSON scalar attributes with a trusted group and replacement policy
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/http	ContentType,HttpRoutes	Content detection over 512 bytes and method-aware dispatch for fixed-depth ServeMux routes
 net/url	EscapedText,UrlQuery,LocalRoute	Query and path escaping, strict multi-value queries, canonical encoding and local reference resolution

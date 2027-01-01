@@ -1,0 +1,197 @@
+module RouteAudit
+grants
+
+import JsonLines (
+    Row,
+    begin,
+    advance,
+    done,
+    ready
+)
+import JsonStream (
+    Stream,
+    Kind,
+    Integer,
+    field,
+    integer,
+    start,
+    isString,
+    isObject,
+    textValue
+)
+import StructuredLog (
+    Event,
+    Policy,
+    policy,
+    allow,
+    event,
+    intAttr,
+    boolAttr,
+    textAttr,
+    sensitive
+)
+import GrantLog (
+    Delivery,
+    startDelivery,
+    send
+)
+import JsonWrite (
+    decimal
+)
+
+export
+    main
+
+fn yes(s: Stream) -> Bool
+{
+    cases(Stream_kind(s), TrueValue(), true, _, false)
+}
+
+fn booleanField(s: Stream) -> Bool
+{
+    cases(Stream_kind(s), TrueValue(), true, FalseValue(), true, _, false)
+}
+
+fn query(s: Stream, i: Int) -> Event
+{
+    let key = textValue(field(s, "key"));
+    let layers = Integer_value(integer(field(s, "layers")));
+    let e = intAttr(event(0, "query"), "index", i);
+    let label = textAttr(e, "key", key);
+    let count = intAttr(label, "layers", layers);
+    let flag = boolAttr(count, "empty", yes(field(s, "empty")));
+    sensitive(flag, "next")
+}
+
+fn request(s: Stream, i: Int) -> Event
+{
+    if yes(field(s, "error"))
+    {
+        intAttr(event(4, "rejected"), "index", i)
+    }
+    else
+    {
+        query(s, i)
+    }
+}
+
+fn validReply(s: Stream) -> Bool
+{
+    let layers = integer(field(s, "layers"));
+    let empty = field(s, "empty");
+    isObject(s)
+        && (
+        yes(field(s, "error"))
+            || (
+            Integer_error(layers) == "" && Integer_value(layers) >= 0
+                && booleanField(empty) && isString(field(s, "key"))
+        )
+    )
+}
+
+fn writeEvent(w: Writer, d: Delivery, p: Policy, row: Row, stop: Int) ->
+    Delivery needs { Streams }
+{
+    let s = start(utf8(Row_text(row)));
+    let i = Row_number(row) - 1;
+    if !ready(row) || !validReply(s)
+    {
+        with_Delivery_error(d, "invalid reply")
+    }
+    else
+    {
+        send(w, d, p, request(s, i), stop > 0 && i >= stop)
+    }
+}
+
+fn step(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
+    Delivery needs { Streams, State }
+{
+    if Delivery_error(d) != "" || done(row)
+    {
+        d
+    }
+    else
+    {
+        if Row_number(row) > 65
+        {
+            with_Delivery_error(d, "too many replies")
+        }
+        else
+        {
+            later(r, w, row, p, writeEvent(w, d, p, row, stop), stop)
+        }
+    }
+}
+
+fn later(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
+    Delivery needs { Streams, State }
+{
+    if Delivery_error(d) != ""
+    {
+        d
+    }
+    else
+    {
+        step(r, w, advance(r, row), p, d, stop)
+    }
+}
+
+fn settings(minimum: Int, limit: Int) -> Policy
+{
+    let p = allow(policy(minimum, limit), "index");
+    let q = allow(p, "layers");
+    allow(q, "empty")
+}
+
+// The runner supplies the first line. All following lines are complete
+// response bodies emitted by QueryHost. The query string is never logged.
+fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
+{
+    let config = start(utf8(Row_text(header)));
+    let minimum = integer(field(config, "minimum"));
+    let limit = integer(field(config, "line"));
+    let size = integer(field(config, "total"));
+    let stop = integer(field(config, "cancel"));
+    let p = settings(Integer_value(minimum), Integer_value(limit));
+    let budget = Integer_value(size);
+    if !ready(header) || Integer_error(minimum) != ""
+        || Integer_error(limit) != "" || Integer_error(size) != ""
+        || Integer_error(stop) != "" || Integer_value(stop) < 0 || budget < 0
+        || budget > 33554432
+    {
+        with_Delivery_error(startDelivery(0), "invalid settings")
+    }
+    else
+    {
+        later(r, w, header, p, startDelivery(budget), Integer_value(stop))
+    }
+}
+
+fn number(n: Int) -> Text
+{
+    text_concat(decimal(n), "/")
+}
+
+fn summary(d: Delivery) -> Text
+{
+    let counts = text_concat(
+        number(Delivery_sent(d)),
+        number(Delivery_filtered(d))
+    );
+    let bytes = text_concat(
+        number(Delivery_written(d)),
+        number(Delivery_remaining(d))
+    );
+    text_concat(counts, text_concat(bytes, Delivery_error(d)))
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let r = reader("replies");
+    let w = writer("log");
+    let d = audit(r, w, begin(r, 4096));
+    let closed = close_reader(r);
+    let saved = close_writer(w);
+    summary(d)
+}

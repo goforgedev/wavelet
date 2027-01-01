@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 24 public package paths to
-39 of the 41 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 25 public package paths to
+40 of the 42 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -128,6 +128,7 @@ in this suite only.
 | Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
+| [StructuredLog](../../stdlib/log/record.rs.wvl) levelText, enabled, event, attributes and render | Go log/slog [levels](https://github.com/golang/go/blob/go1.26.5/src/log/slog/level.go#L43-L84), [JSONHandler](https://github.com/golang/go/blob/go1.26.5/src/log/slog/json_handler.go#L30-L91) and [ReplaceAttr](https://github.com/golang/go/blob/go1.26.5/src/log/slog/handler.go#L135-L175) | JS JSON Lines for typed scalar attributes, explicit visibility and grant-backed delivery. |
 | [JsonMarshal](../../stdlib/encoding/json_marshal.rs.wvl) put, marshal and JsonWrite.quoteHTML | [Go Marshal](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L205-L221), [map ordering](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L765-L808) and [string escaping](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L999-L1055) | Nested typed values on JS. String keys must be unique. Integer and decimal tokens preserve precision. |
 | [JsonFormat](../../stdlib/encoding/json_format.rs.wvl) compact, indent, validJson | [Go Compact and Indent](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/indent.go#L39-L188) and [scanner tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/scanner_test.go#L31-L128) | Strict scalar JSON over a ByteView on JS. Preserve token bytes and duplicate keys. Limit output bytes and nesting. |
 | [JsonLines](../../stdlib/encoding/json_lines.rs.wvl) begin, advance, ready, done, copyLines | [JSON Lines](https://jsonlines.org/), [Go ScanLines](https://pkg.go.dev/bufio#ScanLines) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Bounded one-value-per-line reads on JS using the same strict scalar checks as JsonFormat. |
@@ -314,6 +315,62 @@ Go tar reader, in addition to comparing every uncompressed byte.
 On the published package the single executable is `package/lawspec.cjs`
 with mode 0755, byte offset 2,560 and length 779. The executable is
 inspected as data only.
+
+### Structured logging
+
+Use [StructuredLog](../../stdlib/log/record.rs.wvl) with JsonMarshal and
+its dependencies. A policy sets the minimum level and maximum encoded
+bytes per line, including LF. The [reply logger](../../tests/library/log/grant/audit.rs.wvl)
+adds the trusted field names `index`, `empty` and `layers` to the
+allowed set. The following example publishes the layer count and masks
+the query text.
+
+```rs
+fn request(term: Text, count: Int) -> Line
+{
+    let p = allow(policy(0, 512), "layers");
+    let e = intAttr(event(0, "query"), "layers", count);
+    render(p, textAttr(e, "key", term), false)
+}
+```
+
+Messages and field names must be trusted program text. Pass untrusted
+data as attribute values only. Unlisted values become `[REDACTED]`.
+Use `sensitive(e, key)` to insert a permanent mask without supplying any
+secret. The policy affects rendering only. It does not erase the input.
+Duplicate keys, more than 64 fields, or an oversized line fail without
+returning partial text. The line limit ranges from 1 through 1,048,576.
+A line with empty text and no error means the level filter skipped it.
+
+The [Go oracle](../../tests/library/oracle/record.go) calls JSONHandler
+with a zero record time and a single `props` group. It decodes with
+UseNumber and re-encodes the response with Marshal. This retains integer
+precision and normalizes key ordering and escape choices. Wavelet also
+takes a cancellation flag before filtering. This explicit policy can
+suppress records even when Go's handler would ignore context cancellation.
+This profile excludes automatic timestamps, caller information, dynamic
+values, nested groups and concurrent sinks.
+
+[GrantLog](../../stdlib/log/grant.rs.wvl) writes one accepted line at a
+time with `write_all`. Keep the Writer and pass the returned Delivery to
+each call. Start with `startDelivery(maxBytes)` between 0 and 33,554,432.
+A cancellation, line failure or total budget refusal stops the sequence.
+Already accepted lines stay in the file. The caller closes the writer.
+Counters assume a single cooperative caller threading the returned state.
+The host still enforces grant budgets, revocation and exclusive creation.
+A host or filesystem error can interrupt a write. The acknowledgement
+counts successful calls without promising atomicity, synchronization to
+disk, retry or recovery.
+
+Run `bash tests/library/log/grant/check.sh /absolute/path/to/wvl` with
+the matching compiler and Node 26. Set `WVL_LIBRARY_HTTP=1` for loopback.
+The [grant test](../../tests/library/log/grant/check.go) uses 21 actual
+QueryHost responses, checks all expected redactions and byte counts,
+and forces one-byte transfers. Thirteen cases cover exact and short
+budgets, filtering, malformed input, cancellation and the 64-reply cap
+of the example. The script also rejects inactive and missing grants,
+checks preservation of occupied output and catches a removed total
+budget check.
 
 ### Typed JSON replies
 
@@ -1315,7 +1372,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 41 modules have 251 laws and 546,779 direct comparisons altogether.
+The 42 modules have 259 laws and 548,341 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1392,7 +1449,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 41 | 251 |
+| JS | 42 | 259 |
 | TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
 | Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
@@ -1417,6 +1474,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
+| StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |
 | JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |
 | JsonFormat | [6 laws](../../tests/library/encoding/json_format.lawspec) | Accept an extra byte or discard trailing whitespace in Indent | [2,241](../../tests/library/oracle/json_format.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |

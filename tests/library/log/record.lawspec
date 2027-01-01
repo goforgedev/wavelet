@@ -1,0 +1,66 @@
+unit library.record
+
+levelNames of type () -> Bool
+threshold of type Int32 -> Bool
+redact of type Text -> Bool
+explicitMask of type () -> Bool
+controls of type () -> Bool
+budget of type () -> Bool
+cancel of type Int32 -> Bool
+duplicate of type () -> Bool
+
+law "|Levels include signed increments around each named boundary| is
+  definition:
+    levelNames ()
+  end definition
+end law
+
+law "|The configured minimum level is included| is
+  definition:
+    for all (n of type Int32) =>
+      threshold n
+    end for all
+  end definition
+end law
+
+law "|Unlisted field values cannot alter output| is
+  definition:
+    for all (s of type Text) =>
+      redact s
+    end for all
+  end definition
+end law
+
+law "|An explicitly hidden field stays masked after permission| is
+  definition:
+    explicitMask ()
+  end definition
+end law
+
+law "|Control characters stay inside a single physical line| is
+  definition:
+    controls ()
+  end definition
+end law
+
+law "|The line feed consumes the last byte| is
+  definition:
+    budget ()
+  end definition
+end law
+
+law "|Cancellation prevents both ordinary and filtered output| is
+  definition:
+    for all (n of type Int32) =>
+      cancel n
+    end for all
+  end definition
+end law
+
+law "|Duplicate attributes invalidate the record| is
+  definition:
+    duplicate ()
+  end definition
+end law
+
+end unit

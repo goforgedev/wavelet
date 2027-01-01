@@ -12,7 +12,7 @@ host=$work/node_modules/wavelet-node/host.mjs
 "$wvl" web QueryHost "${sources[@]}" stdlib/net/routes.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl \
     stdlib/node/http_host.rs.wvl "$d/query_host.rs.wvl" -o "$work/service.mjs"
-go run "$d/routes/check.go" "$host" "$work/service.mjs"
+go run "$d/routes/check.go" "$host" "$work/service.mjs" "$work/replies.ndjson"
 "$wvl" page QueryHistory "${sources[@]}" "$d/query_page.rs.wvl" -o "$work/history.html"
 "$wvl" format --check stdlib/net/route_history.rs.wvl "$d/local_page.rs.wvl"
 "$wvl" page LocalPage "${sources[@]}" stdlib/net/route_history.rs.wvl \

@@ -1,0 +1,268 @@
+module StructuredLog
+
+import JsonMarshal (
+    Value,
+    Fields,
+    Marshaled,
+    put,
+    marshal
+)
+import JsonWrite (
+    decimal
+)
+
+export
+    Policy,
+    Event,
+    Line,
+    policy,
+    allow,
+    enabled,
+    levelText,
+    event,
+    textAttr,
+    intAttr,
+    boolAttr,
+    sensitive,
+    render
+
+type Keys = Set<Text>
+
+struct Policy
+{
+    threshold: Int,
+    maxBytes: Int,
+    allowed: Keys
+}
+
+enum Scalar
+{
+    Label(value: Text),
+    Count(value: Int),
+    Flag(value: Bool),
+    Hidden
+}
+
+struct Attribute
+{
+    name: Text,
+    data: Scalar
+}
+
+type Attributes = Vec<Attribute>
+
+struct Event
+{
+    level: Int,
+    message: Text,
+    attrs: Attributes
+}
+
+struct Line
+{
+    text: Text,
+    error: Text
+}
+
+fn policy(threshold: Int, maxBytes: Int) -> Policy
+{
+    Policy(threshold, maxBytes, Keys_empty())
+}
+
+fn allow(p: Policy, name: Text) -> Policy
+{
+    with_Policy_allowed(p, Keys_insert(Policy_allowed(p), name))
+}
+
+fn enabled(p: Policy, level: Int) -> Bool
+{
+    level >= Policy_threshold(p)
+}
+
+fn severity(base: Text, delta: Int) -> Text
+{
+    let prefix = if delta > 0
+    {
+        text_concat(base, "+")
+    }
+    else
+    {
+        base
+    };
+    if delta == 0
+    {
+        base
+    }
+    else
+    {
+        text_concat(prefix, decimal(delta))
+    }
+}
+
+fn levelText(level: Int) -> Text
+{
+    if level < 0
+    {
+        severity("DEBUG", level + 4)
+    }
+    else
+    {
+        if level < 4
+        {
+            severity("INFO", level)
+        }
+        else
+        {
+            if level < 8
+            {
+                severity("WARN", level - 4)
+            }
+            else
+            {
+                severity("ERROR", level - 8)
+            }
+        }
+    }
+}
+
+// Messages and keys are program text. Put untrusted data only in scalar
+// values. Explicitly sensitive fields never need to hold the secret.
+fn event(level: Int, message: Text) -> Event
+{
+    Event(level, message, Attributes_empty())
+}
+
+fn add(e: Event, key: Text, data: Scalar) -> Event
+{
+    let attrs = Attributes_push(Event_attrs(e), Attribute(key, data));
+    with_Event_attrs(e, attrs)
+}
+
+fn textAttr(e: Event, key: Text, value: Text) -> Event
+{
+    add(e, key, Label(value))
+}
+
+fn intAttr(e: Event, key: Text, value: Int) -> Event
+{
+    add(e, key, Count(value))
+}
+
+fn boolAttr(e: Event, key: Text, value: Bool) -> Event
+{
+    add(e, key, Flag(value))
+}
+
+fn sensitive(e: Event, key: Text) -> Event
+{
+    add(e, key, Hidden())
+}
+
+fn masked() -> Value
+{
+    JText("[REDACTED]")
+}
+
+fn project(p: Policy, a: Attribute) -> Value
+{
+    if !Keys_has(Policy_allowed(p), Attribute_name(a))
+    {
+        masked()
+    }
+    else
+    {
+        cases(
+            Attribute_data(a),
+            Label(s), JText(s),
+            Count(n), JInt(n),
+            Flag(b), JBool(b),
+            Hidden(), masked()
+        )
+    }
+}
+
+fn addField(p: Policy, out: Fields, a: Attribute) -> Fields
+{
+    put(out, Attribute_name(a), project(p, a))
+}
+
+fn properties(p: Policy, xs: Attributes, i: Int, out: Fields) -> Fields
+{
+    if i == Attributes_len(xs)
+    {
+        out
+    }
+    else
+    {
+        properties(p, xs, i + 1, addField(p, out, Attributes_get(xs, i)))
+    }
+}
+
+fn fields(p: Policy, e: Event) -> Fields
+{
+    let label = levelText(Event_level(e));
+    let first = put(Fields_empty(), "level", JText(label));
+    let base = put(first, "msg", JText(Event_message(e)));
+    let xs = Event_attrs(e);
+    if Attributes_len(xs) == 0
+    {
+        base
+    }
+    else
+    {
+        put(base, "props", JObject(properties(p, xs, 0, Fields_empty())))
+    }
+}
+
+fn encode(p: Policy, e: Event) -> Line
+{
+    let result = marshal(JObject(fields(p, e)), Policy_maxBytes(p) - 1);
+    if Marshaled_error(result) == ""
+    {
+        Line(text_concat(Marshaled_text(result), "\n"), "")
+    }
+    else
+    {
+        Line("", Marshaled_error(result))
+    }
+}
+
+fn checked(p: Policy, e: Event) -> Line
+{
+    if Policy_maxBytes(p) < 1 || Policy_maxBytes(p) > 1048576
+    {
+        Line("", "log byte budget")
+    }
+    else
+    {
+        if Attributes_len(Event_attrs(e)) > 64
+        {
+            Line("", "too many log attributes")
+        }
+        else
+        {
+            encode(p, e)
+        }
+    }
+}
+
+// Empty text with no error means the threshold filtered the record.
+// Cancellation takes precedence and is observable even on a quiet stream.
+fn render(p: Policy, e: Event, cancelled: Bool) -> Line
+{
+    if cancelled
+    {
+        Line("", "cancelled")
+    }
+    else
+    {
+        if !enabled(p, Event_level(e))
+        {
+            Line("", "")
+        }
+        else
+        {
+            checked(p, e)
+        }
+    }
+}

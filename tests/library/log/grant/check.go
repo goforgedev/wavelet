@@ -1,0 +1,159 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+type reply struct {
+	Error  bool
+	Key    string
+	Next   string
+	Layers int
+	Empty  bool
+}
+
+// Read actual Wavelet response bodies. Only approved request metadata
+// may cross the handler. The message and field names are constants.
+func logged(raw []byte, index, minimum int) []byte {
+	var r reply
+	must(json.Unmarshal(raw, &r))
+	var out bytes.Buffer
+	handler := slog.NewJSONHandler(&out, &slog.HandlerOptions{
+		Level: slog.Level(minimum),
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 || a.Key == "index" || a.Key == "empty" || a.Key == "layers" {
+				return a
+			}
+			return slog.String(a.Key, "[REDACTED]")
+		},
+	})
+	message, level := "query", slog.LevelInfo
+	attrs := []slog.Attr{slog.Int("index", index)}
+	if r.Error {
+		message, level = "rejected", slog.LevelWarn
+	} else {
+		attrs = append(attrs, slog.String("key", r.Key), slog.String("next", r.Next), slog.Int("layers", r.Layers), slog.Bool("empty", r.Empty))
+	}
+	ctx := context.Background()
+	if !handler.Enabled(ctx, level) {
+		return nil
+	}
+	record := slog.NewRecord(time.Time{}, level, message, 0)
+	record.AddAttrs(slog.GroupAttrs("props", attrs...))
+	must(handler.Handle(ctx, record))
+	var canonical map[string]any
+	must(json.Unmarshal(out.Bytes(), &canonical))
+	data, err := json.Marshal(canonical)
+	must(err)
+	return append(data, '\n')
+}
+
+type settings struct{ minimum, total, line, cancel int }
+
+func reference(rows [][]byte, s settings, invalid bool) ([]byte, string) {
+	var out bytes.Buffer
+	sent, filtered := 0, 0
+	done := func(reason string) ([]byte, string) {
+		return out.Bytes(), fmt.Sprintf("%d/%d/%d/%d/%s", sent, filtered, out.Len(), s.total-out.Len(), reason)
+	}
+	for i, raw := range rows {
+		if i == 64 {
+			return done("too many replies")
+		}
+		if invalid && i == len(rows)-1 {
+			return done("invalid reply")
+		}
+		if s.cancel > 0 && i+1 >= s.cancel {
+			return done("cancelled")
+		}
+		line := logged(raw, i+1, s.minimum)
+		if line == nil {
+			filtered++
+			continue
+		}
+		if len(line) > s.line {
+			return done("JSON byte budget")
+		}
+		if out.Len()+len(line) > s.total {
+			return done("log delivery budget")
+		}
+		sent++
+		out.Write(line)
+	}
+	return done("")
+}
+
+func trial(name string, rows [][]byte, s settings, transfer int, invalid bool) {
+	dir := filepath.Join(filepath.Dir(os.Args[1]), name)
+	must(os.Mkdir(dir, 0700))
+	policy := fmt.Sprintf("{\"version\":1,\"maxTransfer\":%d,\"readers\":{\"replies\":\"raw\"},\"writers\":{\"log\":\"events\"}}", transfer)
+	must(os.WriteFile(filepath.Join(dir, "policy"), []byte(policy), 0600))
+	header := fmt.Sprintf("{\"minimum\":%d,\"total\":%d,\"line\":%d,\"cancel\":%d}\n", s.minimum, s.total, s.line, s.cancel)
+	raw := append([]byte(header), bytes.Join(rows, []byte("\n"))...)
+	must(os.WriteFile(filepath.Join(dir, "raw"), raw, 0600))
+
+	expected, summary := reference(rows, s, invalid)
+	cmd := exec.Command("node", os.Args[1], "--grants", "policy", "--audit-grants")
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	stdout, err := cmd.Output()
+	if err != nil {
+		panic(stderr.String())
+	}
+	var audit struct{ Opened, Closed, Active, Automatic, Writes int }
+	must(json.Unmarshal(stderr.Bytes(), &audit))
+	actual, err := os.ReadFile(filepath.Join(dir, "events"))
+	must(err)
+	if audit.Opened != 2 || audit.Closed != 2 || audit.Active != 0 || audit.Automatic != 0 ||
+		(transfer == 1 && audit.Writes != len(actual)) || (len(actual) == 0 && audit.Writes != 0) {
+		panic(fmt.Sprintf("%s writer audit %s", name, stderr.String()))
+	}
+	if !bytes.Equal(actual, expected) || strings.TrimSpace(string(stdout)) != summary {
+		panic(fmt.Sprintf("%s unexpected delivery, wanted %s got %s", name, summary, stdout))
+	}
+}
+
+func main() {
+	raw, err := os.ReadFile(os.Args[2])
+	must(err)
+	rows := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
+	if len(rows) != 21 || !bytes.Contains(raw, []byte("John 3:16")) || !bytes.Contains(raw, []byte("script")) {
+		panic("missing real query replies")
+	}
+	first := len(logged(rows[0], 1, 0))
+	full := settings{0, 65536, 1024, 0}
+	trial("normal", rows, full, 4096, false)
+	trial("shortTransfers", rows, full, 1, false)
+	trial("exact", rows[:1], settings{0, first, first, 0}, 3, false)
+	trial("shortBudget", rows, settings{0, first*2 - 2, 1024, 0}, 1, false)
+	trial("shortLine", rows, settings{0, 65536, first - 1, 0}, 2, false)
+	trial("zero", rows, settings{0, 0, 1024, 0}, 1, false)
+	trial("filtered", rows, settings{4, 65536, 1024, 0}, 1, false)
+	trial("quiet", rows, settings{8, 0, 1024, 0}, 1, false)
+	trial("stop", rows, settings{0, 65536, 1024, 4}, 1, false)
+	trial("cancelFiltered", rows, settings{8, 65536, 1024, 1}, 8, false)
+	trial("truncated", [][]byte{rows[0], []byte("{")}, full, 1, true)
+	trial("wrongType", [][]byte{rows[0], []byte("{\"empty\":\"true\",\"key\":\"x\",\"layers\":2}")}, full, 5, true)
+	repeated := make([][]byte, 65)
+	for i := range repeated {
+		repeated[i] = rows[i%len(rows)]
+	}
+	trial("bounded", repeated, full, 32, false)
+	fmt.Println("21 checked HTTP replies, 13 bounded delivery cases and Go slog output passed")
+}

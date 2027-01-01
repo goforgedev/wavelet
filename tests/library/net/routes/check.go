@@ -119,6 +119,7 @@ func main() {
 		}
 		base = lines.Text()
 	}
+	var replies bytes.Buffer
 	var sibling string
 	n := 0
 	request := func(path string, status int) string {
@@ -157,6 +158,8 @@ func main() {
 		if !bytes.Equal(raw, exact) || !maps.Equal(reply, want) {
 			panic(fmt.Sprint(path, " received ", string(raw)))
 		}
+		replies.Write(bytes.TrimSuffix(raw, []byte("\n")))
+		replies.WriteByte('\n')
 		if status == 200 {
 			sibling = reply["sibling"].(string)
 			return reply["next"].(string)
@@ -180,6 +183,9 @@ func main() {
 	}
 	request("/search?"+strings.Repeat("layer=x&", 255)+"key=good", 400)
 	request("/other?q=missing", 404)
+	if len(os.Args) > 3 {
+		must(os.WriteFile(os.Args[3], replies.Bytes(), 0600))
+	}
 	if base == "" {
 		fmt.Println(n, "Node one-shot links matched Go")
 	} else {

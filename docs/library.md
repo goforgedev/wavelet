@@ -46,6 +46,9 @@ from fragment navigation. [HTTP route dispatch](beta13/library.md#http-route-dis
 checks route conflicts, captures named segments and computes the allowed
 methods for the Node service. [Typed JSON replies](encoding.md#build-a-typed-json-reply)
 use ordered keys, escaped values and explicit output limits.
+[Structured logging](beta13/library.md#structured-logging) consumes
+these checked replies through Reader and Writer grants. Its tests cover
+attribute masking, level thresholds, cancellation and byte budgets.
 
 ## What to reuse
 

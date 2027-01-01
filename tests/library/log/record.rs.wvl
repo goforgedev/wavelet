@@ -1,0 +1,106 @@
+module LogProbe
+
+import StructuredLog (
+    Event,
+    Policy,
+    Line,
+    event,
+    textAttr,
+    intAttr,
+    boolAttr,
+    sensitive,
+    policy,
+    allow,
+    enabled,
+    levelText,
+    render
+)
+
+export
+    main,
+    label,
+    selected,
+    plain,
+    record,
+    atLimit
+
+fn label(level: Int) -> Text
+{
+    levelText(level)
+}
+
+fn selected(level: Int, minimum: Int) -> Bool
+{
+    enabled(policy(minimum, 256), level)
+}
+
+fn result(line: Line) -> Text
+{
+    if Line_error(line) == ""
+    {
+        Line_text(line)
+    }
+    else
+    {
+        if Line_text(line) == ""
+        {
+            "rejected"
+        }
+        else
+        {
+            "partial"
+        }
+    }
+}
+
+fn plain(level: Int, message: Text, limit: Int) -> Text
+{
+    result(render(policy(level, limit), event(level, message), false))
+}
+
+fn record(level: Int, s: Text, n: Int, flag: Bool, limit: Int) -> Text
+{
+    let p = allow(allow(policy(-4, limit), "route"), "count");
+    let q = allow(allow(p, "empty"), "token");
+    let a = textAttr(event(level, "request"), "key", s);
+    let b = intAttr(textAttr(a, "route", "/search"), "count", n);
+    let c = sensitive(boolAttr(b, "empty", flag), "token");
+    result(render(q, c, false))
+}
+
+fn many(e: Event, n: Int) -> Event
+{
+    if n == 0
+    {
+        e
+    }
+    else
+    {
+        many(intAttr(e, levelText(n), n), n - 1)
+    }
+}
+
+fn atLimit(n: Int) -> Text
+    requires
+    {
+        n >= 0 && n <= 65
+    }
+{
+    result(render(policy(0, 8192), many(event(0, "many"), n), false))
+}
+
+fn main() -> Int
+{
+    let line = plain(0, "ok", 64);
+    if line == "{\"level\":\"INFO\",\"msg\":\"ok\"}\n"
+        && plain(0, "ok", byte_len(utf8(line)) - 1) == "rejected"
+        && atLimit(64) != "rejected" && atLimit(65) == "rejected"
+        && record(-5, "secret", 3, false, 32) == ""
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,98 @@
+module GrantLog
+grants
+
+import StructuredLog (
+    Event,
+    Policy,
+    Line,
+    render
+)
+
+export
+    Delivery,
+    startDelivery,
+    send
+
+struct Delivery
+{
+    sent: Int,
+    filtered: Int,
+    written: Int,
+    remaining: Int,
+    error: Text
+}
+
+fn startDelivery(maxBytes: Int) -> Delivery
+    requires
+    {
+        maxBytes >= 0 && maxBytes <= 33554432
+    }
+{
+    Delivery(0, 0, 0, maxBytes, "")
+}
+
+fn acknowledged(d: Delivery, size: Int, sent: Int) -> Delivery
+{
+    let carried = Delivery(
+        Delivery_sent(d),
+        Delivery_filtered(d),
+        Delivery_written(d) + sent,
+        Delivery_remaining(d) - sent,
+        ""
+    );
+    if sent == size
+    {
+        with_Delivery_sent(carried, Delivery_sent(d) + 1)
+    }
+    else
+    {
+        with_Delivery_error(carried, "short log write")
+    }
+}
+
+fn transfer(w: Writer, d: Delivery, raw: Bytes) -> Delivery needs { Streams }
+{
+    if byte_len(raw) > Delivery_remaining(d)
+    {
+        with_Delivery_error(d, "log delivery budget")
+    }
+    else
+    {
+        acknowledged(d, byte_len(raw), write_all(w, raw))
+    }
+}
+
+fn deliver(w: Writer, d: Delivery, line: Line) -> Delivery needs { Streams }
+{
+    if Line_error(line) != ""
+    {
+        with_Delivery_error(d, Line_error(line))
+    }
+    else
+    {
+        if Line_text(line) == ""
+        {
+            with_Delivery_filtered(d, Delivery_filtered(d) + 1)
+        }
+        else
+        {
+            transfer(w, d, utf8(Line_text(line)))
+        }
+    }
+}
+
+// The caller owns the writer and threads the returned accounting value.
+// A cancellation or rejected line stops this sequence. No retry can
+// silently skip a record in an already failed sequence.
+fn send(w: Writer, d: Delivery, p: Policy, e: Event, cancelled: Bool) ->
+    Delivery needs { Streams }
+{
+    if Delivery_error(d) != ""
+    {
+        d
+    }
+    else
+    {
+        deliver(w, d, render(p, e, cancelled))
+    }
+}

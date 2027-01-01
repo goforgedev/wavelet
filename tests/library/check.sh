@@ -156,6 +156,15 @@ verify() {
         reject_mutation js 'A failed deadline never turns off expiry' \
             "${law[@]}" --bindings "$indefinite"
         "$wvl" web "$module" "$@" "$src" -o "$web"
+    elif [[ "$module" == StructuredLog ]]; then
+        local exposed="$work/exposed.rs.wvl" active="$work/active.rs.wvl"
+        sed 's/if !Keys_has(Policy_allowed(p), Attribute_name(a))/if false/' "$src" >"$exposed"
+        reject_mutation js 'Unlisted field values cannot alter output' \
+            "${law[@]}" --bindings "$exposed"
+        sed 's/if cancelled$/if false/' "$src" >"$active"
+        reject_mutation js 'Cancellation prevents both ordinary and filtered output' \
+            "${law[@]}" --bindings "$active"
+        "$wvl" web LogProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonMarshal ]]; then
         local unsorted="$work/unsorted.rs.wvl" injected="$work/injected.rs.wvl"
         sed 's/sorted(Index_keys(index))/Index_keys(index)/' "$src" >"$unsorted"
@@ -191,7 +200,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -611,6 +620,7 @@ verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
 bash "$d/net/routes/check.sh" "$wvl" "$work"
+bash "$d/log/grant/check.sh" "$wvl" "$work/router-live/replies.ndjson"
 verify net local_route LocalRoute 's/b != 47/true/' \
     'Escaped separators cannot change a route boundary' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
@@ -624,6 +634,10 @@ verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w
     'Byte limits include the closing array bracket' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write}.rs.wvl
+verify log record StructuredLog 's/Policy_maxBytes(p) - 1/Policy_maxBytes(p)/' \
+    'The line feed consumes the last byte' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl \
+    stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

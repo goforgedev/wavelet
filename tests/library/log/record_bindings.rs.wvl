@@ -1,0 +1,102 @@
+module Bindings
+
+import StructuredLog (
+    Event,
+    Policy,
+    Line,
+    event,
+    textAttr,
+    intAttr,
+    boolAttr,
+    sensitive,
+    policy,
+    allow,
+    enabled,
+    levelText,
+    render
+)
+
+export
+    bind_levelNames,
+    bind_threshold,
+    bind_redact,
+    bind_explicitMask,
+    bind_controls,
+    bind_budget,
+    bind_cancel,
+    bind_duplicate
+
+fn bind_levelNames() -> Bool
+{
+    levelText(-5) == "DEBUG-1" && levelText(-4) == "DEBUG"
+        && levelText(-3) == "DEBUG+1" && levelText(0) == "INFO"
+        && levelText(3) == "INFO+3" && levelText(4) == "WARN"
+        && levelText(8) == "ERROR" && levelText(10) == "ERROR+2"
+}
+
+fn bind_threshold(n: Int) -> Bool
+{
+    let p = policy(n, 128);
+    let hidden = render(p, event(n - 1, "quiet"), false);
+    enabled(p, n) && !enabled(p, n - 1) && Line_text(hidden) == ""
+        && Line_error(hidden) == ""
+}
+
+fn line(e: Event) -> Text
+{
+    Line_text(render(allow(policy(0, 256), "count"), e, false))
+}
+
+fn bind_redact(s: Text) -> Bool
+{
+    let e = intAttr(event(0, "read"), "count", 7);
+    let expected =
+        "{\"level\":\"INFO\",\"msg\":\"read\",\"props\":{\"count\":7,\"key\":\"\
+|[REDACTED]\"}}\n";
+    line(textAttr(e, "key", "must disappear")) == expected
+        && line(textAttr(e, "key", s)) == expected
+}
+
+fn bind_explicitMask() -> Bool
+{
+    let e = sensitive(event(0, "read"), "count");
+    line(e) ==
+        "{\"level\":\"INFO\",\"msg\":\"read\",\"props\":{\"count\":\"[REDACTED]\
+|\"}}\n"
+}
+
+fn bind_controls() -> Bool
+{
+    let e = textAttr(event(0, "ok"), "count", "a\n\t\r\"");
+    line(e) ==
+        "{\"level\":\"INFO\",\"msg\":\"ok\",\"props\":{\"count\":\"a\\n\\t\\r\\\
+|\"\"}}\n"
+}
+
+fn bind_budget() -> Bool
+{
+    let e = event(0, "🐢");
+    let n = byte_len(utf8(line(e)));
+    let shortage = render(policy(0, n - 1), e, false);
+    Line_text(render(policy(0, n), e, false)) == line(e)
+        && Line_text(shortage) == "" && Line_error(shortage) != ""
+}
+
+fn stopped(l: Line) -> Bool
+{
+    Line_text(l) == "" && Line_error(l) == "cancelled"
+}
+
+fn bind_cancel(n: Int) -> Bool
+{
+    let e = event(n, "stop");
+    stopped(render(policy(n, 128), e, true))
+        && stopped(render(policy(n + 1, 128), e, true))
+}
+
+fn bind_duplicate() -> Bool
+{
+    let a = boolAttr(event(0, "read"), "key", true);
+    let out = render(policy(0, 256), intAttr(a, "key", 2), false);
+    Line_text(out) == "" && Line_error(out) != ""
+}
