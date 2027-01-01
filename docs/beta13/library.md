@@ -25,7 +25,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link eleven public package paths to
-the 17 modules exercised here. Each row covers specific operations.
+17 of the 18 modules exercised here. IntRange tracks XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
 registry order. It records 35 scalar operations, 20 JS vector operations
@@ -55,7 +55,8 @@ in this suite only.
 | Slice Len and Cap, channel Len | Immutable text vectors and TextSlice cover the string case. Generic receiver capacity and channel behavior remain open. |
 | echo, print, println, printf, errorf, fprint, fprintln, fprintf, sprint, sprintln, sprintf, errorln, fatal | The target profile has integer Console output. Go formatting, error and termination semantics remain open. |
 | bigint, bigrat, bigfloat, uint128, int128 | Open. WordArithmetic provides separate product halves without defining these types. |
-| type, any, newRange | Reflection, dynamic interface semantics and the XGo range constructor remain open. |
+| newRange | IntRange exposes the half-open sequence by index on all nine targets. |
+| type, any | Reflection and dynamic interface semantics remain open. |
 
 ## Reference behavior and limits
 
@@ -96,6 +97,7 @@ in this suite only.
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
+| [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
 
 The balanced search avoids one call frame per character. Comparison and
@@ -234,6 +236,32 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### Integer ranges
+
+Use `rangeLength(8, 1, -3)` to get 3 and `rangeAt(8, 1, -3, 2)` to get 2.
+The value at index zero is the start, provided the step points toward
+the stop. Equal endpoints and steps in the opposite direction give an
+empty range. `rangeHas` tests zero-based membership by index. `canRange`
+rejects zero step and counts larger than 2⁶³−1. The length and access
+operations fail their contracts on invalid ranges. Invalid indices
+also fail the access contract.
+
+The XGo implementation uses machine-int arithmetic for its count and
+can wrap when the endpoints span most of the signed range. Wavelet
+splits the span before division and halves the displacement before
+multiplication. The [offline oracle](../../tests/library/oracle/range.go)
+uses Go math/big to check exact values even across signed extremes.
+The [optional XGo oracle](../../tests/library/xgo/range.go) compares
+each indexed value, exhaustion and count to the real iterator when
+the upstream arithmetic fits. It makes 36,436 comparisons outside the
+table totals. To run it, supply the pinned source file. The runner
+verifies its digest before compilation. No other files are fetched.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/qiniu/x/v1.19.3/xgo/range.go -o .artifacts/range.go
+WVL_LIBRARY_XGO_RANGE=.artifacts/range.go bash tests/library/check.sh /absolute/path/to/wvl
+```
+
 ### Binary64 conversion
 
 `parseFloatBits(s, fallback)` returns the signed Int with the corresponding
@@ -301,7 +329,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 17 modules have 92 laws and 261,539 direct comparisons altogether.
+The 18 modules have 98 laws and 287,095 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -323,7 +351,8 @@ The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
-executables currently lack Text. PortableBits and WordArithmetic also run on Wasm.
+executables currently lack Text. IntRange, PortableBits and WordArithmetic
+also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -351,13 +380,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 17 | 92 |
-| TS, Go, JVM, CLR and BEAM, each | 14 | 79 |
-| Wasm, arm64-macos and x86_64-linux, each | 2 | 10 |
+| JS | 18 | 98 |
+| TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
+| Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include the two fixed-width word modules on every target.
+Target counts include IntRange and both word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -377,6 +406,7 @@ Target counts include the two fixed-width word modules on every target.
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
+| IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
 Of the [56 method references](xgo-methods.tsv), Cap remains open for

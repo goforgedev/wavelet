@@ -1,0 +1,56 @@
+module RangeChecks
+
+import IntRange (
+    canRange,
+    rangeLength,
+    rangeHas,
+    rangeAt
+)
+
+export
+    main,
+    zeroStep,
+    tooLong,
+    pastEnd,
+    negative
+
+fn zeroStep() -> Int
+{
+    rangeLength(0, 0, 0)
+}
+
+fn tooLong() -> Int
+{
+    rangeLength(-9223372036854775807 - 1, 9223372036854775807, 1)
+}
+
+fn pastEnd() -> Int
+{
+    rangeAt(5, 1, -2, 2)
+}
+
+fn negative() -> Int
+{
+    rangeAt(0, 11, 1, -1)
+}
+
+fn main() -> Int
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    if rangeLength(1, 8, 3) == 3 && rangeAt(1, 8, 3, 2) == 7
+        && rangeLength(9, 3, -2) == 3 && rangeAt(9, 3, -2, 2) == 5
+        && !rangeHas(9, 3, -2, 3) && !rangeHas(2, 1, 1, 0)
+        && !canRange(hi, lo, -2) && !canRange(0, 1, 0)
+        && rangeLength(lo, hi, 3) == 6148914691236517205
+        && rangeAt(lo, hi, 3, 6148914691236517204) == hi - 3
+        && rangeAt(hi, lo, lo, 1) == -1 && rangeLength(0, lo, lo) == 1
+        && rangeLength(hi, hi, lo) == 0 && rangeAt(lo, hi, hi, 2) == hi - 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,73 @@
+module Bindings
+
+import IntRange (
+    canRange,
+    rangeLength,
+    rangeHas,
+    rangeAt
+)
+
+export
+    bind_count,
+    bind_at,
+    bind_has,
+    bind_allowed,
+    bind_edges,
+    bind_last
+
+fn bind_count(a: Int, b: Int, s: Int) -> Int
+{
+    rangeLength(a, b, s)
+}
+
+fn bind_at(a: Int, b: Int, s: Int, i: Int) -> Int
+{
+    rangeAt(a, b, s, i)
+}
+
+fn bind_has(a: Int, b: Int, s: Int, i: Int) -> Bool
+{
+    rangeHas(a, b, s, i)
+}
+
+fn bind_allowed(a: Int, b: Int, s: Int) -> Bool
+{
+    canRange(a, b, s)
+}
+
+fn bind_edges(one: Int) -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    !canRange(lo, hi, one) && !canRange(lo, hi, 2) && !canRange(hi, lo, -1)
+        && !canRange(hi, lo, -2) && rangeLength(hi, lo, lo) == 2
+        && rangeAt(hi, lo, lo, one) == -1 && rangeLength(lo, hi - one, 2) == hi
+        && rangeAt(lo, hi - one, 2, hi - one) == hi - 3
+        && rangeAt(hi, lo, -3, 6148914691236517204) == lo + 3
+}
+
+fn finished(a: Int, b: Int, s: Int, n: Int) -> Bool
+{
+    let x = rangeAt(a, b, s, n - 1);
+    !rangeHas(a, b, s, n) && x == a + (n - 1) * s
+        && ((s > 0 && x < b && x + s >= b) || (s < 0 && x > b && x + s <= b))
+}
+
+fn bind_last(a: Int, b: Int, s: Int) -> Bool
+{
+    if s == 0
+    {
+        !canRange(a, b, s)
+    }
+    else
+    {
+        if (s > 0 && a >= b) || (s < 0 && a <= b)
+        {
+            rangeLength(a, b, s) == 0
+        }
+        else
+        {
+            finished(a, b, s, rangeLength(a, b, s))
+        }
+    }
+}

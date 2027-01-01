@@ -58,7 +58,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     if [[ "$module" == TextList* || "$module" == TextSlice ]]; then targets=js; fi
-    if [[ "$module" == PortableBits || "$module" == WordArithmetic ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
@@ -131,6 +131,17 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify math range IntRange 's/i < count/i <= count/' \
+    'The stop is exclusive in both directions'
+for entry in zeroStep tooLong pastEnd negative; do
+    if "$wvl" run --target js --entry "RangeChecks.$entry" \
+        stdlib/math/range.rs.wvl "$d/math/range.rs.wvl" \
+        >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
 verify math bits PortableBits 's/4611686018427387904/0/' \
     'The sign bit belongs to the unsigned pattern'
 verify math words WordArithmetic 's/r < 0 || !smaller/!smaller/' \
@@ -163,4 +174,17 @@ for entry in tooHigh hidden inverted negative escape; do
 done
 if [[ ${WVL_LIBRARY_ROUNDING:-0} == 1 ]]; then
     "$work/oracle" rounding | node "$d/compare.mjs" "$work/float.mjs" FloatParse
+fi
+if [[ -n ${WVL_LIBRARY_XGO_RANGE:-} ]]; then
+    mkdir -p "$work/qiniu/xgo"
+    cp "$WVL_LIBRARY_XGO_RANGE" "$work/qiniu/xgo/range.go"
+    cp "$d/xgo/range.go" "$work/qiniu/main.go"
+    (
+        cd "$work/qiniu"
+        shasum -a 256 -c - <<'SUM' >&2 || exit 1
+420edd0d686ebbd3756eace96b2eaa248383fb8644e004adb70a3995afd8b579  xgo/range.go
+SUM
+        go mod init github.com/qiniu/x >&2
+        go run .
+    ) | node "$d/compare.mjs" "$work/range.mjs" IntRange
 fi

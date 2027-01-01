@@ -1,0 +1,137 @@
+module IntRange
+
+export
+    canRange,
+    rangeLength,
+    rangeHas,
+    rangeAt
+
+// Count by dividing (distance - 1) into whole steps, then including the
+// first element. The two halves a and b always fit a signed word even
+// when their sum crosses the sign bit. Reject unrepresentable counts.
+fn steps(a: Int, b: Int, stride: Int) -> Int
+{
+    let last = 9223372036854775807;
+    let x = a / stride;
+    let y = b / stride;
+    let carry = if a % stride >= stride - b % stride
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    if x >= last - y - carry
+    {
+        -1
+    }
+    else
+    {
+        x + y + carry + 1
+    }
+}
+
+fn distance(lo: Int, hi: Int, step: Int) -> Int
+{
+    let crosses = lo < 0 && hi >= 0;
+    let a = if crosses
+    {
+        -1 - lo
+    }
+    else
+    {
+        hi - lo - 1
+    };
+    let b = if crosses
+    {
+        hi
+    }
+    else
+    {
+        0
+    };
+    if step == -9223372036854775807 - 1
+    {
+        if a > 9223372036854775807 - b
+        {
+            2
+        }
+        else
+        {
+            1
+        }
+    }
+    else
+    {
+        steps(
+            a,
+            b,
+            if step < 0
+            {
+                0 - step
+            }
+            else
+            {
+                step
+            }
+        )
+    }
+}
+
+fn count(first: Int, stop: Int, step: Int) -> Int
+{
+    if step == 0
+    {
+        -1
+    }
+    else
+    {
+        if first < stop && step > 0
+        {
+            distance(first, stop, step)
+        }
+        else
+        {
+            if first > stop && step < 0
+            {
+                distance(stop, first, step)
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+}
+
+fn canRange(first: Int, stop: Int, step: Int) -> Bool
+{
+    count(first, stop, step) >= 0
+}
+
+fn rangeLength(first: Int, stop: Int, step: Int) -> Int
+    requires
+    {
+        canRange(first, stop, step)
+    }
+{
+    count(first, stop, step)
+}
+
+fn rangeHas(first: Int, stop: Int, step: Int, i: Int) -> Bool
+{
+    i >= 0 && i < count(first, stop, step)
+}
+
+// Two half displacements fit individually. Add them to the starting
+// value one by one so every intermediate point is on the same range.
+fn rangeAt(first: Int, stop: Int, step: Int, i: Int) -> Int
+    requires
+    {
+        rangeHas(first, stop, step, i)
+    }
+{
+    let half = (i / 2) * step;
+    first + half + half + (i % 2) * step
+}

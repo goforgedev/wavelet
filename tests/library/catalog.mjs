@@ -26,6 +26,12 @@ for (const [pkg, names, scope] of rows('go-references.tsv').slice(1)) {
         referenced.add(name)
     }
 }
+// XGo's range constructor has no matching Go standard package.
+assert(rows('xgo-other.tsv').some(([kind, , name]) =>
+    kind === 'function' && name === 'newRange'))
+referenced.add('IntRange')
+registered.get('IntRange').add('rangeLength')
+registered.get('IntRange').add('rangeAt')
 assert.deepEqual(referenced, new Set(registered.keys()))
 const key = row => row.slice(0, 2)
 assert.deepEqual(coverage.map(key), inventory.map(key))

@@ -5,8 +5,8 @@ Use Go's [standard packages](https://pkg.go.dev/std) and [toolchain](https://go.
 The [portable library checks](beta13/library.md) cover selected
 [Go operations](beta13/go-references.tsv) and map individual
 [XGo method references](beta13/xgo-coverage.tsv) to tested Wavelet
-functions. Fixed-width word operations run across the nine-target
-profile. The six text targets support signed and unsigned integer
+functions. Fixed-width word operations and [integer ranges](beta13/library.md#integer-ranges)
+run across the nine-target profile. The six text targets support signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 Vector operations here require JS.
 
