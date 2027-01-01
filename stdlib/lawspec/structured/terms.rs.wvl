@@ -1201,7 +1201,17 @@ fn ordinaryAtom(env: Context, c: Cursor, hint: Text) -> Term
             }
             else
             {
-                project(env, endTerm(expression(env, take(c, 1), 0, hint), ")"))
+                if composedUse(env, c)
+                {
+                    applyOperand(env, operation(Context_unit(env), c, 1))
+                }
+                else
+                {
+                    project(
+                        env,
+                        endTerm(expression(env, take(c, 1), 0, hint), ")")
+                    )
+                }
             }
         }
         else
@@ -1864,7 +1874,14 @@ fn identifier(env: Context, c: Cursor, n: Text, t: Text) -> Term
     };
     if t != ""
     {
-        project(env, Term(take(c, 1), t, local(n)))
+        if prefix(t, "@LawFn")
+        {
+            applyNamed(env, take(c, 1), signature(u, t))
+        }
+        else
+        {
+            project(env, Term(take(c, 1), t, local(n)))
+        }
     }
     else
     {
@@ -2144,7 +2161,43 @@ fn arguments(
 
 fn argument(env: Context, c: Cursor, t: Text) -> Term
 {
-    requireType(atom(env, c, t), t)
+    if prefix(t, "@LawFn")
+    {
+        operationArgument(Context_unit(env), c, signature(Context_unit(env), t))
+    }
+    else
+    {
+        requireType(atom(env, c, t), t)
+    }
+}
+
+fn operationArgument(u: Scope, c: Cursor, sig: Signature) -> Term
+{
+    let fs = Signature_args(sig);
+    let operand = operation(u, c, Fields_len(fs));
+    let f = Operand_op(operand);
+    let rest = Operand_rest(operand);
+    if !ok(rest) || Signature_result(sig) != Signature_result(f)
+        || !sameInputs(fs, Signature_args(f), 0)
+    {
+        bad(c, "wrong operation signature in template application")
+    }
+    else
+    {
+        Term(rest, Signature_name(sig), Signature_target(f))
+    }
+}
+
+fn sameInputs(a: Fields, b: Fields, i: Int) -> Bool
+{
+    Fields_len(a) == Fields_len(b)
+        && (
+        i == Fields_len(a)
+            || (
+            Field_ty(Fields_get(a, i)) == Field_ty(Fields_get(b, i))
+                && sameInputs(a, b, i + 1)
+        )
+    )
 }
 
 fn moreArguments(
@@ -4550,11 +4603,92 @@ fn operation(u: Scope, c: Cursor, width: Int) -> Operand
 {
     if next(c) == "("
     {
-        fixArguments(u, c, width, signature(u, at(c, 1)))
+        if width == 1 && at(c, 1) == "("
+        {
+            compose(u, c, operation(u, take(c, 1), 1))
+        }
+        else
+        {
+            fixArguments(u, c, width, signature(u, at(c, 1)))
+        }
     }
     else
     {
         directOperand(c, width, signature(u, next(c)))
+    }
+}
+
+// In expression position distinguish ((f fixed...) . g) x from an
+// ordinary parenthesized expression or record projection. Only an
+// unsaturated left operation followed by the composition dot qualifies.
+fn composedUse(env: Context, c: Cursor) -> Bool
+{
+    let n = at(c, 2);
+    let u = Context_unit(env);
+    at(c, 1) == "(" && member(Context_locals(env), n) == ""
+        && followsDot(c, Fields_len(Signature_args(signature(u, n))))
+}
+
+fn followsDot(c: Cursor, count: Int) -> Bool
+{
+    count > 1 && at(c, count + 2) == ")" && at(c, count + 3) == "."
+        && at(c, count + 5) == ")"
+}
+
+fn compose(u: Scope, c: Cursor, left: Operand) -> Operand
+{
+    let end = want(Operand_rest(left), ".");
+    if !ok(end)
+    {
+        Operand(end, Operand_op(left))
+    }
+    else
+    {
+        combineUnary(
+            c,
+            Operand_op(left),
+            directOperand(end, 1, signature(u, next(end)))
+        )
+    }
+}
+
+fn combineUnary(c: Cursor, f: Signature, right: Operand) -> Operand
+{
+    let g = Operand_op(right);
+    let end = want(Operand_rest(right), ")");
+    if !ok(end) || Fields_len(Signature_args(f)) != 1
+        || Field_ty(Fields_get(Signature_args(f), 0)) != Signature_result(g)
+    {
+        Operand(fail(c, "incompatible composition"), f)
+    }
+    else
+    {
+        combineFields(
+            c,
+            end,
+            f,
+            g,
+            residualFields(Signature_args(g), 0, Fields_empty())
+        )
+    }
+}
+
+fn combineFields(c: Cursor, end: Cursor, f: Signature, g: Signature, xs: Fields)
+    -> Operand
+{
+    let inside = call(Signature_target(g), values(xs, 0, ""));
+    residual(c, end, xs, Signature_result(f), call(Signature_target(f), inside))
+}
+
+fn applyOperand(env: Context, op: Operand) -> Term
+{
+    if !ok(Operand_rest(op))
+    {
+        bad(Operand_rest(op), "invalid composed operation")
+    }
+    else
+    {
+        applyNamed(env, Operand_rest(op), Operand_op(op))
     }
 }
 

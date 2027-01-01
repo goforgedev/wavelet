@@ -1,0 +1,116 @@
+module Bindings
+
+import LawNumbers (
+    Exact,
+    fromInt,
+    plusExact
+)
+
+export
+    bind_sumFour,
+    bind_format,
+    bind_referenceFormat,
+    bind_trim
+
+fn bind_sumFour(a: Exact, b: Exact, x: Exact, y: Exact) -> Exact
+{
+    plusExact(plusExact(a, b), plusExact(x, y))
+}
+
+fn digits(n: Int) -> Text
+{
+    let right = char_text(char_of(48 + (n % 10)));
+    if n < 10
+    {
+        right
+    }
+    else
+    {
+        text_concat(digits(n / 10), right)
+    }
+}
+
+fn signed(n: Int) -> Text
+{
+    if n < 0
+    {
+        text_concat("-", digits(-n))
+    }
+    else
+    {
+        digits(n)
+    }
+}
+
+fn bind_format(prefix: Text, enabled: Bool, port: Int, suffix: Text) -> Text
+{
+    let field = if enabled
+    {
+        signed(port)
+    }
+    else
+    {
+        ""
+    };
+    text_concat(text_concat(prefix, field), suffix)
+}
+
+fn bind_referenceFormat(prefix: Text, enabled: Bool, port: Int, suffix: Text) ->
+    Text
+{
+    let value = fromInt(port);
+    let raw = Exact_digits(value);
+    let field = if Exact_negative(value)
+    {
+        text_concat("-", raw)
+    }
+    else
+    {
+        raw
+    };
+    if enabled
+    {
+        text_concat(prefix, text_concat(field, suffix))
+    }
+    else
+    {
+        text_concat(prefix, suffix)
+    }
+}
+
+fn space(c: Char) -> Bool
+{
+    let n = char_code(c);
+    n == 32 || (n >= 9 && n <= 13)
+}
+
+fn strip(s: Text, start: Int, end: Int) -> Text
+{
+    if start >= end
+    {
+        ""
+    }
+    else
+    {
+        if space(text_at(s, start))
+        {
+            strip(s, start + 1, end)
+        }
+        else
+        {
+            if space(text_at(s, end - 1))
+            {
+                strip(s, start, end - 1)
+            }
+            else
+            {
+                text_slice(s, start, end)
+            }
+        }
+    }
+}
+
+fn bind_trim(s: Text) -> Text
+{
+    strip(s, 0, text_len(s))
+}

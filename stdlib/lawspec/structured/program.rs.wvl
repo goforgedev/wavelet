@@ -1516,11 +1516,7 @@ fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
     {
         if at(c, 2) == "("
         {
-            template(
-                s,
-                title,
-                parameters(State_scope(s), take(c, 2), Fields_empty())
-            )
+            lawParameters(s, title, take(c, 2), Fields_empty())
         }
         else
         {
@@ -1530,6 +1526,149 @@ fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
                 lawLabel(title)
             )
         }
+    }
+}
+
+// Read first-order arrows on template binders. Keep the type key outside
+// the source identifier space. It is local to this unit and contributes
+// no adapter, draw, instance or extra quantified input.
+fn lawParameters(s: State, title: Text, c: Cursor, fs: Fields) -> Progress
+{
+    if !ok(c) || next(c) != "("
+    {
+        template(s, title, Parameters(c, fs))
+    }
+    else
+    {
+        if member(fs, at(c, 1)) != ""
+        {
+            error(c, "duplicate parameter")
+        }
+        else
+        {
+            lawArrow(
+                s,
+                title,
+                fs,
+                at(c, 1),
+                Fields_empty(),
+                readType(State_scope(s), fieldType(checkedName(take(c, 1))))
+            )
+        }
+    }
+}
+
+fn lawArrow(
+    s: State,
+    title: Text,
+    fs: Fields,
+    n: Text,
+    inputs: Fields,
+    t: ReadType
+) -> Progress
+{
+    let c = ReadType_rest(t);
+    let ty = ReadType_ty(t);
+    let count = Fields_len(inputs);
+    if !ok(c)
+    {
+        error(c, "invalid template parameter")
+    }
+    else
+    {
+        if next(c) == "->"
+        {
+            lawArrow(
+                s,
+                title,
+                fs,
+                n,
+                Fields_push(inputs, Field(cat("arg", decimal(count)), ty)),
+                readType(State_scope(s), take(c, 1))
+            )
+        }
+        else
+        {
+            if count == 0
+            {
+                lawParameters(
+                    s,
+                    title,
+                    want(c, ")"),
+                    Fields_push(fs, Field(n, ty))
+                )
+            }
+            else
+            {
+                arrowField(s, title, fs, n, inputs, ty, c)
+            }
+        }
+    }
+}
+
+fn arrowField(
+    s: State,
+    title: Text,
+    fs: Fields,
+    n: Text,
+    inputs: Fields,
+    ty: Text,
+    c: Cursor
+) -> Progress
+{
+    let key = cat("@LawFn", decimal(Cursor_index(c)));
+    let sig = Signature(key, inputs, ty, local(n));
+    let u = addFunction(State_scope(s), sig);
+    lawParameters(
+        with_State_scope(s, u),
+        title,
+        want(c, ")"),
+        Fields_push(fs, Field(n, key))
+    )
+}
+
+fn nativeInputs(fs: Fields, i: Int, out: Text) -> Text
+{
+    if i == Fields_len(fs)
+    {
+        out
+    }
+    else
+    {
+        nativeInputs(fs, i + 1, comma(out, native(Field_ty(Fields_get(fs, i)))))
+    }
+}
+
+fn arrowData(fs: Functions, i: Int, out: Text) -> Text
+{
+    if i == Functions_len(fs)
+    {
+        out
+    }
+    else
+    {
+        arrowData(fs, i + 1, arrowType(Functions_get(fs, i), out))
+    }
+}
+
+fn arrowType(f: Signature, out: Text) -> Text
+{
+    let k = Signature_name(f);
+    if prefix(k, "@LawFn")
+    {
+        join(
+            out,
+            join("type ", native(k), " = fn("),
+            join(
+                nativeInputs(Signature_args(f), 0, ""),
+                ") -> ",
+                cat(native(Signature_result(f)), "\n")
+            )
+        )
+    }
+    else
+    {
+        out
     }
 }
 
@@ -4468,7 +4607,7 @@ fn complete(c: Cursor, s: State, browser: Bool) -> Progress
     {
         ""
     };
-    let localData = if external
+    let localShapes = if external
     {
         ""
     }
@@ -4476,6 +4615,7 @@ fn complete(c: Cursor, s: State, browser: Bool) -> Progress
     {
         data
     };
+    let localData = arrowData(Scope_functions(State_scope(s)), 0, localShapes);
     if State_moduleName(s) == ""
     {
         runner(c, s, browser, bindings, localData, adapter)

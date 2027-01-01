@@ -479,6 +479,18 @@ fn native(s: Text) -> Text
 
 fn nativeSimple(s: Text) -> Text
 {
+    if prefix(s, "@LawFn")
+    {
+        text_slice(s, 1, text_len(s))
+    }
+    else
+    {
+        nativeValue(s)
+    }
+}
+
+fn nativeValue(s: Text) -> Text
+{
     if spec_integral(s) || s == "@count" || s == "integer" || s == "Unit"
     {
         "Int"
