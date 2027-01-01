@@ -37,12 +37,14 @@ state_fixture exportState "fn main()->State{$constructor s}"
 state_fixture ownedState "type Owned=linear State
     fn take(s:Owned)->Int{State_capacity(consume(s))}
     fn main()->Int{$constructor take(linear(s))}"
-state_fixture sealedState "type Token=linear State
+state_fixture movedFrame "type Token=linear State
     type Owner=once fn(Access)->State
     fn unlock(t:Token,k:Access)->State{consume(t)}
     fn seal(s:State)->Owner{bind(unlock,linear(s))}
+    fn relay(o:Owner)->Owner{o}
     fn main()->Int{$constructor
-        let owner=seal(s);
+        let first=seal(s);
+        let owner=relay(first);
         let recovered=invoke(owner,Resume());
         State_capacity(recovered)
     }"
@@ -54,7 +56,7 @@ state_probes() {
     "$compiler" run --target "$target" --entry StateTrace.main \
         "${state_api[@]}" "$base/state.rs.wvl" >"$work/out"
     diff -u "$work/manual" "$work/out"
-    for id in inputState outputState exportState ownedState sealedState tooWide; do
+    for id in inputState outputState exportState ownedState movedFrame tooWide; do
         local files=("${dispatch_api[@]}" "$work/$id.rs.wvl")
         if [[ "$target" == js && "$id" != exportState ]]; then
             test "$("$compiler" run --target js --entry Boundary.main \

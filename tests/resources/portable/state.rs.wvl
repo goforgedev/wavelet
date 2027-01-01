@@ -20,6 +20,8 @@ import Messages (
 )
 import PoolScope (
     State,
+    Owner,
+    seal,
     Key,
     Queue,
     Report,
@@ -50,7 +52,9 @@ fn main() -> Int needs { State }
     let q = Queue(-1, 0, 0, pending, claims);
     let none = blank();
     let ready = Report("ready", 0, false, none);
-    let start = State(key, 1, 0, zero, q, ready);
+    let initial = State(key, 1, 0, zero, q, ready);
+    let owner = seal(initial);
+    let start = invoke(owner, Resume());
     let slot = 0;
     let previous = State_stamps(start);
     let n = if Stamps_has(previous, slot)
@@ -139,7 +143,10 @@ fn main() -> Int needs { State }
         false,
         newer
     );
-    let active = with_State_last(opened, latest);
+    let grantedState = with_State_last(opened, latest);
+    let assigned = seal(grantedState);
+    let moved = assigned;
+    let active = invoke(moved, Resume());
     let second = Report_ticket(State_last(active));
     let currentMap = State_stamps(active);
     let latestStamp = Stamps_get(currentMap, slot);
@@ -187,11 +194,13 @@ fn main() -> Int needs { State }
     let original = State_stamps(start);
     let size = Stamps_len(original);
     let wait = Queue_pending(State_queue(active));
-    if code == granted() && release == returned() && twice == returnedAlready()
-        && refusal(twice) == "returnedAlready" && gain == granted()
-        && staleCode == stale() && refusal(staleCode) == "stale"
-        && probe == live() && Queue_limit(State_queue(active)) < 0
-        && Requests_len(wait) == 0 && before == 1 && size == 0
+    if State_capacity(start) == 1 && State_capacity(active) == 1
+        && code == granted() && release == returned()
+        && twice == returnedAlready() && refusal(twice) == "returnedAlready"
+        && gain == granted() && staleCode == stale()
+        && refusal(staleCode) == "stale" && probe == live()
+        && Queue_limit(State_queue(active)) < 0 && Requests_len(wait) == 0
+        && before == 1 && size == 0
         && Report_status(State_last(free)) == "returned"
         && Report_held(State_last(free)) == 0
         && Report_held(State_last(active)) == 1

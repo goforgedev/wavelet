@@ -47,7 +47,8 @@ export
     Maker,
     Makers,
     producer,
-    registerReceipt
+    registerReceipt,
+    lexicalSeal
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -135,16 +136,21 @@ fn receiptKey(a: Ty, p: Ty) -> Text
     text_concat(":", text_concat(Ty_name(a), text_concat(":", Ty_name(p))))
 }
 
-fn registerReceipt(r: Records, n: Node, path: Text, sig: Ty) -> Records
+fn receiptDefinition(r: Records, n: Node, sig: Ty) -> Bool
 {
-    let args = Ty_args(sig);
-    if Args_len(args) == 2 && arity(n) == 4 && !Ty_once(sig)
-        && Names_len(Ty_needs(sig)) == 0 && Makers_has(Records_makers(r), path)
+    Args_len(Ty_args(sig)) == 2 && arity(n) == 4 && !Ty_once(sig)
+        && Names_len(Ty_needs(sig)) == 0
         && Node_tag(operand_at(n, 0)) == "field"
         && Node_tag(operand_at(n, 1)) == "field"
         && Node_tag(operand_at(n, 3)) == "body"
+        && identityBody(r, n, sig, operand_at(operand_at(n, 3), 0))
+}
+
+fn registerReceipt(r: Records, n: Node, path: Text, sig: Ty) -> Records
+{
+    if Makers_has(Records_makers(r), path) && receiptDefinition(r, n, sig)
     {
-        receiptBody(r, n, path, sig, operand_at(operand_at(n, 3), 0))
+        receiptBody(r, path, sig)
     }
     else
     {
@@ -182,30 +188,82 @@ fn unchangedPayload(first: Node, t: Ty, body: Node) -> Bool
     }
 }
 
-fn receiptBody(r: Records, n: Node, path: Text, sig: Ty, body: Node) -> Records
+fn identityBody(r: Records, n: Node, sig: Ty, body: Node) -> Bool
+{
+    let arg = Args_get(Ty_args(sig), 0);
+    let p = erased(arg);
+    let key = Args_get(Ty_args(sig), 1);
+    unchangedPayload(operand_at(n, 0), arg, body) && Ty_kind(p) == "name"
+        && Ty_kind(key) == "name" && Ty_kind(result_type(sig)) == "name"
+        && Ty_name(result_type(sig)) == Ty_name(p)
+        && Layouts_has(Records_products(r), Ty_name(p))
+        && NameSet_has(Records_seals(r), text_concat(":", Ty_name(key)))
+}
+
+fn receiptBody(r: Records, path: Text, sig: Ty) -> Records
 {
     let arg = Args_get(Ty_args(sig), 0);
     let p = erased(arg);
     let key = Args_get(Ty_args(sig), 1);
     let single = Ty_kind(arg) == "linear";
-    if unchangedPayload(operand_at(n, 0), arg, body) && Ty_kind(p) == "name"
-        && Ty_kind(key) == "name" && Ty_kind(result_type(sig)) == "name"
-        && Ty_name(result_type(sig)) == Ty_name(p)
-        && Layouts_has(Records_products(r), Ty_name(p))
-        && NameSet_has(Records_seals(r), text_concat(":", Ty_name(key)))
-    {
-        with_Records_seals(
-            r,
-            NameSet_insert(
-                NameSet_insert(Records_seals(r), sealKey(single, path)),
-                sealKey(single, receiptKey(key, p))
-            )
+    with_Records_seals(
+        r,
+        NameSet_insert(
+            NameSet_insert(Records_seals(r), sealKey(single, path)),
+            sealKey(single, receiptKey(key, p))
         )
+    )
+}
+
+// Only these two pure, one-use identity recipes may mention local
+// snapshots. The recipes inline in the caller's frame. No operation
+// from the producer can allocate, inspect, or update any collection.
+fn lexicalSeal(r: Records, n: Node, sig: Ty, links: NamesByOp) -> Bool
+{
+    if Args_len(Ty_args(sig)) == 2
+    {
+        Ty_kind(Args_get(Ty_args(sig), 0)) == "linear"
+            && receiptDefinition(r, n, sig)
     }
     else
     {
-        r
+        Args_len(Ty_args(sig)) == 1 && arity(n) == 3 && !Ty_once(sig)
+            && Names_len(Ty_needs(sig)) == 0 && receiptType(r, result_type(sig))
+            && Ty_once(result_type(sig))
+            && Ty_kind(Args_get(Ty_args(sig), 0)) == "name"
+            && Node_tag(operand_at(n, 0)) == "field"
+            && Node_tag(operand_at(n, 2)) == "body"
+            && identitySeal(
+            r,
+            links,
+            operand_at(n, 0),
+            operand_at(operand_at(n, 2), 0)
+        )
     }
+}
+
+fn identitySeal(r: Records, links: NamesByOp, arg: Node, body: Node) -> Bool
+{
+    explicitTask(body, "bind")
+        && knownUnlock(
+        r,
+        links,
+        Node_value(arg),
+        Node_value(operand_at(body, 0))
+    ) && linearCapture(arg, operand_at(body, 1))
+}
+
+fn knownUnlock(r: Records, links: NamesByOp, arg: Text, k: Text) -> Bool
+{
+    arg != k && NamesByOp_has(links, k)
+        && NameSet_has(Records_seals(r), sealKey(true, NamesByOp_get(links, k)))
+}
+
+fn linearCapture(arg: Node, call: Node) -> Bool
+{
+    Node_tag(call) == "call" && Node_value(call) == "linear" && arity(call) == 1
+        && Node_tag(operand_at(call, 0)) == "var"
+        && Node_value(operand_at(call, 0)) == Node_value(arg)
 }
 
 fn receiptType(r: Records, t: Ty) -> Bool
@@ -1138,6 +1196,18 @@ fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
     }
 }
 
+fn localLane(fields: Names, i: Int) -> Text
+{
+    if Names_get(fields, i) == "@snapshot"
+    {
+        "Int"
+    }
+    else
+    {
+        Names_get(fields, i)
+    }
+}
+
 fn nextLane(n: Node, p: Projection, fields: Names, i: Int, s: State) -> State
 {
     let name = lane(Projection_name(p), Projection_offset(p) + i);
@@ -1146,16 +1216,7 @@ fn nextLane(n: Node, p: Projection, fields: Names, i: Int, s: State) -> State
         name,
         Regs_empty(),
         Tests_empty(),
-        named(
-            if Names_get(fields, i) == "@snapshot"
-            {
-                "Int"
-            }
-            else
-            {
-                Names_get(fields, i)
-            }
-        ),
+        named(localLane(fields, i)),
         size(s),
         Node_line(n),
         Node_column(n)
@@ -3561,7 +3622,7 @@ fn resultFields(code: Ops, regs: Regs, fields: Names, i: Int) -> Bool
 {
     i == Names_len(fields)
         || (
-        Ty_name(Op_ty(Ops_get(code, Regs_get(regs, i)))) == Names_get(fields, i)
+        Ty_name(Op_ty(Ops_get(code, Regs_get(regs, i)))) == localLane(fields, i)
             && resultFields(code, regs, fields, i + 1)
     )
 }

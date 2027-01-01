@@ -371,9 +371,36 @@ The state layout occupies 18 scalar fields. The extra two fields are
 available only to local records that contain snapshots. The ordinary
 record ceiling remains 16. The [boundary checks](../../tests/resources/portable/state.sh)
 reject a helper with a state parameter, a state result, a linear state
-or a one-use closure over it on the scalar targets. A 19-field local
+or a helper relaying its one-use owner on the scalar targets. A 19-field local
 record is also rejected. The JS runtime can execute these five programs.
 No target accepts the full state as an executable entry result.
+
+## Moving an owner in one frame
+
+The manual trace also extracts the actual `Owner`, `Token`, `unlock` and
+`seal` from the pool. It seals the initial state, consumes the owner,
+then seals the second generation, moves its owner into another local and
+consumes that binding. It reads the nested live identity, report, lease,
+stamp map and pending requests after opening.
+
+The compiler recognizes the checked structure. A pure two-argument function
+must take a linear product and a nominal singleton access token and return
+exactly the consumed product. Its companion takes the unwrapped product and
+must bind that validated function directly to its linear argument. Both
+bodies expand at a strict binding in the same frame. This does not create
+a callable function interface for transporting map or vector references.
+
+The [controls](../../tests/resources/portable/owner.sh) rename the module,
+functions, access token, constructor and both ownership types. The result
+must stay 102. Changing capacity either while capturing or opening the
+state makes the JS trace return zero and fails scalar compilation. All
+targets reject a wrong access type, consumption through the previous alias,
+a second use, a dropped owner and divergent branch consumption.
+
+The boundary is the public one-use `Owner`. The raw `State` record remains
+private to the pool and its implementation can retain immutable snapshots.
+The harness temporarily exports it only inside its disposable test module.
+It makes no claim that raw state snapshots are linear.
 
 ## Retaining an independent mutable sibling
 

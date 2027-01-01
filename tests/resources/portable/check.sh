@@ -250,13 +250,15 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
    echo 'module PoolScope'
    echo 'import PoolProtocol (sameIdentity)'
-   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask, Claim, Claims, Stamps, Report, Dispatch, Requests, Queue, State'
+   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask, Claim, Claims, Stamps, Report, Dispatch, Requests, Queue, State, Token, Owner, unlock, seal'
    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
        /^enum Access$/,/^}$/p; /^type Lease =/p; /^fn reveal(/,/^}$/p;
        /^fn issue(/,/^}$/p; /^fn generation(/,/^}$/p;
        /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p;
        /^type Task =/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p;
+       /^type Token = /p; /^type Owner = /p;
+       /^fn unlock(/,/^}$/p; /^fn seal(/,/^}$/p;
        /^struct State$/,/^}$/p; /^struct Queue$/,/^}$/p; /^struct Report$/,/^}$/p; /^struct Dispatch$/,/^}$/p;
        /^type Requests = /p; /^struct Claim$/,/^}$/p; /^type Claims = Map</,+1p;
        /^type Stamps = Map</,+1p' "$pool"
@@ -403,12 +405,14 @@ source "$base/status.sh"
 source "$base/dispatch.sh"
 source "$base/localqueue.sh"
 source "$base/state.sh"
+source "$base/owner.sh"
 for target do
     request_probes
     status_probes
     dispatch_probes
     queue_probes
     state_probes
+    owner_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42
