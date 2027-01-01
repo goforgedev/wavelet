@@ -147,11 +147,16 @@ def local(crash=False):
                     assert p.returncode == (0 if ok else 1), p.stderr
                     return p.stdout if ok else p.stderr
 
-                assert shop('billing') == b'again'
-                assert shop('order', 'order-172') == b''
+                assert shop('billing') == b'again\n'
+                assert shop('order', 'order-172') == b'Published order-172\n'
                 assert call('subscriptions/stock') == b'order-172'
-                assert shop('billing') == b'order-172'
-                assert shop('billing', ok=False) == b'no pending orders\n'
+                assert shop('billing') == b'order-172\n'
+                assert shop('orders', '172') == b'Published 172\n'
+                assert b'no order history' in shop('orders')
+                assert b'nonempty' in shop('orders', '', ok=False)
+                for consumer in ('billing', 'stock'):
+                    assert shop(consumer) == b'172\n'
+                    assert shop(consumer, ok=False) == b'no pending orders\n'
                 assert call('health', method='GET') == b'ready'
                 print('Independent Go processes and Python shared one running stack')
             proc.terminate()

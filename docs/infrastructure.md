@@ -49,10 +49,12 @@ bin=$(mktemp -d)
 go build -o "$bin/shop" go/shop.go
 "$bin/shop" order order-172
 "$bin/shop" billing
-echo
 "$bin/shop" stock
-echo
 ```
+
+The publisher prints `Published order-172` after the broker accepts the
+message. `orders ID` also publishes. `orders` alone explains the topic
+without consuming any messages. The broker keeps no order history.
 
 Each consumer prints `order-172` once on an initially empty stack. Starting
 the consumer again reports an empty queue. You can stop and replace the
