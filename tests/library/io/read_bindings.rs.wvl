@@ -1,0 +1,41 @@
+module Bindings
+
+import ReadBlock (
+    Block,
+    minimum,
+    exact,
+    bounded
+)
+
+export
+    bind_status,
+    bind_taken,
+    bind_complete,
+    bind_within
+
+fn bind_status(s: Text, n: Int, need: Int) -> Text
+{
+    Block_error(minimum(utf8(s), n, need))
+}
+
+fn bind_taken(s: Text, n: Int, need: Int) -> Int
+{
+    byte_len(Block_data(minimum(utf8(s), n, need)))
+}
+
+fn bind_complete(s: Text) -> Bool
+{
+    let n = byte_len(utf8(s));
+    let data = exact(utf8(text_concat(s, "x")), n);
+    Block_error(data) == "" && decode_utf8(Block_data(data)) == s
+}
+
+fn bind_within(s: Text) -> Bool
+{
+    let n = byte_len(utf8(s));
+    let ok = bounded(utf8(s), n);
+    let bad = bounded(utf8(text_concat(s, "x")), n);
+    Block_error(ok) == "" && decode_utf8(Block_data(ok)) == s
+        && Block_error(bad) == "input too long"
+        && byte_len(Block_data(bad)) == 0
+}

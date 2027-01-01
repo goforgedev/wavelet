@@ -12,7 +12,7 @@ sourceFile=tests/library/generate/packages.rs.wvl
 "$wvl" format --check "$sourceFile"
 "$wvl" build --target js --entry StandardPackages.main \
     stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl stdlib/encoding/csv.rs.wvl \
-    stdlib/io/{bufio,lines}.rs.wvl "$sourceFile" \
+    stdlib/io/{bufio,lines,read,grant_read}.rs.wvl "$sourceFile" \
     -o "$work/packages.cjs"
 go list std >"$work/raw"
 cp docs/beta13/go-references.tsv "$work/references"
@@ -78,6 +78,7 @@ if [[ ${2:-} == --check ]]; then
         grep -Fq "$2" error || { cat error >&2; exit 1; }
         test ! -e output && test ! -e rejected
     }
+    check_rejection "$(printf '%065537d' 0)" "go-references.tsv input too long"
     line=$(( $(wc -l <valid) + 1 ))
     check_rejection 'nonexistent/wavelet\tMissing\tMissing' "tsv:$line:1 unknown public package"
     check_rejection 'strings\tμ🐢\t' "tsv:$line:16 missing scope"

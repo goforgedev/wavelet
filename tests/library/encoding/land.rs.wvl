@@ -1,6 +1,12 @@
 module LandShape
 grants
 
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readBounded
+)
 import Archive (
     Index,
     Entries,
@@ -59,8 +65,20 @@ fn inspect(files: Entries, i: Int) -> Text
 fn main() -> Text needs { Streams, State }
 {
     let file = reader("land");
-    let bytes = read_all_bytes(file);
+    let block = readBounded(file, 100000);
     let closed = close_reader(file);
+    if Block_error(block) == ""
+    {
+        readArchive(Block_data(block))
+    }
+    else
+    {
+        Block_error(block)
+    }
+}
+
+fn readArchive(bytes: Bytes) -> Text needs { State }
+{
     let result = unpack(view(bytes), 8, 120000);
     if Index_error(result) == "" && Entries_len(Index_members(result)) == 7
     {

@@ -1,0 +1,43 @@
+unit library.read
+
+status of type Text -> Int32 -> Int32 -> Text
+taken of type Text -> Int32 -> Int32 -> Int32
+complete of type Text -> Bool
+within of type Text -> Bool
+
+law "|A short destination prevents all transfer| is
+  definition:
+    status "abc" 1 2 = "short buffer" and taken "abc" 1 2 = 0
+  end definition
+end law
+
+law "|An empty request succeeds without taking available data| is
+  definition:
+    status "" 0 0 = "" and taken "abc" 3 0 = 0
+  end definition
+end law
+
+law "|A partial read preserves the prefix on unexpected EOF| is
+  definition:
+    status "" 3 3 = "EOF" and status "ab" 3 3 = "unexpected EOF" and taken "ab"
+      3 3 = 2 and taken "abcd" 3 1 = 3
+  end definition
+end law
+
+law "|An exact read returns the requested byte count| is
+  definition:
+    for all (s of type Text) =>
+      complete s
+    end for all
+  end definition
+end law
+
+law "|Bounded documents never return a truncated success| is
+  definition:
+    for all (s of type Text) =>
+      within s
+    end for all
+  end definition
+end law
+
+end unit

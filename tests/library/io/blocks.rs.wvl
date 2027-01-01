@@ -1,0 +1,38 @@
+module ProbeBlocks
+grants
+
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readAtLeast,
+    readFull,
+    readBounded
+)
+
+export
+    main
+
+fn emit(w: Writer, part: Block) -> Int needs { Streams }
+{
+    let data = Block_data(part);
+    let status = write_all(w, utf8(text_concat(Block_error(part), "\n")));
+    let count = write_all(w, pack_uint(to_uint(byte_len(data)), 4, true));
+    status + count + write_all(w, data)
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let a = emit(w, readAtLeast(r, 1, 2));
+    let b = emit(w, readFull(r, 0));
+    let c = emit(w, readAtLeast(r, 7, 0));
+    let d = emit(w, readAtLeast(r, 7, 3));
+    let e = emit(w, readFull(r, 4));
+    let f = emit(w, readBounded(r, 7));
+    let g = emit(w, readFull(r, 2));
+    let closed = close_reader(r);
+    let done = close_writer(w);
+    ""
+}

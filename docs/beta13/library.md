@@ -2,7 +2,7 @@
 
 The [sdk work item](../roadmap/frontier.json) tracks library coverage.
 These operations are written in Wavelet. The in-memory modules use no
-foreign modules, network access or files. The streaming adapter requires
+foreign modules, network access or files. The stream adapters require
 an explicit Reader grant. Host transport and
 package distribution still require separate qualification.
 
@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link fourteen public package paths to
-23 of the 25 pure or in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link fifteen public package paths to
+24 of the 26 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -91,6 +91,7 @@ in this suite only.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
@@ -116,6 +117,40 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Exact and bounded input
+
+Use `GrantRead.readFull(reader, size)` to request exactly `size` bytes.
+For a variable amount, `readAtLeast(reader, capacity, need)` stops
+after the first transfer reaching the minimum. It can consume more
+than the minimum, up to the capacity. The return type is
+`ReadBlock.Block`. Check `Block_error` and read the bytes in `Block_data`.
+
+| Condition | Error | Data |
+| --- | --- | --- |
+| Enough bytes | Empty string | Received prefix |
+| Zero requested | Empty string | Empty, no read |
+| Minimum exceeds capacity | short buffer | Empty, no read |
+| EOF before the first byte | EOF | Empty |
+| EOF below the minimum | unexpected EOF | Received prefix |
+| Whole document exceeds limit | input too long | Empty |
+
+The first two operations cap the destination size at 1,048,576 bytes.
+For a complete document use `readBounded(reader, limit)` with a limit
+between 0 and 1,048,575. It may consume one extra byte to distinguish
+a complete document from a truncated prefix. The source is a synchronous
+[granted JS reader](../resources.md#programs-and-grants). The caller
+owns its lifetime and needs `Streams` and `State`. Runtime permission or
+stream failures still stop execution. The in-memory `minimum`, `exact`
+and `bounded` forms take Bytes as the first argument.
+
+The [transfer probe](../../tests/library/io/blocks.rs.wvl) compares
+a sequence of seven reads on a single cursor against Go. Twelve
+inputs with transfers limited to 1, 4 or 4,096 bytes give 36 runs
+outside the table totals. The [Go test](../../tests/library/io/granted.go)
+checks returned data, error strings, subsequent bytes, read calls and
+closure of both grants. The ledger caps its reference table at 65,536
+bytes and the Natural Earth probe caps its input ZIP at 100,000 bytes.
 
 ### Buffered line input
 
@@ -546,7 +581,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 25 modules have 137 laws and 434,562 direct comparisons altogether.
+The 26 modules have 142 laws and 446,802 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -597,7 +632,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 25 | 137 |
+| JS | 26 | 142 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -619,6 +654,7 @@ Target counts include IntRange and three word modules on every target.
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| ReadBlock | [5 laws](../../tests/library/io/read.lawspec) | Report a short buffer when the minimum fits exactly | [12,240](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [5 laws](../../tests/library/encoding/byte_view.lawspec) | Swap the byte order on big-endian 32-bit reads | [10,166](../../tests/library/oracle/byte_view.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |

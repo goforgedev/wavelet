@@ -1,0 +1,87 @@
+module ReadBlock
+
+export
+    Block,
+    minimum,
+    exact,
+    bounded
+
+struct Block
+{
+    data: Bytes,
+    error: Text
+}
+
+// A bytes source can satisfy the full request in one transfer. The
+// granted adapter supplies the accumulated prefix of one or more reads.
+fn minimum(src: Bytes, capacity: Int, need: Int) -> Block
+    requires
+    {
+        capacity >= 0 && need >= 0
+    }
+{
+    let n = byte_len(src);
+    if need > capacity
+    {
+        Block(b"", "short buffer")
+    }
+    else
+    {
+        if need == 0
+        {
+            Block(b"", "")
+        }
+        else
+        {
+            if n < need
+            {
+                if n == 0
+                {
+                    Block(src, "EOF")
+                }
+                else
+                {
+                    Block(src, "unexpected EOF")
+                }
+            }
+            else
+            {
+                if n > capacity
+                {
+                    Block(byte_slice(src, 0, capacity), "")
+                }
+                else
+                {
+                    Block(src, "")
+                }
+            }
+        }
+    }
+}
+
+fn exact(src: Bytes, size: Int) -> Block
+    requires
+    {
+        size >= 0
+    }
+{
+    minimum(src, size, size)
+}
+
+// The enclosing document is indivisible. Never return a valid-looking
+// prefix after discovering an additional byte past the caller's limit.
+fn bounded(src: Bytes, limit: Int) -> Block
+    requires
+    {
+        limit >= 0
+    }
+{
+    if byte_len(src) > limit
+    {
+        Block(b"", "input too long")
+    }
+    else
+    {
+        Block(src, "")
+    }
+}

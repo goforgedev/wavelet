@@ -1,0 +1,97 @@
+module GrantRead
+grants
+
+import ReadBlock (
+    Block,
+    minimum,
+    bounded
+)
+
+export
+    readAtLeast,
+    readFull,
+    readBounded
+
+// An empty transfer signals EOF. Carry a negative count to stop both
+// branches, leaving the partial bytes available to the caller.
+fn transfer(r: Reader, out: Buffer, n: Int, capacity: Int) -> Int needs {
+    Streams, State }
+{
+    let bytes = read_some(r, capacity - n);
+    let appended = buffer_append(out, bytes);
+    if byte_len(bytes) == 0
+    {
+        -1
+    }
+    else
+    {
+        n + byte_len(bytes)
+    }
+}
+
+// The worst case is a one-byte transfer on each call. Split the budget
+// to bound stack use even if the reader never fills a single request.
+fn gather(r: Reader, out: Buffer, n: Int, capacity: Int, need: Int, budget: Int)
+    -> Int needs { Streams, State }
+{
+    if n < 0 || n >= need
+    {
+        n
+    }
+    else
+    {
+        if budget == 1
+        {
+            transfer(r, out, n, capacity)
+        }
+        else
+        {
+            gather(
+                r,
+                out,
+                gather(r, out, n, capacity, need, budget / 2),
+                capacity,
+                need,
+                budget - budget / 2
+            )
+        }
+    }
+}
+
+fn readAtLeast(r: Reader, capacity: Int, need: Int) -> Block needs { Streams,
+    State }
+    requires
+    {
+        capacity >= 0 && capacity <= 1048576 && need >= 0
+    }
+{
+    let out = buffer_new();
+    let n = if need > capacity
+    {
+        0
+    }
+    else
+    {
+        gather(r, out, 0, capacity, need, need)
+    };
+    minimum(buffer_freeze(out), capacity, need)
+}
+
+fn readFull(r: Reader, size: Int) -> Block needs { Streams, State }
+    requires
+    {
+        size >= 0 && size <= 1048576
+    }
+{
+    readAtLeast(r, size, size)
+}
+
+fn readBounded(r: Reader, limit: Int) -> Block needs { Streams, State }
+    requires
+    {
+        limit >= 0 && limit < 1048576
+    }
+{
+    let checked = readFull(r, limit + 1);
+    bounded(Block_data(checked), limit)
+}

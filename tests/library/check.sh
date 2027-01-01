@@ -81,7 +81,7 @@ verify() {
     fi
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == Bufio || "$module" == RangeCursor ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == Bufio || "$module" == ReadBlock || "$module" == RangeCursor ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -207,17 +207,30 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify io read ReadBlock 's/if need > capacity/if need >= capacity/' \
+    'An empty request succeeds without taking available data'
 verify io bufio Bufio 's/n - 1) == 13/n - 1) == 14/' \
     'A newline consumes the optional carriage return'
 "$wvl" format --check stdlib/io/lines.rs.wvl "$d/io/granted.rs.wvl"
 scan=("$wvl" build --target js --entry ScanFile.main stdlib/io/{bufio,lines}.rs.wvl)
 "${scan[@]}" "$d/io/granted.rs.wvl" -o "$work/scan.cjs"
-go run "$d/io/granted.go" "$work/scan.cjs"
+"$wvl" format --check stdlib/io/grant_read.rs.wvl "$d/io/blocks.rs.wvl"
+blocks=("$wvl" build --target js --entry ProbeBlocks.main stdlib/io/{read,grant_read}.rs.wvl)
+"${blocks[@]}" "$d/io/blocks.rs.wvl" -o "$work/blocks.cjs"
+go run "$d/io/granted.go" "$work/scan.cjs" "$work/blocks.cjs"
 for action in close revoke; do
     sed "s/let progress = lines/let retired = ${action}_reader(r); let progress = lines/" \
         "$d/io/granted.rs.wvl" >"$work/early.rs.wvl"
     if "${scan[@]}" "$work/early.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
         echo "Scanner accepted a reader after $action" >&2
+        exit 1
+    fi
+    grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+    test ! -e "$work/bad.cjs"
+    sed "s/let a = emit/let retired = ${action}_reader(r); let a = emit/" \
+        "$d/io/blocks.rs.wvl" >"$work/early.rs.wvl"
+    if "${blocks[@]}" "$work/early.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
+        echo "Block read accepted a reader after $action" >&2
         exit 1
     fi
     grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
@@ -230,7 +243,8 @@ verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, 
 "$wvl" format --check "$d/encoding/land.rs.wvl"
 if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
     "$wvl" build --target js --entry LandShape.main stdlib/text/strconv.rs.wvl \
-        stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl "$d/encoding/land.rs.wvl" \
+        stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl \
+        stdlib/io/{read,grant_read}.rs.wvl "$d/encoding/land.rs.wvl" \
         -o "$work/land.cjs"
     cp "$WVL_LIBRARY_LAND" "$work/land.zip"
     (
@@ -242,6 +256,8 @@ SUM
         counts=$(node --stack-size=4000 land.cjs --grants grants.json)
         echo "Natural Earth records, parts, vertices = $counts"
         [[ $counts == '127 128 5143' ]]
+        head -c 100001 /dev/zero >land.zip
+        [[ $(node land.cjs --grants grants.json) == 'input too long' ]]
     )
 fi
 verify encoding varint BinaryVarint 's/i == 9 && b > 1/i == 9 \&\& b > 0/' \

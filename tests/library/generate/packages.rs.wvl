@@ -12,6 +12,12 @@ import GrantLines (
     hasLine,
     token
 )
+import GrantRead (
+    readBounded
+)
+import ReadBlock (
+    Block
+)
 import TextOrder (
     Index,
     sorted,
@@ -221,11 +227,24 @@ fn save(content: Text) -> Text needs { Streams }
     }
 }
 
-fn finish(paths: Pieces) -> Text needs { Streams }
+fn finish(paths: Pieces) -> Text needs { Streams, State }
 {
     let registry = reader("references");
-    let rows = openCsv(decode_utf8(read_all_bytes(registry)), 9, 3);
+    let document = readBounded(registry, 65536);
     let closed = close_reader(registry);
+    if Block_error(document) != ""
+    {
+        text_concat("go-references.tsv ", Block_error(document))
+    }
+    else
+    {
+        processRegistry(paths, decode_utf8(Block_data(document)))
+    }
+}
+
+fn processRegistry(paths: Pieces, text: Text) -> Text needs { Streams }
+{
+    let rows = openCsv(text, 9, 3);
     let namesOnly = compact(sorted(paths));
     publish(namesOnly, validate(namesOnly, rows))
 }
