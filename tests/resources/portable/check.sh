@@ -397,7 +397,9 @@ task_reject() {
     grep -Fq "$expected" "$work/log" || { cat "$work/log"; exit 1; }
     test ! -e "$work/bad"
 }
+source "$base/requests.sh"
 for target do
+    request_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

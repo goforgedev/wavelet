@@ -779,6 +779,37 @@ fn integerFields(fields: Names, i: Int) -> Bool
     }
 }
 
+// Reserve the colon-prefixed table entries for integer vectors.
+// A user helper named Foo_push cannot establish a collection shape.
+fn vectorRecord(src: Source, w: World, n: Node, r: Records) -> Records
+{
+    let prefix = cat(Node_value(n), "_");
+    let path = join(unit_name(src), ".", Node_value(n));
+    let key = cat(prefix, "push");
+    let globals = World_globals(w);
+    if Globals_has(globals, key)
+        && integerVector(Globals_get(globals, key), path)
+    {
+        with_Records_maps(
+            r,
+            NamesByOp_put(Records_maps(r), path, cat(":", prefix))
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn integerVector(sig: Ty, path: Text) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 2 && Ty_name(result_type(sig)) == path
+        && Ty_name(Args_get(args, 0)) == path
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Ty_name(Args_get(args, 1)) == "Int"
+}
+
 fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
 {
     if input_name(n) == "Map"
@@ -787,7 +818,14 @@ fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
     }
     else
     {
-        scalarShape(src, w, n, r)
+        if input_name(n) == "Vec"
+        {
+            vectorRecord(src, w, n, r)
+        }
+        else
+        {
+            scalarShape(src, w, n, r)
+        }
     }
 }
 

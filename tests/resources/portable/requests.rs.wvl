@@ -1,0 +1,232 @@
+module RequestTrace
+
+import PoolProtocol (
+    handoffDecision,
+    nextStamp,
+    nextHeld,
+    returned,
+    keepWaiting,
+    freshRequest,
+    admissionDecision,
+    granted,
+    enqueue,
+    queueFull
+)
+import PoolScope (
+    Requests
+)
+
+export
+    compare,
+    main,
+    branch,
+    update,
+    emptyRead,
+    pastEnd,
+    negative,
+    tooFar,
+    skipped
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let seen = print(n);
+    n
+}
+
+fn next(n: Int) -> Int
+{
+    n + 1
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+// Two iterations of the queue's withdrawal rule, using the original
+// admission and cancellation policy and immutable request snapshots.
+fn main() -> Int needs { Console }
+{
+    let empty = Requests_empty();
+    let first = Requests_push(empty, trace(20));
+    let pending = Requests_push(first, trace(22));
+    let zero = Requests_len(empty);
+    let one = Requests_len(first);
+    let two = Requests_len(pending);
+    let withdrawn = 20;
+    let a = Requests_get(pending, trace(0));
+    let b = Requests_get(pending, trace(next(0)));
+    let kept = if !keepWaiting(a, withdrawn)
+    {
+        empty
+    }
+    else
+    {
+        Requests_push(empty, trace(a))
+    };
+    let remaining = if !keepWaiting(b, withdrawn)
+    {
+        kept
+    }
+    else
+    {
+        Requests_push(kept, trace(b))
+    };
+    let count = Requests_len(remaining);
+    let id = Requests_get(remaining, 0);
+    if zero == 0 && one == 1 && two == 2 && count == 1 && id == b
+        && freshRequest(a, id) && !freshRequest(id, id)
+        && admissionDecision(1, zero, 2) == granted()
+        && admissionDecision(1, one, 2) == enqueue()
+        && admissionDecision(0, two, 2) == queueFull()
+    {
+        id + a
+    }
+    else
+    {
+        0
+    }
+}
+
+fn branch() -> Int needs { Console }
+{
+    let root = Requests_empty();
+    let event = Requests_push(root, 20);
+    let nextList = if trace(1) == 1
+    {
+        Requests_push(event, trace(22))
+    }
+    else
+    {
+        root
+    };
+    let chosen = if trace(2) == 2
+    {
+        nextList
+    }
+    else
+    {
+        event
+    };
+    let saved = chosen;
+    let size = Requests_len(saved);
+    let first = Requests_get(saved, 0);
+    let last = Requests_get(saved, 1);
+    if size == 2
+    {
+        first + last
+    }
+    else
+    {
+        0
+    }
+}
+
+fn update() -> Int
+{
+    let root = Requests_empty();
+    let first = Requests_push(root, 20);
+    let changed = Requests_set(first, next(-1), 22);
+    let a = Requests_get(first, 0);
+    let b = Requests_get(changed, 0);
+    let count = Requests_len(changed);
+    if count == 1
+    {
+        a + b
+    }
+    else
+    {
+        0
+    }
+}
+
+fn emptyRead() -> Int
+{
+    let xs = Requests_empty();
+    Requests_get(xs, 0)
+}
+
+fn pastEnd() -> Int
+{
+    let xs = Requests_empty();
+    let ys = Requests_push(xs, 42);
+    Requests_get(ys, next(0))
+}
+
+fn negative() -> Int
+{
+    let xs = Requests_empty();
+    let ys = Requests_push(xs, 42);
+    Requests_get(ys, -1)
+}
+
+fn tooFar() -> Int needs { Console }
+{
+    let xs = Requests_empty();
+    let bad = Requests_set(xs, trace(2), trace(55));
+    let unused = trace(66);
+    Requests_len(bad)
+}
+
+fn skipped() -> Int
+{
+    let xs = Requests_empty();
+    let kept = if next(0) == 1
+    {
+        xs
+    }
+    else
+    {
+        Requests_push(xs, divide(0))
+    };
+    let other = if next(0) == 2
+    {
+        Requests_push(xs, divide(0))
+    }
+    else
+    {
+        kept
+    };
+    let size = Requests_len(other);
+    42 - size
+}
+
+// Compare three complete handoff observations against QueueReference.
+// Two bounded copies use the same keepWaiting test as pool.copyNext.
+fn history(withdrawn: Int) -> Int
+{
+    let empty = Requests_empty();
+    let one = Requests_push(empty, 20);
+    let both = Requests_push(one, 22);
+    let a = Requests_get(both, 0);
+    let b = Requests_get(both, 1);
+    let partial = if !keepWaiting(a, withdrawn)
+    {
+        empty
+    }
+    else
+    {
+        Requests_push(empty, a)
+    };
+    let kept = if !keepWaiting(b, withdrawn)
+    {
+        partial
+    }
+    else
+    {
+        Requests_push(partial, b)
+    };
+    let id = Requests_get(kept, 0);
+    let first = nextStamp(0, granted());
+    let offered = handoffDecision(first, false, false, Requests_len(kept));
+    let generation = nextStamp(nextStamp(first, returned()), offered);
+    let held = nextHeld(nextHeld(1, returned()), offered);
+    id * 1000 + generation * 100 + (Requests_len(kept) - 1) * 10 + held
+}
+
+fn compare() -> Int needs { Console }
+{
+    let first = print(history(20));
+    let second = print(history(22));
+    history(30)
+}

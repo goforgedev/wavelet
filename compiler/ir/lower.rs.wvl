@@ -1138,7 +1138,25 @@ fn boundValue(env: Plan, n: Node, s: State) -> State
     }
 }
 
+// The length is already materialized. Reading it in an admission
+// predicate cannot run or move any of the vector's earlier writes.
 fn lower_expr(env: Plan, n: Node, s: State) -> State
+{
+    if NamesByOp_len(Records_maps(Plan_records(env))) > 0
+        && Node_tag(n) == "call" && arity(n) == 1
+        && stampOperation(env, n) == "length"
+        && vectorLocal(s, operand_at(n, 0))
+        && !NamesByOp_has(Plan_aliases(env), Node_value(operand_at(n, 0)))
+    {
+        advance(stampVar(s, lengthName(operand_at(n, 0))), 2)
+    }
+    else
+    {
+        otherExpression(env, n, s)
+    }
+}
+
+fn otherExpression(env: Plan, n: Node, s: State) -> State
 {
     if ReadGuard_cursor(Plan_guard(env)) != "" && Node_tag(n) == "call"
     {
@@ -2054,7 +2072,7 @@ fn stampSignature(maps: NamesByOp, key: Text, sig: Ty) -> Text
     };
     if NamesByOp_has(maps, path)
     {
-        stampMethod(key, NamesByOp_get(maps, path))
+        collectionMethod(key, NamesByOp_get(maps, path))
     }
     else
     {
@@ -2783,6 +2801,338 @@ fn mapLength(env: Plan, n: Node, item: Node, s: State) -> State
     singleRoot(env, advance(stampVar(total, stampCursor(total)), 2), item)
 }
 
+// Request vectors use the same version links as stamps. A second
+// scalar binding carries the length of each immutable snapshot.
+// Only exact declarations of Vec<Int> enter this path.
+fn collectionMethod(key: Text, prefix: Text) -> Text
+{
+    if text_len(prefix) > 1 && text_slice(prefix, 0, 1) == ":"
+    {
+        requestMethod(key, text_slice(prefix, 1, text_len(prefix)))
+    }
+    else
+    {
+        stampMethod(key, prefix)
+    }
+}
+
+fn requestMethod(key: Text, prefix: Text) -> Text
+{
+    if key == text_concat(prefix, "push")
+    {
+        "push"
+    }
+    else
+    {
+        if key == text_concat(prefix, "set")
+        {
+            "set"
+        }
+        else
+        {
+            requestRead(stampMethod(key, prefix))
+        }
+    }
+}
+
+fn requestRead(kind: Text) -> Text
+{
+    if kind == "get"
+    {
+        kind
+    }
+    else
+    {
+        if kind == "len"
+        {
+            "length"
+        }
+        else
+        {
+            if kind == "empty"
+            {
+                "vector"
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn lengthName(n: Node) -> Text
+{
+    text_concat("ml_", Node_value(n))
+}
+
+fn hasLength(s: State, n: Node) -> Bool
+{
+    rootNamed(State_roots(s), Roots_len(State_roots(s)), lengthName(n))
+}
+
+fn vectorLocal(s: State, n: Node) -> Bool
+{
+    snapshot(s, n) && hasLength(s, n)
+}
+
+fn emptyVector(s: State, item: Node) -> State
+{
+    let version = stampRoot(advance(stampConst(s, 0), 1), mapName(item));
+    stampRoot(stampConst(version, 0), lengthName(item))
+}
+
+fn aliasSnapshot(s: State, n: Node, item: Node) -> State
+{
+    let bound = stampRoot(advance(stampVar(s, mapName(n)), 1), mapName(item));
+    if hasLength(s, n)
+    {
+        stampRoot(stampVar(bound, lengthName(n)), lengthName(item))
+    }
+    else
+    {
+        bound
+    }
+}
+
+fn vectorTest(s: State, item: Node) -> State
+{
+    stampNode(s, size(s), "var", text_concat("mb_", Node_value(item)), "Bool")
+}
+
+fn vectorFlag(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    stampRoot(
+        lower_expr(env, operand_at(n, 0), s),
+        text_concat("mb_", Node_value(item))
+    )
+}
+
+fn pickRoot(s: State, item: Node, yes: Text, no: Text) -> State
+{
+    stampIf(stampVar(stampVar(vectorTest(s, item), yes), no), size(s))
+}
+
+fn pickVector(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let yes = operand_at(n, 1);
+    let no = operand_at(n, 2);
+    let flag = vectorFlag(env, n, item, s);
+    let version = pickRoot(flag, item, mapName(yes), mapName(no));
+    let bound = stampRoot(version, mapName(item));
+    let count = pickRoot(bound, item, lengthName(yes), lengthName(no));
+    stampRoot(advance(count, 3), lengthName(item))
+}
+
+// Evaluate the replacement before checking the index, just like
+// an ordinary call. Neither a failing argument nor its effect can
+// disappear when the index turns out to be invalid.
+fn updateIndex(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let put = stampPut(env, n, item, s, false);
+    if size(put) == size(s)
+    {
+        s
+    }
+    else
+    {
+        checkedIndex(put, item, lengthName(operand_at(n, 0)))
+    }
+}
+
+fn checkedIndex(s: State, item: Node, length: Text) -> State
+{
+    let key = text_concat("mk_", Node_value(item));
+    let low = stampNode(
+        stampConst(stampVar(s, key), 0),
+        size(s),
+        ">=",
+        "",
+        "Bool"
+    );
+    let high = stampNode(
+        stampVar(stampVar(low, key), length),
+        size(low),
+        "<",
+        "",
+        "Bool"
+    );
+    let ok = stampNode(high, size(s), "and", "", "Bool");
+    let roots = Roots_push(State_roots(ok), Root("requires", "", size(ok) - 1));
+    stampRoot(stampVar(with_State_roots(ok, roots), length), lengthName(item))
+}
+
+fn pushKeys(s: State, base: Node, item: Node) -> State
+{
+    let prev = stampRoot(
+        stampVar(s, mapName(base)),
+        text_concat("mp_", Node_value(item))
+    );
+    stampRoot(
+        stampVar(prev, lengthName(base)),
+        text_concat("mk_", Node_value(item))
+    )
+}
+
+fn increased(s: State, base: Node) -> State
+{
+    stampNode(
+        stampConst(stampVar(s, lengthName(base)), 1),
+        size(s),
+        "+",
+        "",
+        "Int"
+    )
+}
+
+fn pushRequest(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let base = operand_at(n, 0);
+    let keys = pushKeys(s, base, item);
+    let value = lower_expr(env, operand_at(n, 1), advance(keys, 1));
+    let data = stampRoot(value, text_concat(stampPrefix(Node_value(item)),\
+| "0"));
+    let version = stampRoot(
+        stampConst(data, Roots_len(State_roots(s)) + 1),
+        mapName(item)
+    );
+    stampRoot(advance(increased(version, base), 1), lengthName(item))
+}
+
+// The pending queue copies a request conditionally. Compute the
+// condition once and put the pushed expression under that same test.
+// A skipped append cannot evaluate its element or extend the length.
+fn pushElement(env: Plan, call: Node, item: Node, s: State, yes: Bool) -> State
+{
+    let checked = vectorTest(s, item);
+    let first = if yes
+    {
+        advance(checked, 1)
+    }
+    else
+    {
+        advance(stampConst(checked, 0), 2)
+    };
+    let next = lower_expr(env, operand_at(call, 1), first);
+    let done = if yes
+    {
+        advance(stampConst(next, 0), 3)
+    }
+    else
+    {
+        advance(next, 2)
+    };
+    stampRoot(
+        stampIf(done, size(s)),
+        text_concat(stampPrefix(Node_value(item)), "0")
+    )
+}
+
+fn pushVersion(s: State, item: Node, other: Node, id: Int, yes: Bool) -> State
+{
+    let test = vectorTest(s, item);
+    let value = if yes
+    {
+        stampVar(stampConst(test, id), mapName(other))
+    }
+    else
+    {
+        stampConst(stampVar(test, mapName(other)), id)
+    };
+    stampRoot(stampIf(value, size(s)), mapName(item))
+}
+
+fn pushLength(s: State, item: Node, other: Node, base: Node, yes: Bool) -> State
+{
+    let test = vectorTest(s, item);
+    let value = if yes
+    {
+        stampVar(increased(test, base), lengthName(other))
+    }
+    else
+    {
+        increased(stampVar(test, lengthName(other)), base)
+    };
+    stampRoot(stampIf(value, size(s)), lengthName(item))
+}
+
+fn branchPush(env: Plan, n: Node, item: Node, s: State, yes: Bool) -> State
+{
+    let call = operand_at(
+        n,
+        if yes
+        {
+            1
+        }
+        else
+        {
+            2
+        }
+    );
+    let other = operand_at(
+        n,
+        if yes
+        {
+            2
+        }
+        else
+        {
+            1
+        }
+    );
+    let base = operand_at(call, 0);
+    let flag = vectorFlag(env, n, item, s);
+    let data = pushElement(env, call, item, pushKeys(flag, base, item), yes);
+    let version = pushVersion(
+        data,
+        item,
+        other,
+        Roots_len(State_roots(flag)) + 1,
+        yes
+    );
+    pushLength(version, item, other, base, yes)
+}
+
+fn localPush(env: Plan, n: Node, s: State) -> Bool
+{
+    stampOperation(env, n) == "push" && vectorLocal(s, operand_at(n, 0))
+}
+
+fn chooseSnapshot(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let left = operand_at(n, 1);
+    let right = operand_at(n, 2);
+    if snapshot(s, left) && snapshot(s, right)
+    {
+        if hasLength(s, left) && hasLength(s, right)
+        {
+            pickVector(env, n, item, s)
+        }
+        else
+        {
+            stampSelect(env, n, item, s)
+        }
+    }
+    else
+    {
+        if localPush(env, left, s) && vectorLocal(s, right)
+        {
+            branchPush(env, n, item, s, true)
+        }
+        else
+        {
+            if localPush(env, right, s) && vectorLocal(s, left)
+            {
+                branchPush(env, n, item, s, false)
+            }
+            else
+            {
+                s
+            }
+        }
+    }
+}
+
 fn stampAssign(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
 {
     if op == "empty"
@@ -2791,22 +3141,47 @@ fn stampAssign(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
     }
     else
     {
-        if (op == "put" || op == "remove") && snapshot(s, operand_at(n, 0))
+        if op == "vector"
         {
-            stampPut(env, n, item, s, op == "remove")
+            emptyVector(s, item)
+        }
+        else
+        {
+            stampChange(env, n, item, s, op)
+        }
+    }
+}
+
+fn stampChange(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
+{
+    if (op == "put" || op == "remove") && snapshot(s, operand_at(n, 0))
+    {
+        stampPut(env, n, item, s, op == "remove")
+    }
+    else
+    {
+        if (op == "push" || op == "set") && vectorLocal(s, operand_at(n, 0))
+        {
+            if op == "push"
+            {
+                pushRequest(env, n, item, s)
+            }
+            else
+            {
+                updateIndex(env, n, item, s)
+            }
         }
         else
         {
             if snapshot(s, n)
             {
-                stampRoot(advance(stampVar(s, mapName(n)), 1), mapName(item))
+                aliasSnapshot(s, n, item)
             }
             else
             {
-                if Node_tag(n) == "if" && snapshot(s, operand_at(n, 1))
-                    && snapshot(s, operand_at(n, 2))
+                if Node_tag(n) == "if"
                 {
-                    stampSelect(env, n, item, s)
+                    chooseSnapshot(env, n, item, s)
                 }
                 else
                 {

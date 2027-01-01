@@ -241,6 +241,34 @@ of all fields before accepting a write. A product containing a live
 the claim data and policy. They do not start a worker or implement the
 entire queue on the scalar targets.
 
+## Waiting requests and queue handoff
+
+The [portable trace](../../tests/resources/portable/requests.rs.wvl) uses the
+pool's actual `Requests = Vec<Int>` declaration and `PoolProtocol` decisions.
+Two bounded copies apply the same `keepWaiting` rule as `copyNext`. A
+[separate program](../../tests/resources/portable/live.rs.wvl) opens a
+one-slot queue using the complete `ResourcePool` module on the JS runtime.
+With one active lease and requests 20 and 22 waiting, the programs compare
+the next grant's ID, generation, waiting count and held count after cancelling
+20, 22 or the absent request 30. The reference verifies draining and closure.
+Selecting the last remaining waiter changes only the third result.
+
+The portable lowering tracks each strict local vector's version and length.
+A new push stores the parent length as its key. An immutable replacement
+evaluates both arguments once, checks its index and keeps the same length.
+Aliases preserve prior snapshots. A branch can choose existing snapshots or
+conditionally push one element. Its condition is evaluated once and an
+unchosen append cannot run or trap. The tests include ordered console
+effects, a failing replacement, empty reads and both index boundaries.
+
+This is a bounded handoff test. Recursive copying, arbitrary-length queues
+and the full owner callback lifecycle still require the JS runtime. The
+[negative tests](../../tests/resources/portable/requests.sh) reject vectors
+of booleans, resource identities, records or vectors, passing or returning
+vectors across function boundaries, nested push expressions and an append in
+both arms. These restrictions apply to the portable lowering. JS retains its
+general vector runtime.
+
 ## Retaining an independent mutable sibling
 
 For Stack and Buffer a direct helper that returns a mutable container
@@ -363,7 +391,7 @@ Use a beta.12 compiler on PATH and Node 26 from the repository root.
 out=$(mktemp -d)
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$out/disabled"
 wvl rebuild -o "$out/wvl"
-for suite in callbacks identity exits contention returns callees tasks; do
+for suite in callbacks identity exits contention returns callees tasks queue; do
     bash "tests/resources/$suite/check.sh" "$out/wvl"
 done
 WVL="$out/wvl" bash tests/resources/aliases/check.sh

@@ -1,0 +1,58 @@
+module QueueReference
+
+import ResourcePool (
+    Owner,
+    Lease,
+    Dispatch,
+    generation,
+    openQueue,
+    submit,
+    cancel,
+    settle,
+    inspectQueue,
+    stopQueue,
+    finishQueue
+)
+
+export
+    main
+
+// Each result packs request number, generation, waiting and held.
+// Drain the successor before inspecting the final report.
+fn handed(previous: Lease, o: Owner, e: Dispatch) -> Int needs { State }
+{
+    let current = Dispatch_ticket(e);
+    let final = finishQueue(stopQueue(settle(stopQueue(o), current, false)));
+    if Dispatch_status(e) == "granted"
+        && generation(current) == generation(previous) + 1
+        && Dispatch_status(final) == "closed" && Dispatch_held(final) == 0
+    {
+        Dispatch_id(e) * 1000 + generation(current) * 100 + Dispatch_waiting(e)
+            * 10 + Dispatch_held(e)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn held(withdrawn: Int, o: Owner, e: Dispatch) -> Int needs { State }
+{
+    let first = Dispatch_ticket(e);
+    let pending = submit(submit(o, 20), 22);
+    let remaining = cancel(pending, withdrawn);
+    inspectQueue(settle(remaining, first, false), handed(first))
+}
+
+fn schedule(withdrawn: Int) -> Int needs { State }
+{
+    let o = openQueue(7, 1, 2);
+    inspectQueue(submit(o, 1), held(withdrawn))
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let first = print(schedule(20));
+    let second = print(schedule(22));
+    schedule(30)
+}
