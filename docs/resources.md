@@ -2,7 +2,7 @@
 
 The [ledger](../tests/resources/inventory/surfaces.tsv) records 51
 plain primitives, 24 extra grant primitives, effects, special forms, policy
-fields, 44 browser registrations, 282 standard-library foreign signatures,
+fields, 44 browser registrations, 284 standard-library foreign signatures,
 four bridge prefixes and selected host imports. Each row gives the surface,
 classification and name, followed by the signature and implementation reference
 where available. Grant rows are additions to the plain environment.
@@ -50,12 +50,13 @@ with WebGL2 for the full gate.
 bash tests/resources/inventory/check.sh "$(command -v wvl)" --all
 ```
 
-The full gate exercises 282 library foreign signatures.
+The full gate exercises 284 library foreign signatures.
 
 | Members | Authority and flow | Runtime evidence and limits |
 | --- | --- | --- |
 | 176 browser | The page host supplies shared DOM, assets, graphics, packed memory and origin storage. Raw handles are copyable. | [Eight offline pages](../tests/resources/inventory/browser.mjs) record completed returns at the compiler-generated foreign wrappers. The union must equal the ledger, including the [lifetime probe](../tests/resources/inventory/browser.rs.wvl). It cancels a scheduled frame, removes nodes, drops a path, exercises real shader uniforms and releases the program and context. Existing pages check packed release, stale asset generations and storage fallbacks. Refusal counts as a return. Missing-image reads and out-of-event access exercise fallback behavior. |
 | 11 Node service | Three explicit provider modules are required. Named inputs are selected at startup. HTTP status and SQL results belong to the active request. Raw result IDs are integers. | [Compiled service](../tests/resources/inventory/requests.rs.wvl) and [loopback test](../tests/resources/inventory/requests.mjs) exercise every member. Omitting each provider fails compilation. The test fills 64 result slots, releases and reuses capacity, checks stale reads, rejected updates and request-local headers, then checks recovery from an invalid response. Invalid compressed database contents and normal shutdown both leave no SQL temporary directory. Concurrent requests share a synchronous server. |
+| 2 owned HTTP reply | `ReplyHost` requires the `HttpReply` effect. The Node host admits one response owner per request. | [Live replies](../tests/resources/reply/check.py) check stale owners, cancellation, raw setter conflicts and failed response recovery. |
 | 1 worker data | The compiler requires `TaskData` for reads. The supervisor authorizes a named snapshot for a particular worker and generation. Returned text can be copied. | [Worker tests](../tests/resources/workers/check.sh) check missing, invalid and revoked grants, concurrent isolation, cancellation, stale routes and termination. |
 | 4 reply endpoint | The Wavelet wrapper transfers one linear endpoint. The host controls the underlying channel. | [Live reply tests](../tests/live/worker/check.sh) check two transfers, cancellation, traps, exit, duplicate use and dropped owners. The host is a test adapter. |
 | 90 Go | Nine selected packages expose value operations. There is no external handle to return. | [Generated comparisons](../tests/resources/inventory/go.mjs) compile calls for all ledger signatures and compare results with direct local Go calls. Reversing the final comparison must change the result. This checks selected inputs. It does not establish purity of arbitrary imports. |
@@ -77,6 +78,40 @@ compiler's own host-module imports remain outside this runtime count.
 The foreign count also excludes the 44 browser core registrations, plain
 primitives, optional Wasm host imports and grant-policy fields. A completed
 call does not prove leak freedom or cancellation on every exit.
+
+## A single reply per request
+
+Build [ReplyHost](../stdlib/node/reply_host.rs.wvl) and
+[OwnedReply](../stdlib/node/reply.rs.wvl) into a Node web service with a
+compiler rebuilt from this checkout. Both the foreign wrapper and the
+underlying generated primitive require the `HttpReply` effect.
+A handler passed to `withReply` takes a single `ReplyOwner`. Transfer the
+owner or consume it with `send(owner, status, allow, body)` or
+`cancelReply(owner)`, then return that text to the listener. Cancellation
+replies with HTTP 503. The [service](../tests/resources/reply/service.rs.wvl)
+exercises a rejected method, a successful reply and failure paths.
+
+The host grants ownership only inside the current synchronous request.
+A successful raw status or Allow write prevents acquisition. Claiming the
+reply blocks all further raw writes and claims. The host checks the
+generation, accepts a single settlement and compares the returned body
+with the submitted one. It rejects unsupported statuses and invalid Allow
+values without committing them. Missing settlement, malformed response or
+subsequent body substitution returns the listener's standard HTTP 500.
+Request cleanup runs on normal return and failure. The listener suppresses
+HEAD, 204 and 304 bodies as before.
+
+The compiler rejects missing authority, unused and duplicated owners,
+unbalanced branches and direct use of the private redemption token.
+The host enforces request lifetime. Direct `ReplyHost` imports with the
+effect can still handle copyable integer generations. The generation is
+an equality check within a trusted process, with exhaustion refusal at
+the signed limit. Legacy services can use `HttpHost` independently.
+Arbitrary external code running in that same process remains trusted.
+
+```sh
+python3 -B tests/resources/reply/check.py "$WVL"
+```
 
 ## Scoped packed buffers in a browser
 
@@ -403,6 +438,7 @@ release predates these checks.
 | Storage (5) | Origin-local storage shares quota and keys across tabs. Scoped keys and fallback reads do not serialize concurrent writes. |
 | [Node](node.md) FileHost (1) | Named startup UTF-8 resources use `--resource`, up to 64 resources and 64 MiB total. |
 | [WorkerData](workers.md) (1) | A trusted worker can request a named UTF-8 snapshot up to 64 KiB per grant. Revocation stops later reads. The host cannot erase copies or restrict ambient Node permissions. |
+| [ReplyHost](../stdlib/node/reply_host.rs.wvl) (2) | Exclusive status, Allow and JSON body settlement inside a Node request. |
 | HttpHost (6) | Request query access and status share the synchronous loopback service. Supply transport security and authentication separately. |
 | SqlHost (4) | Trusted SQL with parameters, up to ten immutable read-only attachments, 50,000 rows per statement and 64 results / 32 MiB per request. Release results. Request cleanup does not bound query CPU. Zstd expansion can consume temporary disk space. |
 | [Go](go.md) (90) | Bits, Unicode, strings, escaping, quoting and path operations compute values. Path manipulation opens no files. |

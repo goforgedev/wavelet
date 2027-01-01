@@ -1,0 +1,123 @@
+module ReplyService
+
+import HttpHost (
+    replyStatus,
+    replyAllow
+)
+import ReplyHost (
+    claimReply,
+    settleReply
+)
+import OwnedReply (
+    ReplyOwner,
+    withReply,
+    send,
+    cancelReply
+)
+
+export
+    serve
+
+fn reject(owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    send(owner, 405, "GET, HEAD", "{\"result\":false}")
+}
+
+fn choose(path: Text, owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    if path == "/cancel"
+    {
+        cancelReply(owner)
+    }
+    else
+    {
+        if path == "/bad-status"
+        {
+            send(owner, 999, "GET", "true")
+        }
+        else
+        {
+            if path == "/bad-allow"
+            {
+                send(owner, 405, "GET, GET", "true")
+            }
+            else
+            {
+                if path == "/bad-json"
+                {
+                    send(owner, 202, "GET", "not-json")
+                }
+                else
+                {
+                    if path == "/mixed"
+                    {
+                        if replyStatus(202) || replyAllow("GET")
+                            || withReply(reject) != ""
+                        {
+                            cancelReply(owner)
+                        }
+                        else
+                        {
+                            reject(owner)
+                        }
+                    }
+                    else
+                    {
+                        send(owner, 201, "", "true")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Exercise direct imports as well as the public API. A stale generation,
+// a second settlement and raw setters cannot change a committed response.
+fn direct() -> Text needs { HttpReply }
+{
+    let id = claimReply();
+    if id > 1 && claimReply() == 0 && !settleReply(id - 1, 200, "", "false")
+        && settleReply(id, 202, "", "true")
+        && !settleReply(id, 403, "POST", "false") && !replyAllow("GET")
+        && !replyStatus(403) && claimReply() == 0
+    {
+        "true"
+    }
+    else
+    {
+        "false"
+    }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text needs { HttpReply }
+{
+    if path == "/direct"
+    {
+        direct()
+    }
+    else
+    {
+        if path == "/abandon" && claimReply() > 0
+        {
+            "true"
+        }
+        else
+        {
+            if path == "/change" && withReply(reject) != ""
+            {
+                "false"
+            }
+            else
+            {
+                if path == "/legacy" && replyStatus(203) && claimReply() == 0
+                {
+                    "true"
+                }
+                else
+                {
+                    withReply(bind(choose, path))
+                }
+            }
+        }
+    }
+}

@@ -61,10 +61,13 @@ fn requestsSource() -> Text
     let line9 = text_concat(line8, "export function replyStatus(code) {\n");
     let line10 = text_concat(
         line9,
-        "  if (!active || typeof code !== 'bigint' || code < 200n || code >\
-| 599n) return false\n"
+        "  if (!active || active.reply || typeof code !== 'bigint' || code <\
+| 200n || code > 599n) return false\n"
     );
-    let line11 = text_concat(line10, "  active.status = Number(code)\n");
+    let line11 = text_concat(
+        line10,
+        "  active.rawReply = true; active.status = Number(code)\n"
+    );
     let line12 = text_concat(line11, "  return true\n");
     let line13 = text_concat(line12, "}\n");
     let line14 = text_concat(line13, "\n");
@@ -82,10 +85,15 @@ fn allowSource() -> Text
         "export function rawPath() { return active?.raw ?? '' }\n"
     );
     let b = text_concat(a, "export function replyAllow(value) {\n");
-    let c = text_concat(
+    let allowed = text_concat(
         b,
-        "  if (!active || typeof value !== 'string' || value.length > 512)\
-| return false\n"
+        "  if (!active || active.reply || !allowValue(value)) return false\n \
+| active.rawReply = true\n  active.allow = value\n  return true\n}\nfunction\
+| allowValue(value) {\n"
+    );
+    let c = text_concat(
+        allowed,
+        "  if (typeof value !== 'string' || value.length > 512) return false\n"
     );
     let d = text_concat(c, "  const methods = value.split(', ')\n");
     let e = text_concat(
@@ -97,8 +105,51 @@ fn allowSource() -> Text
         "  if (methods.some(m => !/^[A-Z][A-Z0-9-]{0,31}$/.test(m))) return\
 | false\n"
     );
-    let g = text_concat(f, "  active.allow = value\n");
-    text_concat(g, "  return true\n}\n")
+    text_concat(f, "  return true\n}\n")
+}
+
+fn replySource() -> Text
+{
+    let r0 = "let replySerial = 0n\n";
+    let r1 = text_concat(r0, "export function claimReply() {\n");
+    let r2 = text_concat(
+        r1,
+        "  if (!active || active.reply || active.rawReply) return 0n\n"
+    );
+    let r3 = text_concat(
+        r2,
+        "  if (replySerial >= 9223372036854775807n) return 0n\n"
+    );
+    let r4 = text_concat(r3, "  active.reply = {id: ++replySerial}\n");
+    let r5 = text_concat(r4, "  return replySerial\n");
+    let r6 = text_concat(r5, "}\n");
+    let r7 = text_concat(
+        r6,
+        "export function settleReply(id, status, allow, body) {\n"
+    );
+    let r8 = text_concat(r7, "  const owner = active?.reply\n");
+    let r9 = text_concat(
+        r8,
+        "  if (!owner || owner.done || owner.id !== id) return false\n"
+    );
+    let r10 = text_concat(r9, "  owner.done = true\n");
+    let r11 = text_concat(
+        r10,
+        "  if (typeof status !== 'bigint' || status < 200n || status > 599n)\
+| return false\n"
+    );
+    let r12 = text_concat(
+        r11,
+        "  if (allow !== '' && !allowValue(allow)) return false\n"
+    );
+    let r13 = text_concat(r12, "  if (typeof body !== 'string') return\
+| false\n");
+    let r14 = text_concat(r13, "  owner.body = body\n");
+    let r15 = text_concat(r14, "  active.status = Number(status)\n");
+    let r16 = text_concat(r15, "  if (allow !== '') active.allow = allow\n");
+    let r17 = text_concat(r16, "  return true\n");
+    let r18 = text_concat(r17, "}\n");
+    r18
 }
 
 fn rowsSource() -> Text
@@ -517,8 +568,13 @@ fn serviceSource() -> Text
         "    if (typeof body !== 'string') throw Error('serve must return\
 | Text')\n"
     );
-    let line10 = text_concat(
+    let matched = text_concat(
         line9,
+        "    if (active.reply && active.reply.body !== body) throw\
+| Error('unsettled response')\n"
+    );
+    let line10 = text_concat(
+        matched,
         "    if (active.status!==204 && active.status!==304) JSON.parse(body)\n"
     );
     let line11 = text_concat(
@@ -631,7 +687,8 @@ fn main() -> Text
 {
     let part0 = importsSource();
     let part1 = text_concat(part0, requestsSource());
-    let part2 = text_concat(text_concat(part1, allowSource()), rowsSource());
+    let owned = text_concat(allowSource(), replySource());
+    let part2 = text_concat(text_concat(part1, owned), rowsSource());
     let part3 = text_concat(part2, selectsSource());
     let part4 = text_concat(part3, optionsSource());
     let part5 = text_concat(part4, declarationsSource());

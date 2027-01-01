@@ -1,0 +1,63 @@
+module OwnedReply
+
+import ReplyHost (
+    claimReply,
+    settleReply
+)
+
+export
+    ReplyOwner,
+    ReplyHandler,
+    withReply,
+    send,
+    cancelReply
+
+// A request can grant one owner. Keep the raw generation inside a
+// consuming closure. Never grant the handler authority over another call.
+enum Redeem
+{
+    OpenReply
+}
+
+type Generation = linear Int
+type ReplyOwner = once fn(Redeem) -> Int
+
+type ReplyHandler = fn(ReplyOwner) -> Text needs HttpReply
+
+fn redeem(id: Generation, key: Redeem) -> Int
+{
+    consume(id)
+}
+
+fn withReply(handler: ReplyHandler) -> Text needs { HttpReply }
+{
+    let id = claimReply();
+    if id > 0
+    {
+        handler(bind(redeem, linear(id)))
+    }
+    else
+    {
+        ""
+    }
+}
+
+// Failed settlement leaves the request unable to send a successful response.
+// The listener returns its standard 500 without exposing rejected headers.
+fn send(owner: ReplyOwner, status: Int, allow: Text, body: Text) -> Text needs {
+    HttpReply }
+{
+    if settleReply(invoke(owner, OpenReply()), status, allow, body)
+    {
+        body
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn cancelReply(owner: ReplyOwner) -> Text needs { HttpReply }
+{
+    send(owner, 503, "", "{\"error\":\"cancelled\"}")
+}

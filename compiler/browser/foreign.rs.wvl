@@ -23,7 +23,7 @@ import GrammarSource (
 import BrowserProfile (
     Profile,
     register,
-    registerTaskRead
+    registerEffect
 )
 import TypeData (
     Args,
@@ -140,7 +140,7 @@ fn syntax() -> Definition
     let signature_line =
         "rule binding { 'fn' \\s+ <name> \\s* '(' \\s* (<scalar> (\\s* ',' \\s*\
 | <scalar>)*)? \\s* ')' \\s* '->' \\s* <scalar> (\\s+ 'needs' \\s* '{' \\s*\
-| <task> \\s* '}')? } token task { 'TaskData' } ";
+| <task> \\s* '}')? } token task { 'TaskData' | 'HttpReply' } ";
     let types =
         "token scalar { 'Int' | 'Bool' | 'Char' | 'Float64' | 'F64Buffer' |\
 | 'U8Buffer' | 'Text' | 'Bytes' } }";
@@ -194,9 +194,14 @@ fn taskRead(p: Parse, n: Int) -> Bool
     piece(p, n, count(p, n) - 1) == "TaskData"
 }
 
+fn replyWrite(p: Parse, n: Int) -> Bool
+{
+    piece(p, n, count(p, n) - 1) == "HttpReply"
+}
+
 fn returnIndex(p: Parse, n: Int) -> Int
 {
-    if taskRead(p, n)
+    if taskRead(p, n) || replyWrite(p, n)
     {
         count(p, n) - 2
     }
@@ -244,7 +249,8 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
     );
     let k = piece(p, n, 0);
     let t = piece(p, n, returnIndex(p, n));
-    let task = taskRead(p, n);
+    let granted = taskRead(p, n) || replyWrite(p, n);
+    let effect = piece(p, n, count(p, n) - 1);
     let args = params(
         p,
         n,
@@ -253,13 +259,14 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
         site
     );
     let host = join("external_", id, cat("_", k));
-    let profile = if task
+    let profile = if granted
     {
-        registerTaskRead(
+        registerEffect(
             UnitSource_profile(s),
             host,
             Params_types(args),
-            qualified(t)
+            qualified(t),
+            effect
         )
     }
     else
@@ -270,9 +277,9 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
         Params_fields(args),
         located(site, "result", t, empty())
     );
-    let header = if task
+    let header = if granted
     {
-        Children_push(sig, located(site, "effect", "TaskData", empty()))
+        Children_push(sig, located(site, "effect", effect, empty()))
     }
     else
     {
@@ -478,11 +485,7 @@ fn checkedPackage(
         }
         else
         {
-            if validTask(p, root(p), pkg)
-            {
-                checkProvider(lower(s, p, root(p), id, sites), pkg, path, sites)
-            }
-            else
+            if !validReply(p, root(p), pkg)
             {
                 with_Linked_problem(
                     s,
@@ -490,13 +493,77 @@ fn checkedPackage(
                         path,
                         1,
                         1,
-                        "invalid WorkerData binding: expected read(Text, Text)\
-| -> Text needs { TaskData }"
+                        "invalid ReplyHost binding: expected HttpReply"
                     )
                 )
             }
+            else
+            {
+                if validTask(p, root(p), pkg)
+                {
+                    checkProvider(
+                        lower(s, p, root(p), id, sites),
+                        pkg,
+                        path,
+                        sites
+                    )
+                }
+                else
+                {
+                    with_Linked_problem(
+                        s,
+                        here(
+                            path,
+                            1,
+                            1,
+                            "invalid WorkerData binding: expected read(Text,\
+| Text) -> Text needs { TaskData }"
+                        )
+                    )
+                }
+            }
         }
     }
+}
+
+// The two claim/settle operations belong only to this host. A different
+// module must not redeclare just one of them without the grant.
+fn validReply(p: Parse, n: Int, pkg: Text) -> Bool
+{
+    if piece(p, n, 0) == "ReplyHost"
+    {
+        pkg == "wavelet-node/host.mjs" && count(p, n) == 4
+            && replySignatures(p, child(p, n, 2), child(p, n, 3))
+    }
+    else
+    {
+        noReply(p, n, 2, hostAlias(pkg, "/host.mjs"))
+    }
+}
+
+fn replySignatures(p: Parse, a: Int, b: Int) -> Bool
+{
+    count(p, a) == 3 && piece(p, a, 0) == "claimReply"
+        && piece(p, a, 1) == "Int" && replyWrite(p, a) && count(p, b) == 7
+        && piece(p, b, 0) == "settleReply" && piece(p, b, 1) == "Int"
+        && piece(p, b, 2) == "Int" && piece(p, b, 3) == "Text"
+        && piece(p, b, 4) == "Text" && piece(p, b, 5) == "Bool"
+        && replyWrite(p, b)
+}
+
+fn noReply(p: Parse, n: Int, i: Int, hosted: Bool) -> Bool
+{
+    i == count(p, n)
+        || (
+        !replyWrite(p, child(p, n, i))
+            && (!hosted || !replyMember(piece(p, child(p, n, i), 0)))
+            && noReply(p, n, i + 1, hosted)
+    )
+}
+
+fn replyMember(name: Text) -> Bool
+{
+    name == "claimReply" || name == "settleReply"
 }
 
 // Require the declared effect for this reserved provider, even when an
@@ -512,16 +579,15 @@ fn validTask(p: Parse, n: Int, pkg: Text) -> Bool
     }
     else
     {
-        noTask(p, n, 2) && !workerAlias(pkg)
+        noTask(p, n, 2) && !hostAlias(pkg, "/worker-data.mjs")
     }
 }
 
 // A resolver can collapse empty and dot segments or fold ASCII case.
 // Reserve spellings that contain the worker package and end in its
 // entry point. Arbitrary third-party code still requires a trusted host.
-fn workerAlias(pkg: Text) -> Bool
+fn hostAlias(pkg: Text, entry: Text) -> Bool
 {
-    let entry = "/worker-data.mjs";
     let start = text_len(pkg) - text_len(entry);
     start >= 0 && matchesPath(pkg, start, entry, 0) && workerNamespace(pkg, 0)
 }

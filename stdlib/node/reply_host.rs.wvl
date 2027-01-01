@@ -1,0 +1,5 @@
+foreign ReplyHost "wavelet-node/host.mjs"
+{
+    fn claimReply() -> Int needs { HttpReply }
+    fn settleReply(Int, Int, Text, Text) -> Bool needs { HttpReply }
+}

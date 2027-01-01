@@ -275,6 +275,8 @@ wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.claimEndpoint	() -> Text
 wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.dropEndpoint	(Text) -> Bool
 wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.moveEndpoint	(Text) -> Bool
 wavelet-node/endpoint.mjs	one-use-reply	EndpointHost.sendEndpoint	(Text,Int) -> Bool
+wavelet-node/host.mjs	owned-HTTP	ReplyHost.claimReply	() -> Int needs { HttpReply }
+wavelet-node/host.mjs	owned-HTTP	ReplyHost.settleReply	(Int,Int,Text,Text) -> Bool needs { HttpReply }
 wavelet-node/host.mjs	request-HTTP	HttpHost.acceptHeader	(Text) -> Text
 wavelet-node/host.mjs	request-HTTP	HttpHost.hasQuery	(Text,Text) -> Bool
 wavelet-node/host.mjs	request-HTTP	HttpHost.queryValue	(Text,Text) -> Text

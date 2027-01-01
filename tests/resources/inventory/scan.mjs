@@ -61,6 +61,7 @@ const groups = {
   'go:unicode/utf8': 'value',
   'go:strings': 'value',
   'go:path': 'value',
+  ReplyHost: 'owned-HTTP',
   FileHost: 'startup-files', SqlHost: 'request-SQL', HttpHost: 'request-HTTP'
 }
 for (const name of readdirSync(library, {recursive: true})) {

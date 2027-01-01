@@ -33,7 +33,7 @@ export
     Profile,
     standard,
     register,
-    registerTaskRead
+    registerEffect
 
 struct Profile
 {
@@ -72,10 +72,16 @@ fn register(p: Profile, name: Text, args: Args, result: Text) -> Profile
 
 // Register the host symbol with its own effect as well as annotating
 // the synthetic import. A call to either still requires the grant effect.
-fn registerTaskRead(p: Profile, name: Text, args: Args, result: Text) -> Profile
+fn registerEffect(
+    p: Profile,
+    name: Text,
+    args: Args,
+    result: Text,
+    effect: Text
+) -> Profile
 {
-    let task = site(p, "e:", "effect", "TaskData");
-    primitive(task, name, args, result, Names_push(Names_empty(), "TaskData"))
+    let granted = site(p, "e:", "effect", effect);
+    primitive(granted, name, args, result, Names_push(Names_empty(), effect))
 }
 
 fn primitive(p: Profile, name: Text, args: Args, result: Text, effects: Names)

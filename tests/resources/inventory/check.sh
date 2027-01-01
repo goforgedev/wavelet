@@ -90,6 +90,7 @@ for allow in 'Clock, Console' 'Clock, Input' 'Console, Input'; do
     test ! -e "$work/no-ambient.cjs"
 done
 bash "$base/requests.sh" "$compiler" "$work"
+python3 -B tests/resources/reply/check.py "$compiler"
 if test "${2:-}" = --all; then
     node "$base/go.mjs" "$compiler" "$work"
     bash tests/resources/workers/check.sh "$compiler"
