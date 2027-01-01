@@ -1437,7 +1437,7 @@ fn recordHandle(c: Context, n: Node, t: Ty) -> Context
     {
         if !bad(c) && Calls_survey(Context_calls(c)) && memoryValue(t)
         {
-            recordOwner(c, memorySite(c, n))
+            recordOwner(c, n, memorySite(c, n))
         }
         else
         {
@@ -1448,13 +1448,21 @@ fn recordHandle(c: Context, n: Node, t: Ty) -> Context
 
 // Export only a formal position, never a local's allocation site.
 // o?i relates the returned object to the i-th argument's owner.
-fn recordOwner(c: Context, site: Text) -> Context
+fn recordOwner(c: Context, n: Node, site: Text) -> Context
 {
+    let owner = NameSet_insert(Context_requested(c), text_concat("o", site));
     if starts(site, "?")
     {
         with_Context_requested(
             c,
-            NameSet_insert(Context_requested(c), text_concat("o", site))
+            if freshMemory(c, n, site)
+            {
+                NameSet_insert(owner, "fresh")
+            }
+            else
+            {
+                owner
+            }
         )
     }
     else
@@ -2270,6 +2278,35 @@ fn memorySite(c: Context, n: Node) -> Text
     }
 }
 
+// The fresh flag is a positive fact about allocation inside the
+// callee. A forwarded ID and an arbitrary projection do not qualify.
+fn freshMemory(c: Context, n: Node, site: Text) -> Bool
+{
+    let k = Node_value(n);
+    let all = Context_memoryEvents(c);
+    let links = Calls_links(Context_calls(c));
+    let ends = Calls_endings(Context_calls(c));
+    if Node_tag(n) == "var"
+    {
+        Layouts_has(all, site) && contains(Layouts_get(all, site), k, 0)
+    }
+    else
+    {
+        Node_tag(n) == "call" && !Globals_has(Context_locals(c), k)
+            && (
+            (k == "arena_mark" || k == "arena_leaf" || k == "arena_branch")
+                || (
+                NamesByOp_has(links, k)
+                    && Endings_has(ends, NamesByOp_get(links, k))
+                    && NameSet_has(
+                    Endings_get(ends, NamesByOp_get(links, k)),
+                    "fresh"
+                )
+            )
+        )
+    }
+}
+
 // Only fresh node creation joins this list. A child projection can
 // name a node from before the checkpoint and must not be aged here.
 fn rememberMemory(c: Context, item: Node, site: Text) -> Context
@@ -2280,7 +2317,6 @@ fn rememberMemory(c: Context, item: Node, site: Text) -> Context
         NamesByOp_put(Context_memoryOwners(c), local, site)
     );
     let source = operand(item, 0);
-    let k = Node_value(source);
     let all = Context_memoryEvents(c);
     let xs = if Layouts_has(all, site)
     {
@@ -2290,8 +2326,7 @@ fn rememberMemory(c: Context, item: Node, site: Text) -> Context
     {
         Names_empty()
     };
-    if Node_tag(source) == "call"
-        && (k == "arena_mark" || k == "arena_leaf" || k == "arena_branch")
+    if freshMemory(c, source, site)
     {
         with_Context_memoryEvents(
             owner,
@@ -2915,6 +2950,17 @@ fn applyStops(
     }
 }
 
+// The summary is an unordered set. Do not invent an order for a
+// helper that can close several checkpoint parameters.
+fn onlyCheckpoint(args: Args, i: Int, selected: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        (i == selected || Ty_name(Args_get(args, i)) != "Checkpoint")
+            && onlyCheckpoint(args, i + 1, selected)
+    )
+}
+
 fn applyOne(c: Context, n: Node, args: Args, ends: NameSet, i: Int, offset: Int)
     -> Context
 {
@@ -2951,7 +2997,18 @@ fn applyOne(c: Context, n: Node, args: Args, ends: NameSet, i: Int, offset: Int)
     {
         next
     };
-    applyStops(checked, n, args, ends, i + 1, offset)
+    let rewind = NameSet_has(ends, text_concat("r", key));
+    let ordered = if Ty_name(Args_get(args, i)) == "Checkpoint"
+        && (rewind || NameSet_has(ends, text_concat("c", key)))
+        && onlyCheckpoint(args, 0, i)
+    {
+        closeCheckpoint(checked, n, operand(n, i + offset), rewind)
+    }
+    else
+    {
+        checked
+    };
+    applyStops(ordered, n, args, ends, i + 1, offset)
 }
 
 // m?i?j requires two supplied operands to belong to the same arena.
@@ -3082,6 +3139,32 @@ fn afterMark(c: Context, n: Node, xs: Names, i: Int, key: Text, rewind: Bool) ->
     }
 }
 
+// c?i commits a checkpoint and r?i may rewind it. The ordinary
+// stopped set already records that the token itself is consumed.
+fn exportCheckpoint(c: Context, token: Node, rewind: Bool) -> Context
+{
+    let slot = forwarded(c, token, named("Checkpoint"));
+    let prefix = if rewind
+    {
+        "r"
+    }
+    else
+    {
+        "c"
+    };
+    if slot != ""
+    {
+        with_Context_requested(
+            c,
+            NameSet_insert(Context_requested(c), text_concat(prefix, slot))
+        )
+    }
+    else
+    {
+        c
+    }
+}
+
 fn closeCheckpoint(c: Context, n: Node, token: Node, rewind: Bool) -> Context
 {
     let site = memorySite(c, token);
@@ -3101,7 +3184,14 @@ fn closeCheckpoint(c: Context, n: Node, token: Node, rewind: Bool) -> Context
     }
     else
     {
-        c
+        if Calls_survey(Context_calls(c))
+        {
+            exportCheckpoint(c, token, rewind)
+        }
+        else
+        {
+            c
+        }
     }
 }
 

@@ -201,8 +201,11 @@ commit. Allocating a replacement in the same slot cannot revive the old
 name. At a branch join a node must be valid on both paths to be read.
 The branch itself can either commit or rewind.
 
-These checks track local let bindings. They cannot establish creation
-order inside arbitrary helpers. A child projected from a record can predate
+Imported and recursive helpers can return fresh nodes or marks and close
+a caller’s mark. A possible rewind invalidates later nodes even when the
+helper also has a commit path. The compiler tracks this order for a single
+checkpoint parameter. Multiple marks passed together do not establish the
+order in which a helper will close them. A child projection can predate
 a mark, so projections are not treated as fresh allocations. The runtime
 remains responsible for unknown owners, generation checks and stack order
 outside the known local history.

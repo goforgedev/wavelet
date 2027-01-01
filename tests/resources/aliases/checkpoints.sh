@@ -4,9 +4,30 @@ compiler=$1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export WVL_REFERENCE="$work/disabled"
+cat >"$work/helpers.rs.wvl" <<'WVL'
+module History
+export point, appendLeaf, keep, undo, undoLater, closeBoth
+fn point(a:Arena)->Checkpoint needs {State}{arena_mark(a)}
+fn appendLeaf(a:Arena)->ExprId needs {State}{
+    let w=arena_write(a);
+    let x=arena_leaf(w,42);
+    let b=arena_end(w);
+    x
+}
+fn keep(a:Arena,m:Checkpoint)->Arena needs {State}{arena_commit(a,m)}
+fn undoLater(m:Checkpoint,a:Arena,n:Int)->Arena needs {State} {
+    if n==0 {undo(a,m)} else {undoLater(m,a,n-1)}
+}
+fn undo(a:Arena,m:Checkpoint)->Arena needs {State}{arena_rewind(a,m)}
+fn closeBoth(a:Arena,outer:Checkpoint,inner:Checkpoint)->Arena needs {State}{
+    let b=keep(a,inner);
+    keep(b,outer)
+}
+WVL
 fixture() {
     cat > "$work/marks.rs.wvl" <<WVL
 module Marks
+import History (point, appendLeaf, keep, undo, undoLater, closeBoth)
 export main
 fn main()->Int needs {State}{
     let base=arena_new(8);
@@ -23,11 +44,11 @@ WVL
 }
 accept() {
     fixture "$1"
-    test "$("$compiler" run --target js --entry Marks.main "$work/marks.rs.wvl")" = 42
+    test "$("$compiler" run --target js --entry Marks.main "$work/marks.rs.wvl" "$work/helpers.rs.wvl")" = 42
 }
 deny() {
     fixture "$1"
-    if "$compiler" build --target js --entry Marks.main "$work/marks.rs.wvl" \
+    if "$compiler" build --target js --entry Marks.main "$work/marks.rs.wvl" "$work/helpers.rs.wvl" \
         -o "$work/bad.cjs" >"$work/log" 2>&1; then
         echo "Accepted expired node or out-of-order checkpoint in $1" >&2
         exit 1
@@ -51,4 +72,12 @@ deny 'let a=if false {arena_rewind(b,outer)}else{arena_commit(b,outer)};arena_va
 deny 'let inner=arena_mark(b);let x=arena_commit(b,inner);let a=arena_rewind(x,outer);arena_value(a,child)' "$expired"
 deny 'let a=arena_rewind(b,outer);let t=arena_write(a);let next=arena_leaf(t,42);let c=arena_end(t);arena_value(c,child)' "$expired"
 deny 'let t=arena_write(b);let parent=arena_branch(t,prior,child);let c=arena_end(t);let a=arena_rewind(c,outer);arena_value(a,parent)' "$expired"
+accept 'let a=undoLater(outer,b,2);arena_value(a,prior)'
+accept 'let inner=point(b);let x=appendLeaf(b);let c=keep(b,inner);arena_value(c,x)'
+accept 'let inner=point(b);let x=appendLeaf(b);let c=undo(b,inner);arena_value(c,child)'
+accept 'let inner=point(b);let c=closeBoth(b,outer,inner);arena_value(c,child)'
+deny 'let a=undoLater(outer,b,3);arena_value(a,child)' "$expired"
+deny 'let inner=point(b);let x=appendLeaf(b);let c=undo(b,inner);arena_value(c,x)' "$expired"
+deny 'let inner=point(b);let a=undo(b,outer);42' "$order"
+deny 'let inner=point(b);let a=keep(b,outer);42' "$order"
 echo 'Nested checkpoint order and expression lifetime checks passed'
