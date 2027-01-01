@@ -1411,6 +1411,106 @@ fn simple(n: Node) -> Term
     }
 }
 
+// Replay receives one source tree, independent of the typechecker.
+// A selected scalar declaration must have a unique value binding.
+// Include locally generated operations in this test.
+fn primitive(x: Text) -> Bool
+{
+    x == "Bool" || x == "Int" || x == "Bytes"
+}
+
+fn otherNames(d: Node, key: Text, i: Int) -> Bool
+{
+    i == count(d)
+        || (
+        Node_value(arg(d, i)) != key
+            && (Node_tag(d) != "import" || !primitive(Node_value(arg(d, i))))
+            && otherNames(d, key, i + 1)
+    )
+}
+
+fn memberFree(key: Text, label: Text) -> Bool
+{
+    key != label && key != text_concat("with_", label)
+}
+
+fn fieldsFree(n: Node, key: Text, i: Int) -> Bool
+{
+    i == count(n)
+        || (
+        memberFree(
+            key,
+            text_concat(text_concat(Node_value(n), "_"), Node_value(arg(n, i)))
+        ) && fieldsFree(n, key, i + 1)
+    )
+}
+
+fn operationOf(kind: Text, p: Text, key: Text) -> Bool
+{
+    if kind == "Iter"
+    {
+        key == text_concat(p, "begin") || key == text_concat(p, "next")
+            || key == text_concat(p, "done") || key == text_concat(p, "item")
+    }
+    else
+    {
+        key == text_concat(p, "empty") || key == text_concat(p, "len")
+            || (kind != "Set" && key == text_concat(p, "get"))
+            || (kind == "Set" && key == text_concat(p, "insert"))
+            || (kind == "Map" && key == text_concat(p, "put"))
+            || (
+            kind == "Vec"
+                && (
+                key == text_concat(p, "push") || key == text_concat(p, "set")
+            )
+        )
+            || (
+            kind != "Vec"
+                && (
+                key == text_concat(p, "has") || key == text_concat(p, "remove")
+            )
+        )
+    }
+}
+
+fn scopeClear(d: Node, key: Text) -> Bool
+{
+    let kind = Node_tag(d);
+    let x = Node_value(d);
+    if kind == "import"
+    {
+        otherNames(d, key, 0)
+    }
+    else
+    {
+        if kind == "type"
+        {
+            !primitive(x) && count(d) > 0
+                && (
+                Node_tag(arg(d, 0)) != "collection"
+                    || !operationOf(
+                    Node_value(arg(d, 0)),
+                    text_concat(x, "_"),
+                    key
+                )
+            )
+        }
+        else
+        {
+            kind == "fn" || kind == "export" || kind == "grants"
+                || (
+                !primitive(x) && key != text_concat("match_", x)
+                    && (
+                    (kind == "enum" && otherNames(d, key, 0))
+                        || (
+                        kind == "struct" && x != key && fieldsFree(d, key, 0)
+                    )
+                )
+            )
+        }
+    }
+}
+
 fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term needs { State }
 {
     if i == Children_len(nodes)
@@ -1419,7 +1519,14 @@ fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term needs { State }
     }
     else
     {
-        visit(nodes, i, key, out, Children_get(nodes, i))
+        if scopeClear(Children_get(nodes, i), key)
+        {
+            visit(nodes, i, key, out, Children_get(nodes, i))
+        }
+        else
+        {
+            bad()
+        }
     }
 }
 

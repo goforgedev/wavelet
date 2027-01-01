@@ -75,9 +75,45 @@ fn universes() -> Bool needs { State }
         && Answer_error(normalize(two("lam", t, atom("true")), 128)) != ""
 }
 
+// Both declarations have the same proof term. A name collision
+// invalidates the second source before the theorem is selected.
+fn scoped(key: Text, extra: Text, shared: Bool) -> Bool needs { State }
+{
+    let suffix = text_concat(
+        text_concat("\nfn ", key),
+        "(x: Bool) -> Bool proves { result == x } { x }"
+    );
+    let normal = utf8(text_concat("module Probe", suffix));
+    let changed = utf8(
+        text_concat(text_concat("module Probe\n", extra), suffix)
+    );
+    let saved = certify(normal, "Probe", key);
+    let fresh = certify(changed, "Probe", key);
+    Receipt_trust(saved) == "kernel-checked"
+        && (Receipt_trust(fresh) == "kernel-checked") == shared
+        && recheck(saved, changed, "Probe", key, 500000) == shared
+}
+
+fn scopes() -> Bool needs { State }
+{
+    scoped("pick", "enum Switch { On, Off }", true)
+        && scoped("pick", "enum Switch { pick }", false)
+        && scoped("pick", "module Other", false)
+        && scoped("pick", "import Other (pick)", false)
+        && scoped("pick", "type Bool = Vec<Int>", false)
+        && scoped("pick", "struct Bool { tag: Int }", false)
+        && scoped("pick", "struct pick { tag: Int }", false)
+        && scoped("Box_tag", "struct Box { tag: Bool }", false)
+        && scoped("with_Box_tag", "struct Box { tag: Bool }", false)
+        && scoped("match_Box", "enum Box { Wrap }", false)
+        && scoped("Boxes_get", "type Boxes = Vec<Int>", false)
+        && scoped("Boxes_has", "type Boxes = Vec<Int>", true)
+        && scoped("Boxes_has", "type Boxes = Set<Int>", false)
+}
+
 fn main() -> Int needs { Input, State }
 {
-    if universes()
+    if universes() && scopes()
     {
         examine(read_source(buffer_new()))
     }

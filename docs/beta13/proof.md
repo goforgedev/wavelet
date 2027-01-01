@@ -1365,6 +1365,15 @@ selects a module, function and collection by name, and constructs
 [dependent terms](../../compiler/kernel/term.rs.wvl). Run the ordinary
 compiler first. Replay is optional and does not run during compilation.
 
+Direct scalar replay requires one unambiguous entry. It checks for
+collisions with explicitly imported names, local constructors,
+matchers, accessors and collection operations. A declared type or
+explicit import cannot replace the primitive Bool, Int or Bytes
+names in this fragment. Import resolution and checking other
+declarations remain the compiler's responsibility. The direct
+kernel also rejects a universe whose successor level cannot fit
+a signed word. The preceding level still has a representable sort.
+
 For any of the seven Wavelet source views, use the optional
 [vector](../../compiler/kernel/vector_views.rs.wvl) and
 [Boolean](../../compiler/kernel/boolean_views.rs.wvl) adapters.
