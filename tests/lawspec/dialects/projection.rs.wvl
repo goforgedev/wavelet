@@ -116,13 +116,23 @@ fn allTitles(src: Text) -> Bool
         && exact(src, "law") && exact(src, "java")
 }
 
+fn branchBindings() -> Bool
+{
+    let src =
+        "unit choice\nfunction value (x of type Bool) -> Bool is\nfirst\
+| matching case of x: when true then let a = x in let b = a in b end let end\
+| let otherwise false end case\nend function\nend unit\n";
+    allTitles(src)
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n";
-    if separated() && declarations() && sequences() && malformed() && comments()
+    if branchBindings() && separated() && declarations() && sequences()
+        && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")

@@ -1282,18 +1282,6 @@ fn groupedLet(d: Draft, t: Tokens, i: Int) -> Draft
     }
 }
 
-fn startGroup(opened: Draft, t: Tokens, i: Int) -> Draft
-{
-    if raw(t, i) == "let" && tailBinding(t, letBoundary(t, i + 3, 0, true))
-    {
-        breakBefore(state(opened, 3), 1)
-    }
-    else
-    {
-        opened
-    }
-}
-
 fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let x = raw(t, i);
@@ -1324,7 +1312,25 @@ fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
     };
     if valid
     {
-        startGroup(enter(written(d, x, margin(d)), k, i, margin(d) + 2), t, i)
+        if x == "let" && tailBinding(t, letBoundary(t, i + 3, 0, true))
+        {
+            breakBefore(
+                state(
+                    enter(
+                        written(breakBefore(d, 1), x, margin(d)),
+                        k,
+                        i,
+                        margin(d) + 2
+                    ),
+                    3
+                ),
+                1
+            )
+        }
+        else
+        {
+            enter(written(d, x, margin(d)), k, i, margin(d) + 2)
+        }
     }
     else
     {
