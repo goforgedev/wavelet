@@ -874,7 +874,8 @@
     "key": "generalProof",
     "title": "Indexed source types and proofs",
     "needs": [
-      "vectorValue"
+      "vectorValue",
+      "conditionalIndex"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false
@@ -1352,11 +1353,12 @@
     "title": "Native structured domains",
     "needs": [
       "nativeDynamic",
-      "nativeUnary"
+      "nativeUnary",
+      "nativeProducts"
     ],
     "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
     "done": false,
-    "evidence": "",
+    "evidence": "Python and Rust pass one flat product or list case with an Int32 result. Nested domains, opaque handles, more native engines and health controls remain.",
     "stage": 0
   },
   {
@@ -1692,5 +1694,50 @@
     ],
     "note": "Bridge separate runtimes with caller authentication, revocation, expiry and replay denial. Require a checked owner on both sides across suspension, crash and reconnect. Node and OTP are separate profiles today.",
     "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeProducts",
+    "title": "Native structured Int32 draws",
+    "needs": [
+      "nativeUnary"
+    ],
+    "note": "Generate one list or flat record law with direct native bindings, preserve widths and discard, reject unsupported schemas and replay reduced values without Node.",
+    "evidence": "tests/property/direct/structured.sh runs Python and Rust under empty PATH. Seed 42 shrinks wrong field and size to [0,1] and [0,0]. Records and lists are bounded at 32.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "conditionalIndex",
+    "title": "Boolean-indexed vector lengths",
+    "needs": [
+      "vectorValue",
+      "proofViews"
+    ],
+    "note": "Derive the expected return length from source and independently recheck an indexed elimination under both selectors.",
+    "evidence": "tests/verify/conditional.sh exercises nested choices, optional insertion and distinct vector inputs. Stale branch and proof mutations fail.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "textFloat",
+    "title": "Bounded binary64 parsing",
+    "needs": [
+      "textNumbers"
+    ],
+    "note": "Compare exact bits, subnormals, extreme decimal and hex exponents, syntax errors and overflows against a numeric oracle.",
+    "evidence": "tests/library/text/float.lawspec and tests/library/oracle/float.go check 6220 cases. WVL_LIBRARY_ROUNDING=1 adds 6138 midpoint and neighbor cases. No general floating arithmetic.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "textSlice",
+    "title": "String slice capacity",
+    "needs": [
+      "vectorValue"
+    ],
+    "note": "Distinguish visible length from capacity and retain backing storage for legal extension. Reject out-of-bounds views.",
+    "evidence": "tests/library/text/slice.lawspec compares explicit immutable JS slice views with Go including three-index slicing and clipping. Plain Vec has no capacity API.",
+    "done": true
   }
 ]
