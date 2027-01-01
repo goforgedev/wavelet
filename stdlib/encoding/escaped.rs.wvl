@@ -1,0 +1,455 @@
+module EscapedText
+
+export
+    hexEncode,
+    hexDecode,
+    validHex,
+    queryEscape,
+    queryUnescape,
+    pathEscape,
+    pathUnescape,
+    validEscapes
+
+// These decoders return Text. Reject invalid UTF-8 before returning any
+// content. Binary inputs belong in a byte view, including invalid text.
+fn octet(byte: Int, hex: Bool) -> Text
+{
+    let alphabet = if hex
+    {
+        "0123456789abcdef"
+    }
+    else
+    {
+        "0123456789ABCDEF"
+    };
+    let pair = text_concat(
+        char_text(text_at(alphabet, byte / 16)),
+        char_text(text_at(alphabet, byte % 16))
+    );
+    if hex
+    {
+        pair
+    }
+    else
+    {
+        text_concat("%", pair)
+    }
+}
+
+fn bytes(n: Int) -> Int
+{
+    if n < 128
+    {
+        1
+    }
+    else
+    {
+        if n < 2048
+        {
+            2
+        }
+        else
+        {
+            if n < 65536
+            {
+                3
+            }
+            else
+            {
+                4
+            }
+        }
+    }
+}
+
+fn emit(n: Int, width: Int, hex: Bool) -> Text
+{
+    if width == 1
+    {
+        octet(n, hex)
+    }
+    else
+    {
+        text_concat(
+            if width == 2
+            {
+                octet(192 + n / 64, hex)
+            }
+            else
+            {
+                if width == 3
+                {
+                    text_concat(
+                        octet(224 + n / 4096, hex),
+                        octet(128 + n / 64 % 64, hex)
+                    )
+                }
+                else
+                {
+                    text_concat(
+                        text_concat(
+                            octet(240 + n / 262144, hex),
+                            octet(128 + n / 4096 % 64, hex)
+                        ),
+                        octet(128 + n / 64 % 64, hex)
+                    )
+                }
+            },
+            octet(128 + n % 64, hex)
+        )
+    }
+}
+
+fn safe(c: Int, query: Bool) -> Bool
+{
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
+        || c == 45 || c == 46 || c == 95 || c == 126
+        || (
+        !query
+            && (c == 58 || c == 64 || c == 38 || c == 61 || c == 43 || c == 36)
+    )
+}
+
+fn escaped(c: Int, hex: Bool, query: Bool) -> Text
+{
+    if !hex && safe(c, query)
+    {
+        char_text(char_of(c))
+    }
+    else
+    {
+        if query && c == 32
+        {
+            "+"
+        }
+        else
+        {
+            emit(c, bytes(c), hex)
+        }
+    }
+}
+
+fn encode(s: Text, hex: Bool, query: Bool) -> Text
+{
+    let n = text_len(s);
+    let mid = n / 2;
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if n == 1
+        {
+            escaped(char_code(text_at(s, 0)), hex, query)
+        }
+        else
+        {
+            text_concat(
+                encode(text_slice(s, 0, mid), hex, query),
+                encode(text_slice(s, mid, n), hex, query)
+            )
+        }
+    }
+}
+
+fn hexEncode(s: Text) -> Text
+{
+    encode(s, true, false)
+}
+
+fn queryEscape(s: Text) -> Text
+{
+    encode(s, false, true)
+}
+
+fn pathEscape(s: Text) -> Text
+{
+    encode(s, false, false)
+}
+
+fn nibble(c: Int) -> Int
+{
+    if c >= 48 && c <= 57
+    {
+        c - 48
+    }
+    else
+    {
+        if c >= 65 && c <= 70
+        {
+            c - 55
+        }
+        else
+        {
+            if c >= 97 && c <= 102
+            {
+                c - 87
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn pair(a: Int, b: Int) -> Int
+{
+    if a < 0 || b < 0
+    {
+        -1
+    }
+    else
+    {
+        a * 16 + b
+    }
+}
+
+fn encodedByte(s: Text, i: Int, hex: Bool) -> Int
+{
+    let j = if hex
+    {
+        i
+    }
+    else
+    {
+        i + 1
+    };
+    if j + 1 >= text_len(s) || (!hex && text_at(s, i) != '%')
+    {
+        -1
+    }
+    else
+    {
+        pair(
+            nibble(char_code(text_at(s, j))),
+            nibble(char_code(text_at(s, j + 1)))
+        )
+    }
+}
+
+fn continuation(b: Int) -> Bool
+{
+    b >= 128 && b < 192
+}
+
+fn code(a: Int, b: Int, c: Int, d: Int) -> Int
+{
+    if a < 128
+    {
+        a
+    }
+    else
+    {
+        if a < 194 || a > 244 || !continuation(b)
+        {
+            -1
+        }
+        else
+        {
+            if a < 224
+            {
+                (a - 192) * 64 + b - 128
+            }
+            else
+            {
+                if !continuation(c) || (a == 224 && b < 160)
+                    || (a == 237 && b >= 160)
+                {
+                    -1
+                }
+                else
+                {
+                    if a < 240
+                    {
+                        (a - 224) * 4096 + (b - 128) * 64 + c - 128
+                    }
+                    else
+                    {
+                        if !continuation(d) || (a == 240 && b < 144)
+                            || (a == 244 && b > 143)
+                        {
+                            -1
+                        }
+                        else
+                        {
+                            (a - 240) * 262144 + (b - 128) * 4096 + (c - 128) *
+                                64 + d - 128
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// In a valid stream there is a scalar boundary at least every 12 cells.
+// The search starts beyond the first two cells of a long input.
+fn boundary(s: Text, i: Int, hex: Bool, stop: Int) -> Int
+{
+    if i >= stop
+    {
+        -1
+    }
+    else
+    {
+        if (
+            if hex
+            {
+                i % 2 == 0
+            }
+            else
+            {
+                text_at(s, i - 1) != '%' && text_at(s, i - 2) != '%'
+            }
+        ) && !continuation(encodedByte(s, i, hex))
+        {
+            i
+        }
+        else
+        {
+            boundary(s, i + 1, hex, stop)
+        }
+    }
+}
+
+// During the validation pass only failure emits a marker. The output
+// pass runs after validation, so no character is reserved in decoded text.
+fn scan(s: Text, hex: Bool, query: Bool, checking: Bool) -> Text
+{
+    let n = text_len(s);
+    let split = if n < 26
+    {
+        0
+    }
+    else
+    {
+        boundary(s, n / 2, hex, n / 2 + 12)
+    };
+    let stride = if hex
+    {
+        2
+    }
+    else
+    {
+        3
+    };
+    let plain = !hex && n > 0 && text_at(s, 0) != '%';
+    let point = if split != 0 || n == 0 || plain
+    {
+        0
+    }
+    else
+    {
+        code(
+            encodedByte(s, 0, hex),
+            encodedByte(s, stride, hex),
+            encodedByte(s, 2 * stride, hex),
+            encodedByte(s, 3 * stride, hex)
+        )
+    };
+    let take = if plain
+    {
+        1
+    }
+    else
+    {
+        stride * bytes(point)
+    };
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if split < 0 || point < 0
+        {
+            "!"
+        }
+        else
+        {
+            if split > 0
+            {
+                text_concat(
+                    scan(text_slice(s, 0, split), hex, query, checking),
+                    scan(text_slice(s, split, n), hex, query, checking)
+                )
+            }
+            else
+            {
+                text_concat(
+                    if checking
+                    {
+                        ""
+                    }
+                    else
+                    {
+                        if plain
+                        {
+                            if query && text_at(s, 0) == '+'
+                            {
+                                " "
+                            }
+                            else
+                            {
+                                text_slice(s, 0, 1)
+                            }
+                        }
+                        else
+                        {
+                            char_text(char_of(point))
+                        }
+                    },
+                    scan(text_slice(s, take, n), hex, query, checking)
+                )
+            }
+        }
+    }
+}
+
+fn validHex(s: Text) -> Bool
+{
+    scan(s, true, false, true) == ""
+}
+
+fn validEscapes(s: Text) -> Bool
+{
+    scan(s, false, false, true) == ""
+}
+
+fn hexDecode(s: Text, fallback: Text) -> Text
+{
+    if validHex(s)
+    {
+        scan(s, true, false, false)
+    }
+    else
+    {
+        fallback
+    }
+}
+
+fn queryUnescape(s: Text, fallback: Text) -> Text
+{
+    if validEscapes(s)
+    {
+        scan(s, false, true, false)
+    }
+    else
+    {
+        fallback
+    }
+}
+
+fn pathUnescape(s: Text, fallback: Text) -> Text
+{
+    if validEscapes(s)
+    {
+        scan(s, false, false, false)
+    }
+    else
+    {
+        fallback
+    }
+}

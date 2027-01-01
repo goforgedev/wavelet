@@ -42,6 +42,8 @@ byte strings are outside the portable Text interface.
 | validBool, parseBool, formatBool | [Go Boolean tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atob_test.go) | Exactly the twelve Go spellings parse. Output is lowercase true or false. |
 | [SlashPath](../../stdlib/path/slash.rs.wvl) clean, join, dir, base, ext, isAbs, splitDir, splitFile | [Go path tests](https://github.com/golang/go/blob/go1.26.5/src/path/path_test.go) | Lexical slash paths. join accepts two parts. Split keeps original separators. Empty paths clean to a dot. |
 | validPath | [Go io/fs.ValidPath](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs.go#L54-L85) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs_test.go#L12-L50) | Check the original spelling. A dot names the root. Other components must be nonempty and different from a dot or double dot. |
+| [EscapedText](../../stdlib/encoding/escaped.rs.wvl) hexEncode, validHex, hexDecode | [Go hex tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go) | Encodes UTF-8 as lowercase hex and accepts both cases on input. Odd lengths and invalid UTF-8 return the supplied fallback. |
+| queryEscape, queryUnescape, pathEscape, pathUnescape, validEscapes | [Go URL tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1046-L1118) and [allowed characters](https://github.com/golang/go/blob/go1.26.5/src/net/url/gen_encoding_table.go#L190-L193) | Escapes a single query value or a single path segment. A literal plus decodes as a space only in query mode. The complete decoded value must be UTF-8. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -95,6 +97,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [6,672](../../tests/library/oracle/replace.go) |
 | Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
+| EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
 
 Still open are byte-oriented search, locale and casing, collection methods,
 floating-point conversions, quoting and wider package coverage.

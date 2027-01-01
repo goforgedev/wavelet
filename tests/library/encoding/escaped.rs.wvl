@@ -1,0 +1,40 @@
+module EscapeChecks
+
+import EscapedText (
+    hexEncode,
+    hexDecode,
+    validHex,
+    queryEscape,
+    queryUnescape,
+    pathEscape,
+    pathUnescape,
+    validEscapes
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let p = "a+b 🐢:/?&;@$=";
+    let escaped = pathEscape(p);
+    let q = queryEscape(p);
+    let encoded = hexEncode(p);
+    if escaped == "a+b%20%F0%9F%90%A2:%2F%3F&%3B@$="
+        && q == "a%2Bb+%F0%9F%90%A2%3A%2F%3F%26%3B%40%24%3D"
+        && queryUnescape(q, "") == p && pathUnescape(escaped, "") == p
+        && validHex(encoded) && hexDecode(encoded, "") == p
+        && hexEncode("a🐢") == "61f09f90a2" && hexDecode("c3A9", "") == "é"
+        && !validHex("410") && !validHex("f09f") && !validEscapes("%ed%a0%80")
+        && !validEscapes("%c0%80") && !validEscapes("%F4%90%80%80")
+        && !validEscapes("x%2g")
+        && queryUnescape("x%", "fallback") == "fallback"
+        && pathUnescape("x+y", "") == "x+y" && queryUnescape("x+y", "") == "x y"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

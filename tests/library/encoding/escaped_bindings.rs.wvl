@@ -1,0 +1,62 @@
+module Bindings
+
+import EscapedText (
+    hexEncode,
+    hexDecode,
+    validHex,
+    queryEscape,
+    queryUnescape,
+    pathEscape,
+    pathUnescape,
+    validEscapes
+)
+
+export
+    bind_hex,
+    bind_plain,
+    bind_hexOK,
+    bind_query,
+    bind_segment,
+    bind_queryValue,
+    bind_segmentValue,
+    bind_urlOK
+
+fn bind_hex(s: Text) -> Text
+{
+    hexEncode(s)
+}
+
+fn bind_plain(s: Text, f: Text) -> Text
+{
+    hexDecode(s, f)
+}
+
+fn bind_hexOK(s: Text) -> Bool
+{
+    validHex(s)
+}
+
+fn bind_query(s: Text) -> Text
+{
+    queryEscape(s)
+}
+
+fn bind_segment(s: Text) -> Text
+{
+    pathEscape(s)
+}
+
+fn bind_queryValue(s: Text, f: Text) -> Text
+{
+    queryUnescape(s, f)
+}
+
+fn bind_segmentValue(s: Text, f: Text) -> Text
+{
+    pathUnescape(s, f)
+}
+
+fn bind_urlOK(s: Text) -> Bool
+{
+    validEscapes(s)
+}

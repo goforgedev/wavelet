@@ -1,0 +1,61 @@
+unit library.escaped
+
+hex of type Text -> Text
+plain of type Text -> Text -> Text
+hexOK of type Text -> Bool
+query of type Text -> Text
+segment of type Text -> Text
+queryValue of type Text -> Text -> Text
+segmentValue of type Text -> Text -> Text
+urlOK of type Text -> Bool
+
+law "|A plus is only a space in query mode| is
+  definition:
+    query "a+b c" = "a%2Bb+c" and segment "a+b c" = "a+b%20c" and queryValue
+      "+%2b" "bad" = " +" and segmentValue "+%2b" "bad" = "++"
+  end definition
+end law
+
+law "|Hex encoded text preserves every scalar| is
+  definition:
+    for all (s of type Text) =>
+      hexOK (hex s) and plain (hex s) "missing" = s and hex (s ++ "🐢") = hex s
+        ++ "f09f90a2"
+    end for all
+  end definition
+end law
+
+law "|Each component mode decodes its own output| is
+  definition:
+    for all (s of type Text) =>
+      urlOK (query s) and urlOK (segment s) and queryValue (query s) "missing" =
+        s and segmentValue (segment s) "missing" = s
+    end for all
+  end definition
+end law
+
+law "|Malformed suffixes reject the entire component| is
+  definition:
+    for all (s of type Text) =>
+      not (urlOK (query s ++ "%")) and segmentValue (segment s ++ "%fg") "bad" =
+        "bad" and plain (hex s ++ "0") "bad" = "bad"
+    end for all
+  end definition
+end law
+
+law "|Overlong encodings and invalid Unicode scalars are rejected| is
+  definition:
+    not (urlOK "%80") and not (urlOK "%C1%AF") and not (urlOK "%e0%80%80") and
+      not (hexOK "eda080") and not (hexOK "f4908080") and not (hexOK "f09f90")
+      and not (hexOK "a0") and not (hexOK "ZZ")
+  end definition
+end law
+
+law "|A literal percent is escaped only once per call| is
+  definition:
+    query "%20" = "%2520" and segmentValue "%252f" "bad" = "%2f" and segment
+      "/?#" = "%2F%3F%23" and segment ":@&=$" = ":@&=$"
+  end definition
+end law
+
+end unit
