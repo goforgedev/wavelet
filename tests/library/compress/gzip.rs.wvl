@@ -1,0 +1,94 @@
+module GzipProbe
+
+import ByteView (
+    View,
+    window,
+    view,
+    equal
+)
+import Archive (
+    Packed,
+    gunzip
+)
+import GzipWriter (
+    GzipHeader,
+    encodedSize,
+    encodeHeader,
+    encode,
+    ordinary
+)
+
+export
+    main,
+    metadata,
+    length,
+    wire,
+    stored,
+    refused,
+    roundTrip
+
+fn metadata(stamp: Int, os: Int, extra: Bytes, name: Text, comment: Text) ->
+    GzipHeader
+{
+    GzipHeader(stamp, os, extra, name, comment)
+}
+
+fn length(n: Int, h: GzipHeader) -> Int
+{
+    encodedSize(n, h)
+}
+
+fn inner(raw: Bytes) -> View
+{
+    window(view(raw), 1, byte_len(raw) - 2)
+}
+
+fn stored(raw: Bytes, h: GzipHeader, limit: Int) -> Bytes needs { State }
+{
+    Packed_data(encodeHeader(inner(raw), h, limit))
+}
+
+// Compare the entire header and trailer even when the Go writer
+// chooses different DEFLATE block boundaries.
+fn wire(raw: Bytes, h: GzipHeader) -> Bytes needs { State }
+{
+    let n = encodedSize(byte_len(raw) - 2, h);
+    let out = stored(raw, h, n);
+    let head = byte_slice(out, 0, encodedSize(0, h) - 13);
+    let first = buffer_append(buffer_new(), head);
+    buffer_freeze(buffer_append(first, byte_slice(out, n - 8, n)))
+}
+
+fn refused(raw: Bytes, h: GzipHeader, limit: Int) -> Bool needs { State }
+{
+    let result = encodeHeader(inner(raw), h, limit);
+    Packed_error(result) != "" && byte_len(Packed_data(result)) == 0
+}
+
+fn roundTrip(raw: Bytes, h: GzipHeader) -> Bool needs { State }
+{
+    let n = byte_len(raw) - 2;
+    let out = stored(raw, h, encodedSize(n, h));
+    let back = gunzip(view(out), n);
+    Packed_error(back) == "" && equal(view(Packed_data(back)), inner(raw))
+}
+
+fn main() -> Int needs { State }
+{
+    let result = encode(view(b""), 23);
+    let expected =
+        b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff\x01\x00\x00\xff\xff\x00\x00\\
+|x00\x00\x00\x00\x00\x00";
+    let h = GzipHeader(1700000000, 3, b"\xff\x00", "été", "trial");
+    if Packed_error(result) == ""
+        && equal(view(Packed_data(result)), view(expected))
+        && roundTrip(b"!123456789?", h) && refused(b"!?", ordinary(), 22)
+        && refused(b"", ordinary(), 23)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

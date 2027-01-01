@@ -12,6 +12,12 @@ d=tests/library/encoding
 "$wvl" build --target js --entry PackageReader.main \
     stdlib/encoding/{byte_view,archive,tar,json_stream,json_format}.rs.wvl stdlib/text/strconv.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
     "$d/gzip.rs.wvl" -o "$work/decode.cjs"
+inputs=(stdlib/encoding/{byte_view,archive,fixed}.rs.wvl stdlib/compress/{zlib,gzip}.rs.wvl
+        stdlib/io/{read,grant_read}.rs.wvl "$d/gzip/store.rs.wvl")
+"$wvl" format --check "$d/gzip/store.rs.wvl"
+for entry in main short; do
+    "$wvl" build --target js --entry "PackageStore.$entry" "${inputs[@]}" -o "$work/$entry.cjs"
+done
 go build -o "$work/inspect" "$d/gzip/check.go"
 source_dir=$PWD/tools/npm/lawspec
 if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
@@ -52,4 +58,30 @@ if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
 49c0005fc7a01107180b4d3c0eb2fd005a9ad25f0c816977c6e611beed0b7f62  published.tgz
 SUM
     decode published saved
+fi
+store() {
+    local name=$1 mode=$2 expected=$3 result
+    printf '{"version":1,"readers":{"source":"%s.tar"},"writers":{"member":"%s-%s.gz"}}\n' \
+        "$name" "$name" "$mode" >store.json
+    result=$(node "$mode.cjs" --grants store.json --audit-grants 2>audit)
+    [[ "$result" == "$expected" ]]
+    node -e 'const a=JSON.parse(require("node:fs").readFileSync("audit","utf8"))
+        const n=process.argv[1]==="saved"?2:1
+        if(a.opened!==n || a.closed!==n || a.active || a.automatic || a.writes!==n-1) process.exit(1)' "$result"
+    if [[ "$expected" == saved ]]; then
+        ./inspect stored "$name-$mode.gz" "$name.tar"
+    else
+        [[ ! -e "$name-$mode.gz" ]]
+    fi
+}
+for name in local 0 1 65535 65536 131071; do
+    store "$name" main saved
+    store "$name" short refused
+done
+./inspect local-main.gz local.tar >/dev/null
+store 131072 main 'input too long'
+if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
+    store published main saved
+    store published short refused
+    ./inspect published-main.gz published.tar >/dev/null
 fi

@@ -1,0 +1,50 @@
+unit library.gzip
+
+blocks of type () -> Bool
+labels of type () -> Bool
+metadata of type () -> Bool
+budget of type () -> Bool
+limited of type Int32 -> Bool
+labelSize of type Text -> Bool
+
+law "|Empty and complete stored blocks include the gzip wrapper| is
+  definition:
+    blocks ()
+  end definition
+end law
+
+law "|Labels use terminated Latin one bytes and an extra length field| is
+  definition:
+    labels ()
+  end definition
+end law
+
+law "|Timestamp and OS fields cannot wrap| is
+  definition:
+    metadata ()
+  end definition
+end law
+
+law "|The writer needs its entire budget and a valid window| is
+  definition:
+    budget ()
+  end definition
+end law
+
+law "|Each supported size fits within seventeen block headers| is
+  definition:
+    for all (n of type Int32) =>
+      limited n
+    end for all
+  end definition
+end law
+
+law "|A comment and name reserve the same bounded wire size| is
+  definition:
+    for all (s of type Text) =>
+      labelSize s
+    end for all
+  end definition
+end law
+
+end unit

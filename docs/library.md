@@ -38,7 +38,8 @@ can check byte windows as they arrive. [Zlib](encoding.md#read-and-write-zlib-st
 reuses the bounded inflater and checks each full stream with Adler-32.
 [PNG](encoding.md#png-sample-data) reads and writes noninterlaced
 8-bit samples with explicit input and output limits.
-[Single-member gzip](beta13/library.md#reading-a-gzip-package)
+[Single-member gzip reading](beta13/library.md#reading-a-gzip-package),
+[stored gzip writing](beta13/library.md#writing-a-gzip-package)
 and [read-only USTAR](beta13/library.md#inspecting-ustar-files) inspect
 the LawSpec package in the optional interoperability check.
 [JSON compaction and indentation](beta13/library.md#formatting-json-data)

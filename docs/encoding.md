@@ -216,6 +216,29 @@ budgets small. Both input and decoded bytes must fit in memory.
 The [package check](beta13/library.md#reading-a-gzip-package) exercises
 the LawSpec tarball without extracting its members.
 
+## Write a single gzip member
+
+Include ByteView, BinaryFixed, Archive, Zlib and
+[GzipWriter](../stdlib/compress/gzip.rs.wvl) on JS. With State,
+`GzipWriter.encode(view, maxBytes)` returns a Packed result.
+Check `Packed_error` before using `Packed_data`. Invalid input or an
+insufficient output budget yields no bytes. The input may contain
+0 to 1,048,576 bytes. Stored DEFLATE emits uncompressed blocks, so
+plan for more output bytes than input. Empty input takes 23 bytes.
+
+`ordinary()` chooses OS 255, no timestamp and no optional fields.
+For explicit metadata construct a `GzipHeader(modified, os, extra,
+name, comment)` and call `encodeHeader(view, header, maxBytes)`.
+Use Unix seconds in 0–4,294,967,295 with zero meaning unset, an OS
+byte, and at most 65,535 extra bytes. The name and comment must each
+fit in 511 Latin-1 bytes and contain no NUL. Empty fields are omitted.
+The writer emits no header CRC. It includes the IEEE CRC-32 and
+uncompressed size in the trailer. `encodedSize(inputLength, header)`
+returns the exact size or −1 on invalid length or metadata.
+`fits(view, header, maxBytes)` also validates the window and budget.
+This [package check](beta13/library.md#writing-a-gzip-package)
+exercises both the grant-backed writer and the Go reader.
+
 ## Inspect USTAR regular files
 
 Include ByteView, Archive and Tar. Use `Tar.inspect(v, maxEntries,

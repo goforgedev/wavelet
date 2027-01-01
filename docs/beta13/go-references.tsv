@@ -3,7 +3,7 @@ archive/tar	Tar	Read-only USTAR regular files with bounded byte views and checke
 archive/zip	Archive	Read Store and DEFLATE ZIP32 data descriptors and write deterministic Store archives
 bufio	Bufio	ScanBytes and ScanLines split functions with bounded grant-backed line scanning
 bytes	ByteView	Unsigned byte ordering, equality, prefix, suffix, first and last byte or subsequence search
-compress/gzip	Archive	Bounded single-member decoding with header and trailer checks
+compress/gzip	Archive,GzipWriter	Bounded single-member decoding and stored-block writing with checked headers and trailers
 compress/zlib	Zlib	Checked 256-byte through 32 KiB windows with no preset dictionary and a stored-block writer
 database/sql	SqlScan	Nullable Text, Bool and signed Int64 scans over explicit value and IS NULL pairs
 encoding/base64	Base64,BinaryBase64	Text and binary windows with standard and URL alphabets, raw and padded, strict and relaxed trailing bits

@@ -1,0 +1,78 @@
+module Bindings
+
+import GzipWriter (
+    GzipHeader,
+    ordinary,
+    validHeader,
+    encodedSize,
+    fits
+)
+import ByteView (
+    view,
+    window
+)
+
+export
+    bind_blocks,
+    bind_labels,
+    bind_metadata,
+    bind_budget,
+    bind_limited,
+    bind_labelSize
+
+fn bind_blocks() -> Bool
+{
+    let h = ordinary();
+    encodedSize(0, h) == 23 && encodedSize(65535, h) == 65558
+        && encodedSize(65536, h) == 65564 && encodedSize(1048576, h) == 1048679
+        && encodedSize(1048577, h) == -1
+}
+
+fn bind_labels() -> Bool
+{
+    let h = GzipHeader(0, 3, b"\x01\x02", "été", "x");
+    encodedSize(0, h) == 33 && encodedSize(1, h) == 34
+        && encodedSize(0, GzipHeader(0, 255, b"", "汉", "")) == -1
+        && encodedSize(0, GzipHeader(0, 255, b"", "", decode_utf8(b"a\x00b")))
+        == -1
+}
+
+fn bind_metadata() -> Bool
+{
+    validHeader(GzipHeader(4294967295, 255, b"", "ÿ", ""))
+        && !validHeader(GzipHeader(-1, 0, b"", "", ""))
+        && !validHeader(GzipHeader(4294967296, 0, b"", "", ""))
+        && !validHeader(GzipHeader(0, -1, b"", "", ""))
+        && !validHeader(GzipHeader(0, 256, b"", "", ""))
+}
+
+fn bind_budget() -> Bool
+{
+    let raw = view(b"!payload?");
+    let v = window(raw, 1, 7);
+    let h = ordinary();
+    fits(v, h, 30) && !fits(v, h, 29) && !fits(v, h, -1)
+        && !fits(window(raw, 1, 9), h, 100)
+}
+
+fn bind_limited(n: Int) -> Bool
+{
+    let count = n % 1048577;
+    let size = encodedSize(count, ordinary());
+    if count < 0
+    {
+        size == -1
+    }
+    else
+    {
+        size >= count + 23 && size <= count + 103
+    }
+}
+
+fn bind_labelSize(s: Text) -> Bool
+{
+    let a = GzipHeader(0, 255, b"", s, "");
+    let b = GzipHeader(0, 255, b"", "", s);
+    encodedSize(42, a) == encodedSize(42, b)
+        && (encodedSize(42, a) < 0 || text_len(s) <= 511)
+}

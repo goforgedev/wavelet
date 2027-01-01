@@ -264,6 +264,12 @@ verify() {
         reject_mutation js 'A changed IHDR checksum is refused' \
             "${law[@]}" --bindings "$corrupt"
         "$wvl" web PngProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == GzipWriter ]]; then
+        local extra="$work/short-gzip.rs.wvl"
+        sed 's/n <= maxBytes/n < maxBytes/' "$src" >"$extra"
+        reject_mutation js 'The writer needs its entire budget and a valid window' \
+            "${law[@]}" --bindings "$extra"
+        "$wvl" web GzipProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == Zlib ]]; then
         local old="$work/old-checksum.rs.wvl" dictionary="$work/dictionary.rs.wvl"
         sed 's/fold(v, 0, View_length(v), previous)/fold(v, 0, View_length(v), if View_length(v) == 0 { previous } else { 1 })/' "$src" >"$old"
@@ -307,7 +313,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -650,6 +656,12 @@ verify compress zlib Zlib 's/n + 65534/n + 65535/' \
     'Stored blocks split immediately after 65535 bytes' \
     stdlib/encoding/{byte_view,archive}.rs.wvl
 go run "$d/compress/zlib/check.go" "$work/zlib.mjs"
+verify compress gzip GzipWriter 's/z + 12 + field/z + 11 + field/' \
+    'Empty and complete stored blocks include the gzip wrapper' stdlib/encoding/{byte_view,archive,fixed}.rs.wvl stdlib/compress/zlib.rs.wvl
+if [[ ${WVL_LIBRARY_GZIP_LARGE:-0} == 1 ]]; then
+    node "$d/compress/gzip/maximum.mjs" "$work/gzip.mjs" "$work"
+    go run "$d/encoding/gzip/check.go" stored "$work/full.gz" "$work/full.raw"
+fi
 verify image png Png 's/w \* h \* c + h > 1048576/w * h * c > 1048576/' \
     'Each row reserves one filter byte in the size bound' \
     stdlib/encoding/{byte_view,archive}.rs.wvl stdlib/compress/zlib.rs.wvl

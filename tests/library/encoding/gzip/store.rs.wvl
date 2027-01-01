@@ -1,0 +1,91 @@
+module PackageStore
+grants
+
+import ByteView (
+    View,
+    view
+)
+import Archive (
+    Packed
+)
+import GzipWriter (
+    GzipHeader,
+    encodedSize,
+    encodeHeader
+)
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readBounded
+)
+
+export
+    main,
+    short
+
+fn save(p: Packed) -> Text needs { Streams }
+{
+    let result = writer("member");
+    let written = write_all(result, Packed_data(p));
+    let done = close_writer(result);
+    if written == byte_len(Packed_data(p))
+    {
+        "saved"
+    }
+    else
+    {
+        "short write"
+    }
+}
+
+fn checked(p: Packed) -> Text needs { Streams }
+{
+    if Packed_error(p) != ""
+    {
+        if byte_len(Packed_data(p)) == 0
+        {
+            "refused"
+        }
+        else
+        {
+            "partial member"
+        }
+    }
+    else
+    {
+        save(p)
+    }
+}
+
+fn repack(v: View, less: Int) -> Text needs { Streams, State }
+{
+    let h = GzipHeader(1700000000, 3, b"wv\x00\x00", "package.tar", "Résumé");
+    let limit = encodedSize(View_length(v), h);
+    checked(encodeHeader(v, h, limit - less))
+}
+
+fn run(less: Int) -> Text needs { Streams, State }
+{
+    let input = reader("source");
+    let raw = readBounded(input, 131071);
+    let finished = close_reader(input);
+    if Block_error(raw) != ""
+    {
+        Block_error(raw)
+    }
+    else
+    {
+        repack(view(Block_data(raw)), less)
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    run(0)
+}
+
+fn short() -> Text needs { Streams, State }
+{
+    run(1)
+}

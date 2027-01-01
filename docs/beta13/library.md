@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-51 of the 54 in-memory modules exercised here. IntRange, RangeCursor and
+52 of the 55 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -130,6 +130,7 @@ in this suite only.
 | Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
 | [Zlib](../../stdlib/compress/zlib.rs.wvl) decode, decodeWindowed, windowSize, encode, storedSize, adler32 and adler32Update | [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [Go zlib](https://github.com/golang/go/blob/go1.26.5/src/compress/zlib/reader.go#L74-L180) and [Adler-32](https://github.com/golang/go/blob/go1.26.5/src/hash/adler32/adler32.go#L87-L129) | Checked 256-byte to 32 KiB histories, complete payload and checksum. Stored blocks on write. |
 | [Png](../../stdlib/image/png.rs.wvl) inspect, decodePng, encodePng and sizing | [PNG filters](https://www.w3.org/TR/png-3/#9Filters), [Go scanlines](https://github.com/golang/go/blob/go1.26.5/src/image/png/reader.go#L411-L785) and [chunk writer](https://github.com/golang/go/blob/go1.26.5/src/image/png/writer.go#L96-L168) | Bounded 8-bit Y, YA, RGB and RGBA samples, checked CRCs and exact stored output size on JS. |
+| [GzipWriter](../../stdlib/compress/gzip.rs.wvl) ordinary, validHeader, encodedSize, fits, encodeHeader and encode | [Go gzip metadata](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gzip.go#L93-L188), [trailer](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gzip.go#L228-L250) and [reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L141-L273) | One stored member with a 1 MiB input limit, optional Latin-1 fields and explicit output budget. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
 | [StructuredLog](../../stdlib/log/record.rs.wvl) levelText, enabled, event, attributes and render | Go log/slog [levels](https://github.com/golang/go/blob/go1.26.5/src/log/slog/level.go#L43-L84), [JSONHandler](https://github.com/golang/go/blob/go1.26.5/src/log/slog/json_handler.go#L30-L91) and [ReplaceAttr](https://github.com/golang/go/blob/go1.26.5/src/log/slog/handler.go#L135-L175) | JS JSON Lines for typed scalar attributes, explicit visibility and grant-backed delivery. |
@@ -363,6 +364,41 @@ honors the same environment variable.
 ```sh
 WVL_LIBRARY_LAWSPEC_TGZ=/path/to/goforgedev-lawspec-0.25.0-beta.12.tgz \
   bash tests/library/encoding/gzip/check.sh /absolute/path/to/wvl
+```
+
+### Writing a gzip package
+
+[GzipWriter](../encoding.md#write-a-single-gzip-member) adds one
+gzip envelope around the stored DEFLATE blocks also used by Zlib.
+It preserves the uncompressed payload. Go's writer can choose different
+block boundaries. The [direct checks](../../tests/library/oracle/gzip_writer.go)
+compare the entire header and trailer against Go at NoCompression,
+including the modification time, OS byte, binary extra field, Latin-1
+names and comments, and the checksum. Both readers must accept the
+chosen field lengths. Tests include 511 and 512 bytes for each label,
+65,535 and 65,536 bytes for the extra field, embedded NUL, non-Latin-1
+text, invalid timestamp and OS values, and exact or deficient budgets.
+
+The same [offline script](../../tests/library/encoding/gzip/check.sh)
+now passes a fully decoded local LawSpec tarball, and optionally the
+pinned published one, to a [Wavelet writer](../../tests/library/encoding/gzip/store.rs.wvl).
+Its Reader grant accepts up to 131,071 bytes. It replaces the gzip
+metadata with known fields and retains every tar byte. Go reads the
+new member to EOF, checks all metadata fields and compares package
+names, contents and executable bits. Empty, one-byte, 65,535-byte,
+65,536-byte and 131,071-byte payloads exercise one to three blocks.
+For each case, an output budget short by one byte must produce neither
+data nor a Writer grant. The script also checks grant closure and
+refuses a 131,072-byte source before opening a writer.
+
+Set `WVL_LIBRARY_GZIP_LARGE=1` in the JS library gate to include
+the [1 MiB check](../../tests/library/compress/gzip/maximum.mjs).
+Go must read all 17 stored blocks. Wavelet rejects a source one byte
+larger and a budget one byte smaller.
+
+```sh
+WVL_LIBRARY_TARGETS=js WVL_LIBRARY_GZIP_LARGE=1 \
+  bash tests/library/check.sh /absolute/path/to/wvl
 ```
 
 ### Inspecting USTAR files
@@ -1955,7 +1991,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 54 modules have 348 laws and 653,775 direct comparisons altogether.
+The 55 modules have 354 laws and 653,966 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2032,7 +2068,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 54 | 348 |
+| JS | 55 | 354 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2057,6 +2093,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
 | Zlib | [8 laws](../../tests/library/compress/zlib.lawspec) | Lose the prior checksum, miscount a stored block, accept a dictionary or ignore the declared window | [2,757](../../tests/library/oracle/zlib.go) |
 | Png | [8 laws](../../tests/library/image/png.lawspec) | Lose row overhead, change Paeth tie order or skip IHDR checksum | [335](../../tests/library/oracle/png.go) |
+| GzipWriter | [6 laws](../../tests/library/compress/gzip.lawspec) | Miscount the wrapper or reject the exact output budget | [191](../../tests/library/oracle/gzip_writer.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |

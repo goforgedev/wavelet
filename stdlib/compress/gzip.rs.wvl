@@ -1,0 +1,191 @@
+module GzipWriter
+
+import Archive (
+    Packed,
+    crc32
+)
+import Zlib (
+    storedSize,
+    appendStored
+)
+import ByteView (
+    View,
+    valid
+)
+import BinaryFixed (
+    appendWord
+)
+
+export
+    GzipHeader,
+    ordinary,
+    validHeader,
+    encodedSize,
+    fits,
+    encodeHeader,
+    encode
+
+// A single gzip member with stored DEFLATE blocks. Empty optional
+// fields are absent. Timestamp zero means no modification time.
+struct GzipHeader
+{
+    modified: Int,
+    os: Int,
+    extra: Bytes,
+    name: Text,
+    comment: Text
+}
+
+fn ordinary() -> GzipHeader
+{
+    GzipHeader(0, 255, b"", "", "")
+}
+
+fn latin(s: Text, i: Int) -> Bool
+{
+    if i == text_len(s)
+    {
+        true
+    }
+    else
+    {
+        char_code(text_at(s, i)) > 0 && char_code(text_at(s, i)) <= 255
+            && latin(s, i + 1)
+    }
+}
+
+// Go's gzip reader uses a 512-byte buffer including the terminator.
+fn label(s: Text) -> Bool
+{
+    text_len(s) <= 511 && latin(s, 0)
+}
+
+fn validHeader(h: GzipHeader) -> Bool
+{
+    GzipHeader_modified(h) >= 0 && GzipHeader_modified(h) <= 4294967295
+        && GzipHeader_os(h) >= 0 && GzipHeader_os(h) <= 255
+        && byte_len(GzipHeader_extra(h)) <= 65535 && label(GzipHeader_name(h))
+        && label(GzipHeader_comment(h))
+}
+
+fn field(n: Int, extra: Int) -> Int
+{
+    if n == 0
+    {
+        0
+    }
+    else
+    {
+        n + extra
+    }
+}
+
+// Stored zlib includes a two-byte header and four-byte checksum.
+// Gzip replaces them with a ten-byte header and eight-byte trailer.
+fn encodedSize(n: Int, h: GzipHeader) -> Int
+{
+    let z = storedSize(n);
+    if z < 0 || !validHeader(h)
+    {
+        -1
+    }
+    else
+    {
+        z + 12 + field(byte_len(GzipHeader_extra(h)), 2) + field(
+            text_len(GzipHeader_name(h)),
+            1
+        ) + field(text_len(GzipHeader_comment(h)), 1)
+    }
+}
+
+fn fits(v: View, h: GzipHeader, maxBytes: Int) -> Bool
+{
+    let n = encodedSize(View_length(v), h);
+    valid(v) && n >= 0 && n <= maxBytes
+}
+
+fn flag(n: Int, mask: Int) -> Int
+{
+    if n == 0
+    {
+        0
+    }
+    else
+    {
+        mask
+    }
+}
+
+fn flags(h: GzipHeader) -> Int
+{
+    flag(byte_len(GzipHeader_extra(h)), 4) + flag(
+        text_len(GzipHeader_name(h)),
+        8
+    ) + flag(text_len(GzipHeader_comment(h)), 16)
+}
+
+fn extension(out: Buffer, s: Bytes) -> Buffer needs { State }
+{
+    if byte_len(s) == 0
+    {
+        out
+    }
+    else
+    {
+        buffer_append(appendWord(out, byte_len(s), 2, true), s)
+    }
+}
+
+fn stringField(out: Buffer, s: Text, i: Int) -> Buffer needs { State }
+{
+    if text_len(s) == 0
+    {
+        out
+    }
+    else
+    {
+        if i == text_len(s)
+        {
+            buffer_push(out, 0)
+        }
+        else
+        {
+            stringField(buffer_push(out, char_code(text_at(s, i))), s, i + 1)
+        }
+    }
+}
+
+fn prefix(h: GzipHeader) -> Buffer needs { State }
+{
+    let tag = buffer_append(buffer_new(), b"\x1f\x8b\x08");
+    let header = buffer_push(tag, flags(h));
+    let stamp = appendWord(header, GzipHeader_modified(h), 4, true);
+    let platform = buffer_push(buffer_push(stamp, 0), GzipHeader_os(h));
+    let extra = extension(platform, GzipHeader_extra(h));
+    let named = stringField(extra, GzipHeader_name(h), 0);
+    stringField(named, GzipHeader_comment(h), 0)
+}
+
+fn member(v: View, h: GzipHeader) -> Bytes needs { State }
+{
+    let blocks = appendStored(prefix(h), v);
+    let checksum = appendWord(blocks, crc32(v), 4, true);
+    buffer_freeze(appendWord(checksum, View_length(v), 4, true))
+}
+
+fn encodeHeader(v: View, h: GzipHeader, maxBytes: Int) -> Packed needs { State }
+{
+    if !fits(v, h, maxBytes)
+    {
+        Packed(b"", "invalid or oversized gzip input")
+    }
+    else
+    {
+        Packed(member(v, h), "")
+    }
+}
+
+fn encode(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    encodeHeader(v, ordinary(), maxBytes)
+}

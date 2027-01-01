@@ -35,6 +35,13 @@ func compress(raw []byte) []byte {
 	return out.Bytes()
 }
 func makeCases(root string) {
+	for _, n := range []int{0, 1, 65535, 65536, 131071, 131072} {
+		data := make([]byte, n)
+		for i := range data {
+			data[i] = byte(i * 127)
+		}
+		write(fmt.Sprintf("%d.tar", n), data)
+	}
 	var raw bytes.Buffer
 	t := tar.NewWriter(&raw)
 	for _, name := range names {
@@ -109,7 +116,39 @@ func verify(path string, raw []byte) {
 	fmt.Println(full.String())
 	fmt.Fprintf(os.Stderr, "Go verified %d bytes and %d package members of %s\n", len(raw), len(names), path)
 }
+func verifyStored(path string, raw []byte) {
+	data := read(path)
+	in := bytes.NewReader(data)
+	r, err := gzip.NewReader(in)
+	must(err)
+	r.Multistream(false)
+	if r.OS != 3 || r.ModTime.Unix() != 1700000000 || r.Name != "package.tar" || r.Comment != "Résumé" ||
+		!bytes.Equal(r.Extra, []byte{'w', 'v', 0, 0}) {
+		panic("incorrect metadata")
+	}
+	// Require one complete stored block for empty input. Otherwise
+	// require the minimum number of 65535-byte blocks.
+	blocks := (len(raw) + 65534) / 65535
+	if blocks == 0 {
+		blocks = 1
+	}
+	if in.Len() != len(raw)+5*blocks+8 {
+		panic("incorrect gzip size")
+	}
+	got, err := io.ReadAll(io.LimitReader(r, 1048577))
+	must(err)
+	must(r.Close())
+	if len(raw) > 1048576 || in.Len() != 0 || !bytes.Equal(got, raw) {
+		panic("incorrect gzip bytes or trailing data")
+	}
+	fmt.Printf("Go verified %d bytes in %d stored blocks of %s\n", len(raw), blocks, path)
+}
+
 func main() {
+	if os.Args[1] == "stored" {
+		verifyStored(os.Args[2], read(os.Args[3]))
+		return
+	}
 	if os.Args[1] == "make" {
 		makeCases(os.Args[2])
 		return

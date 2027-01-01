@@ -21,6 +21,7 @@ export
     windowSize,
     decodeWindowed,
     storedSize,
+    appendStored,
     encode,
     decode
 
@@ -211,11 +212,22 @@ fn blocks(out: Buffer, v: View, i: Int, left: Int) -> Buffer needs { State }
     }
 }
 
+// Emit only the final stored DEFLATE stream. The caller supplies
+// the outer format header and checksum. No partial block is emitted.
+fn appendStored(out: Buffer, v: View) -> Buffer needs { State }
+    requires
+    {
+        valid(v) && storedSize(View_length(v)) >= 0
+    }
+{
+    blocks(out, v, 0, View_length(v))
+}
+
 fn stored(v: View) -> Packed needs { State }
 {
     let sum = adler32(v);
     let prefix = be(buffer_new(), 30721);
-    let body = blocks(prefix, v, 0, View_length(v));
+    let body = appendStored(prefix, v);
     let complete = be(be(body, sum / 65536), sum % 65536);
     Packed(buffer_freeze(complete), "")
 }
