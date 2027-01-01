@@ -5,7 +5,17 @@ import Archive (
     Packed,
     gunzip
 )
+import Tar (
+    Member,
+    Members,
+    Listing,
+    inspect
+)
+import Strconv (
+    itoa
+)
 import ByteView (
+    View,
     view
 )
 import ReadBlock (
@@ -18,18 +28,58 @@ import GrantRead (
 export
     main
 
-fn save(raw: Bytes) -> Text needs { Streams }
+fn row(item: Member) -> Text
+{
+    let span = Member_data(item);
+    let size = itoa(View_length(span));
+    let offset = itoa(View_start(span));
+    let mode = itoa(Member_mode(item));
+    let bytes = text_concat(offset, text_concat(" ", size));
+    let kind = text_concat(mode, text_concat(" ", bytes));
+    text_concat(Member_name(item), text_concat(" ", kind))
+}
+
+fn summary(files: Members, i: Int, result: Text) -> Text
+{
+    if i == Members_len(files)
+    {
+        result
+    }
+    else
+    {
+        summary(
+            files,
+            i + 1,
+            text_concat(result, text_concat("\n", row(Members_get(files, i))))
+        )
+    }
+}
+
+fn save(raw: Bytes, files: Members) -> Text needs { Streams }
 {
     let out = writer("tar");
     let size = write_all(out, raw);
     let closed = close_writer(out);
     if size == byte_len(raw)
     {
-        "saved"
+        summary(files, 0, "saved")
     }
     else
     {
         "short write"
+    }
+}
+
+fn inspectPackage(raw: Bytes) -> Text needs { Streams }
+{
+    let listing = inspect(view(raw), 16, 65536);
+    if Listing_error(listing) == ""
+    {
+        save(raw, Listing_items(listing))
+    }
+    else
+    {
+        Listing_error(listing)
     }
 }
 
@@ -42,7 +92,7 @@ fn verify(raw: Bytes) -> Text needs { State, Streams }
     }
     else
     {
-        save(Packed_data(result))
+        inspectPackage(Packed_data(result))
     }
 }
 

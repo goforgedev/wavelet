@@ -10,7 +10,7 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 d=tests/library/encoding
 "$wvl" format --check "$d/gzip.rs.wvl"
 "$wvl" build --target js --entry PackageReader.main \
-    stdlib/encoding/{byte_view,archive}.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
+    stdlib/encoding/{byte_view,archive,tar}.rs.wvl stdlib/text/strconv.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
     "$d/gzip.rs.wvl" -o "$work/decode.cjs"
 go build -o "$work/inspect" "$d/gzip/check.go"
 source_dir=$PWD/tools/npm/lawspec
@@ -26,11 +26,13 @@ decode() {
     local result
     result=$(node decode.cjs --grants package.json.grants --audit-grants 2>audit)
     node -e 'const a=JSON.parse(require("node:fs").readFileSync("audit","utf8"))
-        const n=process.argv[1]==="saved"?2:1
+        const n=process.argv[1].startsWith("saved")?2:1
         if(a.opened!==n || a.closed!==n || a.active || a.automatic || a.writes!==n-1) process.exit(1)' "$result"
     if [[ "$expected" == saved ]]; then
-        [[ "$result" == saved ]]
-        ./inspect "$name.tgz" "$name.tar"
+        local manifest
+        manifest=$(./inspect "$name.tgz" "$name.tar")
+        [[ "$result" == "$manifest" ]]
+        echo "$result"
     else
         [[ "$result" != saved && -n "$result" && ! -e "$name.tar" ]]
         if [[ "$expected" != any ]]; then [[ "$result" == "$expected" ]]; fi
@@ -43,6 +45,7 @@ decode double 'invalid gzip payload'
 decode damaged 'gzip CRC mismatch'
 decode limit 'gzip output exceeds byte budget'
 decode long 'input too long'
+decode linked 'invalid or unsupported USTAR header'
 if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
     shasum -a 256 -c - <<'SUM'
 49c0005fc7a01107180b4d3c0eb2fd005a9ad25f0c816977c6e611beed0b7f62  published.tgz

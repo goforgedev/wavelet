@@ -1,0 +1,86 @@
+module TarProbe
+
+import ByteView (
+    View,
+    view,
+    window
+)
+import Tar (
+    Member,
+    Members,
+    Listing,
+    inspect
+)
+
+export
+    main,
+    count,
+    nameAt,
+    modeAt,
+    payload,
+    inside,
+    refused
+
+fn files(raw: Bytes) -> Listing
+{
+    inspect(view(raw), 128, 131072)
+}
+
+fn count(raw: Bytes) -> Int
+{
+    let list = files(raw);
+    if Listing_error(list) == ""
+    {
+        Members_len(Listing_items(list))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn item(raw: Bytes, index: Int) -> Member
+{
+    Members_get(Listing_items(files(raw)), index)
+}
+
+fn nameAt(raw: Bytes, index: Int) -> Text
+{
+    Member_name(item(raw, index))
+}
+
+fn modeAt(raw: Bytes, index: Int) -> Int
+{
+    Member_mode(item(raw, index))
+}
+
+fn payload(raw: Bytes, index: Int) -> Bytes
+{
+    let v = Member_data(item(raw, index));
+    byte_slice(View_bytes(v), View_start(v), View_start(v) + View_length(v))
+}
+
+fn inside(raw: Bytes, n: Int, budget: Int) -> Bool
+{
+    let v = window(view(raw), 1, byte_len(raw) - 2);
+    let list = inspect(v, n, budget);
+    Listing_error(list) == "" && Members_len(Listing_items(list)) == n
+}
+
+fn refused(raw: Bytes, n: Int, budget: Int) -> Bool
+{
+    let list = inspect(view(raw), n, budget);
+    Listing_error(list) != "" && Members_len(Listing_items(list)) == 0
+}
+
+fn main() -> Int
+{
+    if refused(b"", 1, 0) && !inside(b"x", 1, 0)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

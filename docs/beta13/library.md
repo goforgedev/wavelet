@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link nineteen public package paths to
-27 of the 29 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link twenty public package paths to
+28 of the 30 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -97,6 +97,7 @@ in this suite only.
 | Archive.storedSize, packStored | [Go ZIP CreateRaw](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L431-L469), [Close](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L78-L206) | Exact sizing and deterministic ZIP32 Store output for regular files with fixed metadata on JS. |
 | Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
+| [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
@@ -237,13 +238,39 @@ For the optional published package test, supply a local copy of
 [goforgedev-lawspec-0.25.0-beta.12.tgz](https://github.com/goforgedev/wavelet/releases/download/v0.25.0-beta.12/goforgedev-lawspec-0.25.0-beta.12.tgz).
 The script verifies the pinned SHA-256 digest using `shasum` before
 decoding. The checked archive expands from 2,624 to 9,728 bytes.
-It downloads, installs and executes no package. The main library suite
+The script never downloads, installs or executes a package. The main library suite
 honors the same environment variable.
 
 ```sh
 WVL_LIBRARY_LAWSPEC_TGZ=/path/to/goforgedev-lawspec-0.25.0-beta.12.tgz \
   bash tests/library/encoding/gzip/check.sh /absolute/path/to/wvl
 ```
+
+### Inspecting USTAR files
+
+[Tar.inspect](../encoding.md#inspect-ustar-regular-files) takes a ByteView,
+a file count limit and a total payload budget. It returns a checked
+listing of regular files or an error with no entries. The reader uses
+`Archive.memberPath` on each name and optional prefix, then joins and
+deduplicates the result. It preserves the input order and mode bits.
+A file's data is a view of the uncompressed archive.
+
+The [Go oracle](../../tests/library/oracle/tar.go) exercises both numeric
+padding orders, nonzero view offsets, names occupying the full field,
+the 155-byte prefix, empty files, block boundaries and extra zero
+records. Unsupported kinds and malformed fields are tested after
+recomputing the header sum to isolate the failing rule. Other checks
+alter the second member, padding or terminator and require no partial
+listing. The mutation checks remove the checksum comparison or ignore
+the payload budget.
+
+The [package reader](../../tests/library/encoding/gzip.rs.wvl) now
+validates the tar stream before opening its output grant. The package
+test compares each Wavelet path, mode, data offset and length with the
+Go tar reader, in addition to comparing every uncompressed byte.
+On the published package the single executable is `package/lawspec.cjs`
+with mode 0755, byte offset 2,560 and length 779. The executable is
+inspected as data only.
 
 ### Copying a prefix
 
@@ -817,7 +844,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 29 modules have 168 laws and 466,043 direct comparisons altogether.
+The 30 modules have 173 laws and 466,244 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -894,7 +921,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 29 | 168 |
+| JS | 30 | 173 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -918,6 +945,7 @@ Target counts include IntRange and three word modules on every target.
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
+| Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |

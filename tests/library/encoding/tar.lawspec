@@ -1,0 +1,41 @@
+unit library.tar
+
+first of type () -> Bool
+bounds of type () -> Bool
+checksum of type () -> Bool
+trailing of type () -> Bool
+endBlocks of type Int32 -> Bool
+
+law "|A checked regular file preserves name mode and payload| is
+  definition:
+    first ()
+  end definition
+end law
+
+law "|Both member and payload budgets are enforced| is
+  definition:
+    bounds ()
+  end definition
+end law
+
+law "|A changed checksum invalidates the header| is
+  definition:
+    checksum ()
+  end definition
+end law
+
+law "|A duplicate or missing end record discards earlier members| is
+  definition:
+    trailing ()
+  end definition
+end law
+
+law "|Two empty blocks need no entry allowance| is
+  definition:
+    for all (n of type Int32) =>
+      endBlocks n = (n >= 0)
+    end for all
+  end definition
+end law
+
+end unit

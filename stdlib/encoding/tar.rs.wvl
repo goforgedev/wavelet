@@ -1,0 +1,290 @@
+module Tar
+
+import ByteView (
+    View,
+    valid,
+    available,
+    window,
+    octet
+)
+import Archive (
+    memberPath
+)
+
+export
+    Member,
+    Members,
+    Listing,
+    inspect
+
+// Read-only USTAR regular files. Offsets in Member.data are windows
+// into the input. A bad header, body, pad or trailer discards the list.
+struct Member
+{
+    name: Text,
+    mode: Int,
+    data: View
+}
+
+type Members = Vec<Member>
+
+struct Listing
+{
+    items: Members,
+    error: Text
+}
+
+type Paths = Set<Text>
+
+struct Scan
+{
+    result: Listing,
+    names: Paths,
+    offset: Int,
+    budget: Int
+}
+
+fn failure(reason: Text) -> Listing
+{
+    Listing(Members_empty(), reason)
+}
+
+fn stop(reason: Text) -> Scan
+{
+    Scan(failure(reason), Paths_empty(), -1, 0)
+}
+
+fn zeros(v: View, pos: Int, n: Int) -> Bool
+{
+    if n <= 0
+    {
+        true
+    }
+    else
+    {
+        if n == 1
+        {
+            octet(v, pos) == 0
+        }
+        else
+        {
+            zeros(v, pos, n / 2) && zeros(v, pos + n / 2, n - n / 2)
+        }
+    }
+}
+
+// POSIX octal fields admit space and NUL padding. Numeric base-256,
+// signs, a missing terminator or digits after padding are unsupported.
+fn number(v: View, i: Int, end: Int, acc: Int, started: Bool, done: Bool) -> Int
+{
+    let c = octet(v, i);
+    if i == end
+    {
+        acc
+    }
+    else
+    {
+        if c == 32 || c == 0
+        {
+            number(v, i + 1, end, acc, started, started)
+        }
+        else
+        {
+            if c < 48 || c > 55 || done || i + 1 == end
+            {
+                -1
+            }
+            else
+            {
+                number(v, i + 1, end, 8 * acc + c - 48, true, false)
+            }
+        }
+    }
+}
+
+fn field(v: View, i: Int, n: Int) -> Int
+{
+    number(v, i, i + n, 0, false, false)
+}
+
+fn labelSize(v: View, i: Int, end: Int) -> Int
+{
+    if i == end
+    {
+        i
+    }
+    else
+    {
+        if octet(v, i) == 0
+        {
+            if zeros(v, i, end - i)
+            {
+                i
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            labelSize(v, i + 1, end)
+        }
+    }
+}
+
+fn path(v: View) -> Text
+{
+    let size = labelSize(v, 0, 100);
+    let prefix = labelSize(v, 345, 500) - 345;
+    let file = memberPath(window(v, 0, size));
+    let dir = memberPath(window(v, 345, prefix));
+    if file == "" || (prefix != 0 && dir == "")
+    {
+        ""
+    }
+    else
+    {
+        if prefix == 0
+        {
+            file
+        }
+        else
+        {
+            text_concat(dir, text_concat("/", file))
+        }
+    }
+}
+
+fn sum(v: View, i: Int, n: Int) -> Int
+{
+    if n == 1
+    {
+        octet(v, i)
+    }
+    else
+    {
+        sum(v, i, n / 2) + sum(v, i + n / 2, n - n / 2)
+    }
+}
+
+fn header(v: View) -> Bool
+{
+    let pos = View_start(v) + 257;
+    let magic = byte_slice(View_bytes(v), pos, pos + 8);
+    let kind = octet(v, 156);
+    (kind == 48 || kind == 0) && byte_at(magic, 0) == 117
+        && byte_at(magic, 1) == 115 && byte_at(magic, 2) == 116
+        && byte_at(magic, 3) == 97 && byte_at(magic, 4) == 114
+        && byte_at(magic, 5) == 0 && byte_at(magic, 6) == 48
+        && byte_at(magic, 7) == 48 && zeros(v, 157, 100)
+        && field(v, 108, 8) >= 0 && field(v, 116, 8) >= 0
+        && field(v, 136, 12) >= 0 && field(v, 329, 8) == 0
+        && field(v, 337, 8) == 0 && zeros(v, 500, 12)
+        && field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)
+}
+
+fn append(s: Scan, item: Member, offset: Int) -> Scan
+{
+    let files = Members_push(Listing_items(Scan_result(s)), item);
+    let names = Paths_insert(Scan_names(s), Member_name(item));
+    Scan(
+        Listing(files, ""),
+        names,
+        offset,
+        Scan_budget(s) - View_length(Member_data(item))
+    )
+}
+
+fn member(v: View, s: Scan, h: View) -> Scan
+{
+    let key = path(h);
+    let mode = field(h, 100, 8);
+    let n = field(h, 124, 12);
+    let data = Scan_offset(s) + 512;
+    let pad = (512 - n % 512) % 512;
+    if !header(h) || mode < 0 || mode > 511 || n < 0
+    {
+        stop("invalid or unsupported USTAR header")
+    }
+    else
+    {
+        if key == "" || Paths_has(Scan_names(s), key)
+        {
+            stop("unsafe or duplicate USTAR name")
+        }
+        else
+        {
+            if n > Scan_budget(s) || !available(v, data, n + pad + 1024)
+                || !zeros(v, data + n, pad)
+            {
+                stop("invalid or oversized USTAR member")
+            }
+            else
+            {
+                append(s, Member(key, mode, window(v, data, n)), data + n + pad)
+            }
+        }
+    }
+}
+
+fn step(v: View, s: Scan, limit: Int) -> Scan
+{
+    let i = Scan_offset(s);
+    let h = window(v, i, 512);
+    if zeros(h, 0, 512)
+    {
+        if available(v, i, 1024) && zeros(v, i + 512, View_length(v) - i - 512)
+        {
+            with_Scan_offset(s, -1)
+        }
+        else
+        {
+            stop("invalid USTAR end records")
+        }
+    }
+    else
+    {
+        if Members_len(Listing_items(Scan_result(s))) >= limit
+        {
+            stop("USTAR entry budget exceeded")
+        }
+        else
+        {
+            member(v, s, h)
+        }
+    }
+}
+
+fn scan(v: View, s: Scan, limit: Int, fuel: Int) -> Scan
+{
+    if Scan_offset(s) < 0
+    {
+        s
+    }
+    else
+    {
+        if fuel == 1
+        {
+            step(v, s, limit)
+        }
+        else
+        {
+            scan(v, scan(v, s, limit, fuel / 2), limit, fuel - fuel / 2)
+        }
+    }
+}
+
+fn inspect(v: View, maxEntries: Int, maxBytes: Int) -> Listing
+{
+    let n = View_length(v);
+    let s = Scan(failure(""), Paths_empty(), 0, maxBytes);
+    if !valid(v) || n < 1024 || n % 512 != 0 || maxEntries < 0 || maxBytes < 0
+    {
+        failure("invalid USTAR size or budget")
+    }
+    else
+    {
+        Scan_result(scan(v, s, maxEntries, n / 512))
+    }
+}

@@ -1,4 +1,5 @@
 package	modules	scope
+archive/tar	Tar	Read-only USTAR regular files with bounded byte views and checked mode and header information
 archive/zip	Archive	Read Store and DEFLATE ZIP32 data descriptors and write deterministic Store archives
 bufio	Bufio	ScanBytes and ScanLines split functions with bounded grant-backed line scanning
 compress/gzip	Archive	Bounded single-member decoding with header and trailer checks

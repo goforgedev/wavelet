@@ -73,6 +73,28 @@ budgets small. Both input and decoded bytes must fit in memory.
 The [package check](beta13/library.md#reading-a-gzip-package) exercises
 the LawSpec tarball without extracting its members.
 
+## Inspect USTAR regular files
+
+Include ByteView, Archive and Tar. Use `Tar.inspect(v, maxEntries,
+maxBytes)` on an uncompressed byte view. For a `.tgz` input, validate
+the gzip member first and wrap its returned bytes with `view`.
+Limit the archive size separately from the total member payload budget.
+Check `Listing_error(result)` first. A failure leaves `Listing_items`
+empty. Each successful `Member` has a name, mode from 0 to 0777 and
+a data view into the backing byte string. Large counts can cost
+quadratic work when building immutable vectors and sets.
+
+The reader accepts regular files (`0` or NUL) with the USTAR magic and
+version, octal numeric fields, an unsigned header checksum and zero
+padding. It requires at least two final zero blocks. Each name and any
+prefix must satisfy the ZIP identifier rules above. Duplicate joined
+names fail. Owner names and timestamps are not returned. Payloads
+have no checksum in USTAR. The reader rejects base-256 numbers, GNU
+and PAX extension records, links, directories, devices and special
+permission bits. It never creates files or follows paths. The
+[LawSpec package example](beta13/library.md#inspecting-ustar-files)
+compares the listing against Go.
+
 ## Inspect the layer
 
 `Shapefile.validate(v, maxRecords, maxPoints)` returns counts for the entire layer. Check `Summary_error` first. On failure, `Summary_offset` gives the byte offset reached by the scan. On success, `Summary_records`, `Summary_parts` and `Summary_points` describe the layer.

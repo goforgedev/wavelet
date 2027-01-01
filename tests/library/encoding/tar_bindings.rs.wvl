@@ -1,0 +1,101 @@
+module Bindings
+
+import ByteView (
+    View,
+    view,
+    octet
+)
+import Tar (
+    Member,
+    Members,
+    Listing,
+    inspect
+)
+
+export
+    bind_first,
+    bind_bounds,
+    bind_checksum,
+    bind_trailing,
+    bind_endBlocks
+
+fn pad(n: Int) -> Text
+{
+    if n == 1
+    {
+        "\u0000"
+    }
+    else
+    {
+        text_concat(pad(n / 2), pad(n - n / 2))
+    }
+}
+
+// The member "a" stores AB with mode 0644. Its checksum is 003620
+// octal when all eight checksum positions count as ASCII spaces.
+fn single(check: Text) -> Text
+{
+    let name = text_concat("a", pad(99));
+    let mode = text_concat("0000644", pad(17));
+    let size = text_concat("00000000002", pad(13));
+    let fields = text_concat(name, text_concat(mode, size));
+    let kind = text_concat(text_concat(check, "\u0000 0"), pad(100));
+    let magic = text_concat("ustar\u000000", pad(247));
+    let data = text_concat("AB", pad(510));
+    text_concat(fields, text_concat(kind, text_concat(magic, data)))
+}
+
+fn complete(check: Text) -> View
+{
+    view(utf8(text_concat(single(check), pad(1024))))
+}
+
+fn ok(v: View, n: Int, budget: Int) -> Bool
+{
+    Listing_error(inspect(v, n, budget)) == ""
+}
+
+fn refused(list: Listing) -> Bool
+{
+    Listing_error(list) != "" && Members_len(Listing_items(list)) == 0
+}
+
+fn verify(m: Member) -> Bool
+{
+    let v = Member_data(m);
+    Member_name(m) == "a" && Member_mode(m) == 420 && View_length(v) == 2
+        && octet(v, 0) == 65 && octet(v, 1) == 66
+}
+
+fn bind_first() -> Bool
+{
+    let list = inspect(complete("003620"), 1, 2);
+    let items = Listing_items(list);
+    Listing_error(list) == "" && Members_len(items) == 1
+        && verify(Members_get(items, 0))
+}
+
+fn bind_bounds() -> Bool
+{
+    let v = complete("003620");
+    ok(v, 1, 2) && !ok(v, 1, 1) && !ok(v, 0, 2)
+}
+
+fn bind_checksum() -> Bool
+{
+    refused(inspect(complete("003621"), 1, 2))
+}
+
+fn bind_trailing() -> Bool
+{
+    let member = single("003620");
+    let pair = text_concat(member, text_concat(member, pad(1024)));
+    let short = text_concat(member, pad(512));
+    refused(inspect(view(utf8(pair)), 2, 4))
+        && refused(inspect(view(utf8(short)), 1, 2))
+}
+
+fn bind_endBlocks(n: Int) -> Bool
+{
+    ok(view(utf8(pad(1024))), n, 0)
+}

@@ -20,6 +20,7 @@ export
     unpack,
     unpackDescriptors,
     matchesDescriptor,
+    memberPath,
     Packed,
     storedSize,
     packStored,
@@ -1747,4 +1748,10 @@ fn gunzip(v: View, maxBytes: Int) -> Packed needs { State }
             inflateMember(v, i, declared(v, maxBytes))
         }
     }
+}
+
+// A file identifier for the ZIP and USTAR profiles. Empty means invalid.
+fn memberPath(v: View) -> Text
+{
+    name(v, 0, View_length(v))
 }

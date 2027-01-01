@@ -56,6 +56,12 @@ func makeCases(root string) {
 	write("damaged.tgz", damaged)
 	write("limit.tgz", compress(make([]byte, 65537)))
 	write("long.tgz", make([]byte, 32769))
+	var linked bytes.Buffer
+	links := tar.NewWriter(&linked)
+	must(links.WriteHeader(&tar.Header{Name: "package/LICENSE", Mode: 0644}))
+	must(links.WriteHeader(&tar.Header{Name: "package/link", Typeflag: tar.TypeSymlink, Linkname: "LICENSE"}))
+	must(links.Close())
+	write("linked.tgz", compress(linked.Bytes()))
 }
 func verify(path string, raw []byte) {
 	zipped := bytes.NewReader(read(path))
@@ -68,7 +74,9 @@ func verify(path string, raw []byte) {
 	if len(expected) > 65536 || zipped.Len() != 0 || !bytes.Equal(expected, raw) {
 		panic("gzip output mismatch")
 	}
-	t := tar.NewReader(bytes.NewReader(raw))
+	input := bytes.NewReader(raw)
+	t := tar.NewReader(input)
+	fmt.Println("saved")
 	for _, name := range names {
 		header, err := t.Next()
 		must(err)
@@ -76,11 +84,12 @@ func verify(path string, raw []byte) {
 			(header.Mode&0111 != 0) != (name == "lawspec.cjs") {
 			panic("unexpected tar member " + header.Name)
 		}
+		fmt.Println(header.Name, header.Mode, len(raw)-input.Len(), header.Size)
 	}
 	if _, err = t.Next(); err != io.EOF {
 		panic("unexpected trailing entry")
 	}
-	fmt.Printf("Go verified %d bytes and %d package members of %s\n", len(raw), len(names), path)
+	fmt.Fprintf(os.Stderr, "Go verified %d bytes and %d package members of %s\n", len(raw), len(names), path)
 }
 func main() {
 	if os.Args[1] == "make" {
