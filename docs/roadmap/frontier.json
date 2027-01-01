@@ -483,7 +483,8 @@
       "portableProducts",
       "localStamps",
       "framePages",
-      "queueEvent"
+      "queueEvent",
+      "slotSearch"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -886,7 +887,8 @@
       "projectedAppend",
       "parserProducts",
       "kernelCommand",
-      "digitReplay"
+      "digitReplay",
+      "byteRadix"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -1449,7 +1451,10 @@
     "needs": [
       "host",
       "csvRecords",
-      "varintWire"
+      "varintWire",
+      "durationValue",
+      "goStrings",
+      "urlRoutes"
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
@@ -2249,5 +2254,73 @@
     "done": true,
     "note": "Select a public calculation by digest. Preserve exact input arity and scalar types, independent one-use replies and denial before slot allocation.",
     "evidence": "tests/live/bridge/check.sh checks three paired functions on a private port, reply reordering, wrong digest, wrong arity, invalid Char and Bool, 11 laws and ten negative controls. Only trusted local records."
+  },
+  {
+    "group": "Wavelet",
+    "key": "byteRadix",
+    "title": "Check the JSON fold and surrogate coordinate conversion",
+    "needs": [
+      "digitReplay"
+    ],
+    "done": true,
+    "note": "Replay bounded power-of-two scaling and translation, with bit width and signed extremes checked.",
+    "evidence": "tests/verify/encoding.sh compares 1,048,576 legal surrogate pairs. tests/host/verify.sh replays the actual appendHex and pairCode declarations. Custom callback behavior is outside the claim."
+  },
+  {
+    "group": "Wavelet",
+    "key": "slotSearch",
+    "title": "Search a proven finite pool capacity without a runtime vector ABI",
+    "needs": [
+      "queueEvent"
+    ],
+    "done": true,
+    "note": "Specialize a strictly increasing tail scan only when bounds and lowering budgets are proven.",
+    "evidence": "tests/resources/portable/check.sh compares all nine backends and refuses altered search steps or unresolved bounds in restricted profiles."
+  },
+  {
+    "group": "Wavelet",
+    "key": "goStrings",
+    "title": "Expose eleven additional text-safe Go imports",
+    "needs": [
+      "sourceReview"
+    ],
+    "done": true,
+    "note": "Use Go URL, HTML, regexp, strconv and UTF-8 functions with typed foreign declarations.",
+    "evidence": "tests/targets/go/check.sh has 242 direct comparisons, rejects eleven invalid declarations and checks the changed implementation against five generated laws."
+  },
+  {
+    "group": "Wavelet",
+    "key": "durationValue",
+    "title": "Use a signed nanosecond duration on nine backends",
+    "needs": [
+      "timeout"
+    ],
+    "done": true,
+    "note": "Preserve signed bounds, rounding and deadline behavior across platform targets.",
+    "evidence": "tests/library/time/worker.sh exercises real worker timeout behavior. tests/library/check.sh includes 9,604 Go comparisons and seven executable duration laws."
+  },
+  {
+    "group": "Wavelet",
+    "key": "genericFunctions",
+    "title": "Infer and specialize generic functions across modules",
+    "needs": [
+      "modules",
+      "record"
+    ],
+    "done": false,
+    "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
+    "evidence": "The built-in vector and map operations do not establish user-defined generic functions or protocol resolution."
+  },
+  {
+    "group": "Wavelet",
+    "key": "dynamicTypes",
+    "title": "Preserve runtime type identity at dynamic boundaries",
+    "needs": [
+      "modules",
+      "digestJobs"
+    ],
+    "done": false,
+    "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
+    "evidence": "tests/targets/live/check.sh enforces scalar signatures on import-free Wasm. General records, sum types and user reflection remain open."
   }
 ]

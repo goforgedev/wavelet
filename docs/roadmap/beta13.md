@@ -63,6 +63,11 @@ leave recorded project values and linked references open.
 
 ## Integration checks
 
+* The [Go bridge](../go.md) calls 67 functions in eight standard
+  packages. The [additional cases](../../tests/targets/go/check.sh)
+  cover HTML, URL and regexp escaping, quoting, Boolean formatting and
+  UTF-8. The [typed JSON writer](../../stdlib/encoding/json_marshal.rs.wvl)
+  checks nested reply data against the bytes produced by Go.
 * Go and Go+/XGo informed typed URL queries and the
   [route table](../../stdlib/net/routes.rs.wvl). The wire checks exercise
   escaped separators, bodyless HEAD and 405 Allow. The browser and service
@@ -111,6 +116,18 @@ Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet
 Archive `53d41b6` passed all 20 groups including the project view
 resolver, host audit and typed browser imports. Archive `7a83a11` passed all 20 groups
 including LawSpec review metadata and the granted directory matcher.
+Archive `62ffe91` passed 20 groups with independent proof replay and
+guarded nested Hegel inputs. A separate release rehearsal from `9e9dc55`
+built both archives, installed them offline with an empty npm cache and
+passed 64 conversion pairs using the installed tools. The rehearsal used
+a disposable local commit. Its archives are excluded from publication.
+
+Two other load runs caught SQLite contention during receipt cleanup and
+outbox recovery. Both tests now distinguish nonblocking admission from
+the waiting time allowed for a commit. The forced reader barrier and
+four concurrent restart runs passed. Three concurrent runs of the
+outbox fixture passed, including rollback under a sustained reader.
+The failures remain part of the record until full integration passes.
 Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
