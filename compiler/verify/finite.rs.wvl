@@ -3581,14 +3581,79 @@ fn rangeOutput(n: Node, r: RangeFields, body: Node, claim: Node) -> Bool
     )
 }
 
+// Specialize the local availability test to one byte. Its last
+// comparison i <= length-1 is reached only after length >= 1.
+// This is precisely the complement of the failure predicate.
+fn oneOutside(test: Node, validator: Text, r: RangeFields, x: Text, i: Text) ->
+    Bool
+{
+    let a = operand(test, 0);
+    let b = operand(test, 1);
+    pairOp(a, "or") && unaryClause(operand(a, 0), "not")
+        && atField(operand(operand(a, 0), 0), validator, x)
+        && pairOp(operand(a, 1), "<")
+        && variableIs(operand(operand(a, 1), 0), i)
+        && constantIs(operand(operand(a, 1), 1), "0") && pairOp(b, ">=")
+        && variableIs(operand(b, 0), i)
+        && atField(operand(b, 1), RangeFields_length(r), x)
+}
+
+fn oneValue(n: Node, r: RangeFields, x: Text, i: Text) -> Bool
+{
+    pairOp(n, "call") && Node_value(n) == "byte_at"
+        && atField(operand(n, 0), RangeFields_bytes(r), x)
+        && rangeAddition(operand(n, 1), x, i, r)
+}
+
+fn oneBound(n: Node, r: RangeFields, x: Text, i: Text) -> Bool
+{
+    let a = operand(n, 0);
+    let b = operand(n, 1);
+    pairOp(a, "and") && pairOp(operand(a, 0), "==")
+        && variableIs(operand(operand(a, 0), 0), "result")
+        && oneValue(operand(operand(a, 0), 1), r, x, i)
+        && pairOp(operand(a, 1), "<=")
+        && constantIs(operand(operand(a, 1), 0), "0")
+        && variableIs(operand(operand(a, 1), 1), "result") && pairOp(b, "<=")
+        && variableIs(operand(b, 0), "result")
+        && constantIs(operand(b, 1), "255")
+}
+
+fn oneSelection(n: Node, r: RangeFields, body: Node, post: Node, guard: Node) ->
+    Bool
+{
+    let x = Node_value(operand(n, 0));
+    let i = Node_value(operand(n, 1));
+    let call = operand(body, 0);
+    let valid = operand(operand(operand(operand(guard, 0), 0), 0), 0);
+    Node_tag(call) == "call" && size(call) == 3
+        && variableIs(operand(call, 0), x) && variableIs(operand(call, 1), i)
+        && constantIs(operand(call, 2), "1")
+        && oneValue(operand(body, 1), r, x, i)
+        && rangeMinusOne(operand(body, 2)) && pairOp(operand(post, 0), "or")
+        && oneOutside(operand(post, 0), Node_value(valid), r, x, i)
+        && pairOp(operand(post, 1), "==")
+        && variableIs(operand(operand(post, 1), 0), "result")
+        && rangeMinusOne(operand(operand(post, 1), 1))
+        && pairOp(operand(post, 2), "and")
+        && oneBound(operand(post, 2), r, x, i)
+}
+
 fn rangeMatch(ns: Children, n: Node, r: RangeFields, body: Node, post: Node) ->
     Bool
 {
     let i = byteLocal(ns, Node_value(operand(body, 0)), 1, 0);
     let gate = Children_get(ns, i);
-    rangeParams(n, r) && rangeOutput(n, r, body, post) && i > 0
-        && size(gate) == 5 && unaryClause(operand(gate, 4), "body")
+    i > 0 && size(gate) == 5 && unaryClause(operand(gate, 4), "body")
         && rangeGuard(ns, r, gate, operand(operand(gate, 4), 0))
+        && (
+        (size(n) == 6 && rangeParams(n, r) && rangeOutput(n, r, body, post))
+            || (
+            size(n) == 5 && appendField(operand(n, 0), RangeFields_kind(r))
+                && appendField(operand(n, 1), "Int")
+                && oneSelection(n, r, body, post, operand(operand(gate, 4), 0))
+        )
+    )
 }
 
 fn rangeLayout(ns: Children, n: Node, d: Node, body: Node, post: Node) -> Bool
@@ -3622,6 +3687,7 @@ fn rangeSlot(ns: Children, key: Text, i: Int, seen: Int) -> Int
     {
         if Node_tag(Children_get(ns, i)) == "import"
             || Node_value(Children_get(ns, i)) == "byte_len"
+            || Node_value(Children_get(ns, i)) == "byte_at"
         {
             0
         }
@@ -3648,6 +3714,32 @@ fn rangeSlot(ns: Children, key: Text, i: Int, seen: Int) -> Int
 }
 
 fn rangeProof(n: Node, ns: Children) -> Bool
+{
+    if size(n) == 5 && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Int"
+        && unaryClause(operand(n, 0), "field")
+        && unaryClause(operand(n, 3), "proves")
+        && unaryClause(operand(n, 4), "body") && Children_len(ns) > 0
+        && Node_tag(Children_get(ns, 0)) == "module"
+    {
+        rangeLayout(
+            ns,
+            n,
+            Children_get(
+                ns,
+                rangeSlot(ns, Node_value(operand(operand(n, 0), 0)), 1, 0)
+            ),
+            operand(operand(n, 4), 0),
+            operand(operand(n, 3), 0)
+        )
+    }
+    else
+    {
+        rangeWindow(n, ns)
+    }
+}
+
+fn rangeWindow(n: Node, ns: Children) -> Bool
 {
     size(n) == 6 && Node_tag(operand(n, 3)) == "result"
         && unaryClause(operand(n, 4), "proves")

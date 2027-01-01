@@ -286,14 +286,15 @@ bash tests/verify/trim.sh "$wvl" "$tmp/replay.cjs"
 bash tests/verify/nibble.sh "$wvl" "$tmp/replay.cjs"
 bash tests/verify/quotient.sh "$wvl" "$tmp/replay.cjs"
 bash tests/verify/subrange.sh "$wvl" "$tmp/replay.cjs"
+bash tests/verify/octet.sh "$wvl" "$tmp/replay.cjs"
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
-sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, divisionRange, subviewCorner, fromWord/' \
+sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, divisionRange, subviewCorner, oneCorner, fromWord/' \
     compiler/kernel/affine.rs.wvl > "$tmp/partition.rs.wvl"
 test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
-echo 'Kernel rejected eight broken partitions and checked successor edges, 48 signed arithmetic cases, eight quotient cases and eight subrange cases'
+echo 'Kernel rejected eight broken partitions and checked successor edges, 48 signed arithmetic cases, eight quotient cases, eight subrange cases and eight one-byte reads'
 # In a scratch copy, move only the decision at x=0, or invert the flag.
 # Also offer 5 in place of 4 on unrelated arithmetic without zero guards.
 sed -e 's/^fn merge(/fn originalMerge(/' \

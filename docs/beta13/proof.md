@@ -1343,6 +1343,62 @@ The decoder samples overlapped. These are seven interleaved samples
 after three warmups on a busy machine, with no speedup inferred.
 The contract runs once per window, regardless of byte count.
 
+### Checking a byte read without a per-byte assertion
+
+The [octet gate](../../tests/verify/octet.sh) adds a proof to a temporary
+copy of the complete [ByteView module](../../stdlib/encoding/byte_view.rs.wvl).
+Removing exactly those lines must recover the original file byte for byte.
+The shipped `octet` declaration has no proof annotation. Running the gate
+checks its current body and helpers, and leaves the deployed code unchanged.
+
+```rust
+fn octet(v: View, i: Int) -> Int
+    proves
+    {
+        if !valid(v) || i < 0 || i >= View_length(v)
+        {
+            result == -1
+        }
+        else
+        {
+            result == byte_at(View_bytes(v), View_start(v) + i) && 0 <= result
+                && result <= 255
+        }
+    }
+```
+
+The body actually branches on `available(v, i, 1)`. The two checkers
+inspect the definitions of both predicates. A nonnegative position
+strictly below the view length requires at least one byte. Only then
+does the last comparison in the helper use `length - 1`. The proof
+links both reads to the same record's backing field and absolute
+position. Changing both to read a different offset still fails, even
+when the body and assertion agree.
+
+For a successful call the backing length is the sum of the start,
+position, one byte, remaining bytes in the view and remaining bytes
+outside it. The four variable counts are nonnegative and total at most
+the signed maximum minus one. Replay checks the origin and each of
+the four maximal vertices. Arithmetic evidence includes the available
+space after the start, the absolute read position, room for one byte
+there and adjacency of the final index and view length. The reduction
+to this region, the record operations and the primitive's immutable,
+unsigned byte semantics remain trusted. Backend implementations are
+tested separately. Arbitrary user accessors and imported guards do
+not qualify for this rule.
+
+```sh
+bash tests/verify/octet.sh wvl
+```
+
+The gate compares 2,000 input tuples with an integer oracle for each
+of the shipped and annotated modules. Examples include a declared
+view longer than its backing even when the selected byte would be
+physically readable, negative starts and both signed extremes.
+It exercises all 256 byte values and rejects fifteen modified programs.
+Three of those modified bodies also fail at runtime when the proof
+is replaced with an assertion in scratch.
+
 ### UTF-8 continuation payloads
 
 The [scalar reader](../../stdlib/encoding/byte_view.rs.wvl) checks the

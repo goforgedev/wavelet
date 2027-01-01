@@ -78,7 +78,14 @@ fn main() -> Int needs { Input, State }
                 }
                 else
                 {
-                    existing(tag, src)
+                    if tag == 79
+                    {
+                        verdict(src, "ByteView", "octet")
+                    }
+                    else
+                    {
+                        existing(tag, src)
+                    }
                 }
             }
         }

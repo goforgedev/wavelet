@@ -2689,15 +2689,139 @@ fn windowParts(n: Node, r: Roles) -> Bool
         && shape(part(n, 2), "not", 1) && rangeAvailable(part(part(n, 2), 0), r)
 }
 
+// There is one required byte. Distribute at most MAX-1 bytes
+// among the prefix, position, unused bytes inside the view and
+// unused backing after the view. The last two now give distinct
+// lengths because we must also justify the strict position bound.
+fn oneCorner(
+    start: Int,
+    pos: Int,
+    count: Int,
+    backing: Int,
+    first: Int,
+    free: Int,
+    last: Int,
+    room: Int
+) -> Term
+{
+    let whole = conjunction(
+        exactSum(backing, start, true, room),
+        orderBits(count, room, false, false)
+    );
+    conjunction(
+        conjunction(whole, subviewCorner(start, pos, 1, backing, first, free)),
+        conjunction(
+            adjacent(last, count),
+            conjunction(
+                orderBits(pos, last, false, false),
+                orderBits(pos, count, false, true)
+            )
+        )
+    )
+}
+
+fn oneEvidence() -> Term
+{
+    let hi = 9223372036854775807;
+    let last = hi - 1;
+    let origin = oneCorner(0, 0, 1, 1, 0, 1, 0, 1);
+    let start = oneCorner(last, 0, 1, hi, last, 1, 0, 1);
+    let position = oneCorner(0, last, hi, hi, last, 1, last, hi);
+    let within = oneCorner(0, 0, hi, hi, 0, hi, last, hi);
+    let after = oneCorner(0, 0, 1, hi, 0, hi, 0, hi);
+    three(
+        "Eq",
+        atom("Bool"),
+        conjunction(
+            conjunction(origin, start),
+            conjunction(position, conjunction(within, after))
+        ),
+        bit(true)
+    )
+}
+
+fn oneRegion(n: Node, r: Roles) -> Bool
+{
+    let low = part(n, 0);
+    shape(low, "or", 2) && shape(part(low, 0), "not", 1)
+        && projection(part(part(low, 0), 0), r, "valid", "input")
+        && binaryRoles(part(low, 1), r, "<", "position", "zero")
+        && binaryRoles(part(n, 1), r, ">=", "position", "length")
+}
+
+fn oneRead(n: Node, r: Roles) -> Bool
+{
+    shape(n, "call", 2) && role(r, Node_value(n)) == "read"
+        && projection(part(n, 0), r, "bytes", "input")
+        && binaryRoles(part(n, 1), r, "+", "start", "position")
+}
+
+fn onePost(n: Node, r: Roles) -> Bool
+{
+    let lower = part(n, 0);
+    let upper = part(n, 1);
+    shape(lower, "and", 2) && shape(part(lower, 0), "==", 2)
+        && atomRole(part(part(lower, 0), 0), r, "output")
+        && oneRead(part(part(lower, 0), 1), r)
+        && binaryRoles(part(lower, 1), r, "<=", "zero", "output")
+        && shape(upper, "<=", 2) && atomRole(part(upper, 0), r, "output")
+        && shape(part(upper, 1), "literal", 0)
+        && Node_value(part(upper, 1)) == "255"
+}
+
+fn oneParts(n: Node, claim: Node, r: Roles) -> Bool
+{
+    let gate = part(n, 0);
+    !Roles_has(r, "#") && shape(gate, "call", 3)
+        && role(r, Node_value(gate)) == "fits"
+        && atomRole(part(gate, 0), r, "input")
+        && atomRole(part(gate, 1), r, "position")
+        && shape(part(gate, 2), "literal", 0)
+        && Node_value(part(gate, 2)) == "1" && oneRead(part(n, 1), r)
+        && subviewAbsent(part(n, 2)) && shape(part(claim, 0), "or", 2)
+        && oneRegion(part(claim, 0), r) && shape(part(claim, 1), "==", 2)
+        && atomRole(part(part(claim, 1), 0), r, "output")
+        && subviewAbsent(part(part(claim, 1), 1))
+        && shape(part(claim, 2), "and", 2) && onePost(part(claim, 2), r)
+}
+
+fn callerParts(n: Node, r: Roles) -> Bool
+{
+    if len(n) == 5
+    {
+        oneParts(
+            part(part(n, 4), 0),
+            part(part(n, 3), 0),
+            label(
+                label(
+                    label(r, "byte_at", "read"),
+                    Node_value(part(n, 0)),
+                    "input"
+                ),
+                Node_value(part(n, 1)),
+                "position"
+            )
+        )
+    }
+    else
+    {
+        windowCaller(n, labelArgs(n, r))
+    }
+}
+
+fn windowCaller(n: Node, caller: Roles) -> Bool
+{
+    !Roles_has(caller, "#") && constructParts(part(part(n, 5), 0), caller)
+        && windowParts(part(part(n, 4), 0), caller)
+}
+
 fn checkedParts(n: Node, f: Node, r: Roles, ty: Text) -> Bool
 {
-    let caller = labelArgs(n, r);
     let guard = labelArgs(f, r);
-    !Roles_has(caller, "#") && !Roles_has(guard, "#") && rangeArguments(f, ty)
+    !Roles_has(guard, "#") && rangeArguments(f, ty)
         && windowType(part(f, 3), "Bool")
         && orderedClauses(part(part(f, 4), 0), guard, 5, false)
-        && constructParts(part(part(n, 5), 0), caller)
-        && windowParts(part(part(n, 4), 0), caller)
+        && callerParts(n, r)
 }
 
 fn firstClause(n: Node) -> Text
@@ -2777,7 +2901,7 @@ fn singleGetter(ns: Children, d: Node, i: Int, key: Text) -> Bool
 
 fn windowRecord(ns: Children, n: Node, d: Node) -> Bool
 {
-    let name = Node_value(part(part(part(n, 5), 0), 0));
+    let name = Node_value(part(part(part(n, len(n) - 1), 0), 0));
     len(d) == 3 && field(part(d, 0), "Bytes") && field(part(d, 1), "Int")
         && field(part(d, 2), "Int") && singleGetter(ns, d, 1, accessor(d, 0))
         && singleGetter(ns, d, 1, accessor(d, 1))
@@ -2786,20 +2910,55 @@ fn windowRecord(ns: Children, n: Node, d: Node) -> Bool
         && windowGate(ns, n, locateReader(ns, name, 1, -1), d)
 }
 
+fn recordArguments(n: Node, ty: Text) -> Bool
+{
+    if len(n) == 5
+    {
+        field(part(n, 0), ty) && field(part(n, 1), "Int")
+            && windowType(part(n, 2), "Int")
+    }
+    else
+    {
+        rangeArguments(n, ty)
+    }
+}
+
 fn recordGoal(ns: Children, n: Node, ty: Text) -> Term
 {
     let i = uniqueLayout(ns, ty, 1, -1);
+    let claim = part(n, len(n) - 2);
+    let body = part(n, len(n) - 1);
     if i > 0 && ty != "Bool" && trustedScope(ns, 1, true)
-        && rangeArguments(n, ty) && shape(part(n, 4), "proves", 1)
-        && shape(part(n, 5), "body", 1) && shape(part(part(n, 4), 0), "if", 3)
-        && shape(part(part(n, 5), 0), "if", 3)
+        && recordArguments(n, ty) && shape(claim, "proves", 1)
+        && shape(body, "body", 1) && shape(part(claim, 0), "if", 3)
+        && shape(part(body, 0), "if", 3)
         && windowRecord(ns, n, Children_get(ns, i))
     {
-        subviewEvidence()
+        if len(n) == 5
+        {
+            oneEvidence()
+        }
+        else
+        {
+            subviewEvidence()
+        }
     }
     else
     {
         bad()
+    }
+}
+
+fn signedOrRecord(n: Node, ns: Children) -> Term
+{
+    if len(n) == 5 && shape(part(n, 0), "field", 1) && !field(part(n, 0), "Int")
+        && windowType(part(n, 2), "Int") && Children_len(ns) > 0
+    {
+        recordGoal(ns, n, Node_value(part(part(n, 0), 0)))
+    }
+    else
+    {
+        signedGoal(n, ns)
     }
 }
 
@@ -2829,7 +2988,7 @@ fn affineGoal(n: Node, ns: Children) -> Term
             }
             else
             {
-                signedGoal(n, ns)
+                signedOrRecord(n, ns)
             }
         }
     }
