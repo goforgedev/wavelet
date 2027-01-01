@@ -1889,26 +1889,96 @@ fn suffixAppend(
         && cursorStep(v, operand(expr, 2), name, dst)
 }
 
-fn appendProof(v: Vector, n: Node) -> Bool
+// A second loop uses len(dst) as its cursor. Its two bounds imply
+// that each nonterminal read is in range. The distance to the target
+// depth decreases by one and the source remains unchanged.
+fn depthStep(v: Vector, dst: Text, name: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && size(n) == 3
+        && variableIs(operand(n, 0), Vector_origin(v))
+        && variableIs(operand(n, 1), Vector_point(v))
+        && generatedOp(v, operand(n, 2), "_push", 2)
+        && variableIs(operand(operand(n, 2), 0), dst)
+        && isGet(v, operand(operand(n, 2), 1))
+        && variableIs(operand(operand(operand(n, 2), 1), 0), Vector_origin(v))
+        && lengthOfName(v, operand(operand(operand(n, 2), 1), 1), dst)
+}
+
+fn reachDepth(
+    v: Vector,
+    dst: Text,
+    name: Text,
+    guard: Node,
+    claim: Node,
+    expr: Node
+) -> Bool
+{
+    let src = Vector_origin(v);
+    let p = Vector_point(v);
+    dst != src && p != dst && p != src && name != dst && name != src
+        && name != p && pairOp(guard, "and") && pairOp(operand(guard, 0), "<=")
+        && lengthOfName(v, operand(operand(guard, 0), 0), dst)
+        && variableIs(operand(operand(guard, 0), 1), p)
+        && pairOp(operand(guard, 1), "<=")
+        && variableIs(operand(operand(guard, 1), 0), p)
+        && lengthOfName(v, operand(operand(guard, 1), 1), src)
+        && pairOp(claim, "==") && lengthOfName(v, operand(claim, 0), "result")
+        && variableIs(operand(claim, 1), p) && Node_tag(expr) == "if"
+        && size(expr) == 3 && pairOp(operand(expr, 0), "==")
+        && lengthOfName(v, operand(operand(expr, 0), 0), dst)
+        && variableIs(operand(operand(expr, 0), 1), p)
+        && variableIs(operand(expr, 1), dst)
+        && depthStep(v, dst, name, operand(expr, 2))
+}
+
+fn copyProof(v: Vector, n: Node, k: Text) -> Bool
+{
+    let a = Node_value(operand(n, 0));
+    let b = Node_value(operand(n, 1));
+    let c = Node_value(operand(n, 2));
+    let guard = operand(operand(n, 4), 0);
+    let claim = operand(operand(n, 5), 0);
+    let expr = operand(operand(n, 6), 0);
+    if appendField(operand(n, 1), k) && appendField(operand(n, 2), "Int")
+    {
+        suffixAppend(
+            with_Vector_point(with_Vector_origin(v, b), c),
+            a,
+            Node_value(n),
+            guard,
+            claim,
+            expr
+        )
+    }
+    else
+    {
+        appendField(operand(n, 1), "Int") && appendField(operand(n, 2), k)
+            && reachDepth(
+            with_Vector_point(with_Vector_origin(v, a), b),
+            c,
+            Node_value(n),
+            guard,
+            claim,
+            expr
+        )
+    }
+}
+
+fn loopProof(v: Vector, n: Node) -> Bool
 {
     let k = Vector_name(v);
-    size(n) == 7 && appendField(operand(n, 0), k)
-        && appendField(operand(n, 1), k) && appendField(operand(n, 2), "Int")
+    if size(n) == 7 && appendField(operand(n, 0), k)
         && Node_tag(operand(n, 3)) == "result" && Node_value(operand(n, 3)) == k
         && Node_tag(operand(n, 4)) == "requires" && size(operand(n, 4)) == 1
         && Node_tag(operand(n, 5)) == "proves" && size(operand(n, 5)) == 1
         && Node_tag(operand(n, 6)) == "body" && size(operand(n, 6)) == 1
-        && suffixAppend(
-        with_Vector_point(
-            with_Vector_origin(v, Node_value(operand(n, 1))),
-            Node_value(operand(n, 2))
-        ),
-        Node_value(operand(n, 0)),
-        Node_value(n),
-        operand(operand(n, 4), 0),
-        operand(operand(n, 5), 0),
-        operand(operand(n, 6), 0)
-    )
+    {
+        copyProof(v, n, k)
+    }
+    else
+    {
+        false
+    }
 }
 
 fn indexed(c: Context, n: Node, i: Int) -> Context
@@ -1950,7 +2020,7 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     }
     else
     {
-        if guard && elementType(t) && !shadowed(c, k) && appendProof(base, n)
+        if guard && elementType(t) && !shadowed(c, k) && loopProof(base, n)
         {
             c
         }

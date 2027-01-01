@@ -28,7 +28,7 @@ excerpt() {
         echo "module $owner"
         echo "export"
         echo "    $name"
-        grep "^type $alias = Vec<Text>$" "$types"
+        grep -E "^type $alias = Vec<(Text|Int)>$" "$types"
         sed -n "/^fn $name(/,/^}/p" "$file" | awk -v v="$alias" -v a="$dst" -v b="$src" '
             {print}
             NR==1 {
@@ -46,6 +46,47 @@ excerpt 2 "$root/compiler/driver/kit.rs.wvl" bindSources "$names" Names paths in
 excerpt 3 "$root/compiler/types/state.rs.wvl" appendNames "$names" Names out more
 excerpt 4 lists.rs.wvl lawAppend_List_Text lists.rs.wvl List_Text xs ys
 excerpt 5 "$smt" combine "$smt" Words a b
+grammar="$root/stdlib/parsing/grammar.rs.wvl"
+excerpt 7 "$grammar" concatValues "$grammar" Values left right
+
+# The scanner uses the accumulator length as cursor and a target
+# depth as bound. Exercise trim directly and through close_layout.
+lexer="$root/compiler/scanner/lex.rs.wvl"
+contract() {
+    awk '{print}
+        /^fn trim\(/ {
+            print "    requires {Levels_len(acc) <= depth && depth <= Levels_len(old)}"
+            print "    proves {Levels_len(result) == depth}"
+        }'
+}
+{
+    echo 'module Lexer'
+    echo 'export trim'
+    grep '^type Levels = Vec<Int>$' "$lexer"
+    sed -n '/^fn trim(/,/^}/p' "$lexer" | contract
+} >trim.rs.wvl
+"$wvl" web Lexer trim.rs.wvl -o trim.mjs
+kernel 8 trim.rs.wvl 42
+awk '{print}
+     /^export$/ {print "    main,"}
+     /^import Symbols/ {print "    empty_table,"}
+     /^import Octets/ {print "    read_source,"}' "$lexer" | contract >lex.rs.wvl
+cat >>lex.rs.wvl <<'WVL'
+fn main()->Int needs {Input,State} {
+    let blank=Levels_push(Levels_empty(),0);
+    let stack=Levels_push(Levels_push(Levels_push(blank,2),4),6);
+    let row=StateRow(0,1,stack,empty_table());
+    let tokens=close_layout(row,read_source(buffer_new()));
+    if Tokens_len(tokens)==4 && Token_kind(Tokens_get(tokens,0))==6
+    && Token_kind(Tokens_get(tokens,2))==6 && Token_kind(Tokens_get(tokens,3))==7
+    {42} else {0}
+}
+WVL
+"$wvl" compile Lexer.main "$root"/stdlib/compiler/bytes.rs.wvl \
+    "$root"/compiler/parser/*.rs.wvl "$root"/compiler/scanner/tree.rs.wvl \
+    "$root"/compiler/symbols/table.rs.wvl lex.rs.wvl -o lexer.cjs
+test "$(node lexer.cjs </dev/null)" = 42
+
 # Also exercise the whole SMT module, retaining the other declarations.
 awk '/^export$/ {print; print "    main,"; next}
      /^fn combine\(/ {print; print "    requires {0 <= i && i <= Words_len(b)}"
@@ -81,7 +122,7 @@ WVL
     fi
 done
 deny() {
-    if "$wvl" web SMT "$1" -o refused.mjs >log 2>&1; then
+    if "$wvl" web "${2:-SMT}" "$1" -o refused.mjs >log 2>&1; then
         echo "unexpected acceptance of $1" >&2; exit 1
     fi
     test ! -e refused.mjs
@@ -109,21 +150,54 @@ reject source 's/)), b, i/)), a, i/'
 reject stuck 's/i + 1/i/'
 reject skip 's/i + 1/i + 2/'
 reject indirect 's/combine(Words_push/other(Words_push/'
+badDepth() {
+    sed "$2" trim.rs.wvl > "$1.rs.wvl"
+    deny "$1.rs.wvl" Lexer
+    kernel 8 "$1.rs.wvl" 1
+}
+badDepth missing 's/Levels_len(acc) <=/0 <=/'
+badDepth maximum 's/depth <= Levels_len(old)/depth <= Levels_len(acc)/'
+badDepth wrong 's/Levels_len(result) == depth/Levels_len(result) == depth + 1/'
+badDepth done 's/if Levels_len(acc)/if Levels_len(old)/'
+badDepth original 's/^        acc$/        old/'
+badDepth change 's/trim(old, depth,/trim(old, depth+1,/'
+badDepth replaced 's/trim(old, depth,/trim(acc, depth,/'
+badDepth old 's/Levels_push(acc/Levels_push(old/'
+badDepth from 's/Levels_get(old/Levels_get(acc/'
+badDepth end 's/Levels_get(old, Levels_len(acc))/Levels_get(old, depth)/'
 mkdir samples
-cp combine.rs.wvl skip.rs.wvl samples/
+cp combine.rs.wvl skip.rs.wvl trim.rs.wvl end.rs.wvl samples/
 for view in rs py ex ml lisp law logo; do
     "$wvl" convert samples --to "$view" -o "$view" >log
     "$wvl" web SMT "$view/combine.$view.wvl" -o "$view.mjs"
     cmp "$view.mjs" combine.mjs
     deny "$view/skip.$view.wvl"
+    "$wvl" web Lexer "$view/trim.$view.wvl" -o "$view-trim.mjs"
+    cmp "$view-trim.mjs" trim.mjs
+    deny "$view/end.$view.wvl" Lexer
 done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
+import {trim} from './trim.mjs'
+for (let n=0;n<=12;n++) {
+    const old=Object.freeze(Array.from({length:n},(_,i)=>BigInt(i)))
+    for (let k=0;k<=n+1;k++) {
+        const acc=Object.freeze(Array(k).fill(-1n))
+        for (let depth=-1;depth<=n+1;depth++) {
+            if (k<=depth && depth<=n) {
+                assert.deepEqual(trim(old,BigInt(depth),acc),
+                                 [...acc,...old.slice(k,depth)])
+            } else {
+                assert.throws(()=>trim(old,BigInt(depth),acc),/requires failed/)
+            }
+        }
+    }
+}
 const cases={Int:[-(2n**63n),2n**63n-1n],Char:['🦭','Ω'],Bool:[true,false]}
 for (const mod of ['append','bindSources','appendNames','lawAppend_List_Text',
-                   'combine',...Object.keys(cases)]) {
+                   'combine','concatValues',...Object.keys(cases)]) {
     const run=(await import('./'+mod+'.mjs'))[mod in cases?'combine':mod]
-    const [x,y]=cases[mod]??['שלום','🦭']
+    const [x,y]=mod==='concatValues'?cases.Int:cases[mod]??['שלום','🦭']
     for (const n of [0,1,3,8,64]) {
         const b=Object.freeze(Array.from({length:n},(_,j)=>j%3?x:y))
         for (const a of [[],[x,y],b]) {
@@ -138,4 +212,4 @@ for (const mod of ['append','bindSources','appendNames','lawAppend_List_Text',
     }
 }
 JS
-echo 'Compiler and LawSpec append lengths checked by induction and replayed'
+echo 'Compiler, Grammar and LawSpec copy lengths checked by induction and replayed'

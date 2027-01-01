@@ -50,7 +50,7 @@ seven Wavelet source views.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup of a known element must have an index in the added
   suffix. An input read needs a guard establishing valid bounds.
-* The only recognized recursive call is the suffix append below.
+* The checker recognizes the two recursive copy loops below.
   Unsupported operations fail even in dead branches. General arithmetic
   and arbitrary index expressions remain outside this fragment.
 
@@ -103,6 +103,35 @@ these terms. The interpretation of the source cursor and primitive
 vector operations remains part of the trusted translation. An arbitrary
 recursive program, general subtraction and a proof of machine resource
 bounds remain outside this rule.
+
+## A return length equal to a bounded argument
+
+[Lexer.trim](../../compiler/scanner/lex.rs.wvl) reduces the indentation
+stack. The reader requests a depth and supplies an empty accumulator.
+The postcondition holds more generally, even when the accumulator
+contains unrelated entries.
+
+```rust
+fn trim(old: Levels, depth: Int, acc: Levels) -> Levels
+    requires { Levels_len(acc) <= depth && depth <= Levels_len(old) }
+    proves { Levels_len(result) == depth }
+{
+    if Levels_len(acc) == depth { acc }
+    else { trim(old, depth, Levels_push(acc, Levels_get(old, Levels_len(acc)))) }
+}
+```
+
+An accumulator of length `n` needs `k = depth - n` additions. When
+`k` is positive, position `n` is in range. Each push decreases `k` by
+one. To replay this proof the kernel receives an independent initial
+destination of length `n` and three parts of the old vector. The
+unobserved prefix has length `n`, the copied slice length `k`, and the
+unobserved tail arbitrary length `q`. All three lengths vary independently.
+The guard is represented by taking the requested depth to be `n + k`
+and the original length to be `n + k + q`. This covers every permitted
+input. The proof reuses the structural copy on the middle slice. Only
+the result length is claimed, since a nonempty accumulator can differ
+from the original prefix.
 
 ## A return type indexed by a choice
 
@@ -477,6 +506,7 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
+| Bounded prefix | [Idris 2 Vect.take][idtake], [Lean 4 Vector.take][leantake] | The target length is an integer argument. Bounds are explicit. The recognized loop also supports a nonempty accumulator. General slicing and saturation remain open. |
 | Append | [Idris 2 vector concatenation][idappend], [Lean 4 Vector.append][leanappend] | The checked cursor loop computes a sum of two variable lengths. The kernel checks a structural recurrence on the unread suffix. Arbitrary vector concatenation expressions remain open. |
 | Boolean-indexed return | [Idris 2 first-class types][idchoice], [Lean 4 Boolean recursor][leanchoice] | The witness uses a dependent Boolean motive and a vector family whose length can branch and nest. General computation over source types remains open. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
@@ -557,14 +587,20 @@ The append gate extracts the signatures and bodies of
 [RunSources.append](../../compiler/driver/run.rs.wvl),
 [WaveletKit.bindSources](../../compiler/driver/kit.rs.wvl),
 [TypeState.appendNames](../../compiler/types/state.rs.wvl),
-[SMT.combine](../../compiler/verify/smt.rs.wvl) and the append helper
+[SMT.combine](../../compiler/verify/smt.rs.wvl),
+[Grammar.concatValues](../../stdlib/parsing/grammar.rs.wvl) and the append helper
 generated from [LawSpec lists](../../tests/lawspec/units/lists.lawspec).
 It adds contracts only in scratch and also runs the full SMT module
-there. Independent replay checks the five standalone declarations,
+there. Independent replay checks the six standalone declarations,
 specializes their witnesses and rejects tampered receipts. Fourteen
 mutations cover guards, length arithmetic, control flow, source identity,
 read indices and recursion. Runtime tests exercise every cursor in
 vectors of lengths 0, 1, 3, 8 and 64, including shared inputs.
+The same gate checks the scanner loop, rejects ten mutations, tries
+all depths from −1 to one past the end on inputs of lengths 0 to 12
+and exercises three successive dedents through `Lexer.close_layout`.
+Both recursive functions compile in all seven views, each with a
+rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
@@ -601,3 +637,5 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [leanchoice]: https://lean-lang.org/doc/reference/latest/The-Type-System/Inductive-Types/
 [idappend]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L178-L186
 [leanappend]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L213-L218
+[idtake]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L94-L100
+[leantake]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L230-L235

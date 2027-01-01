@@ -1752,26 +1752,116 @@ fn loopBody(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
         && recursiveCall(s, src, dst, f, arg(n, 2))
 }
 
+// In a bounded copy the first vector slot represents only the
+// copied slice, and the Int slot quantifies the length after it.
+// For destination length n, slice length k and trailing length q,
+// depth is n+k and source length n+k+q. Bind the untouched parts
+// too, so the old prefix need not equal the destination.
+fn depthWitness(s: Scope, dst: Text, src: Text) -> Derivation
+{
+    let a = element(s);
+    let out = bound(s, dst, Scope_alias(s));
+    let slice = bound(s, src, Scope_alias(s));
+    let q = Vector_element(bound(s, Scope_point(s), "@index"));
+    let inner = with_Scope_depth(s, Scope_depth(s) + 2);
+    quantify(
+        family(a, Vector_index(out)),
+        quantify(
+            family(raiseIndex(a, 1), raiseIndex(q, 1)),
+            appendWitness(
+                element(inner),
+                bound(inner, dst, Scope_alias(s)),
+                bound(inner, src, Scope_alias(s))
+            )
+        )
+    )
+}
+
+fn copied(s: Scope, src: Text, dst: Text, x: Node) -> Bool
+{
+    call(s, x, "_push", 2) && sameVar(arg(x, 0), dst) && isGet(s, arg(x, 1))
+        && sameVar(arg(arg(x, 1), 0), src)
+        && lengthIs(s, arg(arg(x, 1), 1), dst)
+}
+
+fn copyStep(s: Scope, src: Text, dst: Text, f: Text, step: Node) -> Bool
+{
+    Node_tag(step) == "call" && Node_value(step) == f && count(step) == 3
+        && sameVar(arg(step, 0), src) && sameVar(arg(step, 1), Scope_point(s))
+        && copied(s, src, dst, arg(step, 2))
+}
+
+fn depthBody(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
+{
+    if Node_tag(n) == "if" && count(n) == 3 && equals(arg(n, 0))
+        && lengthIs(s, arg(arg(n, 0), 0), dst)
+        && sameVar(arg(arg(n, 0), 1), Scope_point(s)) && sameVar(arg(n, 1), dst)
+    {
+        copyStep(s, src, dst, f, arg(n, 2))
+    }
+    else
+    {
+        false
+    }
+}
+
+fn depthClaim(s: Scope, dst: Text, guard: Node, claim: Node, n: Node) ->
+    Derivation
+{
+    let src = Node_value(arg(n, 0));
+    let lo = arg(guard, 0);
+    let hi = arg(guard, 1);
+    let depth = Scope_point(s);
+    if Node_value(arg(n, 1)) == depth && Node_value(arg(n, 2)) == dst
+        && visible(s, src)
+        && Slot_kind(Slots_get(Scope_locals(s), src)) == Scope_alias(s)
+        && Node_tag(lo) == "<=" && count(lo) == 2
+        && lengthIs(s, arg(lo, 0), dst) && sameVar(arg(lo, 1), depth)
+        && sameVar(arg(hi, 0), depth) && lengthIs(s, arg(hi, 1), src)
+        && equals(claim) && lengthIs(s, arg(claim, 0), "result")
+        && sameVar(arg(claim, 1), depth)
+        && depthBody(s, src, dst, Node_value(n), arg(arg(n, 6), 0))
+    {
+        depthWitness(s, dst, src)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn loopClaim(s: Scope, src: Text, guard: Node, claim: Node, n: Node) ->
     Derivation
 {
     let dst = Node_value(arg(n, 0));
     if count(n) == 7 && Node_tag(arg(n, 3)) == "result"
         && Node_value(arg(n, 3)) == Scope_alias(s)
-        && Node_value(arg(n, 1)) == src
-        && Node_value(arg(n, 2)) == Scope_point(s)
         && Scope_point(s) == Scope_last(s) && !visible(s, Node_value(n))
-        && Node_tag(guard) == "and" && count(guard) == 2
-        && cursorBound(s, src, arg(guard, 0), arg(guard, 1))
-        && additionClaim(s, src, dst, claim) && Node_tag(arg(n, 6)) == "body"
-        && count(arg(n, 6)) == 1
-        && loopBody(s, src, dst, Node_value(n), arg(arg(n, 6), 0))
+        && Node_tag(arg(n, 6)) == "body" && count(arg(n, 6)) == 1
     {
-        appendWitness(
-            element(s),
-            bound(s, dst, Scope_alias(s)),
-            bound(s, src, Scope_alias(s))
-        )
+        if Node_value(arg(n, 1)) == Scope_point(s)
+        {
+            depthClaim(s, src, guard, claim, n)
+        }
+        else
+        {
+            if Node_value(arg(n, 1)) == src
+                && Node_value(arg(n, 2)) == Scope_point(s)
+                && cursorBound(s, src, arg(guard, 0), arg(guard, 1))
+                && additionClaim(s, src, dst, claim)
+                && loopBody(s, src, dst, Node_value(n), arg(arg(n, 6), 0))
+            {
+                appendWitness(
+                    element(s),
+                    bound(s, dst, Scope_alias(s)),
+                    bound(s, src, Scope_alias(s))
+                )
+            }
+            else
+            {
+                invalid()
+            }
+        }
     }
     else
     {
@@ -1788,7 +1878,6 @@ fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
     {
         if i == 6 && Node_tag(guard) == "and" && count(guard) == 2
             && Node_tag(arg(guard, 1)) == "<=" && count(arg(guard, 1)) == 2
-            && lengthIs(s, arg(arg(guard, 1), 1), src)
         {
             loopClaim(s, src, guard, claim, n)
         }

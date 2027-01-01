@@ -37,7 +37,15 @@ fn isResult(a: Answer, want: Term) -> Bool needs { State }
 // Instantiate the polymorphic proof with Bool. The accumulator begins
 // with true. The unread suffix arrives as true, false. The output is
 // newest first, so reducing the witness must give false, true, true.
-fn observe(f: Term) -> Bool needs { State }
+fn copyAt(f: Term, old: Term, n: Term, k: Term, dst: Term, slice: Term) -> Term
+{
+    // Bind the unrelated prefix, copied slice and trailing part.
+    // Here the ignored prefix and trailing part have the same length.
+    let input = ap(ap(ap(f, k), slice), n);
+    ap(ap(ap(ap(input, n), dst), old), old)
+}
+
+fn observe(f: Term, bounded: Bool) -> Bool needs { State }
 {
     let a = atom("Bool");
     let zero = atom("zero");
@@ -50,8 +58,22 @@ fn observe(f: Term) -> Bool needs { State }
     let pushed = four("cons", a, n, atom("true"), dst);
     let expected = four("cons", a, k, atom("false"), pushed);
     let step = ap(ap(ap(f, a), n), dst);
-    let done = ap(ap(ap(step, zero), empty), n);
-    let loop = ap(ap(ap(step, k), unread), n);
+    let done = if bounded
+    {
+        copyAt(ap(f, a), tail, n, zero, dst, empty)
+    }
+    else
+    {
+        ap(ap(ap(step, zero), empty), n)
+    };
+    let loop = if bounded
+    {
+        copyAt(ap(f, a), tail, n, k, dst, unread)
+    }
+    else
+    {
+        ap(ap(ap(step, k), unread), n)
+    };
     isResult(infer(done, 500000), two("Vec", a, n))
         && isResult(normalize(done, 500000), dst)
         && isResult(infer(loop, 500000), two("Vec", a, one("succ", k)))
@@ -86,7 +108,7 @@ fn checkProof(src: Bytes, owner: Text, name: Text, alias: Text, inspect: Bool)
             name,
             alias,
             500000
-        ) && (!inspect || observe(Receipt_proof(r)))
+        ) && (!inspect || observe(Receipt_proof(r), owner == "Lexer"))
         {
             42
         }
@@ -103,37 +125,57 @@ fn main() -> Int needs { State, Input }
     let b = read_source(buffer_new());
     let c = byte_at(b, 0);
     let src = byte_slice(b, 1, byte_len(b));
-    if c == 49
+    if c == 55
     {
-        checkProof(src, "RunSources", "append", "Names", true)
+        checkProof(src, "Grammar", "concatValues", "Values", true)
     }
     else
     {
-        if c == 50
+        if c == 56
         {
-            checkProof(src, "WaveletKit", "bindSources", "Names", true)
+            checkProof(src, "Lexer", "trim", "Levels", true)
         }
         else
         {
-            if c == 51
+            if c == 49
             {
-                checkProof(src, "TypeState", "appendNames", "Names", true)
+                checkProof(src, "RunSources", "append", "Names", true)
             }
             else
             {
-                if c == 52
+                if c == 50
                 {
-                    checkProof(
-                        src,
-                        "LawModel",
-                        "lawAppend_List_Text",
-                        "List_Text",
-                        true
-                    )
+                    checkProof(src, "WaveletKit", "bindSources", "Names", true)
                 }
                 else
                 {
-                    checkProof(src, "SMT", "combine", "Words", c == 53)
+                    if c == 51
+                    {
+                        checkProof(
+                            src,
+                            "TypeState",
+                            "appendNames",
+                            "Names",
+                            true
+                        )
+                    }
+                    else
+                    {
+                        if c == 52
+                        {
+                            checkProof(
+                                src,
+                                "LawModel",
+                                "lawAppend_List_Text",
+                                "List_Text",
+                                true
+                            )
+                        }
+                        else
+                        {
+                            checkProof(src, "SMT", "combine", "Words", c == 53)
+                        }
+                    }
                 }
             }
         }
