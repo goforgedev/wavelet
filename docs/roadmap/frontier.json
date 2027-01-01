@@ -1738,7 +1738,7 @@
       "textNumbers"
     ],
     "note": "Compare exact bits, subnormals, extreme decimal and hex exponents, syntax errors and overflows against a numeric oracle.",
-    "evidence": "tests/library/text/float.lawspec and tests/library/oracle/float.go check 6220 cases. WVL_LIBRARY_ROUNDING=1 adds 6138 midpoint and neighbor cases. No general floating arithmetic.",
+    "evidence": "tests/library/text/float.lawspec and tests/library/oracle/float.go check 8467 cases including shortest binary64 printing. WVL_LIBRARY_ROUNDING=1 adds 6138 midpoint and neighbor cases. No general floating arithmetic.",
     "done": true
   },
   {
@@ -1842,7 +1842,7 @@
     ],
     "note": "Apply the suffix proof to scalar LawSpec list models without changing public signatures. Check emitted contracts and a faulty cursor.",
     "done": true,
-    "evidence": "tests/verify/projection.sh checks four units on JS and Chrome and runs a model consumer. Exact and compound elements retain the fallback."
+    "evidence": "tests/verify/projection.sh checks four units on JS and Chrome and runs a model consumer. Exact and compound elements retain the fallback. tests/verify/append.sh also checks take and drop slice helper bounds and mutations. Public clamping remains tested separately."
   },
   {
     "group": "Wavelet",
@@ -1866,5 +1866,17 @@
     "note": "Exercise strict quoted CSV and TSV, incremental reads and byte offsets. Fail ledger generation on malformed records.",
     "done": true,
     "evidence": "tests/library/encoding/csv.lawspec and tests/library/oracle/csv.go compare with Go. tests/library/generate/packages.sh consumes the inventory. In-memory UTF-8 Text on JS."
+  },
+  {
+    "group": "LawSpec",
+    "key": "hegelWord",
+    "title": "Exact unsigned 64-bit draws",
+    "needs": [
+      "hegelDomain",
+      "projectedAppend"
+    ],
+    "note": "Generate full-width UInt64 values in models, including list elements. Shrink a signed-boundary failure and replay its exact digits.",
+    "done": true,
+    "evidence": "tests/property/guards.sh checks real Hegel on projection, bounds and numbers. The false law reduces to 9223372036854775808 and reproduces from the engine blob. No external binding or arbitrary Integer support."
   }
 ]

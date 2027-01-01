@@ -37,9 +37,9 @@ grep -F "Hegel passed lawCase2" log
 cat >wide.lawspec <<'SPEC'
 unit sample.wide
 
-law "|Unsupported width stays standalone| is
+law "|Unbounded integers stay standalone| is
   definition:
-    for all (x :: UInt64) =>
+    for all (x :: Integer) =>
       x = x
     end for all
   end definition
@@ -52,6 +52,19 @@ grep -F 'js seed=42 count=12 passed' log
 if "$wvl" spec hegel wide.lawspec -o large >log 2>&1; then exit 1; fi
 grep -F 'unsupported Hegel domain' log
 test ! -e large
+# An exact unsigned word has a finite domain. Preserve every bit through
+# the generated model, including lists and arithmetic above signed max.
+cp "$base/tests/verify/projection.lawspec" .
+cp "$base/tests/lawspec/units/"{numbers,bounds}.lawspec .
+for unit in projection numbers bounds; do
+    "$wvl" spec test "$unit.lawspec" --count 128 --seed 42 >log
+    grep -F 'Hegel passed lawCase2' log
+    if [[ $unit == projection ]]; then grep -F 'Hegel passed lawCase4' log; fi
+done
+sed -e 's/:: Integer/:: UInt64/' -e 's/x = x/x < 9223372036854775808/' \
+    -e 's/Unbounded integers stay standalone/Upper half is reachable/' \
+    wide.lawspec >word.lawspec
+"$wvl" spec hegel word.lawspec --seed 42 --count 512 -o word
 if node empty/test.mjs >log 2>&1; then exit 1; fi
 grep -Eq 'FilterTooMuch|Unsatisfiable' log
 replay() {
@@ -70,6 +83,7 @@ replay() {
     grep -F 'const draw_1 =' log >again
     cmp draw again
 }
+replay word lawCase1 '[0, false, "9223372036854775808"]'
 replay false lawCase1 '[-1n, 2n]'
 replay farFalse lawCase1 '[81106n, 81107n]'
 replay nested lawCase2 '[[0,'

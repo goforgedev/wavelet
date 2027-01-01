@@ -111,9 +111,13 @@ declarations, the compiled module, the law names and declared types in
 `laws.json`, an npm manifest and the Hegel runner. No Wavelet compiler is
 needed for subsequent runs. Commit the npm lockfile for consistent installs.
 The direct runner supports examples, Bool, Text, signed integers up to 64 bits,
-unsigned integers through 32 bits and lists of those types. It rejects
-unsupported draws. Opaque handles, UInt64 and arbitrary-precision
-integers still need additional generator support. This path uses structured
+unsigned integers through 32 bits and lists of those types. For models
+without external bindings the Wavelet runner also generates UInt64
+(including list elements) from an unsigned 64-bit BigInt draw. It maps
+the exact decimal value into the model before checking the law.
+The [replay check](../tests/property/guards.sh) shrinks a false bound
+to 9223372036854775808 and reproduces the same digits. Opaque handles
+and arbitrary-precision Integer still need generator support. This path uses structured
 LawSpec or native law declarations in any of the seven syntax views.
 
 The default JavaScript engine can also draw local, nonrecursive records,

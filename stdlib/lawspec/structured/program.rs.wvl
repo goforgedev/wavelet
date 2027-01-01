@@ -2973,28 +2973,54 @@ fn markExports(c: Cursor, ts: Types, x: Exports) -> Exports
     }
 }
 
+fn exactAPI(c: Cursor, x: Exports) -> Exports
+{
+    if contains(Cursor_helpers(c), "exactNumber", 0)
+    {
+        Exports(
+            comma(Exports_names(x), "lawUInt64"),
+            cat(
+                Exports_wrappers(x),
+                generated(
+                    "lawUInt64",
+                    "digits: Text",
+                    "Exact",
+                    "checkedWord(exact(false, digits))"
+                )
+            )
+        )
+    }
+    else
+    {
+        x
+    }
+}
+
 fn hegelAPI(c: Cursor, s: State, bindings: Text, names: Text) -> Exports
 {
     let x = State_extra(s);
     if State_hegel(s) && bindings == ""
     {
-        markExports(
+        exactAPI(
             c,
-            Scope_history(State_scope(s)),
-            recordAPI(
+            markExports(
                 c,
                 Scope_history(State_scope(s)),
-                0,
-                with_Exports_names(
-                    x,
-                    if Exports_names(x) == ""
-                    {
-                        names
-                    }
-                    else
-                    {
-                        comma(names, Exports_names(x))
-                    }
+                recordAPI(
+                    c,
+                    Scope_history(State_scope(s)),
+                    0,
+                    with_Exports_names(
+                        x,
+                        if Exports_names(x) == ""
+                        {
+                            names
+                        }
+                        else
+                        {
+                            comma(names, Exports_names(x))
+                        }
+                    )
                 )
             )
         )
@@ -3011,7 +3037,7 @@ fn supportsDraw(ts: Types, t: Text, localData: Bool, seen: Names) -> Bool
 {
     if t == "Bool" || t == "Text" || t == "Int64" || t == "Int32"
         || t == "Int16" || t == "Int8" || t == "UInt32" || t == "UInt16"
-        || t == "UInt8"
+        || t == "UInt8" || (localData && t == "UInt64")
     {
         true
     }

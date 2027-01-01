@@ -210,8 +210,20 @@ fn runner(ts: Bool, direct: Bool) -> Text
 |ce(5),path));\n"
         }
     );
+    let words = if direct
+    {
+        s13
+    }
+    else
+    {
+        text_concat(
+            s13,
+            "  if(type===\"UInt64\"&&model.lawUInt64)return g.bigIntegers({minV\
+|alue:0n,maxValue:18446744073709551615n}).map(n=>model.lawUInt64(String(n)));\n"
+        )
+    };
     let s14 = text_concat(
-        s13,
+        words,
         "  const match=/^(U?)Int(8|16|32|64)$/.exec(type);\n"
     );
     let s15 = text_concat(s14, "  if(match&&type!==\"UInt64\"){\n");
