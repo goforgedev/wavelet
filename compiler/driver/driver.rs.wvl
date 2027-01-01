@@ -1555,7 +1555,9 @@ fn checkedFlow(
         r
     };
     if Flows_has(Records_flows(found), path)
-        || (candidate && Args_len(args) > 2)
+    // A worker might still be waiting for its destination to be
+    // registered. An ordinary maker cannot hold the worker frame.
+    || (candidate && Args_len(args) > 2) || workerInputs(r, n, sig)
     {
         found
     }

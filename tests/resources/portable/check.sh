@@ -447,6 +447,7 @@ source "$base/observer-boundary.sh"
 source "$base/proved-choices.sh"
 source "$base/real-pool.sh"
 source "$base/real-queue.sh"
+source "$base/real-tasks.sh"
 source "$base/queued-pair.sh"
 for target do
     request_probes
@@ -497,6 +498,7 @@ for target do
     choice_probes
     smoke_probes
     queue_consumer_probes
+    task_consumer_probes
     queued_pair_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")

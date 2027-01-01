@@ -493,10 +493,42 @@ returned and retired outcomes. It checks Console argument order, a
 division trap only on the selected branch, failure before delivery on
 a missing grant or invalid deadline, and rejection of a second task use.
 JS can pass a callback alias. The scalar targets require a direct named
-receiver with two linear receipts, one completion and a final report.
+receiver with two linear receipts and exactly one completion.
 They statically link the receiver and verify the relay and delegation
 bodies, preserving the original preconditions. No function pointer
 crosses the portable boundary.
+
+[TaskChecks](../../tests/resources/tasks/main.rs.wvl) opens a live queue,
+submits a second request and tries to retire the slot with the plain
+lease after assignment to a worker. This must leave ownership with
+that worker. The first task returns its slot to the second request.
+That task retires the sole slot with another request still waiting.
+The original program returns 42 on a stopped, empty queue.
+
+A successful search over a proven capacity of one has exactly one
+possible index, zero. The scalar backends preserve every search step,
+predicate, increment and final success requirement. Only after that
+last check can the result use zero. [Search controls](../../tests/resources/portable/scan.sh)
+include negative, overflowing and exhausted starts, larger capacities
+with nonzero answers and malformed range and progress checks. On Wasm
+the task program used 4,974 temporary and 1,074 emitted operations.
+It exceeded the existing temporary budget when either the singleton
+result or the helper links below were left unknown.
+
+A worker may forward the new owner to an already checked terminal
+listener. Lookup defers unresolved receivers until the next declaration
+pass. A cycle cannot register. Delegation resolves its helper calls
+in the declaring module before a receiving worker reasons about the new
+state. Receiver captures can include a reusable receipt projected by
+a generated getter on a local. [Controls](../../tests/resources/portable/real-tasks.sh)
+check a broken receiver precondition, duplicate completion, cyclic
+handoff and replacing the projection with an arbitrary identity helper.
+
+```sh
+"$out/wvl" run --target wasm --entry TaskChecks.main \
+    stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+    tests/resources/tasks/main.rs.wvl
+```
 
 [Full observer check](../../tests/resources/portable/observer-boundary.sh)
 runs a smaller live case with three absent cancellations before the
