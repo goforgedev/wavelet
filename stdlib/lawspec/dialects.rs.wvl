@@ -756,12 +756,46 @@ fn lawPart(x: Text, d: Text) -> Text
 
 fn legacyBlock(k: Text) -> Bool
 {
-    k == "workflow" || k == "mapping" || k == "property" || k == "handlers"
-        || k == "resource" || k == "acquire" || k == "release" || k == "reset"
-        || k == "benchmark"
+    k == "protocol" || k == "scenario" || k == "actor" || k == "supervisor"
+        || k == "workflow" || k == "mapping" || k == "property"
+        || k == "handlers" || k == "resource" || k == "acquire"
+        || k == "release" || k == "reset" || k == "benchmark"
 }
 
 fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == "unit" && isHeader(x, "actor", d)
+    {
+        "actor"
+    }
+    else
+    {
+        if context == "unit" && isHeader(x, "protocol", d)
+        {
+            "protocol"
+        }
+        else
+        {
+            if context == "unit" && isHeader(x, "scenario", d)
+            {
+                "scenario"
+            }
+            else
+            {
+                if context == "unit" && isHeader(x, "supervisor", d)
+                {
+                    "supervisor"
+                }
+                else
+                {
+                    stageOpening(x, context, d)
+                }
+            }
+        }
+    }
+}
+
+fn stageOpening(x: Text, context: Text, d: Text) -> Text
 {
     if context == "unit" && isHeader(x, "workflow", d)
     {

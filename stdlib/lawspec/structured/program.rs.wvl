@@ -530,8 +530,10 @@ fn opaqueDeclaration(c: Cursor, s: State, d: TypeDef) -> Progress
 fn external(c: Cursor, s: State, n: Text) -> Progress
 {
     if (
-        n == "workflow" || n == "mapping" || n == "property" || n == "model"
-            || n == "mailbox" || n == "harness" || n == "resource"
+        n == "actor" || n == "supervisor" || n == "protocol" || n == "scenario"
+            || n == "workflow" || n == "mapping" || n == "property"
+            || n == "model" || n == "mailbox" || n == "harness"
+            || n == "resource"
     ) && at(c, 1) != "::" && at(c, 1) != "of"
     {
         error(c, cat(n, " declarations currently support conversion only"))

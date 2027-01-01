@@ -2,6 +2,12 @@ module LawFormat
 
 import LegacySyntax (
     mappingRow,
+    sessionHead,
+    protocolStep,
+    supervision,
+    restartEnd,
+    statement,
+    channelEnd,
     workflowOp,
     flowMember,
     signatureHead,
@@ -571,8 +577,9 @@ fn written(d: Draft, x: Text, n: Int) -> Draft
     }
     else
     {
-        if Draft_wrap(d) && text_len(body) > 80 && Draft_live(d) != "law"
-            && !namedTitle(Draft_previous(d)) && Draft_previous(d) != "."
+        if Draft_wrap(d) && !inScenario(kind(d)) && text_len(body) > 80
+            && Draft_live(d) != "law" && !namedTitle(Draft_previous(d))
+            && Draft_previous(d) != "."
             && !(Draft_previous(d) == "#S" && x == "{")
         {
             beginLine(d, x, n + 2)
@@ -736,8 +743,9 @@ fn mainBlock(key: Text) -> Bool
     key == "function" || key == "type" || key == "law" || key == "refinement"
         || key == "wrapper" || key == "ability" || key == "handler"
         || key == "procedure" || key == "mapping" || key == "property"
-        || key == "workflow" || key == "model" || key == "laws"
-        || key == "handlers" || key == "harness" || key == "resource"
+        || sessionUnit(key) || key == "workflow" || key == "model"
+        || key == "laws" || key == "handlers" || key == "harness"
+        || key == "resource"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -770,7 +778,10 @@ fn complete(d: Draft) -> Bool
         }
         else
         {
-            k == "definition" || k == "example" || documentary(k)
+            (k == "actor" && s >= 5)
+                || (
+                (k == "protocol" || k == "supervisor" || inScenario(k)) && s > 0
+            ) || k == "definition" || k == "example" || documentary(k)
                 || (k == "resource" && s >= 3) || (lifecycleKey(k) && s == 2)
                 || (
                 (k == "workflow" || k == "mapping" || k == "property") && s >= 2
@@ -780,6 +791,10 @@ fn complete(d: Draft) -> Bool
     done
         && (
         !needsOperand(previous)
+            || (
+            (k == "protocol" || k == "supervisor" || k == "scenario")
+                && previous == "is"
+        ) || (k == "protocol" && previous == ".")
             || (k == "type" && previous == "of" && endsOneOf(Draft_live(d)))
     ) && (k != "exists" || previous != "that")
 }
@@ -788,7 +803,7 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let key = kind(d);
     let end = ahead(t, i + 1);
-    let last = if key == "for"
+    let last = if key == "for" || key == "or"
     {
         ahead(t, end + 1)
     }
@@ -796,13 +811,20 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
     {
         end
     };
-    let closed = if key == "for"
+    let closed = if key == "or"
     {
-        raw(t, last) == "all"
+        raw(t, last) == "else"
     }
     else
     {
-        true
+        if key == "for"
+        {
+            raw(t, last) == "all"
+        }
+        else
+        {
+            true
+        }
     };
     let out = leave(d);
     let prepared = breakBefore(
@@ -863,20 +885,29 @@ fn startDecl(d: Draft, t: Tokens, i: Int) -> Draft
     // "model" can still name an ordinary typed adapter.
     let block = mainBlock(x)
         && !(
-        (x == "model" || x == "mapping" || x == "property" || x == "workflow")
-            && (after == "::" || after == "of")
+        (
+            sessionUnit(x) || x == "model" || x == "mapping" || x == "property"
+                || x == "workflow"
+        ) && (after == "::" || after == "of")
     );
-    let valid = if x == "law" || x == "property"
+    let valid = if x == "scenario" && block
     {
-        namedTitle(after) || (startsWord(after) && after != "is")
+        quotedName(after)
     }
     else
     {
-        startsWord(after) || (x == "function" && namedTitle(after))
-            || (
-            after == "::" && !block && x != "handle" && x != "import"
-                && startsWord(x)
-        )
+        if x == "law" || x == "property"
+        {
+            namedTitle(after) || (startsWord(after) && after != "is")
+        }
+        else
+        {
+            startsWord(after) || (x == "function" && namedTitle(after))
+                || (
+                after == "::" && !block && x != "handle" && x != "import"
+                    && startsWord(x)
+            )
+        }
     };
     let gap = if block || phase(d) == 0
     {
@@ -1429,7 +1460,8 @@ fn modelOpening(d: Draft, t: Tokens, i: Int) -> Draft
     {
         1
     };
-    if !modelWord(raw(t, i)) || a < 0 || mode < 0
+    if (kind(d) == "actor" && (collection || stateAt != a))
+        || !modelWord(raw(t, i)) || a < 0 || mode < 0
         || (
         collection && !unaryCollection(raw(t, ref)) && raw(t, ref) != "KeyVal"
     ) || (!collection && raw(t, mode) != "by") || raw(t, stop) != "is"
@@ -2078,7 +2110,9 @@ fn processToken(d: Draft, t: Tokens, i: Int) -> Draft
     // Inside an all-group the bind operator is still a single lexeme.
     let bindOp = kind(d) == "workflow" && i <= Draft_through(d)
         && raw(t, i) == ">" && raw(t, i + 1) == ">=";
-    let end = if bindOp
+    let assignment = inScenario(kind(d)) && raw(t, i) == "<"
+        && raw(t, i + 1) == "-";
+    let end = if bindOp || assignment
     {
         i + 1
     }
@@ -2091,7 +2125,8 @@ fn processToken(d: Draft, t: Tokens, i: Int) -> Draft
     // Never accept a different spelling by separating its punctuation.
     let badSet = raw(t, i + 1) == "S" && raw(t, i + 2) == "{"
         && (raw(t, i) == "@" || (raw(t, i) == "#" && !adjacent(t, i)));
-    if Token_invalid(pieceAt(t, i)) || badSet || (bindOp && !adjacent(t, i))
+    if Token_invalid(pieceAt(t, i)) || badSet
+        || ((bindOp || assignment) && !adjacent(t, i))
     {
         rejected(d, t, i, "invalid or unterminated token")
     }
@@ -2517,9 +2552,9 @@ fn lifecycleKey(k: Text) -> Bool
 
 fn strictMember(k: Text) -> Bool
 {
-    k == "workflow" || k == "model" || k == "laws" || k == "handlers"
-        || k == "resource" || lifecycleKey(k) || k == "for law"
-        || k == "for laws" || k == "harness"
+    sessionUnit(k) || inScenario(k) || k == "workflow" || k == "model"
+        || k == "laws" || k == "handlers" || k == "resource" || lifecycleKey(k)
+        || k == "for law" || k == "for laws" || k == "harness"
 }
 
 fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
@@ -2544,13 +2579,20 @@ fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
 
 fn otherCheckedMember(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
 {
-    if k == "workflow"
+    if sessionUnit(k) || inScenario(k)
     {
-        flowToken(d, t, i)
+        sessionToken(d, t, i, k)
     }
     else
     {
-        normalMember(d, t, i, k)
+        if k == "workflow"
+        {
+            flowToken(d, t, i)
+        }
+        else
+        {
+            normalMember(d, t, i, k)
+        }
     }
 }
 
@@ -2877,5 +2919,177 @@ fn flowToken(d: Draft, t: Tokens, i: Int) -> Draft
             ),
             stop - 1
         )
+    }
+}
+
+fn sessionUnit(k: Text) -> Bool
+{
+    k == "actor" || k == "supervisor" || k == "protocol" || k == "scenario"
+}
+
+fn inScenario(k: Text) -> Bool
+{
+    k == "scenario" || k == "par" || k == "or"
+}
+
+fn sessionToken(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
+{
+    if k == "actor"
+    {
+        actorToken(d, t, i)
+    }
+    else
+    {
+        if phase(d) == 0 && sessionUnit(k)
+        {
+            emitMember(d, t, i, sessionHead(t, i, k == "scenario"), 1, 0)
+        }
+        else
+        {
+            if k == "protocol"
+            {
+                emitMember(d, t, i, protocolStep(t, i), 2, 2)
+            }
+            else
+            {
+                if k == "supervisor"
+                {
+                    supervisorToken(d, t, i)
+                }
+                else
+                {
+                    scenarioToken(d, t, i, k)
+                }
+            }
+        }
+    }
+}
+
+fn emitMember(d: Draft, t: Tokens, i: Int, stop: Int, next: Int, indent: Int) ->
+    Draft
+{
+    let before = if indent == 0
+    {
+        d
+    }
+    else
+    {
+        breakBefore(d, 1)
+    };
+    if stop <= i
+    {
+        rejected(d, t, i, cat("invalid member in ", kind(d)))
+    }
+    else
+    {
+        with_Draft_through(
+            state(written(before, raw(t, i), indent), next),
+            stop - 1
+        )
+    }
+}
+
+fn actorToken(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let x = raw(t, i);
+    let s = phase(d);
+    let at = Level_opened(Draft_active(d));
+    if s == 0
+    {
+        modelOpening(d, t, i)
+    }
+    else
+    {
+        if x == "on" && s >= 3
+        {
+            emitMember(d, t, i, modelCommand(t, i + 1, ""), 5, 2)
+        }
+        else
+        {
+            if x == "restart" && !seenModelItem(t, at, i, x)
+            {
+                emitMember(d, t, i, restartEnd(t, i), s, 2)
+            }
+            else
+            {
+                if x == "start" || x == "abstract" || x == "invariant"
+                {
+                    modelMember(d, t, i)
+                }
+                else
+                {
+                    unexpected(d, t, i)
+                }
+            }
+        }
+    }
+}
+
+fn supervisorToken(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let x = raw(t, i);
+    let next = if x == "one" || x == "rest"
+    {
+        2
+    }
+    else
+    {
+        if x == "at"
+        {
+            3
+        }
+        else
+        {
+            4
+        }
+    };
+    emitMember(d, t, i, supervision(t, i, phase(d)), next, 2)
+}
+
+fn scenarioToken(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
+{
+    let x = raw(t, i);
+    let n = margin(d);
+    if x == "channel" || x == "mailbox"
+    {
+        if k == "scenario" && phase(d) == 1
+        {
+            emitMember(d, t, i, channelEnd(t, i), 1, n)
+        }
+        else
+        {
+            unexpected(d, t, i)
+        }
+    }
+    else
+    {
+        if x == "par"
+        {
+            enter(emitMember(d, t, i, i + 1, 2, n), "par", i, n + 2)
+        }
+        else
+        {
+            if x == "with" && k == "par" && phase(d) == 2
+            {
+                emitMember(d, t, i, i + 1, 0, n - 2)
+            }
+            else
+            {
+                actionToken(d, t, i, statement(t, i), n)
+            }
+        }
+    }
+}
+
+fn actionToken(d: Draft, t: Tokens, i: Int, stop: Int, n: Int) -> Draft
+{
+    let out = emitMember(d, t, i, stop, 2, n);
+    if raw(t, i) == "receive" && stop == i + 5
+    {
+        enter(out, "or", i, n + 2)
+    }
+    else
+    {
+        out
     }
 }

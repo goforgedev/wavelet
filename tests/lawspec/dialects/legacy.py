@@ -241,3 +241,75 @@ end workflow
         (steps, 'workflow a :: Job -> Job is timeout 15ms end workflow\n'),
     ])
     print('Workflows, parallel stages and bounded policy syntax passed')
+
+    actor = '''actor counter :: Counter by Int64 is
+  start create by 0
+  on increment by successor when small
+  on read by current
+  restart from recover by load
+end actor
+'''
+    supervisor = '''supervisor pool is
+  rest for one
+  at most 3 restarts in 5s
+  permanent counter
+  transient observer
+end supervisor
+'''
+    protocol = '''protocol Report is
+  send Maybe (List Int64) . receive Unit
+  ! Int64 . ? Text .
+end protocol
+protocol Closed is end protocol
+'''
+    scenario = '''scenario `reply and receipt` in counter is
+  channel reply :: Report
+  mailbox receipts of Int64
+  par
+    n <- increment 1
+    send reply n
+  with
+    receive reply m or else
+      read
+    end or else
+    expect m = 1
+    notice "This message must remain a single command even when it crosses the physical width."
+    notice "Second command"
+  end par
+end scenario
+'''
+    source = header + actor + supervisor + protocol + scenario + trivial
+    unsupported(roundtrip('processes', source), 'actor')
+    for name, section in [('supervisor', supervisor), ('protocol', protocol),
+                          ('scenario', scenario)]:
+        path = tmp / (name + '.lawspec')
+        path.write_text(header + section + trivial)
+        unsupported(path, name)
+    for d in views:
+        shown = tmp / ('processes-' + d) / ('processes' + suffix(d))
+        restored = shown.read_text().replace('\\\n|', '')
+        assert 'n <- increment 1' in restored
+        commands = [line.strip() for line in restored.splitlines()
+                    if line.strip().startswith('notice ')]
+        assert len(commands) == 2, (d, commands)
+        assert commands[0].endswith('crosses the physical width."')
+        assert commands[1] == 'notice "Second command"'
+    malformed(source, [
+        ('counter :: Counter by', 'counter :: Counter'),
+        ('on increment by successor', 'on increment successor'),
+        ('on read by current', 'on read by'),
+        ('restart from recover by load', 'restart from recover'),
+        ('rest for one', 'rest for all'), ('3 restarts', 'several restarts'),
+        ('in 5s', 'in 5'), ('transient observer', 'transient'),
+        ('receive Unit', 'receive'), ('send Maybe (List Int64)', 'send Maybe'),
+        ('! Int64 .', '! .'), ('end protocol', 'end scenario'),
+        ('`reply and receipt`', 'unquoted'),
+        ('channel reply :: Report', 'channel reply Report'),
+        ('mailbox receipts of Int64', 'mailbox receipts'),
+        ('n <- increment 1', 'n < - increment 1'),
+        ('n <- increment 1', 'n <-'), ('send reply n', 'send reply'),
+        ('receive reply m', 'receive reply'), ('or else', 'or'),
+        ('end or else', 'end or'), ('expect m = 1', 'expect m ='),
+        ('end par', 'end scenario'), ('end scenario', 'end par'),
+    ])
+    print('Actors, supervisors, sessions and scenario command boundaries passed')
