@@ -1,0 +1,25 @@
+unit tests.lets
+
+function shift (n of type Int32) -> Int32 is
+  let a = n + 1 old = a a = a + 2 in
+    a + old
+  end let
+end function
+
+law "|A binding reads its predecessor before shadowing it| is
+  definition:
+    shift 4 = 12 and shift 0 = 4
+  end definition
+end law
+
+law "|A quantified value survives a local shadow| is
+  definition:
+    for all (x of type Bool) =>
+      let saved = x x = not x changed = x != saved in
+        changed and saved != x
+      end let
+    end for all
+  end definition
+end law
+
+end unit
