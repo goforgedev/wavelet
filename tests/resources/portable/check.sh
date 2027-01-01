@@ -423,6 +423,7 @@ source "$base/terminal.sh"
 source "$base/manual-api.sh"
 source "$base/pending.sh"
 source "$base/event.sh"
+source "$base/assign.sh"
 for target do
     request_probes
     status_probes
@@ -448,6 +449,7 @@ for target do
     manual_probes
     pending_probes
     event_probes
+    assign_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

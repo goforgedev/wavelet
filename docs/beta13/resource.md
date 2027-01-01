@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 35 of the 61 slices. The unchanged module
+Wasm now accepts at least 36 of the 61 slices. The unchanged module
 first fails at `ResourcePool.available` with an unsupported signature.
 It scans for a free slot recursively, with a map lookup at each step.
 
@@ -462,7 +462,7 @@ It scans for a free slot recursively, with a map lookup at each step.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
-| Receipt decisions | `validate`, `checkout`, `release`, `probe` |
+| Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign` |
 | Observers | `inspect`, `inspectState`, `inspectOnce` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
@@ -567,6 +567,17 @@ arguments. It cannot make another collection call. The controls reject
 a guard that the original replacement lacked and an unevaluated vector
 expression at the call site. JS enforces the guard and handles the
 computed argument.
+
+[AssignTrace](../../tests/resources/portable/assign.rs.wvl) takes
+a slot whose previous generation was 41. The original `assign` must
+issue generation 42, preserve the uninitialized and returned snapshots,
+and refuse both an invalid index and a slot that is already in use.
+The scalar profiles recognize a guarded scalar decision with one
+deferred lookup, a checked receipt issue and a single map update.
+A second lookup changes the JS result and prevents that expansion.
+The [scanner control](../../tests/resources/portable/assign.sh)
+finds slot one after assigning slot zero on JS. The other eight
+targets reject the recursive `available` function.
 
 ## Probing a receipt without consuming its slot
 

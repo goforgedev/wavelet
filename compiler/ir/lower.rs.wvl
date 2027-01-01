@@ -57,7 +57,8 @@ export
     indexFlow,
     indexLookup,
     vectorProjection,
-    replacingVector
+    replacingVector,
+    assignmentShape
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -6575,10 +6576,126 @@ fn branchBlock(env: Plan, n: Node, fields: Names, body: Node) -> Block
     }
 }
 
+// A guarded assignment reads one version, computes its new value,
+// issues a receipt and performs a single checked write. The lookup
+// stays deferred until the whole sequence is placed in its caller.
+fn assignmentShape(r: Records, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let out = result_type(sig);
+    Args_len(args) == 2 && arity(n) == 7 && Names_len(Ty_needs(sig)) == 0
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && scalarOutput(Args_get(args, 1)) && Ty_once(out)
+        && receiptType(r, out)
+        && Ty_name(result_type(out)) == Ty_name(Args_get(args, 0))
+        && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, 3)) == "requires"
+        && Node_tag(operand_at(n, 4)) == "let"
+        && Node_tag(operand_at(n, 5)) == "let"
+        && Node_tag(operand_at(n, 6)) == "body"
+}
+
+fn assignmentBody(env: Plan, n: Node, body: Node) -> Bool
+{
+    let state = operand_at(n, 0);
+    let guard = operand_at(operand_at(n, 3), 0);
+    let decide = operand_at(operand_at(n, 4), 0);
+    let issue = operand_at(operand_at(n, 5), 0);
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(decide);
+    safeWritePart(env, guard) && directArmCall(n, guard)
+        && Node_tag(decide) == "call" && directArmCall(n, decide)
+        && NamesByOp_has(Plan_links(env), k) && Globals_has(g, k)
+        && scalarOutput(result_type(Globals_get(g, k)))
+        && plainInputs(Plan_records(env), Ty_args(Globals_get(g, k)), 0)
+        && oneRead(env, state, decide, 0, false) && registeredArm(env, n, issue)
+        && directArmCall(n, issue)
+        && receiptSource(env, issue, Plan_receipts(env))
+        && safeChildren(env, issue, 0) && writerOwner(env, n, state, body)
+        && directArmCall(n, body)
+}
+
+fn assignmentBlock(env: Plan, n: Node, body: Node, fields: Names) -> Block
+{
+    let pre = phase(env, n, "requires", 0, State(Ops_empty(), 0,\
+| Roots_empty()));
+    let item = operand_at(n, 4);
+    let call = operand_at(item, 0);
+    let step = writeInputs(env, call, 0, Step(pre, Regs_empty(),\
+| Tests_empty()));
+    if Regs_len(Step_inputs(step)) == arity(call)
+    {
+        finishAssignment(
+            env,
+            n,
+            body,
+            fields,
+            decisionRoot(env, item, call, step)
+        )
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
+fn decisionRoot(env: Plan, item: Node, call: Node, step: Step) -> State
+{
+    let s = Step_state(step);
+    let args = readColumns(s, Step_inputs(step), 0);
+    let inputs = operandsSince(
+        State_code(args),
+        size(s),
+        size(args),
+        Regs_empty()
+    );
+    singleRoot(
+        env,
+        emit(env, call, size(s), Step(args, inputs, Tests_empty())),
+        item
+    )
+}
+
+fn finishAssignment(env: Plan, n: Node, body: Node, fields: Names, value: State)
+    -> Block
+{
+    let ticket = statement(env, n, 5, value);
+    let sent = sealWrite(env, body, "return", Names_len(fields), ticket);
+    if size(sent) > size(ticket)
+    {
+        markWrite(completeMaker(env, n, sent), 1)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
 fn openingMaker(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
     let ready = with_Plan_opening(env, true);
+    if assignmentShape(Plan_records(env), n, sig)
+    {
+        if assignmentBody(env, n, body)
+        {
+            assignmentBlock(ready, n, body, fields)
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
+    }
+    else
+    {
+        otherOpening(ready, n, sig, fields, body)
+    }
+}
+
+fn otherOpening(env: Plan, n: Node, sig: Ty, fields: Names, body: Node) -> Block
+{
+    let ready = env;
     if Node_tag(body) == "if" && checkedRenewal(env, n, sig)
     {
         branchBlock(ready, n, fields, body)
@@ -6667,6 +6784,7 @@ fn producer(
                     openingInputs(Ty_args(sig), 0)
                         && (openingBody(n, 0) || ownerUpdate(env, n, sig))
                 ) || checkedRenewal(env, n, sig)
+                    || assignmentShape(records, n, sig)
             )
             {
                 openingMaker(env, n, sig, fields)

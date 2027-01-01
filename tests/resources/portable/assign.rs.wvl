@@ -1,0 +1,71 @@
+module AssignTrace
+
+import ResourcePool (
+    Access,
+    State,
+    Stamps,
+    Report,
+    Lease,
+    Owner,
+    modelQueue,
+    assign,
+    stamp,
+    slotOf,
+    generation
+)
+
+export
+    main,
+    bounds,
+    occupied
+
+fn seen(x: Int) -> Int needs { Console }
+{
+    let token = print(x);
+    x
+}
+
+fn main() -> Int needs { Console }
+{
+    let owner = modelQueue(7, 2, 2);
+    let base = invoke(owner, Resume());
+    let entries = State_stamps(base);
+    let reused = Stamps_put(entries, 1, -41);
+    let before = with_State_stamps(base, reused);
+    let taken = assign(before, seen(1));
+    let now = invoke(taken, Resume());
+    let a = stamp(base, 1);
+    let b = stamp(before, 1);
+    let c = stamp(now, 1);
+    let r = State_last(now);
+    let t = Report_ticket(r);
+    if a == 0 && b == -41 && c == 42 && Report_held(r) == 1
+        && Report_status(r) == "granted" && slotOf(t) == 1
+    {
+        generation(t)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn bounds() -> Int
+{
+    let owner = modelQueue(7, 1, 1);
+    let base = invoke(owner, Resume());
+    let outside = assign(base, 1);
+    let invalid = invoke(outside, Resume());
+    State_capacity(invalid)
+}
+
+fn occupied() -> Int
+{
+    let owner = modelQueue(7, 1, 1);
+    let base = invoke(owner, Resume());
+    let first = assign(base, 0);
+    let now = invoke(first, Resume());
+    let twice = assign(now, 0);
+    let invalid = invoke(twice, Resume());
+    State_capacity(invalid)
+}
