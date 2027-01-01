@@ -260,7 +260,7 @@ each converted tree, comparing the HTML with the reference. It writes only to a 
 ## Generic functions over portable scalars
 
 [Choices](../examples/scalars/choices.rs.wvl) declares a selector over
-one type parameter. [Selector](../examples/scalars/main.rs.wvl) uses
+one type parameter and a lookup over two. [Selector](../examples/scalars/main.rs.wvl) uses
 Bool, Char and Int in one call chain. Run it in another view with
 
 ```sh
@@ -280,8 +280,19 @@ choose(valid, 42, 0)
 ```
 
 In Rust syntax write `choose::<Int>(valid, 42, 0)` for an explicit call.
-The compiler checks **all three** instances of every declared family,
-including definitions with no callers. For example, returning a constant
+A two-parameter lookup can use a Char key and an Int value, or an Int
+key and a Boolean value. In the Python view, these calls agree.
+
+```py
+lookup[Char, Int](mark, '+', 42, 0)
+lookup(mark, '+', 42, 0)
+```
+
+Give all type arguments or let the compiler infer them all. The two
+parameters must be distinct names, though both may resolve to the same
+type. The compiler checks all three instances of a single parameter
+and all nine ordered pairs of two parameters. Even an unused definition
+must pass each check. For example, returning a constant
 integer as T fails the Bool check. Declared effects, contracts, visibility
 and grant checks apply to each concrete body.
 

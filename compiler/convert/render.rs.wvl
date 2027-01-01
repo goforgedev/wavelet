@@ -87,23 +87,35 @@ fn literal(s: Text, d: Int) -> Text
     }
 }
 
-// The extended views encode one type argument in their common node value.
+// The extended views encode type arguments in their common node value.
 fn indexed(s: Text, i: Int) -> Text
 {
-    if i + 12 > text_len(s)
+    if i == text_len(s)
     {
         s
     }
     else
     {
-        if text_slice(s, i, i + 12) == "__wvl_plus__"
+        if char_code(text_at(s, i)) == 64
         {
-            join(text_slice(s, 0, i), " + ", text_slice(s, i + 12, text_len(s)))
+            join(text_slice(s, 0, i), ", ", text_slice(s, i + 1, text_len(s)))
         }
         else
         {
-            indexed(s, i + 1)
+            plusIndex(s, i)
         }
+    }
+}
+
+fn plusIndex(s: Text, i: Int) -> Text
+{
+    if i + 12 <= text_len(s) && text_slice(s, i, i + 12) == "__wvl_plus__"
+    {
+        join(text_slice(s, 0, i), " + ", text_slice(s, i + 12, text_len(s)))
+    }
+    else
+    {
+        indexed(s, i + 1)
     }
 }
 

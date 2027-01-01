@@ -28,7 +28,7 @@ test "$("$wvl" run --entry Selector.main mixed)" = 42
 # specialized function. The fixed Bool parameter supplies no type hint.
 mkdir -p inferred flat
 for file in source/*.rs.wvl; do
-    sed -E 's/::<[[:alpha:]]+>//g' "$file" > "inferred/${file##*/}"
+    sed -E 's/::<[[:alpha:], ]+>//g' "$file" > "inferred/${file##*/}"
 done
 {
     sed -n '/^fn choose/,$p' inferred/choices.rs.wvl
@@ -92,6 +92,25 @@ bad 'conflicting scalar family' "$id fn id(x:Int)->Int{x} fn main()->Int{42}"
 bad 'uppercase type parameter' 'fn id<Int>(x:Int)->Int{x} fn main()->Int{42}'
 bad 'undeclared effects' 'fn id<T>(x:T)->T needs {Console}{x}
 fn main()->Int{id::<Int>(42)}'
+
+# Both parameters vary independently. Checking only the diagonal
+# Int/Int, Bool/Bool and Char/Char would accept the wrong projection.
+pair='fn fst<A,B>(x:A,y:B)->A{x}'
+bad 'expected Int' 'fn fst<A,B>(x:A,y:B)->A{y} fn main()->Int{42}'
+bad 'distinct uppercase' 'fn fst<A,A>(x:A,y:A)->A{x} fn main()->Int{42}'
+bad 'distinct uppercase' 'fn fst<A,b>(x:A,y:b)->A{x} fn main()->Int{42}'
+bad 'expected >' 'fn fst<A,B,C>(x:A,y:B,z:C)->A{x} fn main()->Int{42}'
+bad 'conflicting scalar family' "$pair fn fst<T>(x:T)->T{x} fn main()->Int{42}"
+bad 'cannot infer scalar type argument' 'fn tag<A,B>(x:A,y:Int)->A{x}
+fn main()->Int{tag(42,0)}'
+bad 'type argument|unknown value' "$pair fn main()->Int{fst::<Int>(42,true)}"
+bad 'unknown value' "$pair fn main()->Int{fst::<Int,Text>(42,true)}"
+bad 'expected Bool' "$pair fn main()->Int{fst::<Int,Bool>(42,1)}"
+bad 'expected Int' "$pair fn main()->Int{fst(true,42)}"
+bad 'expected Int' 'fn choose<A,B>(x:A,y:B,z:A)->A{x}
+fn main()->Int{choose(42,false,true)}'
+bad 'undeclared effects' 'fn fst<A,B>(x:A,y:B)->A needs {Console}{x}
+fn main()->Int{fst(42,true)}'
 
 mkdir closed
 cp source/main.rs.wvl closed/

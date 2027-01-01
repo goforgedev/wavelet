@@ -741,13 +741,21 @@ fn foldNode(n: Node) -> Node
     )
 }
 
+fn upperParam(t: Text, i: Int) -> Bool
+{
+    let c = char_code(text_at(t, i));
+    c >= 65 && c <= 90
+}
+
 fn scalarName(tag: Text, base: Text, t: Text) -> Text
 {
-    if tag == "fn"
-        && (
-        text_len(t) != 1 || char_code(text_at(t, 0)) < 65
-            || char_code(text_at(t, 0)) > 90
-    )
+    let size = text_len(t);
+    let valid = (size == 1 && upperParam(t, 0))
+        || (
+        size == 3 && char_code(text_at(t, 1)) == 64 && upperParam(t, 0)
+            && upperParam(t, 2) && text_at(t, 0) != text_at(t, 2)
+    );
+    if tag == "fn" && !valid
     {
         ""
     }

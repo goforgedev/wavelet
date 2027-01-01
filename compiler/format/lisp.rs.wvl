@@ -118,6 +118,9 @@ fn generic(t: Tokens, i: Int) -> Bool
         && (
         raw(t, i + 3) == "]"
             || (
+            raw(t, i + 3) == "," && raw(t, i + 5) == "]" && !comment(t, i + 4)
+        )
+            || (
             raw(t, i) == "Stack" && raw(t, i + 3) == "+" && raw(t, i + 5) == "]"
         )
     )

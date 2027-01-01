@@ -487,7 +487,8 @@
       "slotSearch",
       "poolAdmission",
       "poolShutdown",
-      "receiptCompletion"
+      "receiptCompletion",
+      "poolWorker"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -2322,11 +2323,12 @@
       "modules",
       "record",
       "scalarFamilies",
-      "scalarInference"
+      "scalarInference",
+      "scalarAxes"
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
-    "evidence": "Checked Int, Bool and Char families now work with argument inference. General type constraints, multiple parameters, records, ownership parameters and type classes remain open."
+    "evidence": "One or two distinct type parameters work over Int, Bool and Char, including inference. More parameters, type constraints, records, ownership parameters and type classes remain open."
   },
   {
     "group": "Wavelet",
@@ -2543,5 +2545,83 @@
     "done": true,
     "note": "Retain each result descriptor across reordering. Check arguments and replies. Refuse unknown or mismatched tags and impossible values.",
     "evidence": "tests/live/bridge/check.sh and tests/targets/live/check.sh verified BEAM and Wasm in all seven views. Thirteen laws, fifteen policy mutations, two corrupt replies. NUL and integer zero returned separately."
+  },
+  {
+    "group": "Wavelet",
+    "key": "scalarAxes",
+    "title": "Specialize two independent scalar parameters",
+    "needs": [
+      "scalarInference"
+    ],
+    "done": true,
+    "note": "Accept complete type arguments or infer both from typed inputs across modules. Check every ordered pair.",
+    "evidence": "tests/targets/scalars.sh covers seven views and all nine targets. A wrong projection, mixed arity and partial explicit arguments all fail before output."
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolWorker",
+    "title": "Lower a checked one-use task to its worker",
+    "needs": [
+      "receiptCompletion"
+    ],
+    "done": true,
+    "note": "Resolve the worker statically and validate transfer before lowering its selected path.",
+    "evidence": "tests/resources/portable/worker.sh passed on nine targets. The unmodified pool and manual consumer returned 102. Of 61 functions, 59 ran in the strict Wasm inventory. Two needed explicit witnesses."
+  },
+  {
+    "group": "Wavelet",
+    "key": "tableRead",
+    "title": "Prove immutable byte lookup at an affine index",
+    "needs": [
+      "affineEvidence"
+    ],
+    "done": true,
+    "note": "Check that the literal table and affine index match the claim at every branch. Refuse shadowing.",
+    "evidence": "tests/verify/affine.sh checks BinaryHex.digit, altered bytes and indices, out-of-range reads, escapes and shadowing. The bound is 64 printable ASCII bytes."
+  },
+  {
+    "group": "Wavelet",
+    "key": "problemReplies",
+    "title": "Return a typed HTTP problem",
+    "needs": [
+      "urlRoutes"
+    ],
+    "done": true,
+    "note": "Keep the prior query behavior and expose an opt-in error representation without host details.",
+    "evidence": "tests/library/net/routes/check.sh compares Go responses in one-shot, loopback and raw HTTP modes including HEAD and Allow."
+  },
+  {
+    "group": "Wavelet",
+    "key": "nullableScan",
+    "title": "Distinguish SQL NULL from empty and zero",
+    "needs": [
+      "grantReads"
+    ],
+    "done": true,
+    "note": "Check Text, Boolean and Int64 reads against a paired value and IS NULL projection.",
+    "evidence": "docs/beta13/library.md records 1584 Go comparisons and six laws. The projection must preserve column order and present the correct marker."
+  },
+  {
+    "group": "Wavelet",
+    "key": "sqlitePage",
+    "title": "Bound SQLite result encoding and release borrowed views",
+    "needs": [
+      "nullableScan",
+      "problemReplies"
+    ],
+    "done": true,
+    "note": "Stop on row and byte limits. Keep the response empty on failure. Reuse borrowed rows.",
+    "evidence": "tests/library/database/pages/check.sh compares 16 CLI and 16 HTTP results with Go. The 320-query pressure trace detects skipped release."
+  },
+  {
+    "group": "Wavelet",
+    "key": "calendarDays",
+    "title": "Convert proleptic Gregorian dates",
+    "needs": [
+      "durationValue"
+    ],
+    "done": true,
+    "note": "Reject impossible dates and implement integer conversion across scalar backends.",
+    "evidence": "tests/library/check.sh includes six laws and a leap-year mutation. WVL_LIBRARY_CALENDAR_CYCLE=1 exercised 883244 checks across 400 years."
   }
 ]

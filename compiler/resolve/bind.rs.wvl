@@ -95,9 +95,12 @@ fn lookup(c: Context, point: Site, id: Text, code: Text) -> Context
         issue(
             c,
             if code == "unknown value"
-                && Table_has(
-                table,
-                value(text_concat(Site_name(point), "@Int"))
+                && (
+                Table_has(table, value(text_concat(Site_name(point), "@Int")))
+                    || Table_has(
+                    table,
+                    value(text_concat(Site_name(point), "@Int@Int"))
+                )
             )
             {
                 text_concat(

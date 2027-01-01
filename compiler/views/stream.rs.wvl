@@ -384,7 +384,19 @@ fn generic(c: Pos, begin: Pos, target: Text) -> Read
         }
         else
         {
-            close_type(c, follow, here(begin), target)
+            if !stack && peek(follow, ",") && kind(n) == 1
+            {
+                close_type(
+                    c,
+                    next(n),
+                    text_concat(here(begin), text_concat("@", here(n))),
+                    target
+                )
+            }
+            else
+            {
+                close_type(c, follow, here(begin), target)
+            }
         }
     }
 }

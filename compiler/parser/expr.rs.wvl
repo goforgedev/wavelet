@@ -161,8 +161,28 @@ fn variable(c: Cursor) -> Parse
 
 fn specialized(c: Cursor, t: Cursor) -> Parse
 {
-    let end = expect(name(t), ">");
-    let key = text_concat(here(c), text_concat("@", here(t)));
+    let more = peek(name(t), ",");
+    let other = next(name(t));
+    let end = expect(
+        if more
+        {
+            name(other)
+        }
+        else
+        {
+            name(t)
+        },
+        ">"
+    );
+    let first = text_concat(here(c), text_concat("@", here(t)));
+    let key = if more
+    {
+        text_concat(first, text_concat("@", here(other)))
+    }
+    else
+    {
+        first
+    };
     let call = tree(c, "call", key, empty());
     if peek(end, "(")
     {

@@ -45,10 +45,30 @@ fn family(n: Node) -> Bool
     Node_tag(n) == "fn" && size > 2 && char_code(text_at(k, size - 2)) == 64
 }
 
+fn pair(n: Node) -> Bool
+{
+    let k = Node_value(n);
+    let size = text_len(k);
+    size > 4 && char_code(text_at(k, size - 4)) == 64
+}
+
 fn base(n: Node) -> Text
 {
     let k = Node_value(n);
-    text_slice(k, 0, text_len(k) - 2)
+    text_slice(
+        k,
+        0,
+        text_len(k) - (
+            if pair(n)
+            {
+                4
+            }
+            else
+            {
+                2
+            }
+        )
+    )
 }
 
 fn key(owner: Text, name: Text) -> Text
@@ -72,12 +92,31 @@ fn remember(src: Source, n: Node, seen: Keys) -> Keys
 {
     if family(n)
     {
-        Keys_insert(seen, key(unit_name(src), base(n)))
+        rememberFamily(src, n, seen)
     }
     else
     {
         seen
     }
+}
+
+fn rememberFamily(src: Source, n: Node, seen: Keys) -> Keys
+{
+    let id = key(unit_name(src), base(n));
+    Keys_insert(
+        Keys_insert(seen, id),
+        cat(
+            id,
+            if pair(n)
+            {
+                "@2"
+            }
+            else
+            {
+                "@1"
+            }
+        )
+    )
 }
 
 fn collectFiles(fs: Files, i: Int, seen: Keys) -> Keys
@@ -118,21 +157,64 @@ fn names(x: Children, i: Int, owner: Text, seen: Keys, out: Children) ->
     }
 }
 
+fn namesFor(n: Node, out: Children) -> Children
+{
+    let a = Children_push(out, instance(n, "Int"));
+    let b = Children_push(a, instance(n, "Bool"));
+    Children_push(b, instance(n, "Char"))
+}
+
 fn expose(n: Node, owner: Text, seen: Keys, out: Children) -> Children
 {
-    if Keys_has(seen, key(owner, Node_value(n)))
+    let id = key(owner, Node_value(n));
+    if Keys_has(seen, cat(id, "@2"))
     {
-        Children_push(
-            Children_push(
-                Children_push(out, instance(n, "Int")),
-                instance(n, "Bool")
-            ),
-            instance(n, "Char")
-        )
+        pairNames(n, out)
     }
     else
     {
-        Children_push(out, n)
+        if Keys_has(seen, id)
+        {
+            namesFor(n, out)
+        }
+        else
+        {
+            Children_push(out, n)
+        }
+    }
+}
+
+fn pairNames(n: Node, out: Children) -> Children
+{
+    let a = namesFor(instance(n, "Int"), out);
+    let b = namesFor(instance(n, "Bool"), a);
+    namesFor(instance(n, "Char"), b)
+}
+
+// Only rewrite complete type arguments. A client can reverse the
+// parameters of a family or pass one of them in both positions.
+fn specializeName(s: Text, p: Text, t: Text, i: Int) -> Text
+{
+    let end = text_len(s);
+    if i + 1 >= end
+    {
+        s
+    }
+    else
+    {
+        if char_code(text_at(s, i)) == 64 && text_slice(s, i + 1, i + 2) == p
+            && (i + 2 == end || char_code(text_at(s, i + 2)) == 64)
+        {
+            join(
+                text_slice(s, 0, i + 1),
+                t,
+                specializeName(text_slice(s, i + 2, end), p, t, 0)
+            )
+        }
+        else
+        {
+            specializeName(s, p, t, i + 1)
+        }
     }
 }
 
@@ -140,17 +222,15 @@ fn substituted(n: Node, param: Text, t: Text) -> Text
 {
     let tag = Node_tag(n);
     let s = Node_value(n);
-    let size = text_len(s);
     if (tag == "name" || tag == "result") && s == param
     {
         t
     }
     else
     {
-        if (tag == "call" || tag == "fn") && size > 2
-            && text_slice(s, size - 2, size) == cat("@", param)
+        if tag == "call" || tag == "fn"
         {
-            join(base(n), "@", t)
+            specializeName(s, param, t, 0)
         }
         else
         {
@@ -189,6 +269,27 @@ fn parts(x: Children, i: Int, p: Text, t: Text, out: Children) -> Children
 }
 
 fn variants(n: Node, out: Children) -> Children
+{
+    if pair(n)
+    {
+        pairVariants(n, out)
+    }
+    else
+    {
+        lastVariants(n, out)
+    }
+}
+
+fn pairVariants(n: Node, out: Children) -> Children
+{
+    let k = Node_value(n);
+    let p = text_slice(k, text_len(k) - 3, text_len(k) - 2);
+    let a = lastVariants(replace(n, p, "Int"), out);
+    let b = lastVariants(replace(n, p, "Bool"), a);
+    lastVariants(replace(n, p, "Char"), b)
+}
+
+fn lastVariants(n: Node, out: Children) -> Children
 {
     let k = Node_value(n);
     let p = text_slice(k, text_len(k) - 1, text_len(k));
@@ -263,7 +364,20 @@ fn collision(src: Source, i: Int, seen: Keys) -> Text
 
 fn collisionAt(src: Source, i: Int, seen: Keys, n: Node) -> Text
 {
-    if Node_tag(n) == "fn" && Keys_has(seen, key(unit_name(src), Node_value(n)))
+    let name = if family(n)
+    {
+        base(n)
+    }
+    else
+    {
+        Node_value(n)
+    };
+    let id = key(unit_name(src), name);
+    if Node_tag(n) == "fn" && Keys_has(seen, id)
+        && (
+        !family(n)
+            || (Keys_has(seen, cat(id, "@1")) && Keys_has(seen, cat(id, "@2")))
+    )
     {
         here(
             Source_path(src),

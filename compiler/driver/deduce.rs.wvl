@@ -198,14 +198,34 @@ fn differs(a: Node, b: Node) -> Bool
         && Node_value(child(a, 0)) != Node_value(child(b, 0))
 }
 
+// Inference can only choose an entire family. An explicit prefix is
+// never a new family from which to infer a remaining argument.
+fn explicitName(k: Text, end: Int) -> Bool
+{
+    end > 0
+        && (char_code(text_at(k, end - 1)) == 64 || explicitName(k, end - 1))
+}
+
 fn selected(fs: Functions, names: Locals, k: Text, args: Hints) -> Text
 {
     let a = text_concat(k, "@Int");
     let b = text_concat(k, "@Bool");
-    if Locals_has(names, k) || Functions_has(fs, k) || !Functions_has(fs, a)
-        || !Functions_has(fs, b)
+    if Locals_has(names, k) || Functions_has(fs, k)
+        || explicitName(k, text_len(k))
     {
         k
+    }
+    else
+    {
+        selectArity(fs, k, args, a, b)
+    }
+}
+
+fn selectArity(fs: Functions, k: Text, args: Hints, a: Text, b: Text) -> Text
+{
+    if !Functions_has(fs, a) || !Functions_has(fs, b)
+    {
+        inferPair(fs, k, args)
     }
     else
     {
@@ -213,6 +233,45 @@ fn selected(fs: Functions, names: Locals, k: Text, args: Hints) -> Text
             k,
             infer(Functions_get(fs, a), Functions_get(fs, b), args, 0)
         )
+    }
+}
+
+// Vary one axis at a time to distinguish first, second and fixed inputs.
+fn inferPair(fs: Functions, k: Text, args: Hints) -> Text
+{
+    let ref = text_concat(k, "@Int@Int");
+    let left = text_concat(k, "@Bool@Int");
+    let right = text_concat(k, "@Int@Bool");
+    if !Functions_has(fs, ref) || !Functions_has(fs, left)
+        || !Functions_has(fs, right)
+    {
+        k
+    }
+    else
+    {
+        inferAxes(fs, k, args, ref, left, right)
+    }
+}
+
+fn inferAxes(
+    fs: Functions,
+    k: Text,
+    args: Hints,
+    ref: Text,
+    left: Text,
+    right: Text
+) -> Text
+{
+    let n = Functions_get(fs, ref);
+    let a = infer(n, Functions_get(fs, left), args, 0);
+    let b = infer(n, Functions_get(fs, right), args, 0);
+    if a == "" || b == ""
+    {
+        k
+    }
+    else
+    {
+        specialize(k, join(a, "@", b))
     }
 }
 

@@ -382,7 +382,10 @@ fn shouldBreak(t: Tokens, i: Int, g: Group, p: Page) -> Bool
     let a = raw(t, i - 1);
     let b = raw(t, i);
     let space = 80 - Page_width(p);
-    if a != ","
+    let types = i >= 5 && raw(t, i - 3) == "<"
+        && (raw(t, i - 5) == "fn" || raw(t, i - 4) == "::")
+        && raw(t, i + 1) == ">";
+    if a != "," || types
     {
         false
     }

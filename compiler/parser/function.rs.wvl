@@ -130,13 +130,39 @@ fn functionName(start: Cursor, id: Cursor, c: Cursor) -> Parse
     }
 }
 
+fn uppercase(t: Text) -> Bool
+{
+    text_len(t) == 1 && char_code(text_at(t, 0)) >= 65
+        && char_code(text_at(t, 0)) <= 90
+}
+
 fn parameter(start: Cursor, id: Cursor, c: Cursor) -> Parse
 {
     let t = here(c);
-    let key = text_concat(here(id), text_concat("@", t));
-    let end = expect(name(c), ">");
-    let valid = text_len(t) == 1 && char_code(text_at(t, 0)) >= 65
-        && char_code(text_at(t, 0)) <= 90;
+    let first = text_concat(here(id), text_concat("@", t));
+    let more = peek(name(c), ",");
+    let other = next(name(c));
+    let key = if more
+    {
+        text_concat(first, text_concat("@", here(other)))
+    }
+    else
+    {
+        first
+    };
+    let end = expect(
+        if more
+        {
+            name(other)
+        }
+        else
+        {
+            name(c)
+        },
+        ">"
+    );
+    let valid = uppercase(t)
+        && (!more || (uppercase(here(other)) && here(other) != t));
     Parse(
         if valid
         {
@@ -144,7 +170,7 @@ fn parameter(start: Cursor, id: Cursor, c: Cursor) -> Parse
         }
         else
         {
-            fail(c, "one uppercase type parameter")
+            fail(c, "one or two distinct uppercase type parameters")
         },
         tree(start, "fn", key, empty())
     )
