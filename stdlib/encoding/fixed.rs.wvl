@@ -1,0 +1,119 @@
+module BinaryFixed
+
+export
+    validWidth,
+    canPut,
+    wireByte,
+    pack,
+    appendWord,
+    append,
+    put
+
+// Match encoding/binary after a Go uint16, uint32 or uint64 conversion.
+// Width counts bytes and little=false means big endian. The low bits of
+// a negative signed word have the same interpretation as a positive one.
+fn validWidth(width: Int) -> Bool
+{
+    width == 2 || width == 4 || width == 8
+}
+
+fn canPut(dst: Bytes, pos: Int, width: Int) -> Bool
+{
+    validWidth(width) && pos >= 0 && pos <= byte_len(dst) - width
+}
+
+fn extract(x: Int, shift: Int) -> Int
+{
+    if shift == 0
+    {
+        x % 256
+    }
+    else
+    {
+        extract(x / 256, shift - 1)
+    }
+}
+
+// Complement before dividing so truncation toward zero never loses
+// the sign extension and the minimum Int stays representable.
+fn wireByte(x: Int, width: Int, little: Bool, i: Int) -> Int
+    requires
+    {
+        validWidth(width) && i >= 0 && i < width
+    }
+{
+    let shift = if little
+    {
+        i
+    }
+    else
+    {
+        width - 1 - i
+    };
+    if x < 0
+    {
+        255 - extract(-1 - x, shift)
+    }
+    else
+    {
+        extract(x, shift)
+    }
+}
+
+fn emit(out: Buffer, x: Int, n: Int, le: Bool, i: Int) -> Buffer needs { State }
+{
+    if i == n
+    {
+        out
+    }
+    else
+    {
+        emit(buffer_push(out, wireByte(x, n, le, i)), x, n, le, i + 1)
+    }
+}
+
+// Append directly to an existing builder when emitting several fields.
+fn appendWord(out: Buffer, x: Int, width: Int, little: Bool) -> Buffer needs {
+    State }
+    requires
+    {
+        validWidth(width)
+    }
+{
+    emit(out, x, width, little, 0)
+}
+
+fn pack(x: Int, width: Int, little: Bool) -> Bytes needs { State }
+    requires
+    {
+        validWidth(width)
+    }
+{
+    buffer_freeze(appendWord(buffer_new(), x, width, little))
+}
+
+fn append(prefix: Bytes, x: Int, width: Int, little: Bool) -> Bytes needs {
+    State }
+    requires
+    {
+        validWidth(width)
+    }
+{
+    let out = buffer_append(buffer_new(), prefix);
+    buffer_freeze(appendWord(out, x, width, little))
+}
+
+// Return the complete updated byte string. The input remains usable.
+fn put(dst: Bytes, pos: Int, x: Int, width: Int, little: Bool) -> Bytes needs {
+    State }
+    requires
+    {
+        canPut(dst, pos, width)
+    }
+{
+    let out = buffer_append(buffer_new(), byte_slice(dst, 0, pos));
+    let next = appendWord(out, x, width, little);
+    buffer_freeze(
+        buffer_append(next, byte_slice(dst, pos + width, byte_len(dst)))
+    )
+}

@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-49 of the 52 in-memory modules exercised here. IntRange, RangeCursor and
+50 of the 53 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -151,6 +151,7 @@ in this suite only.
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
 | [BinaryBase64](../../stdlib/encoding/binary_base64.rs.wvl) standard, urlSafe, encodedLen, decodedLen, scan, encode, decode | [Go encoding schemes](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L107-L152), [decoder](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L302-L423) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L218-L396) | Bounded binary windows with separate standard and URL alphabets. |
 | [BinaryHex](../../stdlib/encoding/binary_hex.rs.wvl) scan, encode, decode, decodePrefix, encodedLen, decodedLen | [Go byte encoding](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex.go#L39-L124) and [error tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go#L30-L126) | Raw ByteView inputs, lowercase output, mixed case decoding and a diagnostic prefix mode on JS. |
+| [BinaryFixed](../../stdlib/encoding/fixed.rs.wvl) validWidth, canPut, wireByte, pack, appendWord, append, put | [Go little endian](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L75-L146) and [big endian](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L161-L232) | Emit the low 16, 32 or 64 bits. Immutable updates require an entire destination window. |
 | [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
@@ -749,6 +750,25 @@ For `u64be` and `u64le`, check `Wide_error` and use `Wide_low` and
 Go panics on a short read. A failed Wavelet read returns an error and
 zeroes all numeric fields, even when the backing buffer contains bytes
 beyond the requested window.
+
+On JS use `BinaryFixed.pack(x, width, little)` to write one word or
+`appendWord(out, x, width, little)` to extend a Buffer. Both require State.
+Width is 2, 4 or 8 bytes. As with an explicit Go conversion to uint16,
+uint32 or uint64, only the low bits remain. False selects big endian.
+For example, `pack(-2, 2, false)` yields the bytes `ff fe`. The pure
+`wireByte` operation exposes each octet without building a buffer.
+`append` preserves a Bytes prefix and `put(dst, pos, x, width, little)`
+returns a copy of dst with just that window updated. Both copy the full
+input. Check `canPut(dst, pos, width)` first for untrusted offsets.
+A failed precondition aborts before any bytes are written.
+
+The [offline Go check](../../tests/library/oracle/fixed.go) compares
+359 words, including both signed endpoints, against both Go byte orders.
+It checks every octet, the assembled word, an append after a binary prefix,
+and updates at varying positions in a 13-byte destination. The test
+runner also rejects a short write, width 3, position −1 and the largest
+signed position, and checks that the original byte string survives.
+Run `WVL_LIBRARY_TARGETS=js bash tests/library/check.sh /absolute/path/to/wvl`.
 
 The [ESRI geometry reader](../../stdlib/encoding/shapefile.rs.wvl)
 uses `u32be` for the file code, file size, record numbers and content
@@ -1909,7 +1929,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 52 modules have 336 laws and 629,659 direct comparisons altogether.
+The 53 modules have 342 laws and 646,341 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1986,7 +2006,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 52 | 336 |
+| JS | 53 | 342 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2029,6 +2049,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |
 | BinaryBase64 | [7 laws](../../tests/library/encoding/binary_base64.lawspec) | Ignore unused bits or exceed the byte budget | [27,400](../../tests/library/oracle/binary_base64.go) |
 | BinaryHex | [6 laws](../../tests/library/encoding/binary_hex.lawspec) | Misread uppercase digits or allow a lone trailing digit | [4,869](../../tests/library/oracle/binary_hex.go) |
+| BinaryFixed | [6 laws](../../tests/library/encoding/fixed.lawspec) | Reverse wire order or refuse the last complete window | [16,682](../../tests/library/oracle/fixed.go) |
 | BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |

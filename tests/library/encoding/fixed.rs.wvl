@@ -1,0 +1,57 @@
+module FixedProbe
+
+import BinaryFixed (
+    pack,
+    append,
+    put,
+    canPut
+)
+import ByteView (
+    view,
+    equal
+)
+
+export
+    main,
+    short,
+    invalidWidth,
+    negative,
+    pastEnd
+
+fn short() -> Int needs { State }
+{
+    byte_len(put(b"1234567", 0, 42, 8, true))
+}
+
+fn invalidWidth() -> Int needs { State }
+{
+    byte_len(pack(42, 3, false))
+}
+
+fn negative() -> Int needs { State }
+{
+    byte_len(put(b"12345678", -1, 42, 2, true))
+}
+
+fn pastEnd() -> Int needs { State }
+{
+    byte_len(put(b"12345678", 9223372036854775807, 42, 2, true))
+}
+
+fn main() -> Int needs { State }
+{
+    let original = b"prefix-----!";
+    let v = put(original, 7, -2, 4, true);
+    let x = append(b"prefix-", -2, 4, true);
+    if equal(view(v), view(b"prefix-\xfe\xff\xff\xff!"))
+        && equal(view(x), view(b"prefix-\xfe\xff\xff\xff"))
+        && equal(view(original), view(b"prefix-----!"))
+        && canPut(original, 4, 8) && !canPut(original, 5, 8)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,83 @@
+module Bindings
+
+import BinaryFixed (
+    validWidth,
+    canPut,
+    wireByte
+)
+
+export
+    bind_order,
+    bind_keep,
+    bind_edge,
+    bind_width,
+    bind_window,
+    bind_round
+
+fn bind_order() -> Bool
+{
+    wireByte(16909060, 4, false, 0) == 1 && wireByte(16909060, 4, true, 0) == 4
+        && wireByte(16909060, 4, false, 3) == 4
+        && wireByte(16909060, 4, true, 3) == 1
+}
+
+fn bind_keep() -> Bool
+{
+    wireByte(-2, 2, true, 0) == 254 && wireByte(-2, 2, true, 1) == 255
+        && wireByte(65537, 2, false, 1) == 1
+        && wireByte(4294967296, 4, true, 3) == 0
+}
+
+fn bind_edge() -> Bool
+{
+    let minimum = -9223372036854775807 - 1;
+    let maximum = 9223372036854775807;
+    wireByte(minimum, 8, false, 0) == 128 && wireByte(minimum, 8, false, 7) == 0
+        && wireByte(maximum, 8, true, 7) == 127
+        && wireByte(maximum, 8, true, 0) == 255
+        && wireByte(-1, 8, false, 0) == 255
+}
+
+fn bind_width(w: Int) -> Bool
+{
+    validWidth(w) == (w == 2 || w == 4 || w == 8)
+}
+
+fn bind_window() -> Bool
+{
+    let bytes = b"prefix00";
+    canPut(bytes, 6, 2) && canPut(bytes, 0, 8) && !canPut(bytes, 1, 8)
+        && !canPut(bytes, -1, 4) && !canPut(bytes, 9223372036854775807, 2)
+        && !canPut(bytes, 0, 3) && !canPut(b"", 0, 2)
+}
+
+fn combine(x: Int, little: Bool, pos: Int) -> Int
+{
+    let a = wireByte(x, 4, little, pos);
+    let b = wireByte(x, 4, little, pos + 1);
+    if little
+    {
+        b * 256 + a
+    }
+    else
+    {
+        a * 256 + b
+    }
+}
+
+fn bind_round(x: Int) -> Bool
+{
+    let u = if x < 0
+    {
+        x + 4294967296
+    }
+    else
+    {
+        x
+    };
+    let n = u % 65536;
+    combine(x, false, 0) * 65536 + combine(x, false, 2) == u
+        && combine(x, true, 2) * 65536 + combine(x, true, 0) == u
+        && wireByte(x, 2, true, 0) + 256 * wireByte(x, 2, true, 1) == n
+        && wireByte(x, 2, false, 1) + 256 * wireByte(x, 2, false, 0) == n
+}

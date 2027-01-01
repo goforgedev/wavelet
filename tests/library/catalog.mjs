@@ -42,6 +42,8 @@ for (const t of ['uint128','int128']) {
 referenced.add('WideArithmetic')
 for (const name of ['addHigh','addLow','subHigh','subLow','mulHigh','mulLow','compareSigned','compareUnsigned'])
     registered.get('WideArithmetic').add(name)
+for (const name of ['validWidth','canPut','wireByte','pack','append','put'])
+    registered.get('BinaryFixed').add(name)
 assert.deepEqual(referenced, new Set(registered.keys()))
 const key = row => row.slice(0, 2)
 assert.deepEqual(coverage.map(key), inventory.map(key))

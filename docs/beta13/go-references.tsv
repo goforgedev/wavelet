@@ -7,7 +7,7 @@ compress/gzip	Archive	Bounded single-member decoding with header and trailer che
 compress/zlib	Zlib	Checked 256-byte through 32 KiB windows with no preset dictionary and a stored-block writer
 database/sql	SqlScan	Nullable Text, Bool and signed Int64 scans over explicit value and IS NULL pairs
 encoding/base64	Base64,BinaryBase64	Text and binary windows with standard and URL alphabets, raw and padded, strict and relaxed trailing bits
-encoding/binary	VarintWord,BinaryVarint,ByteView	Unsigned and ZigZag varint octets, widths, byte encoders, bounded readers and fixed-width endian reads
+encoding/binary	VarintWord,BinaryVarint,ByteView,BinaryFixed	Unsigned and ZigZag varint octets, widths, byte encoders, bounded readers and fixed-width endian reads, appends and immutable updates
 encoding/csv	Csv	Strict CSV and TSV records, cursor byte offsets and field positions, width checks and both line endings
 encoding/hex	EscapedText,BinaryHex	UTF-8 text and arbitrary byte windows to hex, strict decoding and diagnostic prefixes
 hash/adler32	Zlib	Incremental checksum of a bounded byte window

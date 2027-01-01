@@ -1,0 +1,50 @@
+unit library.fixed
+
+order of type () -> Bool
+keep of type () -> Bool
+edge of type () -> Bool
+width of type Int32 -> Bool
+window of type () -> Bool
+round of type Int32 -> Bool
+
+law "|Wire order distinguishes little and big endian| is
+  definition:
+    order ()
+  end definition
+end law
+
+law "|Narrow conversions retain the low bits| is
+  definition:
+    keep ()
+  end definition
+end law
+
+law "|Both signed endpoints survive an eight byte word| is
+  definition:
+    edge ()
+  end definition
+end law
+
+law "|Only two four and eight bytes are valid widths| is
+  definition:
+    for all (n of type Int32) =>
+      width n
+    end for all
+  end definition
+end law
+
+law "|The final complete destination window fits exactly| is
+  definition:
+    window ()
+  end definition
+end law
+
+law "|Combining the octets recovers each word at its declared width| is
+  definition:
+    for all (x of type Int32) =>
+      round x
+    end for all
+  end definition
+end law
+
+end unit

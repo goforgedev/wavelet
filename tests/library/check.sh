@@ -95,6 +95,12 @@ verify() {
         reject_mutation js 'Equidistant decimal candidates select an even last digit' \
             "${law[@]}" --bindings "$bad"
     fi
+    if [[ "$module" == BinaryFixed ]]; then
+        local tight="$work/tight.rs.wvl"
+        sed 's/pos <= byte_len(dst) - width/pos < byte_len(dst) - width/' "$src" >"$tight"
+        reject_mutation js 'The final complete destination window fits exactly' \
+            "${law[@]}" --bindings "$tight"
+    fi
     if [[ "$module" == ByteView ]]; then
         local order="$work/no-order.rs.wvl" reverse="$work/no-reverse.rs.wvl"
         sed 's/order(x, y)/0/' "$src" >"$order"
@@ -294,7 +300,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
+        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
@@ -708,6 +714,16 @@ if "$wvl" run --target js --entry HexProbe.malformed \
     exit 1
 fi
 grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+verify encoding fixed BinaryFixed 's/if little/if !little/' \
+    'Wire order distinguishes little and big endian' stdlib/encoding/byte_view.rs.wvl
+for entry in short invalidWidth negative pastEnd; do
+    if "$wvl" run --target js --entry "FixedProbe.$entry" \
+        stdlib/encoding/{byte_view,fixed}.rs.wvl "$d/encoding/fixed.rs.wvl" >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
 verify encoding varint BinaryVarint 's/i == 9 && b > 1/i == 9 \&\& b > 0/' \
     'The high bit survives an exact ten byte word' stdlib/math/varword.rs.wvl stdlib/encoding/byte_view.rs.wvl
 for entry in broken outside; do

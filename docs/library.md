@@ -28,6 +28,8 @@ and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
 to validate the coverage table. The shapefile reader uses
 [big-endian and little-endian reads](beta13/library.md#byte-order)
 in the same [geometry records](encoding.md#inspect-the-layer).
+[Fixed-width writers](beta13/library.md#byte-order) support both orders
+for byte windows, appends and buffer construction on JS.
 Archive also checks [data descriptors](beta13/library.md#zip-data-descriptors)
 from the standard Go ZIP writer and [writes stored bundles](encoding.md#write-a-stored-bundle)
 with an exact output budget. [Incremental CRC-32](beta13/library.md#incremental-crc-32)
