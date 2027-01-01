@@ -941,7 +941,8 @@
       "liveBundle"
     ],
     "note": "Repeat DOM, canvas, graphics and resource-lifetime checks through the Wasm bridge.",
-    "done": false
+    "done": true,
+    "evidence": "tests/browser/wasm/check.sh runs the public Fastener predicate and Unicode selector from an offline browser page. The DOM click, pixel reads, texture and context release, wrong signatures and byte-identical inline maps passed with esbuild 0.28.2. The host shell remains JavaScript."
   },
   {
     "group": "Wavelet",

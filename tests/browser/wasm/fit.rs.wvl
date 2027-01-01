@@ -1,0 +1,4 @@
+foreign Fastener "catalog-filter"
+{
+    fn fits(Int, Int, Int, Int, Int, Int) -> Bool
+}

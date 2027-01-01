@@ -139,10 +139,13 @@ fn adapters() -> Text
         "function foreign(fn,t){if(typeof fn!=='function')throw\
 | TypeError('missing package export');return (...args)=>{const r=fn(...args);";
     let b =
-        "if(t==='Int'&&typeof r==='bigint')return word(r);if(t==='Float64'&&typ\
-|eof r==='number'||t==='Text'&&typeof r==='string'||t==='Bool'&&typeof\
-| r==='boolean'||(t==='Bytes'||t==='U8Buffer')&&r instanceof\
-| Uint8Array||t==='F64Buffer'&&r instanceof Float64Array)return r;";
+        "if(t==='Int'&&typeof r==='bigint')return word(r);if(t==='Char'&&typeof\
+| r==='string'&&r.length&&r.length<=2&&String.fromCodePoint(r.codePointAt(0))==\
+|=r&&(r.codePointAt(0)<55296||r.codePointAt(0)>57343))return\
+| r;if(t==='Float64'&&typeof r==='number'||t==='Text'&&typeof\
+| r==='string'||t==='Bool'&&typeof r==='boolean'||(t==='Bytes'||t==='U8Buffer')\
+|&&r instanceof Uint8Array||t==='F64Buffer'&&r instanceof Float64Array)return\
+| r;";
     let check = join(
         a,
         b,

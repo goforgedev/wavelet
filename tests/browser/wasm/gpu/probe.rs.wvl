@@ -1,0 +1,71 @@
+module DeviceProbe
+
+import Fastener (
+    fits
+)
+import Browser (
+    f,
+    u8Get,
+    u8Len,
+    u8New
+)
+import DOM (
+    find,
+    create,
+    setAttr,
+    append,
+    setText
+)
+import WebGL2 (
+    Context,
+    Color,
+    clear,
+    context,
+    ready,
+    readRGBA,
+    texture,
+    uploadRGBA,
+    releaseTexture,
+    dispose
+)
+
+export
+    main
+
+fn draw(c: Context, thread: Int) -> Bool
+{
+    let yes = fits(6, 0, 0, thread, 1, 12);
+    let red = if yes
+    {
+        0
+    }
+    else
+    {
+        1
+    };
+    let color = Color(f(red), f(1 - red), f(0), f(1));
+    let changed = clear(c, color, false);
+    let pixel = readRGBA(c, 0, 0, 1, 1);
+    changed && u8Len(pixel) == 4 && u8Get(pixel, 0) == 255 * red
+        && u8Get(pixel, 1) == 255 * (1 - red) && u8Get(pixel, 3) == 255
+        && yes == (thread == 6)
+}
+
+fn frame(c: Context) -> Bool
+{
+    let t = texture(c, 0, false);
+    let loaded = uploadRGBA(t, 1, 1, u8New(4), false);
+    let checked = loaded && draw(c, 6) && draw(c, 8);
+    let released = releaseTexture(t);
+    let closed = dispose(c);
+    checked && released && closed && !ready(c)
+}
+
+fn main() -> Bool
+{
+    let root = find("app");
+    let target = create("canvas");
+    setAttr(target, "id", "gpu") && append(root, target)
+        && frame(context("gpu", false, false))
+        && setText(root, "Both Wasm decisions reached WebGL")
+}

@@ -1,0 +1,4 @@
+foreign Symbols "catalog-mark"
+{
+    fn choose(Bool, Char, Char) -> Char
+}

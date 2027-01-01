@@ -105,6 +105,56 @@ wvl web Labels examples/packages/*.wvl -o "$out/labels.mjs"
 
 Use `web` for a library. It emits ES exports without calling main. Bare package names require the host's resolver or a bundler. The page command packages its module as a data URL, so use a separate module for relative imports. External package code runs with the host's authority. Only import trusted libraries. Int uses BigInt. Float64 uses number. F64Buffer uses Float64Array, and U8Buffer and Bytes use Uint8Array. Results are checked at the boundary.
 
+## Use a Wavelet scalar calculation in a page
+
+A page can call the same public calculation that the service runs on the
+BEAM. The UI owns browser events, DOM nodes, pixels and device lifetimes.
+The calculation receives only Int, Bool and Char values. Write its
+declaration once using the original module and function names.
+
+```text
+foreign Fastener "catalog-filter"
+{
+    fn fits(Int, Int, Int, Int, Int, Int) -> Bool
+}
+```
+
+Build from this checkout using the matching compiler. Install esbuild
+locally or set WVL_ESBUILD to the esbuild executable. The test uses
+0.28.2.
+
+```sh
+out=$(mktemp -d)
+wvl build --target live --entry Fastener.fits examples/live/fit.rs.wvl \
+    -o "$out/preview"
+wvl build --target wasm-lib --entry Symbols.choose \
+    tests/targets/wasm_library/scalar.rs.wvl -o "$out/mark.wasm"
+wvl page CatalogDisplay tests/browser/wasm/*.rs.wvl \
+    --dependency "catalog-filter=$out/preview/public/preview.wasm" \
+    --dependency "catalog-mark=$out/mark.wasm" -o "$out/catalog.html"
+wvl test-page "$out/catalog.html" --offline --expect '✓ 1 match'
+wvl test-page "$out/catalog.html" --offline --click 35,18 --expect '🚫 0 matches'
+```
+
+The [page](../tests/browser/wasm/display.rs.wvl) calls `fits` on the
+current filter and `choose` for a Unicode status symbol. Its canvas color
+and the [WebGL check](../tests/browser/wasm/gpu/probe.rs.wvl) both depend
+on the result. There is no per-application JavaScript adapter.
+
+The bundler reads a trusted local Wavelet .wasm file. It checks for a
+single import-free function, the expected qualified name and an exact
+match between the scalar metadata and the parsed declaration. The
+generated ES module embeds the bytes, instantiates them in the browser
+and checks arguments and results with the shared scalar adapter.
+Deployment requires permission to run WebAssembly. Treat generated
+modules as code, since metadata checks alone cannot authenticate them.
+Use the [live manifest](targets.md#build-a-calculation-for-the-browser-and-beam)
+to compare deployed artifacts against a trusted build.
+
+This is a synchronous call on the UI thread. Keep slow calculations in
+a worker or on the service. The browser shell and DOM adapters still
+run as JavaScript. Private data and capabilities stay outside Wasm.
+
 ## Read a JSON table
 
 Use `fetchText` with an array of JSON arrays. The first call to `rowCount(request)` parses the complete response and caches the rows for that request generation. It returns -1 for stale, pending, non-text or malformed tables and 0 for an empty table. `cellText(request, row, column, fallback)` and `cellInt(request, row, column, fallback)` use zero-based coordinates and return the fallback for absent or incorrectly typed cells. Integers must be safe integers after JSON decoding. Use strings for exact larger values.

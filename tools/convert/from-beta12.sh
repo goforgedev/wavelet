@@ -40,6 +40,9 @@ function port(prefix, suffix) {
 }
 port('      const launch=', '      launch({unit,dir,code')
 port("    if((target==='python'||target==='rust'", '      if(units||entry)throw')
+const bundler="child.spawnSync(tool,flags,{input:bytes,encoding:'utf8',maxBuffer:67108864})"
+if(updated.split(bundler).length!==2)throw Error('unexpected bundle command')
+updated=updated.replace(bundler,'browserBundle(tool,flags,bytes,files)')
 const lint = '  wvl lint FILES...'
 if(updated.split(lint).length!==2)throw Error('unexpected beta.12 help')
 updated=updated.replace(lint,'  wvl check|effects [--entry Module.main] FILE... | DIR\\n'+lint)

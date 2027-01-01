@@ -535,10 +535,204 @@ fn review() -> Text
     s25
 }
 
+fn browserBundle() -> Text
+{
+    let js0 = "";
+    let js1 = text_concat(
+        js0,
+        "  function browserBundle(tool,flags,bytes,files){\n"
+    );
+    let js2 = text_concat(
+        js1,
+        "    const path=require('node:path'),os=require('node:os'),cp=require('\
+|node:child_process');\n"
+    );
+    let js3 = text_concat(js2, "    let temp;\n");
+    let js4 = text_concat(js3, "    const origins=new Map();\n");
+    let js5 = text_concat(js4, "    function note(file,label){\n");
+    let js6 = text_concat(
+        js5,
+        "      origins.set(path.relative(process.cwd(),fs.realpathSync(file)).s\
+|plit(path.sep).join('/'),label);\n"
+    );
+    let js7 = text_concat(js6, "    }\n");
+    let js8 = text_concat(js7, "    try{\n");
+    let js9 = text_concat(js8, "      const prepared=flags.map((arg,i)=>{\n");
+    let js10 = text_concat(
+        js9,
+        "        if(!arg.startsWith('--alias:')||!arg.endsWith('.wasm'))return\
+| arg;\n"
+    );
+    let js11 = text_concat(
+        js10,
+        "        const split=arg.indexOf('='),key=arg.slice(8,split),file=arg.s\
+|lice(split+1);\n"
+    );
+    let js12 = text_concat(
+        js11,
+        "        const bytes=fs.readFileSync(file),api=WebAssembly.Module,mod=n\
+|ew api(bytes);\n"
+    );
+    let js13 = text_concat(
+        js12,
+        "        const names=api.exports(mod),parts=api.customSections(mod,'wav\
+|elet.scalar.1');\n"
+    );
+    let js14 = text_concat(
+        js13,
+        "        if(api.imports(mod).length||names.length!==1||names[0].kind!==\
+|'function'||parts.length!==1)throw Error('expected one import-free Wavelet\
+| scalar export for '+key);\n"
+    );
+    let js15 = text_concat(
+        js14,
+        "        const entry=names[0].name,signature=new TextDecoder('utf8',{fa\
+|tal:true}).decode(parts[0]);\n"
+    );
+    let js16 = text_concat(
+        js15,
+        "        if(!signature.split(' ').every(t=>['Bool','Int','Char'].includ\
+|es(t)))throw Error('invalid scalar signature for '+key);\n"
+    );
+    let js17 = text_concat(
+        js16,
+        "        const bindings=files.map(raw=>M['WebImports.wasmBinding'](raw,\
+|key)).filter(Boolean);\n"
+    );
+    let js18 = text_concat(
+        js17,
+        "        if(!bindings.length||bindings.some(s=>s!==entry+'\
+| '+signature))throw Error('Wasm declaration mismatch for '+key+', expected\
+| '+entry+' '+signature);\n"
+    );
+    let js19 = text_concat(js18, "        if(!temp){\n");
+    let js20 = text_concat(
+        js19,
+        "          temp=fs.mkdtempSync(path.join(os.tmpdir(),'wavelet-wasm-'));\
+|\n"
+    );
+    let js21 = text_concat(
+        js20,
+        "          const helper=path.join(temp,'scalar.mjs');\n"
+    );
+    let js22 = text_concat(
+        js21,
+        "          fs.copyFileSync(path.resolve(libraryPath(),'../tools/targets\
+|/scalar.mjs'),helper);\n"
+    );
+    let js23 = text_concat(
+        js22,
+        "          note(helper,'wavelet-wasm/scalar.mjs');\n"
+    );
+    let js24 = text_concat(js23, "        }\n");
+    let js25 = text_concat(
+        js24,
+        "        const output=path.join(temp,i+'.mjs');\n"
+    );
+    let js26 = text_concat(
+        js25,
+        "        const source='import {calculation as load} from\
+| \"./scalar.mjs\";\\n'+\n"
+    );
+    let js27 = text_concat(
+        js26,
+        "          'const bytes=Uint8Array.from(atob(\"'+bytes.toString('base64\
+|')+'\"),c=>c.charCodeAt(0));\\n'+\n"
+    );
+    let js28 = text_concat(
+        js27,
+        "          'const invoke=load(new WebAssembly.Module(bytes),'+JSON.stri\
+|ngify(entry)+','+JSON.stringify(signature)+');\\n'+\n"
+    );
+    let js29 = text_concat(
+        js28,
+        "          'export {invoke as '+entry.split('.')[1]+'};\\n';\n"
+    );
+    let js30 = text_concat(
+        js29,
+        "        fs.writeFileSync(output,source,{flag:'wx'});\n"
+    );
+    let js31 = text_concat(
+        js30,
+        "        note(output,'wavelet-wasm/'+key+'.mjs');\n"
+    );
+    let js32 = text_concat(
+        js31,
+        "        return arg.slice(0,split+1)+output;\n"
+    );
+    let js33 = text_concat(js32, "      });\n");
+    let js34 = text_concat(
+        js33,
+        "      const result=cp.spawnSync(tool,prepared,{input:bytes,encoding:'u\
+|tf8',maxBuffer:67108864});\n"
+    );
+    let js35 = text_concat(js34, "      if(temp&&result.status===0){\n");
+    let js36 = text_concat(
+        js35,
+        "        // esbuild emits source names in standalone comments and the\
+| inline map.\n"
+    );
+    let js37 = text_concat(js36, "        const label=s=>origins.get(s)||s;\n");
+    let js38 = text_concat(
+        js37,
+        "        result.stdout=result.stdout.replace(/^\\/\\/\
+| (.+)$/gm,(line,file)=>origins.has(file)?'// '+label(file):line);\n"
+    );
+    let js39 = text_concat(
+        js38,
+        "        if(flags.includes('--sourcemap=inline')){\n"
+    );
+    let js40 = text_concat(
+        js39,
+        "          const marker='//# sourceMappingURL=data:application/json;bas\
+|e64,';\n"
+    );
+    let js41 = text_concat(
+        js40,
+        "          const start=result.stdout.lastIndexOf(marker);\n"
+    );
+    let js42 = text_concat(
+        js41,
+        "          if(start<0)throw Error('missing browser source map');\n"
+    );
+    let js43 = text_concat(
+        js42,
+        "          const head=result.stdout.slice(0,start+marker.length);\n"
+    );
+    let js44 = text_concat(
+        js43,
+        "          const map=JSON.parse(Buffer.from(result.stdout.slice(head.le\
+|ngth),'base64'));\n"
+    );
+    let js45 = text_concat(
+        js44,
+        "          map.sources=map.sources.map(label);\n"
+    );
+    let js46 = text_concat(
+        js45,
+        "          result.stdout=head+Buffer.from(JSON.stringify(map)).toString\
+|('base64')+'\\n';\n"
+    );
+    let js47 = text_concat(js46, "        }\n");
+    let js48 = text_concat(js47, "      }\n");
+    let js49 = text_concat(js48, "      return result;\n");
+    let js50 = text_concat(js49, "    }finally{\n");
+    let js51 = text_concat(
+        js50,
+        "      if(temp)fs.rmSync(temp,{recursive:true,force:true});\n"
+    );
+    let js52 = text_concat(js51, "    }\n");
+    let js53 = text_concat(js52, "  }\n");
+    js53
+}
+
 fn main() -> Text
 {
     let commands = text_concat(text_concat(verify(), review()), help());
     let build = text_concat(compileRequest(), platform());
     let execute = text_concat(tool(), launch());
-    text_concat(commands, text_concat(build, execute))
+    text_concat(
+        browserBundle(),
+        text_concat(commands, text_concat(build, execute))
+    )
 }

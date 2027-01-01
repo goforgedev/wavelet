@@ -66,7 +66,8 @@ export
     Binding,
     Bindings,
     prepare,
-    selectPackages
+    selectPackages,
+    wasmBinding
 
 // Typed import plan. Names, package specifiers and result tags come only
 // from the foreign grammar. No binding carries executable source text.
@@ -139,8 +140,8 @@ fn syntax() -> Definition
         "rule binding { 'fn' \\s+ <name> \\s* '(' \\s* (<scalar> (\\s* ',' \\s*\
 | <scalar>)*)? \\s* ')' \\s* '->' \\s* <scalar> } ";
     let types =
-        "token scalar { 'Int' | 'Bool' | 'Float64' | 'F64Buffer' | 'U8Buffer' |\
-| 'Text' | 'Bytes' } }";
+        "token scalar { 'Int' | 'Bool' | 'Char' | 'Float64' | 'F64Buffer' |\
+| 'U8Buffer' | 'Text' | 'Bytes' } }";
     compile(join(top, tokens, cat(signature_line, types)))
 }
 
@@ -721,4 +722,58 @@ fn validStorage(b: Binding) -> Bool
             key == "storageWriteText" && value == "Text" && output == "Bool"
         )
     )
+}
+
+// Resolve the declaration with the same parser that created the checked
+// call. A scalar artifact must implement the entire declared package.
+// Neither this pass nor the bundler executes Wasm during compilation.
+fn wasmBinding(raw: Bytes, key: Text) -> Text
+{
+    if byte_len(raw) >= 8 && byte_at(raw, 0) == 102
+        && begins(decode_utf8(raw), "foreign ")
+    {
+        wasmPackage(parse(rules(syntax()), decode_utf8(raw)), key)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn wasmPackage(p: Parse, key: Text) -> Text
+{
+    if !success(p) || piece(p, root(p), 1) != key
+    {
+        ""
+    }
+    else
+    {
+        if count(p, root(p)) != 3
+        {
+            "invalid package"
+        }
+        else
+        {
+            wasmMember(p, child(p, root(p), 2), piece(p, root(p), 0))
+        }
+    }
+}
+
+fn wasmMember(p: Parse, n: Int, owner: Text) -> Text
+{
+    let entry = join(owner, ".", piece(p, n, 0));
+    let result = piece(p, n, count(p, n) - 1);
+    wasmArguments(p, n, 1, join(entry, " ", result))
+}
+
+fn wasmArguments(p: Parse, n: Int, i: Int, out: Text) -> Text
+{
+    if i + 1 == count(p, n)
+    {
+        out
+    }
+    else
+    {
+        wasmArguments(p, n, i + 1, join(out, " ", piece(p, n, i)))
+    }
 }

@@ -1,0 +1,106 @@
+module CatalogDisplay
+
+import Fastener (
+    fits
+)
+import Symbols (
+    choose
+)
+import Browser (
+    Float64,
+    f,
+    u8Get,
+    u8Len
+)
+import DOM (
+    find,
+    canvas,
+    fit,
+    begin,
+    rect,
+    fill,
+    setText,
+    setAttr
+)
+import CanvasPaths (
+    readRGBA
+)
+import UI (
+    attr,
+    style,
+    props,
+    h,
+    leaf,
+    button,
+    three,
+    replace
+)
+
+export
+    main,
+    event
+
+// Two scalar calls. The service can repeat the first on its public data.
+// Canvas, subscriptions and focus stay with this browser instance.
+fn paint(enabled: Bool) -> Bool
+{
+    let c = canvas(find("swatch"));
+    let color = if enabled
+    {
+        "#276340"
+    }
+    else
+    {
+        "#893c32"
+    };
+    let drawn = fit(c, f(16), f(16), f(1)) && begin(c)
+        && rect(c, f(0), f(0), f(16), f(16)) && fill(c, color);
+    let pixels = readRGBA(c, 8, 8, 1, 1);
+    drawn && u8Len(pixels) == 4 && u8Get(pixels, 3) == 255
+        && u8Get(pixels, 0) == (
+        if enabled
+        {
+            39
+        }
+        else
+        {
+            137
+        }
+    )
+}
+
+fn preview(diameter: Int) -> Bool
+{
+    let enabled = fits(diameter, 0, 12, 6, 2, 12);
+    let mark = char_text(choose(enabled, char_of(10003), char_of(128683)));
+    let total = if enabled
+    {
+        " 1 match"
+    }
+    else
+    {
+        " 0 matches"
+    };
+    paint(enabled) && setText(find("count"), text_concat(mark, total))
+}
+
+fn main() -> Bool
+{
+    let action = style(
+        style(style(props(), "position", "fixed"), "left", "8px"),
+        "top",
+        "8px"
+    );
+    let data = three(
+        button("select", action, "Filter M8"),
+        leaf("canvas", attr(props(), "id", "swatch"), ""),
+        leaf("p", attr(attr(props(), "id", "count"), "role", "status"), "")
+    );
+    replace(find("app"), h("section", props(), data)) && preview(6)
+}
+
+fn event(kind: Text, id: Text, x: Float64, y: Float64, value: Text) -> Bool
+{
+    kind == "click" && id == "select" && preview(8)
+        && setAttr(find("select"), "disabled", "disabled")
+}
