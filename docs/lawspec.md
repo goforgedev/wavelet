@@ -10,7 +10,7 @@ a different sampler.
 
 `lawspec convert --to py --check` previews a recursive conversion.
 `lawspec convert --to py` writes a fresh lawspec-py directory.
-[Browse all eight syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)
+[Browse all nine syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)
 and [read the conversion guide](https://github.com/goforgedev/wavelet/blob/main/docs/lawspec-convert.md).
 
 The design decision `DEC-wavelet-lawspec` puts specification, verification and property testing in the standard library. [LawCommand](../compiler/driver/lawspec.rs.wvl) calls the same operations available to Wavelet programs. The kit's `lawspec` executable is an alias for `wvl spec`. It needs no standalone LawSpec installation, npm project or adapter generator.
@@ -31,7 +31,8 @@ The dedicated solver checks below use separate process grants. The project does 
 
 ## Write laws in any Wavelet view
 
-The seven views are `rs`, `py`, `ml`, `logo`, `ex`, `lisp` and `law`.
+The [development views](dialects.md) are `canonical`, `rs`, `py`, `ml`,
+`logo`, `ex`, `lisp`, `law` and `java`.
 A [common reader](../compiler/driver/lawspec.rs.wvl) lowers the parsed
 declarations to one checked LawSpec unit. Start with
 [the two executable laws](../tests/lawspec/views/forms.rs.wvl). In the
@@ -491,7 +492,7 @@ fails before pricing. The compiler supports wrappers over primitives
 and one concrete specialization per parameterized list wrapper in a
 unit. Mixed element types are rejected.
 
-[The eight-view test](../tests/lawspec/workflows/views.py) runs the same
+[The nine-view test](../tests/lawspec/workflows/views.py) runs the same
 11 cases in each syntax. To repeat the independent check against a
 trusted standalone LawSpec checkout containing revision `7f8df8192dd8`,
 run the following from the Wavelet root with a rebuilt compiler.

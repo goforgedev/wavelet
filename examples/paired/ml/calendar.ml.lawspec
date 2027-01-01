@@ -1,0 +1,30 @@
+-- Check the transition across the calendar boundary.
+
+module atlas.calendar = struct
+
+  nextYear of type Int32 -> Int32
+
+  let expected (year of type Int32) -> Int32 = begin
+    if year = -1 then
+      1
+    else
+      year + 1
+    end if
+  end
+
+  law "There is no year zero" = begin
+    check = begin
+      nextYear (-1) = 1
+    end
+  end
+
+  law "Advancing matches the historical calendar" = begin
+    check = begin
+      forall (year :: Int32 where year >= -4200 and year <= 200 and year != 0)\
+| = begin
+        nextYear year = expected year
+      end
+    end
+  end
+
+end

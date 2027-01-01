@@ -15,7 +15,7 @@ wvl spec convert converted --from lisp --to canonical -o restored
 ```
 
 Use `canonical` for plain `.lawspec`. Use `py`, `rs`, `ml`, `ex`, `lisp`,
-`logo` or `law` for a suffix such as `.py.lawspec`. Omitting the path
+`logo`, `java` or `law` for a suffix such as `.py.lawspec`. Omitting the path
 selects the current directory recursively. Without `-o`, output goes to
 `lawspec-FORM` in the working directory. The parent must exist.
 Generated output directories, build caches, dependencies and symlinks are
@@ -54,7 +54,8 @@ under .VIEW.wvl filenames. A declaration's tactic cannot safely be
 replaced by testing a sampled predicate. `lawspec generate` produces a
 Wavelet library. `lawspec emit` can also emit adapter obligations.
 
-The [examples](../examples/lawspec/views/) contain 14 files per view.
-[The matrix](../tests/lawspec/dialects/check.py) compares all 64 pairs,
+The [examples](../examples/lawspec/views/) contain 31 files per view.
+See [matching programs and specifications](dialects.md) for the development compiler.
+[The matrix](../tests/lawspec/dialects/check.py) compares all 81 pairs,
 runs bindings, proves the volume laws, checks the imported project and
 regenerates the compiler's own LawRules from every spelling.

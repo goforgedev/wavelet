@@ -1,0 +1,67 @@
+# Matching Wavelet and LawSpec files
+
+The development compiler adds plain structured Wavelet and Java-style
+sources after beta.14. To try these examples, build the [current
+compiler](format.md#bootstrap-from-the-previous-npm-release). Use its
+`wvl spec` command when the installed `lawspec` is from an older release.
+
+Each row links to a runnable implementation and its specification. The
+implementation advances a historical year from 1 BC directly to AD 1.
+The specification tests that boundary and a quantified comparison.
+
+| Conversion name | Program | Specification |
+| --- | --- | --- |
+| `canonical` | [calendar.wvl](../examples/paired/canonical/calendar.wvl) | [calendar.lawspec](../examples/paired/canonical/calendar.lawspec) |
+| `java` | [calendar.java.wvl](../examples/paired/java/calendar.java.wvl) | [calendar.java.lawspec](../examples/paired/java/calendar.java.lawspec) |
+| `py` | [calendar.py.wvl](../examples/paired/py/calendar.py.wvl) | [calendar.py.lawspec](../examples/paired/py/calendar.py.lawspec) |
+| `rs` | [calendar.rs.wvl](../examples/paired/rs/calendar.rs.wvl) | [calendar.rs.lawspec](../examples/paired/rs/calendar.rs.lawspec) |
+| `ml` | [calendar.ml.wvl](../examples/paired/ml/calendar.ml.wvl) | [calendar.ml.lawspec](../examples/paired/ml/calendar.ml.lawspec) |
+| `ex` | [calendar.ex.wvl](../examples/paired/ex/calendar.ex.wvl) | [calendar.ex.lawspec](../examples/paired/ex/calendar.ex.lawspec) |
+| `lisp` | [calendar.lisp.wvl](../examples/paired/lisp/calendar.lisp.wvl) | [calendar.lisp.lawspec](../examples/paired/lisp/calendar.lisp.lawspec) |
+| `logo` | [calendar.logo.wvl](../examples/paired/logo/calendar.logo.wvl) | [calendar.logo.lawspec](../examples/paired/logo/calendar.logo.lawspec) |
+| `law` | [calendar.law.wvl](../examples/paired/law/calendar.law.wvl) | [calendar.law.lawspec](../examples/paired/law/calendar.law.lawspec) |
+
+From the source root, with the development compiler on your path, run
+
+```sh
+export WVL_STDLIB="$PWD/stdlib"
+cd examples/paired
+wvl run --entry Bindings.main canonical/calendar.wvl
+wvl spec test java/calendar.java.lawspec --engine standalone \
+  --bindings java/calendar.java.wvl --seed 42 --count 128
+wvl convert canonical --to java --check
+wvl spec convert canonical --to java --check
+```
+
+The program returns 42. The [integration test](../tests/dialects/project.py)
+also changes the transition so that 1 BC advances to year zero and checks
+that the named law fails in every view. Remove `--check` to write new
+directories named `wavelet-java` and `lawspec-java` respectively.
+
+## Plain filenames
+
+Plain `.wvl` uses typed functions and named endings. It accepts grouped
+arguments such as `function add (x of type Int) (y of type Int) -> Int is`.
+The explicit `.law.wvl` spelling remains available. Select the bare suffix
+with `--from canonical`. Historical bare files with `fn` declarations
+are still readable. Use `wvl convert old.wvl --to canonical` to migrate one.
+
+A plain `.lawspec` declares a specification unit. The program supplies
+`bind_nextYear`, while the law refers to `nextYear`. Only the test command
+needs to connect the two. Conversion preserves the kind of source file.
+
+## Java-style sources
+
+A `.java.wvl` method uses `static`, a return type, typed parameters,
+optional `var` bindings and an explicit final `return`. The scalar names
+`long` and `boolean` represent Wavelet Int and Bool. Generic methods,
+contracts, data, flow and proof syntax share the Wavelet model. Expressions
+such as conditional values still follow Wavelet rules.
+
+In `.java.lawspec`, a class names the unit and braces delimit laws and
+quantifiers. [Atlas](../examples/lawspec/views/java/atlas.java.lawspec)
+illustrates the shared LawSpec expressions inside these blocks.
+
+Both files require the Wavelet toolchain. Neither is Java source for
+`javac`. Choosing the [JVM target](targets.md) is a separate decision.
+Source conversion cannot expand the target's supported types or effects.

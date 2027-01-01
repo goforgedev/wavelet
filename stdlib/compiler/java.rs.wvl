@@ -1,0 +1,598 @@
+module JavaSource
+
+import FormatTokens (
+    Tokens,
+    Token,
+    tokens,
+    raw,
+    row,
+    col,
+    comment,
+    pieceAt,
+    pad,
+    cat,
+    join
+)
+
+export
+    lowerJava,
+    printJava
+
+// Translate method syntax at declaration boundaries. The shared expression
+// grammar still owns calls, constructors, matches and contract clauses.
+struct Step
+{
+    end: Int,
+    body: Text
+}
+
+fn bad() -> Step
+{
+    Step(-1, "")
+}
+
+fn gap(t: Tokens, i: Int) -> Text
+{
+    let lines = row(t, i) - row(t, i - 1);
+    if i == 0
+    {
+        ""
+    }
+    else
+    {
+        if lines > 0
+        {
+            cat(
+                if lines > 1
+                {
+                    "\n\n"
+                }
+                else
+                {
+                    "\n"
+                },
+                pad(col(t, i) - 1)
+            )
+        }
+        else
+        {
+            if col(t, i) > col(t, i - 1) + text_len(raw(t, i - 1))
+            {
+                " "
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn span(t: Tokens, i: Int, end: Int) -> Text
+{
+    let m = i + (end - i) / 2;
+    if i >= end
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == end
+        {
+            raw(t, i)
+        }
+        else
+        {
+            join(span(t, i, m), gap(t, m), span(t, m, end))
+        }
+    }
+}
+
+// Commas separate parameters only at the top of the type. Angle
+// brackets count in types, never in comparisons inside an expression.
+fn shift(s: Text, types: Bool) -> Int
+{
+    if s == "(" || s == "{" || s == "[" || (types && s == "<")
+    {
+        1
+    }
+    else
+    {
+        if s == ")" || s == "}" || s == "]" || (types && s == ">")
+        {
+            -1
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn find(t: Tokens, i: Int, end: Int, mark: Text, types: Bool, n: Int) -> Int
+{
+    let s = raw(t, i);
+    if i >= end || n < 0 || (n == 0 && s == mark)
+    {
+        i
+    }
+    else
+    {
+        find(t, i + 1, end, mark, types, n + shift(s, types))
+    }
+}
+
+fn nextCode(t: Tokens, i: Int) -> Int
+{
+    if comment(t, i)
+    {
+        nextCode(t, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn last(t: Tokens, i: Int) -> Int
+{
+    if comment(t, i)
+    {
+        last(t, i - 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+// Translate scalar names only at whole-type positions. A method name,
+// quoted string, nested type argument or comment is never rewritten.
+fn scalar(s: Text, toJava: Bool) -> Text
+{
+    if toJava
+    {
+        if s == "Int"
+        {
+            "long"
+        }
+        else
+        {
+            if s == "Bool"
+            {
+                "boolean"
+            }
+            else
+            {
+                s
+            }
+        }
+    }
+    else
+    {
+        if s == "long"
+        {
+            "Int"
+        }
+        else
+        {
+            if s == "boolean"
+            {
+                "Bool"
+            }
+            else
+            {
+                s
+            }
+        }
+    }
+}
+
+fn parameter(t: Tokens, a: Int, z: Int, toJava: Bool) -> Text
+{
+    if toJava
+    {
+        if z < a + 3 || raw(t, a + 1) != ":"
+        {
+            ""
+        }
+        else
+        {
+            join(scalar(span(t, a + 2, z), true), " ", raw(t, a))
+        }
+    }
+    else
+    {
+        if z < a + 2 || find(t, a, z, ":", true, 0) < z
+        {
+            ""
+        }
+        else
+        {
+            join(raw(t, z - 1), ": ", scalar(span(t, a, z - 1), false))
+        }
+    }
+}
+
+fn arguments(t: Tokens, i: Int, z: Int, toJava: Bool, out: Text) -> Text
+{
+    let j = find(t, i, z, ",", true, 0);
+    let more = j < z;
+    let item = parameter(t, i, j, toJava);
+    if i == z
+    {
+        cat(out, ")")
+    }
+    else
+    {
+        if item == "" || j + 1 == z
+        {
+            ""
+        }
+        else
+        {
+            arguments(
+                t,
+                if more
+                {
+                    j + 1
+                }
+                else
+                {
+                    j
+                },
+                z,
+                toJava,
+                join(
+                    out,
+                    item,
+                    if more
+                    {
+                        ", "
+                    }
+                    else
+                    {
+                        ""
+                    }
+                )
+            )
+        }
+    }
+}
+
+fn contract(s: Text) -> Bool
+{
+    s == "requires" || s == "ensures" || s == "proves" || s == "needs"
+}
+
+fn endType(t: Tokens, i: Int, end: Int) -> Int
+{
+    if i >= end || raw(t, i) == "{" || contract(raw(t, i)) || comment(t, i)
+    {
+        i
+    }
+    else
+    {
+        endType(t, i + 1, end)
+    }
+}
+
+fn startBody(t: Tokens, i: Int, end: Int) -> Int
+{
+    let j = nextCode(t, i);
+    if j < end && contract(raw(t, j)) && raw(t, j + 1) == "{"
+    {
+        startBody(t, find(t, j + 2, end, "}", false, 0) + 1, end)
+    }
+    else
+    {
+        j
+    }
+}
+
+fn body(t: Tokens, i: Int, z: Int, toJava: Bool, out: Text) -> Step
+{
+    let k = if toJava
+    {
+        "var "
+    }
+    else
+    {
+        "let "
+    };
+    let a = nextCode(t, i);
+    let start = cat(out, cat(gap(t, i), span(t, i, a)));
+    let prefix = if a == i
+    {
+        start
+    }
+    else
+    {
+        cat(start, gap(t, a))
+    };
+    let s = raw(t, a);
+    let j = find(t, a, z, ";", false, 0);
+    if a >= z
+    {
+        bad()
+    }
+    else
+    {
+        if s == (
+            if toJava
+            {
+                "let"
+            }
+            else
+            {
+                "var"
+            }
+        )
+        {
+            if j >= z || raw(t, a + 2) != "="
+            {
+                bad()
+            }
+            else
+            {
+                body(
+                    t,
+                    j + 1,
+                    z,
+                    toJava,
+                    join(prefix, k, span(t, a + 1, j + 1))
+                )
+            }
+        }
+        else
+        {
+            result(t, a, j, z, toJava, prefix)
+        }
+    }
+}
+
+fn result(t: Tokens, a: Int, j: Int, z: Int, toJava: Bool, out: Text) -> Step
+{
+    let end = last(t, z - 1);
+    if toJava
+    {
+        if j != z || end < a
+        {
+            bad()
+        }
+        else
+        {
+            Step(
+                z + 1,
+                join(
+                    cat(join(out, "return ", span(t, a, end + 1)), ";"),
+                    gap(t, end + 1),
+                    span(t, end + 1, z + 1)
+                )
+            )
+        }
+    }
+    else
+    {
+        if raw(t, a) != "return" || j != end || a + 1 >= j
+        {
+            bad()
+        }
+        else
+        {
+            Step(
+                z + 1,
+                join(
+                    cat(out, span(t, a + 1, j)),
+                    gap(t, j + 1),
+                    span(t, j + 1, z + 1)
+                )
+            )
+        }
+    }
+}
+
+fn method(t: Tokens, i: Int, end: Int, toJava: Bool) -> Step
+{
+    let start = i + (
+        if toJava
+        {
+            2
+        }
+        else
+        {
+            1
+        }
+    );
+    let generic = raw(t, start) == "<";
+    let next = if generic
+    {
+        find(t, start + 1, end, ">", true, 0) + 1
+    }
+    else
+    {
+        start
+    };
+    let open = if toJava
+    {
+        next
+    }
+    else
+    {
+        find(t, next, end, "(", true, 0)
+    };
+    let close = find(t, open + 1, end, ")", false, 0);
+    let after = if toJava
+    {
+        endType(t, close + 2, end)
+    }
+    else
+    {
+        close + 1
+    };
+    let brace = startBody(t, after, end);
+    let tail = find(t, brace + 1, end, "}", false, 0);
+    if tail >= end || raw(t, open) != "(" || raw(t, close) != ")"
+        || raw(t, brace) != "{" || raw(t, tail) != "}"
+        || (toJava && (raw(t, close + 1) != "->" || after == close + 2))
+        || (!toJava && open < next + 2)
+    {
+        bad()
+    }
+    else
+    {
+        writeMethod(t, i, start, next, open, close, after, brace, tail, toJava)
+    }
+}
+
+fn writeMethod(
+    t: Tokens,
+    i: Int,
+    start: Int,
+    next: Int,
+    open: Int,
+    close: Int,
+    after: Int,
+    brace: Int,
+    tail: Int,
+    toJava: Bool
+) -> Step
+{
+    let generic = start != next;
+    let args = arguments(t, open + 1, close, toJava, "(");
+    let g = span(t, start, next);
+    let name = raw(
+        t,
+        if toJava
+        {
+            i + 1
+        }
+        else
+        {
+            open - 1
+        }
+    );
+    let header = if toJava
+    {
+        join(
+            if generic
+            {
+                join("static ", g, " ")
+            }
+            else
+            {
+                "static "
+            },
+            scalar(span(t, close + 2, after), true),
+            join(" ", name, args)
+        )
+    }
+    else
+    {
+        cat(
+            join("fn ", name, g),
+            join(args, " -> ", scalar(span(t, next, open - 1), false))
+        )
+    };
+    if args == ""
+    {
+        bad()
+    }
+    else
+    {
+        body(
+            t,
+            brace + 1,
+            tail,
+            toJava,
+            join(header, gap(t, after), span(t, after, brace + 1))
+        )
+    }
+}
+
+fn walk(t: Tokens, i: Int, end: Int, toJava: Bool, depth: Int, out: Text) ->
+    Text
+{
+    let s = raw(t, i);
+    let rust = s == "fn" && raw(t, i + 1) != "(";
+    let java = s == "static";
+    if i >= end
+    {
+        if depth == 0
+        {
+            cat(out, "\n")
+        }
+        else
+        {
+            ""
+        }
+    }
+    else
+    {
+        if depth == 0 && (rust || java)
+        {
+            resume(t, i, end, toJava, rust, out, method(t, i, end, toJava))
+        }
+        else
+        {
+            if Token_invalid(pieceAt(t, i)) || depth < 0
+            {
+                ""
+            }
+            else
+            {
+                walk(
+                    t,
+                    i + 1,
+                    end,
+                    toJava,
+                    depth + shift(s, false),
+                    join(out, gap(t, i), s)
+                )
+            }
+        }
+    }
+}
+
+fn translate(input: Text, toJava: Bool) -> Text
+{
+    let t = tokens(input, "rs");
+    walk(t, 0, Tokens_size(t), toJava, 0, "")
+}
+
+fn lowerJava(input: Text) -> Text
+{
+    translate(input, false)
+}
+
+fn printJava(rust: Text) -> Text
+{
+    translate(rust, true)
+}
+
+fn resume(
+    t: Tokens,
+    i: Int,
+    end: Int,
+    toJava: Bool,
+    rust: Bool,
+    out: Text,
+    value: Step
+) -> Text
+{
+    if toJava != rust || Step_end(value) <= i
+    {
+        ""
+    }
+    else
+    {
+        walk(
+            t,
+            Step_end(value),
+            end,
+            toJava,
+            0,
+            join(out, gap(t, i), Step_body(value))
+        )
+    }
+}

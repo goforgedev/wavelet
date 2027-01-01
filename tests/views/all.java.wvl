@@ -1,0 +1,39 @@
+static <T> T pick(Option<T> choice, T fallback)
+{
+    return match choice
+    {
+        Some(item) => item,
+        None => fallback
+    };
+}
+
+static long add_two(long a, long b)
+    requires
+    {
+        (a >= 0)
+    }
+    ensures
+    {
+        (result >= b)
+    }
+{
+    return (a + b);
+}
+
+static long main(long x)
+{
+    var inc = add_two(2);
+    return inc(pick::<Int>(Some::<Int>(x), 0));
+}
+
+flow roundtrip(s: Stack<n> / Stack<n>)
+{
+    push(s, 10);
+    pop(s);
+}
+
+law double_flip(x: Bool)
+{
+    ((!(!x)) == x);
+    by cases x;
+}

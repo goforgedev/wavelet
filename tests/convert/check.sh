@@ -12,13 +12,15 @@ printf 'def !!!\n' > node_modules/bad.py.wvl
 cp node_modules/bad.py.wvl target/
 ln -s node_modules/bad.py.wvl linked.py.wvl
 printf 'module Textual\nexport say\n// retain a note\nfn say() -> Text { "π 🌊" }\n' > text.rs.wvl
-for view in rs py ml logo ex lisp law; do
+for view in rs py ml logo ex lisp law canonical java; do
     "$wvl" convert --to "$view" --check
     test ! -e "wavelet-$view"
     "$wvl" convert --to "$view"
     test "$(find "wavelet-$view" -type f | wc -l)" -eq 7
     test "$("$wvl" run "wavelet-$view/nested")" = 42
-    grep -q 'retain a note' "wavelet-$view/text.$view.wvl"
+    suffix=.$view
+    if test "$view" = canonical; then suffix=; fi
+    grep -q 'retain a note' "wavelet-$view/text${suffix}.wvl"
     "$wvl" convert "wavelet-$view" --to rs -o "$work/reverse-$view"
     test "$("$wvl" run "$work/reverse-$view/nested")" = 42
     test "$("$wvl" run --entry Textual.say "$work/reverse-$view/text.rs.wvl")" = 'π 🌊'
@@ -42,18 +44,20 @@ grep -q 'bump(x)' "$work/logo-only/two.rs.wvl"
 cmp "$work/one/two.rs.wvl" "$work/logo-only/two.rs.wvl"
 
 # Extended views include law, flow, generics and Option matching. Keep
-# same-stem examples apart to exercise all 49 source/destination pairs.
-for view in rs py ml logo ex lisp law; do
+# same-stem examples apart to exercise all 81 source/destination pairs.
+for view in rs py ml logo ex lisp law canonical java; do
     mkdir -p "$work/extended/$view"
-    if test "$view" = law; then
-        cp "$base/tests/views/all.law.wvl" "$work/extended/$view/"
+    if test "$view" = canonical; then
+        cp "$base/tests/views/all.wvl" "$work/extended/$view/"
+    elif test "$view" = law || test "$view" = java; then
+        cp "$base/tests/views/all.$view.wvl" "$work/extended/$view/"
     else
         cp "$base/examples/parity/all.$view.wvl" "$work/extended/$view/"
     fi
 done
 cp -R "$base/examples/parity/mixed" "$base/examples/structures" \
     "$base/examples/grants" "$work/extended/"
-for view in rs py ml logo ex lisp law; do
+for view in rs py ml logo ex lisp law canonical java; do
     "$wvl" convert "$work/extended" --to "$view" -o "$work/full-$view"
     "$wvl" convert "$work/full-$view" --to rs -o "$work/returned-$view"
     diff -qr "$work/full-rs" "$work/returned-$view"

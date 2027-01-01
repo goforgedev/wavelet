@@ -1,0 +1,29 @@
+-- Check the transition across the calendar boundary.
+
+unit atlas.calendar
+
+nextYear of type Int32 -> Int32
+
+function expected (year of type Int32) -> Int32 is
+  if year = -1 then
+    1
+  else
+    year + 1
+  end if
+end function
+
+law "|There is no year zero| is
+  definition:
+    nextYear (-1) = 1
+  end definition
+end law
+
+law "|Advancing matches the historical calendar| is
+  definition:
+    for all (year :: Int32 where year >= -4200 and year <= 200 and year != 0) =>
+      nextYear year = expected year
+    end for all
+  end definition
+end law
+
+end unit

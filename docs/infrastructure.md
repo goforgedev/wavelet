@@ -74,7 +74,8 @@ protocol. Cloud clients need their provider's messaging API.
 ## Define the infrastructure
 
 The [example](../examples/cloud/infra.rs.wvl) is the only project file.
-Use one `infra.FORM.wvl` in any of the seven syntaxes. Its
+Use one `infra.FORM.wvl`. The [development compiler](dialects.md) also
+accepts `infra.wvl` and `infra.java.wvl`. Its
 `Infrastructure.stack` function returns a `Cloud.Topology`. The
 [Wavelet library](../stdlib/cloud/stack.rs.wvl) validates declarations
 and subscription edges before the CLI opens a port or writes output.

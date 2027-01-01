@@ -32,7 +32,7 @@ def source_tests():
     unformatted = target.read_bytes()
     assert json.loads(cli('up', '--local', '--check')) == dict(expected, env='local')
     assert target.read_bytes() == unformatted
-    for form in 'rs py ml ex law logo lisp'.split():
+    for form in 'canonical rs py ml ex law logo lisp java'.split():
         cli('convert', target, '--to', form, '-o', form)
         val = json.loads(cli('up', '--env', 'local', form, '--check'))
         assert val == dict(expected, env='local')
@@ -58,7 +58,7 @@ def source_tests():
     other.write_bytes((root/'py/infra.py.wvl').read_bytes())
     assert 'expected one' in cli('up','--local','--check',fail=True)
     other.unlink()
-    print('Seven views, non-mutating check, malformed arguments and invalid plans passed')
+    print('Nine views, non-mutating check, malformed arguments and invalid plans passed')
 
 
 def exports():

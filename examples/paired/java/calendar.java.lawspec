@@ -1,0 +1,29 @@
+// Check the transition across the calendar boundary.
+
+class atlas.calendar {
+
+  nextYear: Int32 -> Int32
+
+  static int expected(int year) {
+    if year == -1 then
+      1
+    else
+      year + 1
+    end if
+  }
+
+  law "There is no year zero" {
+    check {
+      nextYear (-1) == 1
+    }
+  }
+
+  law "Advancing matches the historical calendar" {
+    check {
+      forall (year :: Int32 where year >= -4200 and year <= 200 and year != 0) {
+        nextYear year == expected year
+      }
+    }
+  }
+
+}

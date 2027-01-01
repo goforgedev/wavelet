@@ -1,0 +1,13 @@
+module Bindings
+
+export
+    bind_nextYear,
+    main
+; The Atlas calendar goes directly from 1 BC to AD 1.
+to bind_nextYear :year -> Int
+  output (ifelse (:year == (-1)) [1] [(:year + 1)])
+end
+
+to main -> Int
+  output (bind_nextYear 41)
+end

@@ -1,4 +1,4 @@
-# Read the same specification in eight syntaxes
+# Read the same specification in nine syntaxes
 
 Start with [Python](py/atlas.py.lawspec). The historical calendar skips year
 zero, so the year after 1 BC is AD 1. Two territories can share a single
@@ -7,7 +7,7 @@ interval laws of Atlas named_ranges at V1-PERF 4a292bae7. It supplies local
 definitions for two original binding obligations.
 
 Compare the same law in [canonical LawSpec](canonical/atlas.lawspec),
-[Rust](rs/atlas.rs.lawspec), [ML](ml/atlas.ml.lawspec),
+[Java](java/atlas.java.lawspec), [Rust](rs/atlas.rs.lawspec), [ML](ml/atlas.ml.lawspec),
 [Elixir](ex/atlas.ex.lawspec), [Lisp](lisp/atlas.lisp.lawspec),
 [Logo](logo/atlas.logo.lawspec) and [the law view](law/atlas.law.lawspec).
 These are specification files. They share LawSpec expressions, refinements,

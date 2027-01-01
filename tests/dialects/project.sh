@@ -6,3 +6,4 @@ trap 'rm -rf "$dir"' EXIT
 "$1" up --local "$dir/demo" --check
 "$1" convert "$dir/demo" --to java -o "$dir/java"
 "$1" up --local "$dir/java" --check
+python3 -B tests/dialects/project.py "$1"

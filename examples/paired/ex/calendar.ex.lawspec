@@ -1,0 +1,30 @@
+# Check the transition across the calendar boundary.
+
+defmodule atlas.calendar do
+
+  nextYear: Int32 -> Int32
+
+  def expected(year: Int32) -> Int32 do
+    if year == -1 then
+      1
+    else
+      year + 1
+    end if
+  end
+
+  property "There is no year zero" do
+    check do
+      nextYear (-1) == 1
+    end
+  end
+
+  property "Advancing matches the historical calendar" do
+    check do
+      forall (year :: Int32 where year >= -4200 and year <= 200 and year != 0)\
+| do
+        nextYear year == expected year
+      end
+    end
+  end
+
+end

@@ -1,0 +1,13 @@
+module Bindings
+
+export
+    bind_nextYear,
+    main
+-- The Atlas calendar goes directly from 1 BC to AD 1.
+function bind_nextYear(year of type Int) -> Int is
+  if (year = (-1)) then 1 else (year + 1) end if
+end function
+
+function main() -> Int is
+  bind_nextYear(41)
+end function

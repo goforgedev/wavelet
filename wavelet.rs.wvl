@@ -18,7 +18,8 @@ fn checks() -> Targets
 {
     let scanner = source("stdlib/compiler/bytes.rs.wvl");
     let tokens = Sources_push(scanner, "stdlib/compiler/tokens.rs.wvl");
-    let printers = Sources_push(tokens, "compiler/format/*.wvl");
+    let allTokens = Sources_push(tokens, "stdlib/compiler/java.rs.wvl");
+    let printers = Sources_push(allTokens, "compiler/format/*.wvl");
     let parser = Sources_push(printers, "compiler/parser/*.wvl");
     let format = Sources_push(parser, "tests/format/core.rs.wvl");
     let first = build(test("format", "FormatChecks.main", format, "42"));
@@ -35,7 +36,8 @@ fn runner(t: Targets) -> Targets
 {
     let scanner = source("stdlib/compiler/bytes.rs.wvl");
     let tokens = Sources_push(scanner, "stdlib/compiler/tokens.rs.wvl");
-    let printers = Sources_push(tokens, "compiler/format/*.wvl");
+    let allTokens = Sources_push(tokens, "stdlib/compiler/java.rs.wvl");
+    let printers = Sources_push(allTokens, "compiler/format/*.wvl");
     let parser = Sources_push(printers, "compiler/parser/*.rs.wvl");
     let types = Sources_push(parser, "stdlib/compiler/types.rs.wvl");
     let scope = Sources_push(types, "compiler/resolve/scope.rs.wvl");

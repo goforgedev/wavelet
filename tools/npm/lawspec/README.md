@@ -14,7 +14,7 @@ structured unit. See the [worker capacity example](https://github.com/goforgedev
 
 `lawspec convert --to py --check` previews a recursive conversion.
 `lawspec convert --to py` writes a fresh lawspec-py directory.
-[Browse all eight syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)
+[Browse all nine syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)
 and [read the conversion guide](https://github.com/goforgedev/wavelet/blob/main/docs/lawspec-convert.md).
 Both `lawspec` and `wvl spec` format local inputs before checking, testing,
 proving, emitting or building. A suite formats its models. A graph or

@@ -13,7 +13,7 @@ even when later type checking fails. Formatting errors stop compilation.
 Automatic formatting is silent on success. Installed package sources stay
 read-only. Use `wvl spec fmt` separately for LawSpec syntax.
 
-All seven Wavelet forms use at most 80 Unicode code points per physical line.
+All [nine development forms](dialects.md) use at most 80 Unicode code points per physical line.
 The printer prefers ordinary syntax breaks. If the syntax requires a single
 logical line, including inside a long literal or comment, a trailing backslash
 followed by a newline and a bar in column one joins the two pieces. Only

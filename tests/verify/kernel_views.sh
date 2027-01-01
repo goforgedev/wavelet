@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
-"$wvl" compile ViewReplayTest.main stdlib/compiler/{bytes,tokens,types}.rs.wvl \
+"$wvl" compile ViewReplayTest.main stdlib/compiler/{bytes,tokens,types,java}.rs.wvl \
     compiler/parser/*.rs.wvl compiler/scanner/{tree,lex}.rs.wvl \
     compiler/views/{stream,infix,decl,prefix,logo,lisp,extra,unit}.rs.wvl \
     compiler/symbols/table.rs.wvl compiler/resolve/{scope,imports}.rs.wvl \
@@ -216,67 +216,69 @@ for input in overlong surrogate continuation outofrange truncated; do
     check B rs "$input" 1
 done
 echo 'Checked a 64 KiB module across a split scalar and five invalid UTF-8 controls'
-for view in rs py ml ex lisp law logo; do
+for view in rs py ml ex lisp law logo canonical java; do
+    suffix=.$view
+    if test "$view" = canonical; then suffix=; fi
     "$wvl" convert src --to "$view" -o "$view" >log
-    check B "$view" "$view/flag.$view.wvl" 42
-    check D "$view" "$view/digit.$view.wvl" 42
-    check D "$view" "$view/openbound.$view.wvl" 42
-    check D "$view" "$view/negative.$view.wvl" 1
-    check D "$view" "$view/narrow.$view.wvl" 2
-    check P "$view" "$view/markers.$view.wvl" 42
-    check P "$view" "$view/shifted.$view.wvl" 1
-    check P "$view" "$view/both.$view.wvl" 2
-    check P "$view" "$view/reordered.$view.wvl" 2
-    check M "$view" "$view/markers.$view.wvl" 42
-    check M "$view" "$view/omitted.$view.wvl" 1
-    check V "$view" "$view/vector_values.$view.wvl" 42
-    check B "$view" "$view/false.$view.wvl" 1
-    check V "$view" "$view/wrong.$view.wvl" 1
-    check B "$view" "$view/changed.$view.wvl" 2
-    check V "$view" "$view/other.$view.wvl" 2
-    check S "$view" "$view/payload.$view.wvl" 42
-    check S "$view" "$view/renamedcase.$view.wvl" 2
-    check S "$view" "$view/record.$view.wvl" 42 record
-    check S "$view" "$view/retyped.$view.wvl" 2 record
-    check E "$view" "$view/window.$view.wvl" 42
-    check E "$view" "$view/overflow.$view.wvl" 1
-    check E "$view" "$view/othercut.$view.wvl" 2
-    check E "$view" "$view/progress.$view.wvl" 42 progress
-    check E "$view" "$view/stopped.$view.wvl" 1 progress
-    check E "$view" "$view/newfirst.$view.wvl" 2 progress
-    check J "$view" "$view/padded.$view.wvl" 42
-    check J "$view" "$view/unpadded.$view.wvl" 1
-    check J "$view" "$view/shortpad.$view.wvl" 2
-    check K "$view" "$view/prepared.$view.wvl" 42
-    check K "$view" "$view/premise.$view.wvl" 1
-    check K "$view" "$view/narrower.$view.wvl" 1
-    check K "$view" "$view/newstart.$view.wvl" 2
-    check K "$view" "$view/room.$view.wvl" 2
-    check A "$view" "$view/ascii.$view.wvl" 42
-    check A "$view" "$view/unclipped.$view.wvl" 1
-    check A "$view" "$view/newcut.$view.wvl" 2
-    check W "$view" "$view/first.$view.wvl" 42
-    check W "$view" "$view/unsafeend.$view.wvl" 1
-    check W "$view" "$view/newcode.$view.wvl" 2
-    check O "$view" "$view/octet.$view.wvl" 42
-    check O "$view" "$view/overrun.$view.wvl" 1
-    check O "$view" "$view/wrongmissing.$view.wvl" 1
-    check R "$view" "$view/other_index.$view.wvl" 42
-    check R "$view" "$view/touched.$view.wvl" 1
-    check R "$view" "$view/ordered.$view.wvl" 2
-    check C "$view" "$view/trim.$view.wvl" 42
-    check C "$view" "$view/past.$view.wvl" 1
-    check C "$view" "$view/concat.$view.wvl" 2
-    check C "$view" "$view/range.$view.wvl" 42 range
-    check C "$view" "$view/backward.$view.wvl" 1 range
-    check C "$view" "$view/trim.$view.wvl" 2 range
-    check C "$view" "$view/concat.$view.wvl" 2 range
-    check C "$view" "$view/take.$view.wvl" 42 take
-    check C "$view" "$view/drop.$view.wvl" 42 drop
-    check C "$view" "$view/drop.$view.wvl" 2 take
-    check C "$view" "$view/rename.$view.wvl" 42 take
-    check C "$view" "$view/modified.$view.wvl" 1 take
-    check C "$view" "$view/stub.$view.wvl" 1 take
+    check B "$view" "$view/flag${suffix}.wvl" 42
+    check D "$view" "$view/digit${suffix}.wvl" 42
+    check D "$view" "$view/openbound${suffix}.wvl" 42
+    check D "$view" "$view/negative${suffix}.wvl" 1
+    check D "$view" "$view/narrow${suffix}.wvl" 2
+    check P "$view" "$view/markers${suffix}.wvl" 42
+    check P "$view" "$view/shifted${suffix}.wvl" 1
+    check P "$view" "$view/both${suffix}.wvl" 2
+    check P "$view" "$view/reordered${suffix}.wvl" 2
+    check M "$view" "$view/markers${suffix}.wvl" 42
+    check M "$view" "$view/omitted${suffix}.wvl" 1
+    check V "$view" "$view/vector_values${suffix}.wvl" 42
+    check B "$view" "$view/false${suffix}.wvl" 1
+    check V "$view" "$view/wrong${suffix}.wvl" 1
+    check B "$view" "$view/changed${suffix}.wvl" 2
+    check V "$view" "$view/other${suffix}.wvl" 2
+    check S "$view" "$view/payload${suffix}.wvl" 42
+    check S "$view" "$view/renamedcase${suffix}.wvl" 2
+    check S "$view" "$view/record${suffix}.wvl" 42 record
+    check S "$view" "$view/retyped${suffix}.wvl" 2 record
+    check E "$view" "$view/window${suffix}.wvl" 42
+    check E "$view" "$view/overflow${suffix}.wvl" 1
+    check E "$view" "$view/othercut${suffix}.wvl" 2
+    check E "$view" "$view/progress${suffix}.wvl" 42 progress
+    check E "$view" "$view/stopped${suffix}.wvl" 1 progress
+    check E "$view" "$view/newfirst${suffix}.wvl" 2 progress
+    check J "$view" "$view/padded${suffix}.wvl" 42
+    check J "$view" "$view/unpadded${suffix}.wvl" 1
+    check J "$view" "$view/shortpad${suffix}.wvl" 2
+    check K "$view" "$view/prepared${suffix}.wvl" 42
+    check K "$view" "$view/premise${suffix}.wvl" 1
+    check K "$view" "$view/narrower${suffix}.wvl" 1
+    check K "$view" "$view/newstart${suffix}.wvl" 2
+    check K "$view" "$view/room${suffix}.wvl" 2
+    check A "$view" "$view/ascii${suffix}.wvl" 42
+    check A "$view" "$view/unclipped${suffix}.wvl" 1
+    check A "$view" "$view/newcut${suffix}.wvl" 2
+    check W "$view" "$view/first${suffix}.wvl" 42
+    check W "$view" "$view/unsafeend${suffix}.wvl" 1
+    check W "$view" "$view/newcode${suffix}.wvl" 2
+    check O "$view" "$view/octet${suffix}.wvl" 42
+    check O "$view" "$view/overrun${suffix}.wvl" 1
+    check O "$view" "$view/wrongmissing${suffix}.wvl" 1
+    check R "$view" "$view/other_index${suffix}.wvl" 42
+    check R "$view" "$view/touched${suffix}.wvl" 1
+    check R "$view" "$view/ordered${suffix}.wvl" 2
+    check C "$view" "$view/trim${suffix}.wvl" 42
+    check C "$view" "$view/past${suffix}.wvl" 1
+    check C "$view" "$view/concat${suffix}.wvl" 2
+    check C "$view" "$view/range${suffix}.wvl" 42 range
+    check C "$view" "$view/backward${suffix}.wvl" 1 range
+    check C "$view" "$view/trim${suffix}.wvl" 2 range
+    check C "$view" "$view/concat${suffix}.wvl" 2 range
+    check C "$view" "$view/take${suffix}.wvl" 42 take
+    check C "$view" "$view/drop${suffix}.wvl" 42 drop
+    check C "$view" "$view/drop${suffix}.wvl" 2 take
+    check C "$view" "$view/rename${suffix}.wvl" 42 take
+    check C "$view" "$view/modified${suffix}.wvl" 1 take
+    check C "$view" "$view/stub${suffix}.wvl" 1 take
     echo "$view replayed Boolean, digit, marker, byte, scan, payload, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1

@@ -23,6 +23,10 @@ The **0.25.0-beta.14** compiler runs structured programs, builds browser
 pages and checks specifications with LawSpec. It supports seven syntax
 views. Files ending in `.rs.wvl` use Wavelet’s Rust-like syntax.
 
+After beta.14, the development compiler adds plain `.wvl` and Java-style
+`.java.wvl` and `.java.lawspec`. [Run paired programs and specifications
+in all nine views](docs/dialects.md).
+
 For example, the compiler rejects reuse of a reader after a helper transfers
 it to a new binding. General dependent types, static refinements and
 cancellation-safe handling of shared resources remain in development.
@@ -30,7 +34,7 @@ See [what the compiler checks today](docs/guarantees.md) for the passing
 tests, proof boundaries and open work.
 
 The [acceptance tests](docs/conformance.md) specify the language and standard
-library behavior checked by this tree. See [writing laws in seven views](docs/lawspec.md#write-laws-in-any-wavelet-view)
+library behavior checked by this tree. See [writing laws in Wavelet](docs/lawspec.md#write-laws-in-any-wavelet-view)
 and [distributing programs](docs/distribution.md).
 
 Beta.14 adds [scalar inference across modules](docs/inference.md),
@@ -118,7 +122,7 @@ wvl run --entry GrammarChecks.main tests/grammar/*.rs.wvl
 wvl project . runner
 ```
 
-The runner can follow a call across all seven syntax views. Try the six-file example from the repository root. Both commands print `42`.
+The runner can follow a call across syntax views. Try the six-file example from the repository root. Both commands print `42`.
 
 ```sh
 wvl run examples/armboot/six.rs.wvl
@@ -166,7 +170,7 @@ Use [wvl check and wvl effects](docs/check.md) to validate sources without execu
 
 ## Beta scope and releases
 
-The formatter handles all seven views. The portable runner accepts structured modules and targets Node. Browser builds emit JavaScript. The earlier reference toolchain for [Studio and its JSON exercises](docs/studio.md), the REPL and other execution profiles is separate and is excluded from this beta. [Explicitly configure a reference command](docs/check.md#reference-executable) to enable delegation.
+The development formatter handles nine views. The portable runner accepts structured modules and targets Node. Browser builds emit JavaScript. The earlier reference toolchain for [Studio and its JSON exercises](docs/studio.md), the REPL and other execution profiles is separate and is excluded from this beta. [Explicitly configure a reference command](docs/check.md#reference-executable) to enable delegation.
 
 Read the [release guide](docs/release.md) to build, verify and publish a version. The [release graph](docs/roadmap/README.md) distinguishes historical evidence from current capabilities. Full Unison parity, a clean independent bootstrap, complete LawSpec compatibility and 1.0 qualification remain open.
 

@@ -15,7 +15,7 @@ test "$("$wvl" run "$work/mixed"/*.wvl)" = 42
 test "$(find "$work/law-only" -type f | wc -l)" -eq 1
 grep -q 'let x = answer(20);' "$work/law-only/seven.rs.wvl"
 grep -q 'Enter a program' "$work/law-only/seven.rs.wvl"
-for view in rs py ml ex logo lisp law; do
+for view in rs py ml ex logo lisp law canonical java; do
     "$wvl" convert "$work/mixed" --to "$view" -o "$work/$view"
     test "$("$wvl" run "$work/$view"/*.wvl)" = 42
     "$wvl" convert "$work/$view" --to law -o "$work/law-$view"

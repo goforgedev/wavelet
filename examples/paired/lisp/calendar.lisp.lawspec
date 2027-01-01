@@ -1,0 +1,29 @@
+; Check the transition across the calendar boundary.
+
+(unit atlas.calendar
+
+  nextYear of type Int32 -> Int32
+
+  (defun expected (year of type Int32) -> Int32
+    if year = -1 then
+      1
+    else
+      year + 1
+    end if
+  )
+
+  (deflaw "There is no year zero"
+    (check
+      nextYear (-1) = 1
+    )
+  )
+
+  (deflaw "Advancing matches the historical calendar"
+    (check
+      (forall (year :: Int32 where year >= -4200 and year <= 200 and year != 0)
+        nextYear year = expected year
+      )
+    )
+  )
+
+)

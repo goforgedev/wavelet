@@ -21,7 +21,7 @@ wvl run demo-rs
 ```
 
 Both runs print `42`. The supported form names are `rs`, `py`, `ml`, `logo`,
-`ex`, `lisp` and `law`. These are seven syntaxes for Wavelet. For example, the file
+`ex`, `lisp`, `law`, `canonical` and `java`. See [matching source files](dialects.md). For example, the file
 `demo-lisp/one.lisp.wvl` is a Wavelet module. To generate a platform artifact,
 use the [target commands](targets.md).
 
@@ -75,7 +75,7 @@ Option patterns and a stack transition. A `.law.wvl` file uses Wavelet's type
 system and common module header. Standalone LawSpec units keep their
 `.lawspec` extension and use the LawSpec commands.
 
-## Run the same examples in seven views
+## Run the same examples in nine views
 
 Use a rebuilt compiler from the
 [Wavelet repository](https://github.com/goforgedev/wavelet).
@@ -122,7 +122,7 @@ path to exercise every example, including a disposable SQLite database.
 node tests/convert/matrix.mjs /absolute/path/to/wvl
 ```
 
-Each of the 49 source and destination pairs converts all three files,
+Each of the 81 source and destination pairs converts all three files,
 converts back and compares both outputs with the corresponding examples.
 Each pair also builds the destination's `Seats.main` and runs it with a
 known reservation count. Each destination checks the vector witness and
@@ -134,14 +134,15 @@ attempt to consume the batch twice.
 
 The command walks directories recursively in sorted order. It preserves
 the directory tree, replaces a recognized suffix such as `.logo.wvl`, and
-treats other `.wvl` files as Rust-like Wavelet. A single input file also
+selects plain `.wvl` with `--from canonical`. Legacy bare files with
+Rust-style functions remain readable. A single input file also
 goes inside a new directory. The default directory is `wavelet-FORM` under
 the working directory. Its parent must exist.
 
 The converter skips symlinks, other file types, version control directories,
 virtual environments, `.wavelet`, `.cache`, `.artifacts`, `.next`, `.tox`,
 `__pycache__`, `node_modules`, `vendor`, `target`, `build`, `dist`, `coverage`
-and the seven default output directories. You can select a skipped directory
+and the nine default output directories. You can select a skipped directory
 explicitly. Put custom output directories outside the source tree if you
 will convert the input again.
 
@@ -154,7 +155,7 @@ preserves a UTF-8 BOM and uniform CRLF line endings.
 
 ## What conversion checks
 
-The Wavelet implementation uses the seven front ends to read the
+The Wavelet implementation uses the shared syntax readers to read the
 source, emits the requested view and applies the Wavelet formatter. It
 parses the output again and compares the normalized declaration and
 expression trees, common module header and comment text. A failed parse
@@ -182,7 +183,7 @@ For that release, convert named module trees back to `rs` first.
 ## Named modules in the development compiler
 
 With a compiler rebuilt from this checkout, `run` and `build` accept
-named modules in any of the seven supported views. Pass the directory
+named modules in any supported view. Pass the directory
 or name each input explicitly when a dependency uses another view.
 The packaged host still looks for implicit siblings with the `.rs.wvl`
 extension. Standard library lookup remains unchanged.
@@ -236,7 +237,7 @@ bash tests/convert/check.sh "$work/wvl"
 bash tests/views/check.sh "$work/wvl"
 ```
 
-The tests run a seven-view program and check all 49 extended source and
+The tests run a seven-view program and check all 81 extended source and
 destination pairs, a named Unicode module, collision handling, filtering,
 long comments, formatting and malformed input.
 

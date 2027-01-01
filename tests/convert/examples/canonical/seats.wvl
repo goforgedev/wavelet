@@ -1,0 +1,41 @@
+-- Read one byte per reservation from the caller's named input.
+module Seats
+grants
+
+export
+    main,
+    remaining
+-- Moving a batch gives up the right to settle that batch again.
+type Batch = linear Int
+type CountView = borrow Int
+-- Every permitted input preserves the capacity equation.
+function remaining(capacity of type Int, taken of type Int) -> Int is
+  requires ((capacity >= 1) and (capacity <= 16))
+  requires (((taken >= 0) and (taken < 16)) and (taken <= capacity))
+  proves ((result >= 0) and (result <= capacity))
+  proves ((result + taken) = capacity)
+  (capacity - taken)
+end function
+
+-- Inspect a borrowed count before consuming the batch.
+function settle(view of type CountView, batch of type Batch) -> Int is
+  let expected = read(view) in
+    let actual = consume(batch) in
+      if ((expected = actual) and (actual < 16)) then remaining(16, actual)\
+| else 0 end if
+    end let
+  end let
+end function
+
+-- Report the value of the remaining seats at three credits each.
+function main() -> Int needs Streams is
+  let input = reader("taken") in
+    let taken = byte_len(read_all_bytes(input)) in
+      let closed = close_reader(input) in
+        let available = settle(borrow(taken), linear(taken)) in
+          (available * 3)
+        end let
+      end let
+    end let
+  end let
+end function

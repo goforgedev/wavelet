@@ -8,6 +8,8 @@ const [wvl, tmp] = process.argv.slice(2)
 const root = join(tmp,'mixed')
 const out = join(tmp,'product')
 const malformed = {
+  java:'static long broken(long x) { return x }',
+  canonical:'function broken() -> Int is 42',
   rs:'fn broken() -> Int { 1',
   py:'def main() -> Int:\n    return (1',
   ml:'main : Int\nmain = (1',
@@ -36,19 +38,28 @@ const original = 'fn main()->Int{42}'
 const input = join(root,'answer.wvl')
 writeFileSync(input,original)
 for (const [src,body] of Object.entries(malformed)) {
-  const name = 'late/error.'+src+'.wvl'
+  const name = src==='canonical'?'late/error.wvl':'late/error.'+src+'.wvl'
   writeFileSync(join(root,name),body)
   for (const mode of [[],['--check']]) {
-    convert(['--from',src,...mode],new RegExp('error[.]'+src+'[.]wvl'))
+    convert(['--from',src,...mode],new RegExp(src==='canonical'?'error[.]wvl':'error[.]'+src+'[.]wvl'))
     assert.equal(readFileSync(input,'utf8'),original)
     assert.equal(readFileSync(join(root,name),'utf8'),body)
   }
 }
-// A selected valid file can coexist with all six other broken forms.
+// A selected valid file can coexist with all eight other broken forms.
 writeFileSync(join(root,'late/error.rs.wvl'),'fn answer()->Int{6*7}')
 convert(['--from','rs','--check'])
 convert(['--from','rs'])
-assert.deepEqual(readdirSync(out).sort(),['answer.py.wvl','late'])
+assert.deepEqual(readdirSync(out).sort(),['late'])
 assert.deepEqual(readdirSync(join(out,'late')),['error.py.wvl'])
 assert.equal(readFileSync(input,'utf8'),original)
-console.log('All seven parse failures stayed isolated. Mixed input selection passed.')
+// Select by filename. A plain source whose contents are legacy Rust-like
+// Wavelet still runs and converts when explicitly selected as canonical.
+writeFileSync(join(root,'late/error.wvl'),'function answer() -> Int is 42 end function')
+const previous=join(tmp,'legacy')
+const result=spawnSync(wvl,['convert',root,'--from','canonical','--to','py','-o',previous],{encoding:'utf8'})
+assert.equal(result.status,0,result.stderr)
+assert.deepEqual(readdirSync(previous).sort(),['answer.py.wvl','late'])
+assert.deepEqual(readdirSync(join(previous,'late')),['error.py.wvl'])
+assert.equal(readFileSync(input,'utf8'),original)
+console.log('All nine parse failures stayed isolated. Mixed input selection passed.')

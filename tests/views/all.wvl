@@ -1,0 +1,29 @@
+function pick[T](choice of type Option[T], fallback of type T) -> T is
+  match choice { Some(item) -> item, None -> fallback }
+end function
+
+function add_two(a of type Int, b of type Int) -> Int is
+  requires (a >= 0)
+  ensures (result >= b)
+  (a + b)
+end function
+
+function main(x of type Int) -> Int is
+  let inc = add_two(2) in
+    inc(pick[Int](Some[Int](x), 0))
+  end let
+end function
+
+flow roundtrip(s of type Stack[n] / Stack[n]) is
+  definition:
+    push(s, 10)
+    pop(s)
+  end definition
+end flow
+
+law double_flip(x of type Bool) is
+  definition:
+    ((not (not x)) = x)
+    by cases x
+  end definition
+end law

@@ -14,7 +14,8 @@ const work = mkdtempSync(join(tmpdir(),'wavelet-views-'))
 const wvl = process.argv[2] || 'wvl'
 const env = {...process.env, WVL_STDLIB:join(root,'stdlib'),
   WVL_REFERENCE:join(work,'disabled')}
-const views = ['rs','py','ml','logo','ex','lisp','law']
+const views = ['rs','py','ml','logo','ex','lisp','law','canonical','java']
+const suffix=view => view==='canonical'?'.wvl':'.'+view+'.wvl'
 const examples = join(import.meta.dirname,'examples')
 const read = path => readFileSync(path,'utf8')
 const write = (path,text) => writeFileSync(join(work,path),text)
@@ -59,7 +60,7 @@ function setup() {
 
 function compare(folder,view) {
   for (const stem of ['seats','index','report']) {
-    const name = stem + '.' + view + '.wvl'
+    const name = stem + suffix(view)
     const actual = read(join(work,folder,name))
     assert.equal(actual, read(join(examples,view,name)),join(folder,name))
     for (const line of actual.split('\n')) assert.ok([...line].length <= 80,line)
@@ -70,7 +71,7 @@ const build = ['build','--target','js','--entry','Seats.main']
 
 function execute(folder,view,n) {
   const program = folder + '.cjs'
-  cli(...build,join(folder,'seats.'+view+'.wvl'),'-o',program)
+  cli(...build,join(folder,'seats'+suffix(view)),'-o',program)
   write('tickets','x'.repeat(n))
   const result = node(program,'--grants','allow.json','--audit-grants')
   assert.equal(result.stdout.trim(),String((16-n)*3))
@@ -86,7 +87,7 @@ function execute(folder,view,n) {
 }
 
 function evidence(folder,view) {
-  const file = stem => join(folder,stem+'.'+view+'.wvl')
+  const file = stem => join(folder,stem+suffix(view))
   assert.equal(cli('run',file('index'),'term.rs.wvl','reduce.rs.wvl',
     'infer.rs.wvl').trim(),'42')
   const service = view+'.mjs'
@@ -117,18 +118,18 @@ try {
       const back = 'back-'+src+'-'+dst
       cli('convert',folder,'--from',dst,'--to',src,'-o',back)
       compare(back,src)
-      execute(folder,dst,(i*7+j)%16)
-      if (i === (j+1)%7) evidence(folder,dst)
+      execute(folder,dst,(i*views.length+j)%16)
+      if (i === (j+1)%views.length) evidence(folder,dst)
       compare(folder,dst)
     }
-    console.log(dst+': seven executable round trips, vector witness and SQLite passed')
+    console.log(dst+': nine executable round trips, vector witness and SQLite passed')
   }
   for (const view of views) compare(join('source',view),view)
   const src = read(join(examples,'py/seats.py.wvl'))
   reject(src.replace('capacity - taken','capacity + taken'),/proof failed/)
   reject(src.replace('consume(batch)','consume(batch) + consume(batch)'),
     /duplicate linear use/)
-  console.log('All 49 pairs passed. Rejected missing grants, bad proof and double use.')
+  console.log('All 81 pairs passed. Rejected missing grants, bad proof and double use.')
 } finally {
   rmSync(work,{recursive:true,force:true})
 }

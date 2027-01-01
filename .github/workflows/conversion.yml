@@ -26,6 +26,9 @@ jobs:
           python3 -B tools/parity/library.py
           python3 -B tests/library/evidence.py
           python3 -B tests/host/qualification.py "$RUNNER_TEMP/wvl"
+          for suite in basic java pairs project; do
+            bash "tests/dialects/$suite.sh" "$RUNNER_TEMP/wvl"
+          done
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
           python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"
