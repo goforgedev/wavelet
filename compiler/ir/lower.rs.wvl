@@ -4526,6 +4526,137 @@ fn ordinaryStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
     let call = operand_at(item, 0);
+    if Node_tag(item) == "let" && terminalChain(env, n, call)
+    {
+        terminalResult(
+            env,
+            item,
+            s,
+            receiverChain(env, call, s, Node_value(item), 0)
+        )
+    }
+    else
+    {
+        localStatement(env, n, i, s, item, call)
+    }
+}
+
+fn terminalResult(env: Plan, item: Node, s: State, next: State) -> State
+{
+    if size(next) > size(s)
+    {
+        next
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+// A strict terminal product can consume a bounded chain of
+// registered owner transitions. Only the first argument descends,
+// so no deferred write or nested argument runs a second time.
+fn terminalChain(env: Plan, n: Node, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    Node_tag(x) == "call" && arity(x) == 1
+        && Node_tag(operand_at(x, 0)) == "call" && NamesByOp_has(links, k)
+        && directArmCall(n, x)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && consumesOwner(env, x, false) && strictSteps(env, operand_at(x, 0), 8)
+}
+
+fn consumesOwner(env: Plan, x: Node, returnsOwner: Bool) -> Bool
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(x));
+    let args = Ty_args(sig);
+    let r = Plan_records(env);
+    let output = result_type(sig);
+    arity(x) > 0 && arity(x) == Args_len(args) && Ty_once(Args_get(args, 0))
+        && receiptType(r, Args_get(args, 0))
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && (
+        (returnsOwner && Ty_once(output) && receiptType(r, output))
+            || (
+            !returnsOwner && Ty_kind(output) == "name"
+                && Names_len(productFields(r, output)) > 0
+                && !contains(productFields(r, output), "@snapshot", 0)
+        )
+    )
+}
+
+fn strictSteps(env: Plan, x: Node, left: Int) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    if Node_tag(x) == "var"
+    {
+        NameSet_has(Plan_receipts(env), k)
+    }
+    else
+    {
+        left > 0 && Node_tag(x) == "call" && NamesByOp_has(links, k)
+            && Makers_has(
+            Records_makers(Plan_records(env)),
+            NamesByOp_get(links, k)
+        ) && consumesOwner(env, x, true)
+            && strictSteps(env, operand_at(x, 0), left - 1)
+    }
+}
+
+fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
+{
+    let first = operand_at(x, 0);
+    if Node_tag(first) == "var"
+    {
+        armResult(env, x, label, Maker_width(armBuilder(env, x)), s)
+    }
+    else
+    {
+        chainStep(
+            env,
+            x,
+            s,
+            label,
+            receiverChain(
+                env,
+                first,
+                s,
+                text_concat(temporary(s), text_concat(localNumber(depth), "_")),
+                depth + 1
+            )
+        )
+    }
+}
+
+fn chainStep(env: Plan, x: Node, s: State, label: Text, inner: State) -> State
+{
+    let step = writeInput(
+        env,
+        x,
+        0,
+        Step(s, Regs_empty(), Tests_empty()),
+        inner
+    );
+    let maker = armBuilder(env, x);
+    if Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        preparedCall(Step_state(step), maker, Step_inputs(step), label)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn localStatement(env: Plan, n: Node, i: Int, s: State, item: Node, call: Node)
+    -> State
+{
     if Node_tag(item) == "let"
         && Makers_len(Records_makers(Plan_records(env))) > 0
     {

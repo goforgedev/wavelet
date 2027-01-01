@@ -505,6 +505,15 @@ value. A failing capacity guard prevents both the slot computation and
 capture. The scalar implementation keeps each intermediate owner in a
 compiler-generated local instead of evaluating it again for the report.
 
+[TerminalTrace](../../tests/resources/portable/terminal.rs.wvl) calls
+`finish(shutdown(release(o, t)))` and separately checks a probe after
+release. The probe must report an already returned ticket while the
+earlier snapshot retains its original positive stamp. Omitting release
+fails the finish guard. The scalar profiles allow up to eight strict
+first-argument owner transitions at this binding. The terminal producer
+must return a product without snapshot fields. A local function shadowing
+a transition has its own behavior on JS and is refused elsewhere.
+
 ## Probing a receipt without consuming its slot
 
 [ProbeTrace](../../tests/resources/portable/probe.rs.wvl) exercises

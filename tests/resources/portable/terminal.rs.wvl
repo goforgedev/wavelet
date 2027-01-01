@@ -1,0 +1,81 @@
+module TerminalTrace
+
+import ResourcePool (
+    Owner,
+    Report,
+    State,
+    Access,
+    openPool,
+    checkout,
+    seal,
+    finish,
+    shutdown,
+    release,
+    probe,
+    stamp
+)
+
+export
+    main,
+    after,
+    blocked
+
+fn main() -> Int needs { State }
+{
+    let a = openPool(7, 1);
+    let held = checkout(a, 0);
+    let first = invoke(held, Resume());
+    let t = Report_ticket(State_last(first));
+    let o = seal(first);
+    let closed = finish(shutdown(release(o, t)));
+    let before = stamp(first, 0);
+    if before == 1 && Report_status(closed) == "closed"
+        && Report_held(closed) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn after() -> Int needs { State }
+{
+    let a = openPool(7, 1);
+    let held = checkout(a, 0);
+    let first = invoke(held, Resume());
+    let t = Report_ticket(State_last(first));
+    let o = seal(first);
+    let closed = finish(probe(release(o, t), t));
+    let before = stamp(first, 0);
+    if before == 1 && Report_status(closed) == "returnedAlready"
+        && Report_held(closed) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn blocked() -> Int needs { State }
+{
+    let a = openPool(7, 1);
+    let held = checkout(a, 0);
+    let first = invoke(held, Resume());
+    let t = Report_ticket(State_last(first));
+    let o = seal(first);
+    let closed = finish(shutdown(probe(o, t)));
+    let before = stamp(first, 0);
+    if before == 1 && Report_status(closed) == "closed"
+        && Report_held(closed) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
