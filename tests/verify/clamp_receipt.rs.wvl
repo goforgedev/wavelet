@@ -1,0 +1,154 @@
+module ClampReceipt
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two,
+    four,
+    same,
+    ap
+)
+import Kernel (
+    Answer,
+    infer,
+    normalize
+)
+
+export
+    main
+
+fn answer(a: Answer, want: Term) -> Bool needs { State }
+{
+    Answer_error(a) == ""
+        && same(Answer_value(a), want, stack_push(stack_new(), 500000))
+}
+
+// Instantiate both projected proofs on a split of [true,false,true]
+// after its second item. Input pieces are in processing order. An
+// accumulator is newest first, including the returned vector.
+fn observed(proof: Term, kind: Text, take: Bool) -> Bool needs { State }
+{
+    let a = atom("Bool");
+    let zero = atom("zero");
+    let n = one("succ", zero);
+    let p = one("succ", n);
+    let empty = one("nil", a);
+    let x = atom("true");
+    let y = atom("false");
+    let oneBit = four("cons", a, zero, x, empty);
+    let left = four("cons", a, n, x, four("cons", a, zero, y, empty));
+    let leftRev = four("cons", a, n, y, oneBit);
+    let f = if kind == "List_Bool"
+    {
+        proof
+    }
+    else
+    {
+        ap(proof, a)
+    };
+    let application = ap(ap(ap(ap(f, p), left), n), oneBit);
+    let shape = two(
+        "Vec",
+        a,
+        if take
+        {
+            p
+        }
+        else
+        {
+            n
+        }
+    );
+    let want = if take
+    {
+        leftRev
+    }
+    else
+    {
+        oneBit
+    };
+    answer(infer(application, 500000), shape)
+        && answer(normalize(application, 500000), want)
+}
+
+fn score(src: Bytes, kind: Text, take: Bool) -> Int needs { State }
+{
+    let name = text_concat(
+        if take
+        {
+            "lawSlice_take"
+        }
+        else
+        {
+            "lawSlice_drop"
+        },
+        kind
+    );
+    let r = certify(src, "LawModel", name, kind);
+    let ok = recheck(r, src, "LawModel", name, kind, 500000);
+    if Receipt_trust(r) == "rejected" && !ok
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && ok
+            && !recheck(r, src, "LawModel", name, kind, 1)
+            && !recheck(
+            with_Receipt_proof(r, atom("true")),
+            src,
+            "LawModel",
+            name,
+            kind,
+            500000
+        ) && observed(Receipt_proof(r), kind, take)
+        {
+            2
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn main() -> Int needs { State, Input }
+{
+    let b = read_source(buffer_new());
+    let tag = byte_at(b, 0);
+    let alias = if tag == 66
+    {
+        "List_Bool"
+    }
+    else
+    {
+        if tag == 84
+        {
+            "List_Text"
+        }
+        else
+        {
+            if tag == 85
+            {
+                "List_UInt32"
+            }
+            else
+            {
+                "List_Int32"
+            }
+        }
+    };
+    let src = byte_slice(b, 1, byte_len(b));
+    score(src, alias, true) * 10 + score(src, alias, false)
+}

@@ -47,6 +47,7 @@ export
     appendName,
     appendSupport,
     sliceResult,
+    clampedResult,
     concatSupport,
     joinSupport,
     atSupport,
@@ -693,12 +694,47 @@ fn appendName(list: Text) -> Text
 
 // Match the generated vector's actual Wavelet element type. Exact
 // numeric wrappers and compound payloads cannot use this proof rule.
-fn copyResult(list: Text, bound: Text, sum: Text) -> Text
+fn provableList(list: Text) -> Bool
 {
     let element = native(entryType(list));
+    prefix(list, "List_")
+        && (
+        element == "Text" || element == "Bool" || element == "Char"
+            || element == "Int" || element == "UInt"
+    )
+}
+
+fn clampedResult(list: Text, take: Bool) -> Text
+{
+    let size = cat(list, "_len(xs)");
+    let test = join("(if count < 0 {0} else {if count > ", size, " {");
+    let position = join(test, size, "} else {count}})");
+    let length = if take
+    {
+        position
+    }
+    else
+    {
+        join(size, " - ", position)
+    };
+    if provableList(list)
+    {
+        join(
+            list,
+            join(" proves {", list, "_len(result) == "),
+            cat(length, "}")
+        )
+    }
+    else
+    {
+        list
+    }
+}
+
+fn copyResult(list: Text, bound: Text, sum: Text) -> Text
+{
     let size = join(" proves {", list, "_len(result) == ");
-    if element == "Text" || element == "Bool" || element == "Char"
-        || element == "Int" || element == "UInt"
+    if provableList(list)
     {
         join(list, bound, cat(size, sum))
     }

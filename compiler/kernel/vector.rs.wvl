@@ -2153,6 +2153,337 @@ fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
     )
 }
 
+// Derive more (succ n) k = succ (more n k) for every n by induction
+// on k. In the step use the hypothesis at the successor of n.
+fn moreSucc(k: Term) -> Term
+{
+    let nat = atom("Nat");
+    let n = variable(0);
+    let claim = three(
+        "Eq",
+        nat,
+        moreLength(successor(n), variable(1)),
+        successor(moreLength(n, variable(1)))
+    );
+    let motive = lam(nat, pi_ty(nat, claim));
+    let zero = lam(nat, two("refl", nat, successor(n)));
+    let step = lam(
+        nat,
+        lam(ap(motive, variable(0)), lam(nat, ap(variable(1), successor(n))))
+    );
+    four("natElim", motive, zero, step, k)
+}
+
+// A freshly allocated destination has length zero. Since more
+// eliminates k, more 0 k and k do not reduce to the same neutral
+// term. Derive their equality and transport the result vector.
+fn freshLength(k: Term) -> Term
+{
+    let nat = atom("Nat");
+    let zero = atom("zero");
+    let motive = lam(
+        nat,
+        three("Eq", nat, moreLength(zero, variable(0)), variable(0))
+    );
+    let familyAt = lam(
+        nat,
+        three(
+            "Eq",
+            nat,
+            moreLength(successor(zero), variable(2)),
+            successor(variable(0))
+        )
+    );
+    let evidence = three(
+        "transport",
+        familyAt,
+        variable(0),
+        ap(moreSucc(variable(1)), zero)
+    );
+    let step = lam(nat, lam(ap(motive, variable(0)), evidence));
+    four("natElim", motive, two("refl", nat, zero), step, k)
+}
+
+// Let p be the clamped count and q the remaining length. The caller
+// has no other use of the signed count. Both pieces are arbitrary,
+// including p=0 and q=0. Apply the callee's checked term to the
+// selected piece and an empty destination.
+fn taking(a: Term, f: Term, prefix: Bool) -> Derivation
+{
+    let zero = atom("zero");
+    let empty = one("nil", a);
+    let k = if prefix
+    {
+        variable(3)
+    }
+    else
+    {
+        variable(1)
+    };
+    let chosen = if prefix
+    {
+        variable(2)
+    }
+    else
+    {
+        variable(0)
+    };
+    let before = if prefix
+    {
+        zero
+    }
+    else
+    {
+        variable(3)
+    };
+    let after = if prefix
+    {
+        variable(1)
+    }
+    else
+    {
+        zero
+    };
+    let inputSlice = ap(ap(ap(ap(f, k), chosen), before), after);
+    let run = ap(ap(inputSlice, zero), empty);
+    let value = ap(
+        ap(
+            run,
+            if prefix
+            {
+                empty
+            }
+            else
+            {
+                variable(2)
+            }
+        ),
+        if prefix
+        {
+            variable(0)
+        }
+        else
+        {
+            empty
+        }
+    );
+    let familyAt = lam(atom("Nat"), family(raiseIndex(a, 1), variable(0)));
+    derived(three("transport", familyAt, freshLength(k), value), family(a, k))
+}
+
+fn clampWitness(kind: Text, proof: Term, prefix: Bool) -> Derivation
+{
+    let a = if kind == "Bool"
+    {
+        bit()
+    }
+    else
+    {
+        variable(0)
+    };
+    let nat = atom("Nat");
+    let f = if kind == "Bool"
+    {
+        proof
+    }
+    else
+    {
+        ap(proof, variable(4))
+    };
+    let goal = taking(raiseIndex(a, 4), f, prefix);
+    let tail = quantify(
+        nat,
+        quantify(family(raiseIndex(a, 3), variable(0)), goal)
+    );
+    let whole = quantify(
+        nat,
+        quantify(family(raiseIndex(a, 1), variable(0)), tail)
+    );
+    if kind == "Bool"
+    {
+        whole
+    }
+    else
+    {
+        quantify(universe(0), whole)
+    }
+}
+
+fn exactZero(n: Node) -> Bool
+{
+    Node_tag(n) == "literal" && Node_value(n) == "0"
+}
+
+fn boundSize(s: Scope, n: Node, size: Text) -> Bool
+{
+    if size == ""
+    {
+        lengthIs(s, n, Scope_last(s))
+    }
+    else
+    {
+        sameVar(n, size)
+    }
+}
+
+fn highLimit(s: Scope, n: Node, size: Text) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3 && Node_tag(arg(n, 0)) == ">"
+        && count(arg(n, 0)) == 2 && sameVar(arg(arg(n, 0), 0), Scope_point(s))
+        && boundSize(s, arg(arg(n, 0), 1), size)
+        && boundSize(s, arg(n, 1), size) && sameVar(arg(n, 2), Scope_point(s))
+}
+
+fn clip(s: Scope, n: Node, size: Text) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3 && Node_tag(arg(n, 0)) == "<"
+        && count(arg(n, 0)) == 2 && sameVar(arg(arg(n, 0), 0), Scope_point(s))
+        && exactZero(arg(arg(n, 0), 1)) && exactZero(arg(n, 1))
+        && highLimit(s, arg(n, 2), size)
+}
+
+fn clipMode(s: Scope, claim: Node, run: Node, size: Text, cut: Text) -> Bool
+{
+    if Node_tag(claim) == "-"
+    {
+        count(claim) == 2 && boundSize(s, arg(claim, 0), "")
+            && clip(s, arg(claim, 1), "") && sameVar(arg(run, 1), cut)
+            && sameVar(arg(run, 2), size)
+    }
+    else
+    {
+        clip(s, claim, "") && exactZero(arg(run, 1))
+            && sameVar(arg(run, 2), cut)
+    }
+}
+
+fn hasType(n: Node, t: Text) -> Bool
+{
+    Node_tag(n) == "field" && count(n) == 1 && Node_value(arg(n, 0)) == t
+}
+
+// Independent lookup requires the exact local callee. A second
+// definition or a same-name external cannot provide the evidence.
+fn sliceLocal(ns: Children, key: Text, i: Int, seen: Int) -> Int
+{
+    if i == Children_len(ns)
+    {
+        seen
+    }
+    else
+    {
+        if Node_tag(Children_get(ns, i)) == "fn"
+            && Node_value(Children_get(ns, i)) == key
+        {
+            if seen != 0
+            {
+                0
+            }
+            else
+            {
+                sliceLocal(ns, key, i + 1, i)
+            }
+        }
+        else
+        {
+            sliceLocal(ns, key, i + 1, seen)
+        }
+    }
+}
+
+fn checkedCopy(s: Scope, n: Node, prefix: Bool) -> Derivation
+{
+    let alias = Scope_alias(s);
+    let kind = Scope_payload(s);
+    if count(n) == 8 && hasType(arg(n, 0), alias) && hasType(arg(n, 1), "Int")
+        && hasType(arg(n, 2), "Int") && hasType(arg(n, 3), alias)
+        && Node_tag(arg(n, 5)) == "requires" && Node_tag(arg(n, 6)) == "proves"
+        && Node_tag(arg(n, 7)) == "body"
+    {
+        with_Derivation_payload(
+            clampWitness(
+                kind,
+                Derivation_proof(specialize(alias, kind, n)),
+                prefix
+            ),
+            text_concat(
+                kind,
+                if prefix
+                {
+                    "/take"
+                }
+                else
+                {
+                    "/drop"
+                }
+            )
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn clipBody(s: Scope, ns: Children, n: Node, claim: Node, run: Node) ->
+    Derivation
+{
+    let size = Node_value(arg(n, 4));
+    let cut = Node_value(arg(n, 5));
+    let own = Scope_point(s);
+    let src = Scope_last(s);
+    let key = Node_value(run);
+    let index = sliceLocal(ns, key, 1, 0);
+    if index > 0 && own != src && size != own && size != src && cut != size
+        && cut != src && cut != own && key != size && key != cut && key != own
+        && key != src && fresh(s, own) && fresh(s, src) && fresh(s, size)
+        && fresh(s, cut) && lengthIs(s, arg(arg(n, 4), 0), src)
+        && clip(s, arg(arg(n, 5), 0), size) && equals(claim)
+        && lengthIs(s, arg(claim, 0), "result") && Node_tag(run) == "call"
+        && count(run) == 4 && sameVar(arg(run, 0), src)
+        && call(s, arg(run, 3), "_empty", 0)
+        && clipMode(s, arg(claim, 1), run, size, cut)
+    {
+        checkedCopy(s, Children_get(ns, index), Node_tag(arg(claim, 1)) != "-")
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
+{
+    if count(n) == 7 && hasType(arg(n, 0), "Int") && hasType(arg(n, 1), alias)
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == alias
+        && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "let" && count(arg(n, 4)) == 1
+        && Node_tag(arg(n, 5)) == "let" && count(arg(n, 5)) == 1
+        && Node_tag(arg(n, 6)) == "body" && count(arg(n, 6)) == 1
+        && Node_tag(arg(arg(n, 6), 0)) == "call"
+        && count(arg(arg(n, 6), 0)) == 4
+    {
+        clipBody(
+            Scope(
+                alias,
+                Node_value(arg(n, 0)),
+                Node_value(arg(n, 1)),
+                kind,
+                Slots_empty(),
+                0
+            ),
+            ns,
+            n,
+            arg(arg(n, 3), 0),
+            arg(arg(n, 6), 0)
+        )
+    }
+    else
+    {
+        specialize(alias, kind, n)
+    }
+}
+
 fn seek(
     ns: Children,
     i: Int,
@@ -2166,7 +2497,7 @@ fn seek(
     {
         if found != "" && selected > 0
         {
-            specialize(alias, found, Children_get(ns, selected))
+            moduleProof(ns, alias, found, Children_get(ns, selected))
         }
         else
         {

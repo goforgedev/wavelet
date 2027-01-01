@@ -136,8 +136,8 @@ Both helpers remain private. Their callers and the public model exports
 keep their existing signatures. The generator builds from beta.12
 because the contracts are text until the generated module is compiled.
 Compile fresh generated sources with the rebuilt compiler. The contracts
-prove the helpers' lengths. List contents, equality and the choice of
-endpoints by callers remain separate executable laws.
+prove the helpers' lengths and the clamped endpoints for take and drop.
+List contents and equality remain separate executable laws.
 
 ### Copying a half-open range
 
@@ -170,8 +170,37 @@ length `p`, a copied slice of length `k` and a trailing part of length
 enters the copy induction, producing a result of length `more n k`.
 The kernel binds both ignored vectors at their respective lengths.
 This rule requires the displayed bounds, sum and direct loop shape.
-The public LawSpec operators still clamp requested counts before the
-copy. No new caller-side bound inference is assumed.
+### Clamping a signed count at the call site
+
+The generated implementations of `prelude.take` and `prelude.drop` accept
+arbitrary signed counts. Write `L` for the input length. The generated
+code computes `p` by choosing zero below zero, `L` above `L`, and the
+count otherwise. The two return lengths are `p` and `L - p`. Neither
+operator negates the signed minimum.
+
+The checker gets the module declarations from the driver. It checks
+the two local bindings, the signed comparisons, the postcondition, the
+exact range selected by the caller, and the empty destination. It looks
+up the actual callee in the same module and verifies its bounded copy
+again. A renamed, later declaration works. A missing helper, imported
+signature or unchecked replacement supplies no evidence.
+
+Independent replay also reads both declarations and reconstructs the
+callee witness. The source translation checks the three count regions
+and represents an input at the cut as a prefix of length `p` and a
+suffix of length `q`, both arbitrary. Choosing the prefix or suffix
+applies the actual copy term to that part and an empty destination.
+Its resulting length is `more 0 k`, where `k` is `p` or `q`. This length
+does not reduce to a variable `k` by conversion. Natural induction
+proves `more (succ n) k = succ (more n k)` for all `n`. A second induction
+derives `more 0 k = k`. Equality transport takes the result to `Vec A k`
+using the existing kernel rules.
+
+As with the guarded reads, the source translation of the comparisons
+and partition belongs to the trusted boundary. The kernel does not model
+signed machine integers. This composition rule covers the displayed copy
+and the two generated clamp patterns. General interprocedural inference,
+text slices and arbitrary unchecked callees remain outside its scope.
 
 ## A return length equal to a bounded argument
 
@@ -576,8 +605,8 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
-| Half-open slice | [Idris 2 Vect.take and drop][idslice], [Lean 4 Vector.extract][leanslice] | The checked recursive loop copies a bounded range onto any initial accumulator. Choosing the clamped endpoints is outside this proof. |
-| Bounded prefix | [Idris 2 Vect.take][idtake], [Lean 4 Vector.take][leantake] | The target length is an integer argument. Bounds are explicit. The recognized loop also supports a nonempty accumulator. Saturating out-of-range inputs remains open. |
+| Half-open slice | [Idris 2 Vect.take and drop][idslice], [Lean 4 Vector.extract][leanslice] | The checked recursive loop copies a bounded range onto any initial accumulator. Generated take and drop callers also prove their clamped lengths. |
+| Bounded prefix | [Idris 2 Vect.take][idtake], [Lean 4 Vector.take][leantake] | The target length is an integer argument. Bounds are explicit. The recognized loop also supports a nonempty accumulator. The separate LawSpec wrappers saturate signed counts. |
 | Append | [Idris 2 vector concatenation][idappend], [Lean 4 Vector.append][leanappend] | The checked cursor loop computes a sum of two variable lengths. The kernel checks a structural recurrence on the unread suffix. Arbitrary vector concatenation expressions remain open. |
 | Boolean-indexed return | [Idris 2 first-class types][idchoice], [Lean 4 Boolean recursor][leanchoice] | The witness uses a dependent Boolean motive and a vector family whose length can branch and nest. General computation over source types remains open. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
@@ -615,6 +644,7 @@ bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
 bash tests/verify/append.sh "$out/wvl"
+bash tests/verify/clamp.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -684,6 +714,13 @@ lengths 0 to 6, with empty, populated and aliased destinations.
 All three loop forms compile in seven views, each with a rejected
 mutation.
 Syntax coverage does not imply runtime vector support on every backend.
+
+The [clamp gate](../../tests/verify/clamp.sh) reads generated calls
+from the [signed-count laws](../../tests/verify/clamp.lawspec) and the
+projection fixture. It replays four payload types, normalizes concrete
+prefix and suffix results, and runs both functions at the signed limits
+and around every split of vectors with lengths 0 through 9. It rejects
+changed clamps, wrong calls and unverified or incorrect helper bodies.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,

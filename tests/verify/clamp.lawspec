@@ -1,0 +1,20 @@
+unit verify.clamp
+
+law "|Splitting a list at any signed count preserves all entries| is
+  definition:
+    for all (count of type Int32) (items of type List Text) =>
+      prelude.take count items ++ prelude.drop count items = items
+    end for all
+  end definition
+end law
+
+law "|Counts before and after the list select different endpoints| is
+  definition:
+    let values = ["east", "west"] in
+      prelude.take -1 values = [] and prelude.drop -1 values = values and
+        prelude.take 3 values = values and prelude.drop 3 values = []
+    end let
+  end definition
+end law
+
+end unit

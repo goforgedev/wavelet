@@ -2069,7 +2069,129 @@ fn loopProof(v: Vector, n: Node) -> Bool
     }
 }
 
-fn indexed(c: Context, n: Node, i: Int) -> Context
+// Take and drop may call a same-module bounded copy. Check that
+// exact declaration again, including its proof and all four fields.
+// A signature, external helper or matching name supplies no evidence.
+fn localSlice(v: Vector, ns: Children, name: Text, i: Int, seen: Bool) -> Bool
+{
+    if i == Children_len(ns)
+    {
+        seen
+    }
+    else
+    {
+        if Node_tag(Children_get(ns, i)) == "fn"
+            && Node_value(Children_get(ns, i)) == name
+        {
+            !seen && size(Children_get(ns, i)) == 8
+                && loopProof(v, Children_get(ns, i))
+                && localSlice(v, ns, name, i + 1, true)
+        }
+        else
+        {
+            localSlice(v, ns, name, i + 1, seen)
+        }
+    }
+}
+
+fn sizeTerm(v: Vector, n: Node, local: Text) -> Bool
+{
+    if local == ""
+    {
+        lengthOfName(v, n, Vector_origin(v))
+    }
+    else
+    {
+        variableIs(n, local)
+    }
+}
+
+fn upperChoice(v: Vector, n: Node, local: Text) -> Bool
+{
+    Node_tag(n) == "if" && size(n) == 3 && pairOp(operand(n, 0), ">")
+        && variableIs(operand(operand(n, 0), 0), Vector_point(v))
+        && sizeTerm(v, operand(operand(n, 0), 1), local)
+        && sizeTerm(v, operand(n, 1), local)
+        && variableIs(operand(n, 2), Vector_point(v))
+}
+
+fn clipped(v: Vector, n: Node, local: Text) -> Bool
+{
+    Node_tag(n) == "if" && size(n) == 3 && pairOp(operand(n, 0), "<")
+        && variableIs(operand(operand(n, 0), 0), Vector_point(v))
+        && constantIs(operand(operand(n, 0), 1), "0")
+        && constantIs(operand(n, 1), "0")
+        && upperChoice(v, operand(n, 2), local)
+}
+
+// The three regions count < 0, 0..size, count > size are exhaustive.
+// Clipping selects 0, count and size respectively. Every selected
+// endpoint lies within 0..size even for the signed extremes.
+fn splitMatches(v: Vector, claim: Node, call: Node, len: Text, pos: Text) ->
+    Bool
+{
+    if pairOp(claim, "-")
+    {
+        lengthOfName(v, operand(claim, 0), Vector_origin(v))
+            && clipped(v, operand(claim, 1), "")
+            && variableIs(operand(call, 1), pos)
+            && variableIs(operand(call, 2), len)
+    }
+    else
+    {
+        clipped(v, claim, "") && constantIs(operand(call, 1), "0")
+            && variableIs(operand(call, 2), pos)
+    }
+}
+
+fn clipCall(c: Context, v: Vector, n: Node, ns: Children) -> Bool
+{
+    let len = Node_value(operand(n, 4));
+    let pos = Node_value(operand(n, 5));
+    let claim = operand(operand(n, 3), 0);
+    let call = operand(operand(n, 6), 0);
+    let source = Vector_origin(v);
+    let requested = Vector_point(v);
+    len != pos && len != source && len != requested && pos != source
+        && pos != requested && source != requested && len != "result"
+        && pos != "result" && lengthOfName(v, operand(operand(n, 4), 0), source)
+        && clipped(v, operand(operand(n, 5), 0), len) && pairOp(claim, "==")
+        && lengthOfName(v, operand(claim, 0), "result")
+        && Node_tag(call) == "call" && size(call) == 4
+        && variableIs(operand(call, 0), source)
+        && generatedOp(v, operand(call, 3), "_empty", 0)
+        && splitMatches(v, operand(claim, 1), call, len, pos)
+        && !Globals_has(Context_locals(c), Node_value(call))
+        && localSlice(v, ns, Node_value(call), 0, false)
+}
+
+fn unaryClause(n: Node, k: Text) -> Bool
+{
+    Node_tag(n) == k && size(n) == 1
+}
+
+fn clampProof(c: Context, v: Vector, n: Node, ns: Children) -> Bool
+{
+    size(n) == 7 && appendField(operand(n, 0), "Int")
+        && appendField(operand(n, 1), Vector_name(v))
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == Vector_name(v)
+        && unaryClause(operand(n, 3), "proves")
+        && unaryClause(operand(n, 4), "let")
+        && unaryClause(operand(n, 5), "let")
+        && unaryClause(operand(n, 6), "body")
+        && clipCall(
+        c,
+        with_Vector_point(
+            with_Vector_origin(v, Node_value(operand(n, 1))),
+            Node_value(operand(n, 0))
+        ),
+        n,
+        ns
+    )
+}
+
+fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     let globals = World_globals(Context_world(c));
     let guard = Node_tag(operand(n, i - 1)) == "requires" && i >= 2;
@@ -2104,7 +2226,14 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     if Node_tag(previous) == "result" && i + 1 < size(n) && elementType(t)
         && !shadowed(c, k) && (!guard || Vector_point(v) != "")
     {
-        finish(c, operand(n, i), vectorParams(v, n, 0, header))
+        if !guard && clampProof(c, v, n, ns)
+        {
+            c
+        }
+        else
+        {
+            finish(c, operand(n, i), vectorParams(v, n, 0, header))
+        }
     }
     else
     {
@@ -2119,7 +2248,7 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     }
 }
 
-fn find(c: Context, n: Node, i: Int) -> Context
+fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     if i == size(n)
     {
@@ -2139,17 +2268,17 @@ fn find(c: Context, n: Node, i: Int) -> Context
             }
             else
             {
-                indexed(c, n, i)
+                indexed(c, n, i, ns)
             }
         }
         else
         {
-            find(c, n, i + 1)
+            find(c, n, i + 1, ns)
         }
     }
 }
 
-fn verify(c: Context, n: Node) -> Context
+fn verify(c: Context, n: Node, ns: Children) -> Context
 {
     if bad(c)
     {
@@ -2157,6 +2286,6 @@ fn verify(c: Context, n: Node) -> Context
     }
     else
     {
-        find(c, n, 0)
+        find(c, n, 0, ns)
     }
 }

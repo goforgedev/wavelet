@@ -210,7 +210,8 @@ fn lets(c: Context, n: Node, i: Int) -> Context
     }
 }
 
-fn check_function(world: World, n: Node, calls: Calls) -> Context
+fn check_function(world: World, n: Node, calls: Calls, declarations: Children)
+    -> Context
 {
     let ty = Globals_get(World_globals(world), Node_value(n));
     let t = result_type(ty);
@@ -232,7 +233,11 @@ fn check_function(world: World, n: Node, calls: Calls) -> Context
         }
         else
         {
-            verify(recordResult(clauses(after, n, t, "ensures", 0), root, t), n)
+            verify(
+                recordResult(clauses(after, n, t, "ensures", 0), root, t),
+                n,
+                declarations
+            )
         }
     }
 }
