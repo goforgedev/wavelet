@@ -1,0 +1,93 @@
+module Bindings
+
+import DurationText (
+    validExact,
+    parseExact,
+    durationText,
+    timeoutMs
+)
+
+export
+    bind_limits,
+    bind_roundTrip,
+    bind_small,
+    bind_micros,
+    bind_strictPrecision,
+    bind_checkedSum,
+    bind_timer,
+    bind_invalidTail
+
+fn refused(s: Text) -> Bool
+{
+    !validExact(s) && parseExact(s, 37) == 37
+}
+
+fn holds(n: Int) -> Bool
+{
+    let s = durationText(n);
+    validExact(s) && parseExact(s, 0) == n
+}
+
+fn bind_limits() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -hi - 1;
+    durationText(hi) == "2562047h47m16.854775807s"
+        && durationText(lo) == "-2562047h47m16.854775808s" && holds(hi)
+        && holds(lo) && refused("2562047h47m16.854775808s")
+        && refused("-2562047h47m16.854775809s")
+}
+
+fn bind_roundTrip(hi: Int, lo: Int) -> Bool
+{
+    let low = if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    };
+    holds(hi * 4294967296 + low)
+}
+
+fn bind_small() -> Bool
+{
+    durationText(0) == "0s" && durationText(-9) == "-9ns"
+        && durationText(1010) == "1.01µs" && durationText(1234500) == "1.2345ms"
+        && durationText(3600000000000) == "1h0m0s"
+}
+
+fn bind_micros() -> Bool
+{
+    parseExact("1µs", -1) == 1000 && parseExact("1μs", -1) == 1000
+        && parseExact("1us", -1) == 1000 && parseExact("1µs2μs3us", -1) == 6000
+}
+
+fn bind_strictPrecision() -> Bool
+{
+    refused("1.9ns") && refused(".0019us") && refused(".0000000001s")
+        && refused(".000000000001h") && parseExact(".00000000001h", -1) == 36
+        && parseExact("-.0000000001m", 0) == -6
+}
+
+fn bind_checkedSum() -> Bool
+{
+    let hi = 9223372036854775807;
+    refused("9223372036854775807ns1ns") && refused("-9223372036854775808ns1ns")
+        && refused("-9223372036854775808ns9223372036854775808ns")
+        && refused("2562048h")
+        && parseExact("9223372036854775806ns1ns", 0) == hi
+}
+
+fn bind_timer() -> Bool
+{
+    timeoutMs(".5s") == 500 && timeoutMs("1s1ns") == -1 && timeoutMs("0") == -1
+        && timeoutMs("-1s") == -1 && timeoutMs("2147483648ms") == -1
+        && timeoutMs("garbage") == -1
+}
+
+fn bind_invalidTail(s: Text) -> Bool
+{
+    refused(text_concat("1s", text_concat(s, "?")))
+}

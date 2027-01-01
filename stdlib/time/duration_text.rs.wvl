@@ -1,0 +1,359 @@
+module DurationText
+
+import Strconv (
+    itoa,
+    atoi
+)
+import Duration (
+    workerTimeoutMs
+)
+
+export
+    durationText,
+    validExact,
+    parseExact,
+    timeoutMs
+
+fn minimum() -> Int
+{
+    -9223372036854775807 - 1
+}
+
+fn append(a: Text, b: Text, c: Text) -> Text
+{
+    text_concat(a, text_concat(b, c))
+}
+
+fn fractional(value: Int) -> Text
+{
+    let s = itoa(value);
+    if value % 10 == 0
+    {
+        fractional(value / 10)
+    }
+    else
+    {
+        text_concat(".", text_slice(s, 1, text_len(s)))
+    }
+}
+
+// Prefixing a sentinel 1 retains the leading zeros in the fractional
+// part. Divide out only trailing zeros. The unit is a power of ten.
+fn segment(x: Int, unit: Int, name: Text) -> Text
+{
+    let remainder = -(x % unit);
+    let fraction = if remainder == 0
+    {
+        ""
+    }
+    else
+    {
+        fractional(unit + remainder)
+    };
+    append(itoa(-(x / unit)), fraction, name)
+}
+
+fn longer(n: Int) -> Text
+{
+    let h = n / 3600000000000;
+    let m = n / 60000000000;
+    let hours = if h == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(itoa(-h), "h")
+    };
+    let minutes = if m == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(itoa(-(m % 60)), "m")
+    };
+    append(hours, minutes, segment(n % 60000000000, 1000000000, "s"))
+}
+
+fn shorter(n: Int) -> Text
+{
+    if n > -1000
+    {
+        segment(n, 1, "ns")
+    }
+    else
+    {
+        if n > -1000000
+        {
+            segment(n, 1000, "µs")
+        }
+        else
+        {
+            segment(n, 1000000, "ms")
+        }
+    }
+}
+
+fn durationText(ns: Int) -> Text
+{
+    let n = if ns > 0
+    {
+        -ns
+    }
+    else
+    {
+        ns
+    };
+    let sign = if ns < 0
+    {
+        "-"
+    }
+    else
+    {
+        ""
+    };
+    if n == 0
+    {
+        "0s"
+    }
+    else
+    {
+        if n > -1000000000
+        {
+            text_concat(sign, shorter(n))
+        }
+        else
+        {
+            text_concat(sign, longer(n))
+        }
+    }
+}
+
+fn smallUnit(tag: Text) -> Int
+{
+    if tag == "ns"
+    {
+        1
+    }
+    else
+    {
+        if tag == "us" || tag == "µs" || tag == "μs"
+        {
+            1000
+        }
+        else
+        {
+            if tag == "ms"
+            {
+                1000000
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+}
+
+fn unit(tag: Text) -> Int
+{
+    if tag == "s"
+    {
+        1000000000
+    }
+    else
+    {
+        if tag == "m"
+        {
+            60000000000
+        }
+        else
+        {
+            if tag == "h"
+            {
+                3600000000000
+            }
+            else
+            {
+                smallUnit(tag)
+            }
+        }
+    }
+}
+
+fn at(s: Text, i: Int) -> Int
+{
+    if i == text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(s, i))
+    }
+}
+
+fn digits(s: Text, i: Int) -> Int
+{
+    let code = at(s, i);
+    if code >= 48 && code <= 57
+    {
+        digits(s, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn label(s: Text, i: Int) -> Int
+{
+    let code = at(s, i);
+    if code < 0 || code == 46 || (code >= 48 && code <= 57)
+    {
+        i
+    }
+    else
+    {
+        label(s, i + 1)
+    }
+}
+
+// One positive sentinel denotes invalid input. Every valid magnitude is
+// nonpositive so MinInt and all intermediate sums are representable.
+fn add(total: Int, next: Int) -> Int
+{
+    if next > 0 || total < minimum() - next
+    {
+        1
+    }
+    else
+    {
+        total + next
+    }
+}
+
+// Reject fractions whose least significant place is below a nanosecond
+// or would require a fractional nanosecond. No floating-point rounding.
+fn factor(scale: Int, places: Int) -> Int
+{
+    if places == 0
+    {
+        scale
+    }
+    else
+    {
+        if scale % 10 != 0
+        {
+            0
+        }
+        else
+        {
+            factor(scale / 10, places - 1)
+        }
+    }
+}
+
+fn term(whole: Text, part: Text, scale: Int) -> Int
+{
+    let multiple = factor(scale, text_len(part));
+    let n = atoi(text_concat("-0", whole), 1);
+    let f = atoi(text_concat("-0", part), 1);
+    if (whole == "" && part == "") || multiple == 0 || n > 0 || f > 0
+        || n < minimum() / scale
+    {
+        1
+    }
+    else
+    {
+        add(n * scale, f * multiple)
+    }
+}
+
+fn pieces(s: Text, i: Int, total: Int) -> Int
+{
+    let point = digits(s, i);
+    let start = if at(s, point) == 46
+    {
+        point + 1
+    }
+    else
+    {
+        point
+    };
+    let mark = digits(s, start);
+    let end = label(s, mark);
+    let scale = unit(text_slice(s, mark, end));
+    let whole = text_slice(s, i, point);
+    let tail = text_slice(s, start, mark);
+    let sum = add(total, term(whole, tail, scale));
+    if sum > 0 || end == text_len(s)
+    {
+        sum
+    }
+    else
+    {
+        pieces(s, end, sum)
+    }
+}
+
+fn magnitude(s: Text) -> Int
+{
+    let first = at(s, 0);
+    let i = if first == 43 || first == 45
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    if text_len(s) > 128 || i == text_len(s)
+    {
+        1
+    }
+    else
+    {
+        if text_slice(s, i, text_len(s)) == "0"
+        {
+            0
+        }
+        else
+        {
+            pieces(s, i, 0)
+        }
+    }
+}
+
+fn validExact(s: Text) -> Bool
+{
+    let value = magnitude(s);
+    value <= 0 && (value != minimum() || at(s, 0) == 45)
+}
+
+fn parseExact(s: Text, fallback: Int) -> Int
+{
+    let value = magnitude(s);
+    let negative = at(s, 0) == 45;
+    if value > 0 || (value == minimum() && !negative)
+    {
+        fallback
+    }
+    else
+    {
+        if negative
+        {
+            value
+        }
+        else
+        {
+            -value
+        }
+    }
+}
+
+fn timeoutMs(s: Text) -> Int
+{
+    workerTimeoutMs(parseExact(s, -1))
+}

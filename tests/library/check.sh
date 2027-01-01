@@ -141,6 +141,12 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == DurationText ]]; then
+        local lost="$work/micro.rs.wvl"
+        sed 's/ || tag == "μs"//' "$src" >"$lost"
+        reject_mutation js 'Both micro signs and ASCII us express the same interval' \
+            "${law[@]}" --bindings "$lost"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == Duration ]]; then
         local partial="$work/ms.rs.wvl" indefinite="$work/zero.rs.wvl"
         sed 's/ns % 1000000 != 0/false/' "$src" >"$partial"
@@ -262,6 +268,9 @@ verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify time duration Duration 's/if near < far/if near <= far/' \
     'An exact tie moves away from zero'
+verify time duration_text DurationText 's/workerTimeoutMs(parseExact(s, -1))/0/' \
+    'Timer text cannot silently disable a worker deadline' \
+    stdlib/text/strconv.rs.wvl stdlib/time/duration.rs.wvl
 bash "$d/time/worker.sh" "$wvl"
 verify math range IntRange 's/i < count/i <= count/' \
     'The stop is exclusive in both directions'

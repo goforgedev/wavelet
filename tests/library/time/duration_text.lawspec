@@ -1,0 +1,64 @@
+unit library.duration_text
+
+limits of type () -> Bool
+roundTrip of type Int32 -> Int32 -> Bool
+small of type () -> Bool
+micros of type () -> Bool
+strictPrecision of type () -> Bool
+checkedSum of type () -> Bool
+timer of type () -> Bool
+invalidTail of type Text -> Bool
+
+law "|Each signed endpoint retains its final digit| is
+  definition:
+    limits ()
+  end definition
+end law
+
+law "|Every signed interval survives its canonical spelling| is
+  definition:
+    for all (hi of type Int32) (lo of type Int32) =>
+      roundTrip hi lo
+    end for all
+  end definition
+end law
+
+law "|Subsecond units omit trailing fractional zeros| is
+  definition:
+    small ()
+  end definition
+end law
+
+law "|Both micro signs and ASCII us express the same interval| is
+  definition:
+    micros ()
+  end definition
+end law
+
+law "|Excess decimal places are rejected| is
+  definition:
+    strictPrecision ()
+  end definition
+end law
+
+law "|No component can wrap the accumulated interval| is
+  definition:
+    checkedSum ()
+  end definition
+end law
+
+law "|Timer text cannot silently disable a worker deadline| is
+  definition:
+    timer ()
+  end definition
+end law
+
+law "|Unknown suffixes invalidate the whole interval| is
+  definition:
+    for all (s of type Text) =>
+      invalidTail s
+    end for all
+  end definition
+end law
+
+end unit

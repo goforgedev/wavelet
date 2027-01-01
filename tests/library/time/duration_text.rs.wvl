@@ -1,0 +1,30 @@
+module DurationTextChecks
+
+import DurationText (
+    validExact,
+    parseExact,
+    durationText,
+    timeoutMs
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let lo = -9223372036854775807 - 1;
+    if durationText(lo) == "-2562047h47m16.854775808s"
+        && parseExact(durationText(lo), 0) == lo
+        && parseExact("+1m.25s", -1) == 60250000000
+        && parseExact("1µs2μs3us", -1) == 6000 && validExact("0")
+        && parseExact("-.5s", 1) == -500000000 && !validExact("0.0000000001s")
+        && !validExact("00") && !validExact("1s1") && !validExact("1hgarbage")
+        && timeoutMs("1s1ns") == -1 && timeoutMs("1s500ms") == 1500
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

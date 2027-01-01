@@ -8,7 +8,8 @@ The [portable library checks](beta13/library.md) cover selected
 functions. Word operations, [varint octets](beta13/library.md#variable-length-integers)
 [integer ranges](beta13/library.md#integer-ranges)
 and [signed durations](beta13/library.md#signed-durations)
-run across the nine-target profile. The six text targets support signed and unsigned integer
+run across the nine-target profile. The six text targets support
+[duration text](beta13/library.md#duration-text), signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
 use the JS vector profile. The package inventory generator uses those

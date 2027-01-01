@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 24 public package paths to
-38 of the 40 in-memory modules exercised here. IntRange and RangeCursor track
+39 of the 41 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -148,6 +148,7 @@ in this suite only.
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
+| [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
@@ -1129,6 +1130,44 @@ accepts an ordinary timeout, rejects invalid timing options and reports
 expiry on a stalled operation. The deterministic pool test uses supplied
 ticks. The live worker check makes no assertion about scheduler latency.
 
+### Duration text
+
+Include Strconv and Duration with
+[DurationText](../../stdlib/time/duration_text.rs.wvl) on the six Text
+targets. `durationText(ns)` emits Go's canonical string for the entire
+signed range. The minimum spells `-2562047h47m16.854775808s`. Hours
+always retain minutes and seconds. Below one second, the unit changes
+among milliseconds, microseconds and nanoseconds.
+
+Use `validExact(text)` to check a spelling and `parseExact(text, fallback)`
+to obtain the signed nanoseconds. For a finite worker timer call
+`timeoutMs(text)`. For example, `"1m.5s"` yields 60,500 milliseconds.
+Negative, zero, oversized and inexact millisecond timers return −1.
+
+The parser accepts an optional leading sign and either a single zero
+or a sequence of decimal quantities with units. A quantity requires at
+least one digit in total, before or after the optional decimal point.
+It accepts up to 128 scalars. The [Go comparison](../../tests/library/oracle/duration_text.go)
+includes the longest accepted input and precision boundary for each
+unit. Both the micro sign and the Greek small letter mu are accepted.
+
+| Unit | Maximum fractional digits |
+| --- | ---: |
+| ns | 0 |
+| us, µs, μs | 3 |
+| ms | 6 |
+| s | 9 |
+| m | 10 |
+| h | 11 |
+
+Each accepted decimal place represents an integral number of nanoseconds.
+Extra digits fail even if zero. Go accepts more digits and uses floating
+point for the fractional conversion. For example, Go 1.26.5 reads
+`1.1ns` as one nanosecond. The [overflow law](../../tests/library/time/duration_text_bindings.rs.wvl)
+also checks `-9223372036854775808ns9223372036854775808ns`. On this Go
+version the unsigned sum wraps to zero. Wavelet rejects the overflowing
+sum, preserving the distinction between an invalid interval and zero.
+
 ### Integer ranges
 
 Use `rangeLength(8, 1, -3)` to get 3 and `rangeAt(8, 1, -3, 2)` to get 2.
@@ -1270,7 +1309,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 40 modules have 243 laws and 541,236 direct comparisons altogether.
+The 41 modules have 251 laws and 546,779 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1347,8 +1386,8 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 40 | 243 |
-| TS, Go, JVM, CLR and BEAM, each | 17 | 97 |
+| JS | 41 | 251 |
+| TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
 | Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
 Go differential comparisons exercise the web export of each module.
@@ -1391,6 +1430,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | FileGlob | [5 laws](../../tests/library/path/glob.lawspec) | Accept a parent directory in a relative pattern | [7,710](../../tests/library/oracle/glob.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
+| DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
