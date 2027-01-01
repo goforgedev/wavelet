@@ -1,0 +1,7 @@
+foreign Bindings "truth-tables/api.mjs"
+{
+    fn bind_f(Bool, Bool) -> Bool
+    fn bind_g(Bool, Bool) -> Bool
+    fn bind_h(Bool, Bool) -> Bool
+    fn bind_inv(Bool) -> Bool
+}
