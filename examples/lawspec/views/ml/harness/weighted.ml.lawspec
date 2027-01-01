@@ -1,0 +1,15 @@
+harness bridge.workload for bridge.capacity = begin
+    -- Three ordinary requests for every full window.
+    strategy usual :: (n :: Int32 where n >= 1 and n <= 2) = begin
+        any
+    end
+    strategy spike :: Int32 = begin
+        one of 8
+    end
+    strategy sizes :: Int32 = begin
+        frequency 3 usual, 1 spike
+    end
+    for_law "An empty bridge accepts its first call" = begin
+        use sizes for slots
+    end
+end

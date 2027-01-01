@@ -11,6 +11,9 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Erlang/OTP, BloodLang, Go, Go+/XGo, Unison | [Finite weighted inputs](../../examples/lawspec/views/py/harness/weighted.py.lawspec) preserve multiplicities. Seven Hegel projects reproduce a failure at 9. | Exact plans of up to 32 slots. |
+| Go, Erlang/OTP | [USTAR output](../../tests/library/oracle/tar_writer.go) preserves all four extracted LawSpec package payloads, modes and order. | Header padding can differ from npm. |
+| Lean 4, Idris 2, Rattle | [Split reconstruction](../../tests/verify/rejoin.sh) proves the length of take followed by drop and append. | 490 runtime examples separately test contents. |
 | BloodLang, Unison, Idris 2, Rattle | [Ability handlers](../../examples/lawspec/views/py/indicator.py.lawspec) run the same procedures with opposite wiring selected per law. | Closed, pure procedures over one ability. |
 | Lean 4, Idris 2, Rattle | [Provider proofs](../../tests/verify/imported/cli.sh) check the complete generated collections model and reject stale evidence on either side. | One provider and a checked structural fragment. |
 | Go, Erlang/OTP | [Gzip output](../../tests/library/oracle/gzip_writer.go) matches Go headers, payload and trailer for bounded inputs. | Single member with stored DEFLATE blocks. |

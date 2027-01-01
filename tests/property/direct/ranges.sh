@@ -13,13 +13,14 @@ unset WVL_LAW WVL_CASE WVL_REPLAY WVL_SEED WVL_COUNT
 source "$d/runner.sh"
 cd "$tmp"
 cp "$d/identity.lawspec" .
-for plan in limits range; do
+for plan in limits range weighted; do
     sed -e 's/for bridge.capacity/for native.identity/' \
         -e 's/An empty bridge accepts its first call/Native copy preserves its argument/' \
         -e 's/use sizes for slots/use sizes for x/' \
         -e 's/n >= 1 and n <= 8/n >= 8 and n <= 80/' \
         "$d/../../../examples/lawspec/views/canonical/harness/$plan.lawspec" > "$plan.lawspec"
 done
+sed 's/one of 8/one of 9/' weighted.lawspec > spike.lawspec
 cat > Adapter.java <<'JAVA'
 public class Adapter {
     public static long copy(long n) {return n==1 || n==2 || n==8 ? n : 0;}
@@ -76,7 +77,11 @@ verify() (
         grep -Fq '"strategy": "one:1:2:8"' laws.json
         expect 0 "$pass"
     else
-        grep -Fq '"strategy": "8:80"' laws.json
+        if [[ $domain == spike ]];then
+            grep -Fq '"strategy": "one:1:2:1:2:1:2:9:9"' laws.json
+        else
+            grep -Fq '"strategy": "8:80"' laws.json
+        fi
         if [[ $engine == go ]]; then marker='WVL_REPLAY=[9]'; fi
         expect 1 "$marker"
         case $engine in
@@ -87,11 +92,12 @@ verify() (
             go) WVL_REPLAY='[9]' expect 1 "$marker" ;;
             *) WVL_CASE=9 expect 1 "$marker" ;;
         esac
-        echo "$engine range shrank to 9 and replayed"
+        echo "$engine $domain found 9 and replayed"
     fi
 )
 for pair in "python py" "rust rs" "go go" "java java" "clr cs" "js js" "ts ts"; do
     read -r engine ext <<< "$pair"
     verify "$engine" "$ext" limits
     verify "$engine" "$ext" range
+    verify "$engine" "$ext" spike
 done

@@ -76,6 +76,19 @@ struct ListPlan
     plan: Text
 }
 
+// Resolve each prior strategy to a finite set of slots, including
+// repeated values. The first exact common denominator preserves both
+// the relative portion weights and the relative multiplicities inside
+// each portion. Never round a rare value down to zero.
+struct Weighted
+{
+    weight: Int,
+    size: Int,
+    slots: Text
+}
+
+type Branches = Vec<Weighted>
+
 fn blankHarness() -> Harness
 {
     Harness("", Strategies_empty(), Choices_empty(), "")
@@ -153,15 +166,251 @@ fn strategy(c: Cursor, h: Harness) -> Harness
             }
             else
             {
-                alternatives(
-                    want(want(want(want(body, "Int32"), "is"), "one"), "of"),
-                    h,
-                    id,
-                    "one",
-                    0
-                )
+                scalarStrategy(want(want(body, "Int32"), "is"), h, id)
             }
         }
+    }
+}
+
+fn scalarStrategy(c: Cursor, h: Harness, id: Text) -> Harness
+{
+    if next(c) == "frequency"
+    {
+        mixture(take(c, 1), h, id, Branches_empty(), 0)
+    }
+    else
+    {
+        alternatives(want(want(c, "one"), "of"), h, id, "one", 0)
+    }
+}
+
+fn mixture(c: Cursor, h: Harness, id: Text, xs: Branches, total: Int) -> Harness
+{
+    let w = bound(c);
+    let cursor = Bound_rest(w);
+    let plans = Harness_strategies(h);
+    if !ok(cursor) || Bound_value(w) <= 0 || Branches_len(xs) >= 16
+    {
+        bad(c, h, "expected 1 to 16 positive Int32 frequency weights")
+    }
+    else
+    {
+        if !Strategies_has(plans, next(cursor))
+        {
+            bad(cursor, h, "frequency requires an earlier named strategy")
+        }
+        else
+        {
+            addPortion(
+                cursor,
+                h,
+                id,
+                xs,
+                total,
+                finiteBranch(
+                    Strategies_get(plans, next(cursor)),
+                    Bound_value(w)
+                )
+            )
+        }
+    }
+}
+
+fn addPortion(
+    c: Cursor,
+    h: Harness,
+    id: Text,
+    xs: Branches,
+    total: Int,
+    x: Weighted
+) -> Harness
+{
+    let more = Branches_push(xs, x);
+    let sum = total + Weighted_weight(x);
+    let rest = take(c, 1);
+    if Weighted_size(x) <= 0 || Weighted_size(x) > 32
+    {
+        bad(c, h, "frequency needs a finite Int32 strategy of at most 32 slots")
+    }
+    else
+    {
+        if next(rest) == ","
+        {
+            mixture(take(rest, 1), h, id, more, sum)
+        }
+        else
+        {
+            finishWeight(rest, h, id, denominator(more, sum, 1))
+        }
+    }
+}
+
+fn finishWeight(c: Cursor, h: Harness, id: Text, value: Text) -> Harness
+{
+    if value == ""
+    {
+        bad(c, h, "frequency needs more than 32 exact slots")
+    }
+    else
+    {
+        store(want(want(c, "end"), "strategy"), h, id, value)
+    }
+}
+
+fn finiteBranch(plan: Text, weight: Int) -> Weighted
+{
+    if prefix(plan, "one:")
+    {
+        Weighted(
+            weight,
+            slotCount(plan, 3, 0),
+            text_slice(plan, 3, text_len(plan))
+        )
+    }
+    else
+    {
+        if prefix(plan, "seq~")
+        {
+            Weighted(weight, 0, "")
+        }
+        else
+        {
+            intervalBranch(plan, weight, boundary(plan, 0))
+        }
+    }
+}
+
+fn intervalBranch(plan: Text, weight: Int, end: Int) -> Weighted
+{
+    let low = signedSlot(text_slice(plan, 0, end));
+    let high = signedSlot(text_slice(plan, end + 1, text_len(plan)));
+    let count = high - low + 1;
+    Weighted(
+        weight,
+        count,
+        if count > 32
+        {
+            ""
+        }
+        else
+        {
+            expand(low, high, "")
+        }
+    )
+}
+
+fn signedSlot(s: Text) -> Int
+{
+    if prefix(s, "-")
+    {
+        -integer(s, 1, 0)
+    }
+    else
+    {
+        integer(s, 0, 0)
+    }
+}
+
+fn expand(lo: Int, hi: Int, out: Text) -> Text
+{
+    let value = if lo < 0
+    {
+        cat("-", decimal(-lo))
+    }
+    else
+    {
+        decimal(lo)
+    };
+    if lo > hi
+    {
+        out
+    }
+    else
+    {
+        expand(lo + 1, hi, join(out, ":", value))
+    }
+}
+
+fn boundary(s: Text, i: Int) -> Int
+{
+    if i >= text_len(s) || char_code(text_at(s, i)) == 58
+    {
+        i
+    }
+    else
+    {
+        boundary(s, i + 1)
+    }
+}
+
+fn slotCount(s: Text, i: Int, n: Int) -> Int
+{
+    let p = boundary(s, i);
+    if p == text_len(s)
+    {
+        n
+    }
+    else
+    {
+        slotCount(s, p + 1, n + 1)
+    }
+}
+
+fn denominator(xs: Branches, total: Int, n: Int) -> Text
+{
+    let plan = assemble(xs, total, n, 0, "one");
+    if plan == "" && n < 32
+    {
+        denominator(xs, total, n + 1)
+    }
+    else
+    {
+        plan
+    }
+}
+
+fn assemble(xs: Branches, total: Int, n: Int, i: Int, out: Text) -> Text
+{
+    if i == Branches_len(xs)
+    {
+        out
+    }
+    else
+    {
+        appendSlots(xs, total, n, i, out, Branches_get(xs, i))
+    }
+}
+
+fn appendSlots(xs: Branches, total: Int, n: Int, i: Int, out: Text, x: Weighted)
+    -> Text
+{
+    let count = Weighted_weight(x) * n;
+    let scale = total * Weighted_size(x);
+    if count % scale != 0
+    {
+        ""
+    }
+    else
+    {
+        assemble(
+            xs,
+            total,
+            n,
+            i + 1,
+            copies(out, Weighted_slots(x), count / scale)
+        )
+    }
+}
+
+fn copies(out: Text, slots: Text, n: Int) -> Text
+{
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        copies(cat(out, slots), slots, n - 1)
     }
 }
 

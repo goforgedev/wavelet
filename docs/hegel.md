@@ -122,8 +122,8 @@ Int64 leaf and 33 draws, and checks the metadata for 32.
 ### Named integer inputs
 
 For a single Int32 input and one binding, Java, C#, Go, Python, Rust,
-JavaScript and TypeScript projects accept a literal set or an inclusive
-range via `--harness PLAN.lawspec`. The law and its guard stay unchanged.
+JavaScript and TypeScript projects accept a literal set, an inclusive
+range or [finite weights](lawspec.md#exercise-an-uncommon-input) via `--harness PLAN.lawspec`. The law and its guard stay unchanged.
 The generated project keeps the strategy in `laws.json`.
 
 [Compare seven runners](../tests/property/direct/ranges.sh) using the
@@ -132,6 +132,9 @@ all other values. The first plan tests only those three numbers. The
 second draws from 8 through 80. All seven reduce the failure to 9
 and reproduce it. The JavaScript and TypeScript runners replay a Hegel
 blob. The others accept the exact input without Node present.
+The final plan substitutes a rare 9 into a weighted choice of ordinary
+and boundary values. The test checks all eight slots in each generated
+project, then requires the failing 9 and its replay.
 
 ### Named list inputs
 

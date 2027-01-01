@@ -1413,7 +1413,7 @@
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
-    "evidence": "Scalar and list strategies execute on JS and Chrome. The formatter and views retain wrapper, async and export declarations. Execution of those declarations, weighted strategies, model runs and ability handlers remains open.",
+    "evidence": "Finite weighted strategies and pure ability handlers execute. Stateful effects, asynchronous runners, exported wrappers, filtered strategies and model runs remain open.",
     "stage": 0
   },
   {
@@ -2338,7 +2338,7 @@
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
-    "evidence": "One or two distinct type parameters work over Int, Bool and Char, including inference. More parameters, type constraints, records, ownership parameters and type classes remain open."
+    "evidence": "One or two type parameters over Int, Bool and Char work across nine targets. Text instantiations work on six hosted targets. More parameters, records, ownership parameters and constraints remain open."
   },
   {
     "group": "Wavelet",
@@ -3001,5 +3001,39 @@
     "done": true,
     "note": "Keep immutable receipt projections attached to the right pool identity. Make withdrawal observable in a real caller.",
     "evidence": "tests/resources/portable/real-queue.sh requires 42 from the original queue, 0 after changing the withdrawal and 42 from two independent identities on nine targets. Linux x86-64 used emulation."
+  },
+  {
+    "group": "LawSpec",
+    "key": "weightedInput",
+    "title": "Preserve finite frequency weights across direct Hegel targets",
+    "needs": [
+      "harnessRanges",
+      "boundLists"
+    ],
+    "done": true,
+    "note": "Normalize positive weights over earlier named Int32 strategies with their exact relative multiplicities. Reject unrepresentable plans before output.",
+    "evidence": "tests/property/harness.sh checks the 32-slot boundary, nested plans, maximal weights, a negative interval and a rare failure in Chrome. tests/property/direct/ranges.sh checks the same weighted input fails and replays at 9 in seven target projects."
+  },
+  {
+    "group": "Wavelet",
+    "key": "tarWrite",
+    "title": "Reconstruct the contents of the LawSpec npm package",
+    "needs": [
+      "gzipWrite"
+    ],
+    "done": true,
+    "note": "Emit deterministic USTAR bytes with checked sizes and modes. Preserve the order of all four extracted payloads.",
+    "evidence": "tests/library/oracle/tar_writer.go and tests/library/encoding/gzip/package.rs.wvl exercise 253 writing cases, the real package and a malformed implementation. npm header padding can differ."
+  },
+  {
+    "group": "Wavelet",
+    "key": "splitLength",
+    "title": "Prove that a list split and append restores the length",
+    "needs": [
+      "importedProofCLI"
+    ],
+    "done": true,
+    "note": "Prove the composition for a shared signed cut and the same source using the actual generated helper declarations.",
+    "evidence": "tests/verify/rejoin.sh exercises seven views, imported pair records, 490 runtime splits and 13 altered programs. The proof establishes length. Element order is tested separately."
   }
 ]

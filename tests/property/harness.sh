@@ -30,8 +30,11 @@ for view in canonical py rs ml ex logo law lisp; do
     spec test "$view/capacity$suffix" --harness "$view/limits$suffix" \
         --engine standalone "${files[@]}" > result.log
     grep -Fq 'count=128 passed' result.log
+    spec test "$view/capacity$suffix" --harness "$view/weighted$suffix" \
+        --engine standalone "${files[@]}" > result.log
+    grep -Fq 'count=128 passed' result.log
     spec convert "$view" --to canonical -o "back-$view" > convert.log
-    for file in capacity limits range; do
+    for file in capacity limits range weighted; do
         cmp "back-$view/$file.lawspec" "sample/$file.lawspec"
     done
 done
@@ -42,19 +45,56 @@ echo 'Standalone harness inputs and canonical round trips passed in eight views'
 sed 's/slots <= 8/slots <= 12/' "$unit" > expanded.lawspec
 sed 's/n <= 8/n <= 12/' sample/range.lawspec > full.lawspec
 sed 's/1, 2, 8/1, 2, 9/' sample/limits.lawspec > edge.lawspec
+sed 's/one of 8/one of 9/' sample/weighted.lawspec > spike.lawspec
 for mode in hegel standalone; do
-    for plan in sample/limits.lawspec sample/range.lawspec; do
+    for plan in sample/limits.lawspec sample/range.lawspec sample/weighted.lawspec; do
         spec test expanded.lawspec --harness "$plan" --engine "$mode" \
             "${files[@]}" > result.log
         grep -q 'passed' result.log
     done
     reason='failed law An empty bridge'
     if [[ $mode == hegel ]];then reason='Hegel failed lawCase1 An empty bridge';fi
-    for plan in full.lawspec edge.lawspec; do
+    for plan in full.lawspec edge.lawspec spike.lawspec; do
         reject "$reason" spec test expanded.lawspec --harness "$plan" \
             --engine "$mode" "${files[@]}"
     done
 done
+reject 'Failed law An empty bridge' spec test expanded.lawspec \
+    --harness spike.lawspec --target browser "${files[@]}"
+# Inspect slots directly. Shrinkers and random seeds need not sample
+# each equally often. The declared ratios must survive normalization.
+sed -e 's/n >= 1 and n <= 2/n >= -2 and n <= 0/' \
+    -e 's/one of 8/one of 8, 8, 1/' \
+    -e 's/frequency 3 usual, 1 spike/frequency 2147483647 usual, 2147483647 spike/' \
+    sample/weighted.lawspec > reduced.lawspec
+spec hegel "$unit" --harness reduced.lawspec "${files[@]}" -o reduced
+grep -Fq '"Int32:one:-2:-1:0:8:8:1"' reduced/laws.json
+sed 's/strategy sizes/strategy previous/; /  for law/i\
+  strategy sizes :: Int32 is frequency 3 previous, 1 spike end strategy
+' sample/weighted.lawspec > nested.lawspec
+spec hegel "$unit" --harness nested.lawspec "${files[@]}" -o nested
+node - <<'JS'
+const assert = require('node:assert/strict');
+const slots = require('./nested/laws.json').laws[0].types[0].split(':');
+assert.deepEqual(slots.slice(0,2), ['Int32','one']);
+assert.equal(slots.length, 34);
+for (const [name,count] of [['1',9], ['2',9], ['8',14]])
+    assert.equal(slots.filter(value => value === name).length, count);
+JS
+weight_bad() {
+    sed "$1" sample/weighted.lawspec > bad-plan.lawspec
+    reject "$2" spec check "$unit" --harness bad-plan.lawspec
+    reject "$2" spec convert bad-plan.lawspec --to py -o bad-result
+    test ! -e bad-result
+}
+weight_bad 's/3 usual/0 usual/' 'positive Int32'
+weight_bad 's/3 usual/-1 usual/' 'positive Int32'
+weight_bad 's/3 usual/32 usual/' 'more than 32'
+weight_bad 's/3 usual/3 unknown/' 'earlier named'
+weight_bad 's/3 usual/3 sizes/' 'earlier named'
+weight_bad 's/n <= 2/n <= 2147483647/' 'finite Int32'
+weight_bad 's/1 spike/1/' 'earlier named'
+echo 'Weighted slots reached an outlier on both engines and in Chrome'
 spec test py/capacity.py.lawspec --harness py/limits.py.lawspec \
     "${files[@]}" > preferred.log
 grep -q 'Hegel passed lawCase1' preferred.log

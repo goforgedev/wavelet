@@ -160,8 +160,8 @@ lawspec hegel "$unit" --harness "$d/range.py.lawspec" -o campaign \
 ```
 
 The plan names the unit, law and quantified input. Check both files
-together. Each Int32 strategy draws from one inclusive literal interval or a
-list of 1 to 32 literal values. The standalone engine visits the list in
+together. An Int32 strategy can use an inclusive literal interval, a
+list of 1 to 32 literal values or a weighted combination. The standalone engine visits the list in
 order before sampling. Hegel uses its integer or sampled-value generator.
 The original guard still applies. With no explicit strategy, the standalone
 engine recognizes a whole guard of the form
@@ -177,6 +177,21 @@ or the standalone JS and browser runners. Direct native Hegel projects also acce
 [bound list strategies](hegel.md#named-list-inputs) for one comparison
 law. Imported unit trees and other strategies remain outside this
 interface.
+
+### Exercise an uncommon input
+
+The [weighted plan](../examples/lawspec/views/py/harness/weighted.py.lawspec)
+uses `frequency 3 usual, 1 spike`. The ordinary inputs are 1 and 2.
+A spike is 8. The smallest list that preserves both the 3:1 weights
+and the equal shares of 1 and 2 is `[1,2,1,2,1,2,8,8]`.
+
+Use one through 16 positive Int32 weights with earlier named Int32
+strategies. A prior weighted choice can be reused. Repeated literals
+keep their multiplicity. Each component and the final draw plan must
+fit 32 slots. The checker rejects a plan if the exact ratio cannot fit.
+Weights apply to the slots available to the generator. Hegel may explore
+and shrink them in a different order. A run has no promised sample
+histogram.
 
 ### Bind a draw once and use it twice
 
