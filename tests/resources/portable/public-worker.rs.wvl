@@ -1,0 +1,72 @@
+module PublicWorker
+
+import ResourcePool (
+    Owner,
+    Task,
+    Dispatch,
+    openQueue,
+    submit,
+    claimUntil,
+    completeAt,
+    finishQueue
+)
+
+export
+    main,
+    late,
+    refused
+
+fn seen(n: Int) -> Int needs { Console }
+{
+    let write = print(n);
+    n
+}
+
+fn accept(owner: Owner, task: Task) -> Int needs { State }
+{
+    let next = completeAt(owner, task, true, 40);
+    let d = finishQueue(next);
+    if Dispatch_status(d) == "returned" && Dispatch_held(d) == 0
+        && !Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        42 / Dispatch_held(d)
+    }
+}
+
+fn run(due: Int, job: Int) -> Int needs { State, Console }
+{
+    let marker = seen(7);
+    let task = marker;
+    let owner = openQueue(task, 1, 1);
+    let next = submit(owner, seen(job));
+    let d = claimUntil(next, seen(due), accept);
+    let reply = d;
+    let result1 = seen(reply);
+    if task == 7 && marker == task && reply == result1
+    {
+        d
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State, Console }
+{
+    run(41, 1)
+}
+
+fn late() -> Int needs { State, Console }
+{
+    run(40, 1)
+}
+
+fn refused() -> Int needs { State, Console }
+{
+    run(43, 0)
+}

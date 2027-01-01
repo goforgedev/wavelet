@@ -25,11 +25,16 @@ fn main() -> Int
 }
 WVL
 
+# The 20-slot case previously exhausted the frame with pure copies.
+# A 35-slot search still exceeds it after removing those copies.
+sed 's/modelQueue(1, 20, 1)/modelQueue(1, 35, 1)/' \
+    "$work/large.rs.wvl" > "$work/oversize.rs.wvl"
+
 admit_call() {
     local src="$base/admission.rs.wvl" api=$2
-    if [[ $api == large ]]; then
+    if [[ $api == large || $api == oversize ]]; then
         api=api
-        src="$work/large.rs.wvl"
+        src="$work/$2.rs.wvl"
     fi
     "$compiler" run --target "$target" --entry "Admission.$1" \
         "${dispatch_api[0]}" "$work/admit-$api.rs.wvl" "$src"
@@ -45,12 +50,13 @@ admit_probes() {
     test "$(admit_call main api)" = 42
     test "$(admit_call refused fault)" = 42
     admit_reject first fault 'requires|precondition|unreachable|Wavelet[ _]trap'
+    test "$(admit_call main large)" = 3
     if [[ $target == js ]]; then
         test "$(admit_call main duplicate)" = 0
-        test "$(admit_call main large)" = 3
+        test "$(admit_call main oversize)" = 3
     else
         admit_reject main duplicate 'submit: unsupported signature'
-        admit_reject main large 'transition planner exceeded.*frame budget'
+        admit_reject main oversize 'transition planner exceeded.*frame budget'
     fi
     echo "$target queue admission, search and continuation guards passed"
 }

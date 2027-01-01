@@ -502,8 +502,9 @@ crosses the portable boundary.
 unchanged queue functions through six paths, checking status, ID, held
 and waiting counts, ticket generation, slot and stopped state. A changed
 search origin makes the grant trap. The identical bad search stays
-inactive when busy, full, closed or invalid. The two-slot successful
-consumer used 2,289 native frame slots on Apple Silicon.
+inactive when busy, full, closed or invalid. A 20-slot scan that
+previously exhausted the frame now returns the correct ID. The
+35-slot scan still exceeds the limit.
 
 The compiler indexes an acyclic transition from a checked state or
 one-use receipt and selected scalar, lease or vector arguments to
@@ -517,8 +518,33 @@ must be distinct terminal stages of cost one. This rule rejects a
 duplicated continuation even on an inactive path. The backend keeps
 computed operations and preconditions inside the selected branches, then merges
 the resulting record fields. Each stage still requires local snapshots
-and a proven scan bound. A transition past 3,900 IR operations is refused.
-The native frame limit also applies to operations following a transition.
+and a proven scan bound. The scalar planner permits at most 3,900
+emitted operations. Native frame limits include the parameters as well.
+
+[Public worker](../../tests/resources/portable/public-worker.rs.wvl) runs
+the unmodified module with `openQueue`, `submit`, `claimUntil`,
+`completeAt` and `finishQueue`. The callback and caller deliberately
+reuse local names. The successful call prints 7, 1, 41, 42 and returns
+42. Expiration takes a division trap in the worker. A refused submission
+fails the claim precondition before entering that worker.
+
+A frame that would overflow can contain at most 3,900 additional
+candidate operations before compaction. At a checkpoint the planner
+counts whole scalar copy roots referencing earlier locals of exactly
+the same type. It retains every original root index until all collection
+versions have been resolved. Only after validating the full postorder
+partition can the compiler discard these copies and retarget reads.
+Parameters, duplicate local names, calls, conditions, contracts and
+compound expressions are ineligible. Retained expression trees move
+as a whole, preserving their short circuit and evaluation order.
+A nested selection among three scalar locals keeps the exact original
+selection without an extra enclosing dummy guard. A computation or
+a contract in either arm still needs the guard.
+
+The public worker trace fits in the original frame. A separate negative
+test with 3,902 operations consisting of constants, reads inside
+additions and the additions themselves still fails. The JS reference
+executes that program.
 
 [The vector filter](../../tests/resources/portable/filter.rs.wvl) runs
 the original mutually recursive `without` and `copyNext` in a standalone

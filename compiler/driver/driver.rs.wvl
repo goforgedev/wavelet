@@ -494,6 +494,7 @@ fn lowered(m: ModuleInput, n: Node, out: Output, block: Block) -> Output
     let iface = ModuleInput_symbols(m);
     let found = Output_found(out) || entry_ok(src, Output_entry(out), n);
     let failure = if Scans_len(Records_scans(Output_records(out))) > 0
+        || Transitions_len(Records_transitions(Output_records(out))) > 0
         || Filters_len(Records_filters(Output_records(out))) > 0
         || Transitions_len(Records_views(Output_records(out))) > 0
         || Workers_len(Records_workers(Output_records(out))) > 0

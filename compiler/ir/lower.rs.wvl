@@ -16,7 +16,11 @@ import TypeData (
     NameSet,
     contains,
     named,
+    equal,
     result_type
+)
+import IRValidate (
+    validate
 )
 import IRData (
     Regs,
@@ -164,6 +168,9 @@ struct FilterLoop
     start: Text,
     bound: Int
 }
+
+type CopyIndex = Map<Text,
+    Int>
 
 struct WorkerEntry
 {
@@ -5051,7 +5058,7 @@ fn runScan(
     flag: Text
 ) -> State
 {
-    if size(s) > 3900
+    if frameExceeded(s)
     {
         rejectScan(
             env,
@@ -6354,6 +6361,301 @@ fn transitionField(s: State, flag: Text, a: Int, b: Int, ty: Text) -> State
     stampNode(no, size(s), "if", "", ty)
 }
 
+// A producer may bind the same scalar column several times on its way
+// through checked frames. Only whole, already resolved variable trees
+// are free copies. A parameter or a repeated local spelling is never
+// a candidate on either side, even if the two types happen to match.
+fn copyParameters(ps: Names, i: Int, out: CopyIndex) -> CopyIndex
+{
+    if i == Names_len(ps)
+    {
+        out
+    }
+    else
+    {
+        copyParameters(ps, i + 1, CopyIndex_put(out, Names_get(ps, i), -1))
+    }
+}
+
+fn copyDefinitions(xs: Roots, i: Int, out: CopyIndex) -> CopyIndex
+{
+    if i == Roots_len(xs)
+    {
+        out
+    }
+    else
+    {
+        copyDefinitions(xs, i + 1, copyPosition(out, Roots_get(xs, i), i))
+    }
+}
+
+fn copyPosition(index: CopyIndex, r: Root, i: Int) -> CopyIndex
+{
+    let k = Root_name(r);
+    if Root_action(r) == "let" && k != ""
+    {
+        CopyIndex_put(
+            index,
+            k,
+            if CopyIndex_has(index, k)
+            {
+                -1
+            }
+            else
+            {
+                i
+            }
+        )
+    }
+    else
+    {
+        index
+    }
+}
+
+fn copyCandidate(s: State, i: Int, index: CopyIndex) -> Bool
+{
+    let root = Roots_get(State_roots(s), i);
+    let reg = Root_register(root);
+    let k = Root_name(root);
+    Root_action(root) == "let" && CopyIndex_has(index, k)
+        && CopyIndex_get(index, k) == i && reg >= 0 && reg < size(s)
+        && rootBoundary(State_roots(s), i) == reg
+        && Op_first(Ops_get(State_code(s), reg)) == reg
+        && copySource(s, i, index, Ops_get(State_code(s), reg))
+}
+
+fn copySource(s: State, i: Int, index: CopyIndex, op: Op) -> Bool
+{
+    let k = Op_value(op);
+    let t = Op_ty(op);
+    Op_code(op) == "var" && Regs_len(Op_inputs(op)) == 0
+        && Tests_len(Op_tests(op)) == 0
+        && (
+        scalarOutput(t) || Ty_name(t) == "ResourceId" || Ty_name(t) == "Char"
+            || Ty_name(t) == "Text"
+    ) && Ty_kind(t) == "name" && !Ty_once(t) && CopyIndex_has(index, k)
+        && CopyIndex_get(index, k) >= 0 && CopyIndex_get(index, k) < i
+        && copyType(
+        s,
+        t,
+        Root_register(Roots_get(State_roots(s), CopyIndex_get(index, k)))
+    )
+}
+
+fn copyType(s: State, t: Ty, reg: Int) -> Bool
+{
+    reg >= 0 && reg < size(s) && equal(t, Op_ty(Ops_get(State_code(s), reg)))
+}
+
+// Keep the unmodified lexical root ordinals for versioned collections.
+// At a partial frame checkpoint count only eligible resolved copies.
+// The final pass repeats this check with parameters, on validated IR.
+// A second 3900 ceiling limits temporary copies in the input planner.
+fn frameExceeded(s: State) -> Bool
+{
+    size(s) > 3900
+        && (
+        size(s) > 3900 + 3900
+            || !copyCredit(
+            s,
+            0,
+            size(s) - 3900,
+            copyDefinitions(State_roots(s), 0, CopyIndex_empty())
+        )
+    )
+}
+
+fn copyCredit(s: State, i: Int, left: Int, index: CopyIndex) -> Bool
+{
+    if left == 0
+    {
+        true
+    }
+    else
+    {
+        i < Roots_len(State_roots(s))
+            && copyCredit(
+            s,
+            i + 1,
+            if copyCandidate(s, i, index)
+            {
+                left - 1
+            }
+            else
+            {
+                left
+            },
+            index
+        )
+    }
+}
+
+fn compactFrame(s: State, ps: Names) -> State
+{
+    if size(s) <= 3900
+    {
+        s
+    }
+    else
+    {
+        if size(s) > 3900 + 3900
+        {
+            workerFailure(
+                s,
+                "planner exceeded the 3900-operation frame and copy budgets"
+            )
+        }
+        else
+        {
+            if validate(Block("", ps, State_code(s), State_roots(s)))
+            {
+                enforceFrame(
+                    foldCopies(
+                        s,
+                        0,
+                        copyDefinitions(
+                            State_roots(s),
+                            0,
+                            copyParameters(ps, 0, CopyIndex_empty())
+                        ),
+                        NamesByOp_empty(),
+                        State(Ops_empty(), State_cursor(s), Roots_empty())
+                    )
+                )
+            }
+            else
+            {
+                // Preserve the first malformed instruction for diagnostics.
+                s
+            }
+        }
+    }
+}
+
+fn enforceFrame(s: State) -> State
+{
+    if size(s) > 3900
+    {
+        workerFailure(
+            s,
+            "planner exceeded the 3900-operation emitted frame budget"
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
+fn foldCopies(
+    s: State,
+    i: Int,
+    index: CopyIndex,
+    aliases: NamesByOp,
+    out: State
+) -> State
+{
+    if i == Roots_len(State_roots(s))
+    {
+        out
+    }
+    else
+    {
+        if copyCandidate(s, i, index) && NamesByOp_len(aliases) < 3900
+        {
+            foldCopies(s, i + 1, index, recordCopy(s, i, aliases), out)
+        }
+        else
+        {
+            foldCopies(s, i + 1, index, aliases, keepTree(s, i, aliases, out))
+        }
+    }
+}
+
+fn recordCopy(s: State, i: Int, aliases: NamesByOp) -> NamesByOp
+{
+    let root = Roots_get(State_roots(s), i);
+    let source = Op_value(Ops_get(State_code(s), Root_register(root)));
+    let name = if NamesByOp_has(aliases, source)
+    {
+        NamesByOp_get(aliases, source)
+    }
+    else
+    {
+        source
+    };
+    NamesByOp_put(aliases, Root_name(root), name)
+}
+
+fn keepTree(s: State, i: Int, aliases: NamesByOp, out: State) -> State
+{
+    let r = Roots_get(State_roots(s), i);
+    let start = rootBoundary(State_roots(s), i);
+    let next = copyTree(
+        State_code(s),
+        aliases,
+        start,
+        Root_register(r) + 1,
+        size(out) - start,
+        State_code(out)
+    );
+    let root = with_Root_register(r, Ops_len(next) - 1);
+    State(next, State_cursor(out), Roots_push(State_roots(out), root))
+}
+
+// Validation proves each root is a disjoint postorder expression tree.
+// A uniform offset inside each retained tree preserves branch and call
+// order and cannot turn a conditional operation into an eager one.
+fn copyTree(
+    src: Ops,
+    aliases: NamesByOp,
+    i: Int,
+    end: Int,
+    offset: Int,
+    out: Ops
+) -> Ops
+{
+    if i == end
+    {
+        out
+    }
+    else
+    {
+        copyTree(
+            src,
+            aliases,
+            i + 1,
+            end,
+            offset,
+            Ops_push(out, aliasOp(Ops_get(src, i), aliases, offset))
+        )
+    }
+}
+
+fn aliasOp(op: Op, aliases: NamesByOp, offset: Int) -> Op
+{
+    let k = Op_value(op);
+    let name = if Op_code(op) == "var" && NamesByOp_has(aliases, k)
+    {
+        NamesByOp_get(aliases, k)
+    }
+    else
+    {
+        k
+    };
+    Op(
+        Op_code(op),
+        name,
+        relocate(Op_inputs(op), offset, 0, Regs_empty()),
+        Op_tests(op),
+        Op_ty(op),
+        Op_first(op) + offset,
+        Op_line(op),
+        Op_column(op)
+    )
+}
+
 // Source-inaccessible labels stay distinct during map history
 // reconstruction. Translate them only after all roots are complete.
 fn exportTransition(r: Records, s: State) -> State
@@ -6444,7 +6746,7 @@ fn exportRoot(r: Root) -> Root
 fn runTransition(env: Plan, item: Node, call: Node, s: State) -> State
 {
     let next = transitionCallSite(env, call, s, Node_value(item));
-    if size(next) > 3900
+    if frameExceeded(next)
     {
         // The call has already consumed its type trace. Keep its roots
         // available for diagnostics in the caller without advancing twice.
@@ -6788,7 +7090,7 @@ fn filterLoop(
     i: Int
 ) -> State
 {
-    if size(s) > 3900 || FilterLoop_bound(loop) > 64
+    if frameExceeded(s) || FilterLoop_bound(loop) > 64
     {
         rejectScan(
             env,
@@ -7393,8 +7695,12 @@ fn workerFrame(r: Records, w: WorkerEntry, sink: WorkerEntry, args: Step) ->
 {
     let base = Step_state(args);
     let raw = WorkerEntry_function(w);
-    let prefix = text_concat("flow:", text_concat(localNumber(size(base)),\
-| "_"));
+    // The sink's first transition can start at exactly this offset.
+    // Keep its formals distinct even when the worker chose the same names.
+    let prefix = text_concat(
+        "flow:worker",
+        text_concat(localNumber(size(base)), "_")
+    );
     let renamed = renameFlow(raw, raw, prefix);
     let role = WorkerEntry_role(w);
     let n = if role == "delegate"
@@ -7527,7 +7833,7 @@ fn workerStart(env: Plan, item: Node, x: Node, s: State, first: Node, cb: Node)
         State_cursor(value) + 2,
         Roots_set(xs, Roots_len(xs) - 1, last)
     );
-    if size(next) > 3900
+    if frameExceeded(next)
     {
         workerFailure(
             next,
@@ -9945,12 +10251,37 @@ fn inertColumn(k: Text) -> Bool
         || k == "const.Char"
 }
 
+// A nested lane merge chooses among three already-bound columns.
+// Keep that exact selection. A further enclosing guard cannot suppress
+// a trap or effect here. Contract roots always keep their guard.
+fn localSelection(code: Ops, i: Int) -> Bool
+{
+    let op = Ops_get(code, i);
+    let t = Op_ty(op);
+    let args = Op_inputs(op);
+    Op_code(op) == "if" && Regs_len(args) == 3 && i >= 3
+        && Op_first(op) == i - 3 && (scalarOutput(t) || equal(t, named("Text")))
+        && boundOperand(code, Regs_get(args, 0), i - 3, named("Bool"))
+        && boundOperand(code, Regs_get(args, 1), i - 2, t)
+        && boundOperand(code, Regs_get(args, 2), i - 1, t)
+}
+
+fn boundOperand(code: Ops, actual: Int, i: Int, t: Ty) -> Bool
+{
+    let op = Ops_get(code, i);
+    actual == i && Op_first(op) == i && Op_code(op) == "var"
+        && Regs_len(Op_inputs(op)) == 0 && equal(Op_ty(op), t)
+}
+
 fn guardedBinding(src: State, i: Int, left: Bool, s: State, flag: Text) -> State
 {
     let xs = State_roots(src);
     let r = Roots_get(xs, i);
     if Root_action(r) == "let"
-        && inertColumn(Op_code(Ops_get(State_code(src), Root_register(r))))
+        && (
+        inertColumn(Op_code(Ops_get(State_code(src), Root_register(r))))
+            || localSelection(State_code(src), Root_register(r))
+    )
     {
         stampRoot(moveTree(State_code(src), Root_register(r), s), Root_name(r))
     }
@@ -10325,11 +10656,19 @@ fn lowerRecords(
     let pre = phase(env, n, "requires", 0, initial);
     let assignments = phase(env, n, "let", 0, pre);
     let body = phase(env, n, "body", 0, assignments);
-    let post = exportTransition(records, phase(env, n, "ensures", 0, body));
-    Block(
-        Node_value(n),
-        params(env, n, 0, Names_empty()),
-        State_code(post),
-        State_roots(post)
-    )
+    let ps = params(env, n, 0, Names_empty());
+    let all = phase(env, n, "ensures", 0, body);
+    let short = if Workers_len(Records_workers(records)) > 0
+        || Transitions_len(Records_transitions(records)) > 0
+        || Filters_len(Records_filters(records)) > 0
+        || Scans_len(Records_scans(records)) > 0
+    {
+        compactFrame(all, ps)
+    }
+    else
+    {
+        all
+    };
+    let post = exportTransition(records, short);
+    Block(Node_value(n), ps, State_code(post), State_roots(post))
 }
