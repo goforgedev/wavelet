@@ -84,7 +84,14 @@ fn main() -> Int needs { Input, State }
                     }
                     else
                     {
-                        verdict(src, "Line", "apply")
+                        if tag == 84
+                        {
+                            verdict(src, "Bufio", "dropCR")
+                        }
+                        else
+                        {
+                            verdict(src, "Line", "apply")
+                        }
                     }
                 }
             }

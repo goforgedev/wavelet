@@ -86,6 +86,17 @@ fn prefixLast(data: Bytes, n: Int) -> Int
 }
 
 fn dropCR(data: Bytes) -> Bytes
+    proves
+    {
+        if byte_len(data) > 0 && byte_at(data, byte_len(data) - 1) == 13
+        {
+            byte_len(result) == byte_len(data) - 1
+        }
+        else
+        {
+            byte_len(result) == byte_len(data)
+        }
+    }
 {
     let n = byte_len(data);
     if n > 0 && prefixLast(data, n) == 13

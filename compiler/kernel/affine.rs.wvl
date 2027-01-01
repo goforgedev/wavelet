@@ -6,6 +6,7 @@ import Syntax (
 )
 import KernelTerm (
     Term,
+    get_arg,
     atom,
     bad,
     good,
@@ -69,6 +70,15 @@ struct Prefix
 {
     guard: Node,
     index: Node
+}
+
+struct TailPlan
+{
+    minimum: Int,
+    value: Int,
+    shorten: Int,
+    probe: Int,
+    callee: Text
 }
 
 fn part(n: Node, i: Int) -> Node
@@ -2009,6 +2019,326 @@ fn prefixDecl(n: Node, ns: Children, k: Int) -> Term
     }
 }
 
+// Compose a checked local prefix read with an immutable suffix trim.
+// Normalize the two length guards separately. The implementation
+// uses a let-bound length, the postcondition the primitive expression.
+fn byteLiteral(n: Node) -> Int
+{
+    let v = literal(n);
+    if Num_sign(v) == 1 && word(v) <= 255
+    {
+        word(v)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn lengthExpr(n: Node, key: Text, expanded: Bool) -> Bool
+{
+    if expanded
+    {
+        shape(n, "call", 1) && Node_value(n) == "byte_len"
+            && named(part(n, 0), key)
+    }
+    else
+    {
+        named(n, key)
+    }
+}
+
+fn required(n: Node, key: Text, expanded: Bool) -> Int
+{
+    if (shape(n, ">", 2) || shape(n, ">=", 2))
+        && lengthExpr(part(n, 0), key, expanded)
+    {
+        byteLiteral(part(n, 1)) + if Node_tag(n) == ">"
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn distance(n: Node, key: Text, expanded: Bool) -> Int
+{
+    if shape(n, "-", 2) && lengthExpr(part(n, 0), key, expanded)
+    {
+        byteLiteral(part(n, 1))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn resulting(n: Node) -> Bool
+{
+    shape(n, "==", 2) && lengthExpr(part(n, 0), "result", true)
+}
+
+fn noTrim() -> TailPlan
+{
+    TailPlan(-1, -1, -1, -1, "")
+}
+
+fn postPlan(src: Text, count: Int, test: Node, hit: Node, miss: Node) ->
+    TailPlan
+{
+    let probe = part(test, 0);
+    if atByte(probe) && named(part(probe, 0), src) && resulting(hit)
+        && resulting(miss) && lengthExpr(part(miss, 1), src, true)
+    {
+        TailPlan(
+            count,
+            byteLiteral(part(test, 1)),
+            distance(part(hit, 1), src, true),
+            distance(part(probe, 1), src, true),
+            ""
+        )
+    }
+    else
+    {
+        noTrim()
+    }
+}
+
+fn bodyPlan(src: Text, key: Text, count: Int, test: Node, hit: Node, miss: Node)
+    -> TailPlan
+{
+    let probe = part(test, 0);
+    let callee = Node_value(probe);
+    if shape(probe, "call", 2) && named(part(probe, 0), src)
+        && named(part(probe, 1), key) && callee != key && callee != src
+        && shape(hit, "call", 3) && Node_value(hit) == "byte_slice"
+        && named(part(hit, 0), src) && byteLiteral(part(hit, 1)) == 0
+        && named(miss, src)
+    {
+        TailPlan(
+            count,
+            byteLiteral(part(test, 1)),
+            distance(part(hit, 2), key, false),
+            0,
+            callee
+        )
+    }
+    else
+    {
+        noTrim()
+    }
+}
+
+fn tailPlan(src: Text, key: Text, n: Node, post: Bool) -> TailPlan
+{
+    let cond = part(n, 0);
+    let test = part(cond, 1);
+    let minimum = required(part(cond, 0), key, post);
+    if shape(test, "==", 2) && minimum > 0 && minimum <= 255
+    {
+        if post
+        {
+            postPlan(src, minimum, test, part(n, 1), part(n, 2))
+        }
+        else
+        {
+            bodyPlan(src, key, minimum, test, part(n, 1), part(n, 2))
+        }
+    }
+    else
+    {
+        noTrim()
+    }
+}
+
+// A local definition must be unique. No import, implicit accessor
+// or binding in the caller can supply the inspected call.
+fn separateFields(n: Node, callee: Text, i: Int) -> Bool
+{
+    if i == len(n)
+    {
+        true
+    }
+    else
+    {
+        separateField(
+            n,
+            callee,
+            i,
+            text_concat(text_concat(Node_value(n), "_"), Node_value(part(n, i)))
+        )
+    }
+}
+
+fn separateField(n: Node, callee: Text, i: Int, label: Text) -> Bool
+{
+    callee != label && callee != text_concat("with_", label)
+        && separateFields(n, callee, i + 1)
+}
+
+fn locateReader(ns: Children, callee: Text, i: Int, found: Int) -> Int
+{
+    if i == Children_len(ns)
+    {
+        found
+    }
+    else
+    {
+        scanReader(ns, callee, i, found, Children_get(ns, i))
+    }
+}
+
+fn scanReader(ns: Children, callee: Text, i: Int, found: Int, n: Node) -> Int
+{
+    if Node_tag(n) == "import" || Node_value(n) == "byte_slice"
+        || (Node_tag(n) == "struct" && !separateFields(n, callee, 0))
+    {
+        -1
+    }
+    else
+    {
+        if Node_value(n) == callee
+        {
+            if Node_tag(n) == "fn" && found < 0
+            {
+                locateReader(ns, callee, i + 1, i)
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            locateReader(ns, callee, i + 1, found)
+        }
+    }
+}
+
+// The call receives this same buffer and its complete length. Its
+// upper length premise is reflexive. Compare the lower thresholds,
+// link the byte position and literal, and prove the shortened length
+// at the two extrema of the successful branch.
+fn tailEvidence(
+    a: TailPlan,
+    b: TailPlan,
+    needed: Int,
+    offset: Int,
+    callee: Term
+) -> Term
+{
+    let k = TailPlan_minimum(a);
+    let d = TailPlan_shorten(a);
+    let hi = 9223372036854775807;
+    let bounds = conjunction(
+        orderBits(needed, k, false, false),
+        orderBits(d, k, false, false)
+    );
+    let steps = conjunction(
+        exactSum(k, d, true, k - d),
+        exactSum(hi, d, true, hi - d)
+    );
+    let premise = conjunction(
+        asciiBits(k, TailPlan_minimum(b), 8),
+        asciiBits(offset, TailPlan_probe(b), 8)
+    );
+    let arms = conjunction(
+        asciiBits(d, TailPlan_shorten(b), 8),
+        asciiBits(TailPlan_value(a), TailPlan_value(b), 8)
+    );
+    if needed > 0 && needed <= 255 && offset > 0 && Term_tag(callee) == "Eq"
+    {
+        three(
+            "Eq",
+            atom("Bool"),
+            conjunction(
+                get_arg(callee, 1),
+                conjunction(
+                    conjunction(premise, bounds),
+                    conjunction(steps, arms)
+                )
+            ),
+            bit(true)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn linked(a: TailPlan, b: TailPlan, f: Node, ns: Children) -> Term
+{
+    let key = Node_value(part(f, 1));
+    let gate = part(part(f, 3), 0);
+    let expr = part(part(f, 5), 0);
+    if shape(gate, "and", 2) && atByte(expr)
+    {
+        tailEvidence(
+            a,
+            b,
+            required(part(gate, 0), key, false),
+            distance(part(expr, 1), key, false),
+            prefixDecl(f, ns, 2)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn joinPlans(a: TailPlan, b: TailPlan, ns: Children) -> Term
+{
+    let i = locateReader(ns, TailPlan_callee(a), 1, -1);
+    if i > 0 && TailPlan_value(a) >= 0 && TailPlan_value(b) >= 0
+        && TailPlan_probe(b) > 0 && TailPlan_shorten(a) > 0
+        && TailPlan_shorten(b) > 0 && len(Children_get(ns, i)) == 6
+        && signature(Children_get(ns, i), 2)
+    {
+        linked(a, b, Children_get(ns, i), ns)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn choices(n: Node) -> Bool
+{
+    shape(n, "if", 3) && shape(part(n, 0), "and", 2)
+}
+
+fn tailSource(n: Node, ns: Children) -> Term
+{
+    let src = Node_value(part(n, 0));
+    let key = Node_value(part(n, 3));
+    let claim = part(part(n, 2), 0);
+    let body = part(part(n, 4), 0);
+    if src != key && key != "result" && key != "byte_slice"
+        && src != "byte_slice" && clearName(part(n, 0)) && clearName(part(n, 3))
+        && lengthExpr(part(part(n, 3), 0), src, true) && choices(body)
+        && choices(claim)
+    {
+        joinPlans(
+            tailPlan(src, key, body, false),
+            tailPlan(src, src, claim, true),
+            ns
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
 fn affineGoal(n: Node, ns: Children) -> Term
 {
     if (len(n) == 6 || len(n) == 7) && field(part(n, 0), "Bytes")
@@ -2017,6 +2347,17 @@ fn affineGoal(n: Node, ns: Children) -> Term
     }
     else
     {
-        signedGoal(n, ns)
+        if len(n) == 5 && field(part(n, 0), "Bytes")
+            && shape(part(n, 1), "result", 0)
+            && Node_value(part(n, 1)) == "Bytes"
+            && shape(part(n, 2), "proves", 1) && shape(part(n, 3), "let", 1)
+            && shape(part(n, 4), "body", 1) && Children_len(ns) > 0
+        {
+            tailSource(n, ns)
+        }
+        else
+        {
+            signedGoal(n, ns)
+        }
     }
 }

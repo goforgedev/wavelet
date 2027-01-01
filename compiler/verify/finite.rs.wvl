@@ -3124,6 +3124,185 @@ fn paddedProof(c: Context, n: Node, ns: Children) -> Bool
     )
 }
 
+// The actual argument is the receiver's length, so the upper
+// premise of a checked prefix read holds by reflexivity. Discharge
+// its lower premise only under the left operand of short-circuit and.
+fn octetLiteral(n: Node) -> Int
+{
+    let k = constant(n);
+    if k >= 0 && k <= 255 && constantIs(n, decimal(k))
+    {
+        k
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn minimumCount(n: Node) -> Int
+{
+    if pairOp(n, ">") && octetLiteral(operand(n, 1)) >= 0
+    {
+        octetLiteral(operand(n, 1)) + 1
+    }
+    else
+    {
+        if pairOp(n, ">=")
+        {
+            octetLiteral(operand(n, 1))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn trailing(n: Node, x: Text, expanded: Bool) -> Int
+{
+    if pairOp(n, "-")
+        && (
+        (expanded && windowLen(operand(n, 0), x))
+            || (!expanded && variableIs(operand(n, 0), x))
+    )
+    {
+        octetLiteral(operand(n, 1))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn prefixMatches(n: Node, ns: Children, needed: Int, distance: Int) -> Bool
+{
+    let id = Node_value(operand(n, 1));
+    let gate = operand(operand(n, 3), 0);
+    let body = operand(operand(n, 5), 0);
+    pairOp(gate, "and") && minimumCount(operand(gate, 0)) > 0
+        && minimumCount(operand(gate, 0)) <= needed
+        && variableIs(operand(operand(gate, 0), 0), id) && pairOp(body, "call")
+        && trailing(operand(body, 1), id, false) == distance
+        && checkAffine(n, ns, true, true) == "proved"
+}
+
+fn calledPrefix(ns: Children, pos: Int, needed: Int, distance: Int) -> Bool
+{
+    let n = Children_get(ns, pos);
+    pos > 0 && distance > 0 && size(n) == 6
+        && appendField(operand(n, 0), "Bytes")
+        && appendField(operand(n, 1), "Int")
+        && unaryClause(operand(n, 3), "requires")
+        && unaryClause(operand(n, 5), "body")
+        && prefixMatches(n, ns, needed, distance)
+}
+
+fn trimComparison(
+    ns: Children,
+    src: Text,
+    key: Text,
+    needed: Int,
+    call: Node,
+    probe: Node
+) -> Bool
+{
+    let id = Node_value(call);
+    key != id && src != id && pairOp(call, "call")
+        && variableIs(operand(call, 0), src)
+        && variableIs(operand(call, 1), key) && pairOp(probe, "call")
+        && Node_value(probe) == "byte_at" && variableIs(operand(probe, 0), src)
+        && calledPrefix(
+        ns,
+        byteLocal(ns, id, 1, 0),
+        needed,
+        trailing(operand(probe, 1), src, true)
+    )
+}
+
+fn trimWhen(ns: Children, src: Text, key: Text, count: Int, a: Node, b: Node) ->
+    Bool
+{
+    pairOp(a, "==") && pairOp(b, "==") && octetLiteral(operand(a, 1)) >= 0
+        && octetLiteral(operand(a, 1)) == octetLiteral(operand(b, 1))
+        && trimComparison(ns, src, key, count, operand(a, 0), operand(b, 0))
+}
+
+fn trimLength(n: Node, src: Text, key: Text, hit: Node, min: Int) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == "byte_slice" && size(n) == 3
+        && variableIs(operand(n, 0), src) && constantIs(operand(n, 1), "0")
+        && trailing(operand(n, 2), key, false) > 0
+        && trailing(operand(n, 2), key, false) <= min && pairOp(hit, "==")
+        && windowLen(operand(hit, 0), "result")
+        && trailing(operand(hit, 1), src, true) == trailing(
+        operand(n, 2),
+        key,
+        false
+    )
+}
+
+fn trimArms(ns: Children, src: Text, key: Text, expr: Node, claim: Node) -> Bool
+{
+    let a = operand(expr, 0);
+    let b = operand(claim, 0);
+    let miss = operand(claim, 2);
+    let count = minimumCount(operand(a, 0));
+    count > 0 && count <= 255 && count == minimumCount(operand(b, 0))
+        && variableIs(operand(operand(a, 0), 0), key)
+        && windowLen(operand(operand(b, 0), 0), src)
+        && variableIs(operand(expr, 2), src) && pairOp(miss, "==")
+        && windowLen(operand(miss, 0), "result")
+        && windowLen(operand(miss, 1), src)
+        && trimLength(operand(expr, 1), src, key, operand(claim, 1), count)
+        && trimWhen(ns, src, key, count, operand(a, 1), operand(b, 1))
+}
+
+fn trimName(s: Text) -> Bool
+{
+    s != "byte_at" && s != "byte_len" && s != "byte_slice" && s != "result"
+}
+
+fn trimPolicy(ns: Children, src: Text, key: Text, expr: Node, claim: Node) ->
+    Bool
+{
+    key != src && trimName(key) && trimName(src) && Node_tag(expr) == "if"
+        && size(expr) == 3 && Node_tag(claim) == "if" && size(claim) == 3
+        && pairOp(operand(expr, 0), "and") && pairOp(operand(claim, 0), "and")
+        && trimArms(ns, src, key, expr, claim)
+}
+
+fn trimScope(ns: Children, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (
+        Node_tag(Children_get(ns, i)) != "import"
+            && Node_value(Children_get(ns, i)) != "byte_slice"
+            && trimScope(ns, i + 1)
+    )
+}
+
+fn trimProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 5 && appendField(operand(n, 0), "Bytes")
+        && Node_tag(operand(n, 1)) == "result"
+        && Node_value(operand(n, 1)) == "Bytes"
+        && unaryClause(operand(n, 2), "proves")
+        && unaryClause(operand(n, 3), "let")
+        && unaryClause(operand(n, 4), "body") && Children_len(ns) > 0
+        && !Globals_has(Context_locals(c), "byte_at")
+        && !Globals_has(Context_locals(c), "byte_len")
+        && !Globals_has(Context_locals(c), "byte_slice") && trimScope(ns, 1)
+        && windowLen(operand(operand(n, 3), 0), Node_value(operand(n, 0)))
+        && trimPolicy(
+        ns,
+        Node_value(operand(n, 0)),
+        Node_value(operand(n, 3)),
+        operand(operand(n, 4), 0),
+        operand(operand(n, 2), 0)
+    )
+}
+
 fn byteProof(c: Context, n: Node, ns: Children) -> Bool
 {
     (size(n) == 5 || size(n) == 6 || size(n) == 7)
@@ -3371,7 +3550,7 @@ fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
             }
             else
             {
-                if byteProof(c, n, ns)
+                if byteProof(c, n, ns) || trimProof(c, n, ns)
                 {
                     c
                 }

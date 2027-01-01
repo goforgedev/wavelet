@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on shipped encoding and I/O functions
 
-Thirteen functions carry their contracts in the library itself.
+Fourteen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -720,6 +720,7 @@ The normal project builds check them before running the callers.
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
 | [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
 | [Bufio.prefixLast](../../stdlib/io/bufio.rs.wvl) | Read the final byte of a nonempty input prefix | Removing a carriage return before a line feed |
+| [Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) | The guarded prefix read is safe. Remove one byte on a trailing carriage return, otherwise preserve length | Final step of splitting lines |
 | [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
@@ -728,7 +729,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all thirteen proofs.
+compiler, but cannot itself check all fourteen proofs.
 The parser, number grammar and complete path policy remain outside
 these ten claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -1045,6 +1046,8 @@ wvl verify --entry Shapefile.order stdlib/encoding/shapefile.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
 wvl verify --entry BinaryHex.digit stdlib/encoding/binary_hex.rs.wvl
 wvl verify --entry Bufio.prefixLast stdlib/io/bufio.rs.wvl
+wvl verify --entry Bufio.dropCR stdlib/io/bufio.rs.wvl
+bash tests/verify/trim.sh wvl
 bash tests/verify/affine.sh wvl
 bash tests/verify/affine.sh wvl --oracle
 ```
@@ -1138,10 +1141,41 @@ The gate passes unequal buffers and an empty unused one, switches
 the length owner independently of the reads, changes the returned
 position, shadows the length primitive and introduces signed
 overflow before cancellation. Two functions selecting different
-parameters can each pass but cannot exchange receipts. The
-[Bufio law gate](../../tests/library/check.sh) still mutates the
-carriage return comparison. The call precondition remains checked
-at runtime. The rest of the scanner has separate tests.
+parameters can each pass but cannot exchange receipts.
+
+### Proving the caller's guard
+
+[Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) also carries a proof.
+Its postcondition refers directly to the last byte. The implementation
+calls the private reader only after a successful nonempty test. The
+compiler resolves that function locally, rechecks its prefix contract
+and requires the same buffer and its let-bound length as arguments.
+The upper length bound holds by equality. The left operand of
+short-circuit conjunction must imply the callee's lower bound. A
+stronger precondition can preserve the callee's own proof while
+invalidating its caller.
+
+The kernel elaborator reconstructs the callee's complete proposition.
+It links the two thresholds, the position inspected by the callee,
+the expected byte and the number of bytes removed. Both successful
+length extrema are checked for signed subtraction. The source
+translation uses the semantics of short-circuit evaluation, immutable
+byte reads and half-open slices. The conclusion concerns length.
+The actual returned bytes are exercised separately in the
+[trim gate](../../tests/verify/trim.sh), including a second function
+that inspects the penultimate byte. Both run on all 65,793 byte arrays
+of lengths zero through two.
+
+The supported caller has one Bytes argument, one local length, and
+a conditional whose successful branch takes a prefix. Its local
+reader uses a single Bytes input and a literal backward offset.
+Normalized positive thresholds and offsets fit in one byte.
+The rule excludes imports and arbitrary effects. The call
+precondition remains checked at runtime.
+The [Bufio law gate](../../tests/library/check.sh) changes the
+compared byte in both the implementation and its claim. This
+keeps the altered declaration internally consistent so that the
+independent carriage return law can catch the behavioral error.
 
 ### UTF-8 continuation payloads
 

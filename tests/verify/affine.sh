@@ -279,6 +279,7 @@ assert.throws(()=>scale(min/4n-1n),/requires failed/)
 JS
 )
 echo 'Signed affine bounds, five shipped functions, 40 refused declarations and stale replay passed'
+bash tests/verify/trim.sh "$wvl" "$tmp/replay.cjs"
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
 sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, exactSum, exactDouble, multiplySafe, fromWord/' \
