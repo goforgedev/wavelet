@@ -181,6 +181,7 @@ struct WorkerEntry
     function: Node,
     links: NamesByOp,
     role: Text,
+    depth: Int,
     bound: Regs
 }
 
@@ -236,7 +237,8 @@ struct Facts
     index: CopyIndex,
     roots: Roots,
     code: Ops,
-    origin: Int
+    origin: Int,
+    assume: Fact
 }
 
 struct Actuals
@@ -2235,7 +2237,73 @@ fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
     let prefix = text_concat("t", text_concat(localNumber(size(s)), "_"));
     let args = argLets(Block_params(b), inputs, prefix, 0, State_roots(s));
     let start = with_State_roots(advance(s, 1), args);
-    copyProducer(start, maker, prefix, k, readMarker(Block_roots(b), 0))
+    let at = readMarker(Block_roots(b), 0);
+    let result = copyProducer(start, maker, prefix, k, at);
+    let width = Maker_width(maker);
+    if size(s) > 512 && size(result) <= 7800 && at > width
+        && at + 1 == Roots_len(Block_roots(b))
+        && !markedRoots(Block_roots(b), 0) && validate(b)
+    {
+        producerCopies(
+            result,
+            Roots_len(args),
+            Roots_len(State_roots(result)) - width,
+            copyDefinitions(
+                State_roots(result),
+                Roots_len(State_roots(s)),
+                CopyIndex_empty()
+            ),
+            NamesByOp_empty(),
+            start
+        )
+    }
+    else
+    {
+        result
+    }
+}
+
+// Fold only after strict arguments have been evaluated. The index starts
+// at the producer's first formal, so a free or shadowed name cannot be
+// resolved through the caller. Retain the last result lanes, every check,
+// snapshot marker and operation that is not a typed immutable copy.
+fn producerCopies(
+    s: State,
+    i: Int,
+    end: Int,
+    index: CopyIndex,
+    aliases: NamesByOp,
+    out: State
+) -> State
+{
+    if i == Roots_len(State_roots(s))
+    {
+        out
+    }
+    else
+    {
+        if i < end && copyCandidate(s, i, index)
+            && plainBinding(Root_name(Roots_get(State_roots(s), i)))
+        {
+            producerCopies(s, i + 1, end, index, recordCopy(s, i, aliases), out)
+        }
+        else
+        {
+            producerCopies(
+                s,
+                i + 1,
+                end,
+                index,
+                aliases,
+                keepTree(s, i, aliases, out)
+            )
+        }
+    }
+}
+
+fn plainBinding(k: Text) -> Bool
+{
+    text_len(k) > 0 && text_slice(k, 0, 1) == "t"
 }
 
 // A checked projection ending in a scalar operation produces one
@@ -6314,7 +6382,25 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
     {
         operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()))
     };
-    transitionWith(env, x, s, label, args)
+    // Resolve actuals in the caller's declaration. The callee may
+    // reason about them before the enclosing transition is complete.
+    let end = Step_state(args);
+    let code = copyOps(
+        State_code(end),
+        Plan_links(env),
+        "",
+        0,
+        size(s),
+        size(end),
+        State_code(s)
+    );
+    transitionWith(
+        env,
+        x,
+        s,
+        label,
+        Step(with_State_code(end, code), Step_inputs(args), Step_tests(args))
+    )
 }
 
 fn transitionWith(env: Plan, x: Node, s: State, label: Text, args: Step) ->
@@ -6658,7 +6744,8 @@ fn decisionFact(env: Plan, s: State) -> Fact
         factIndex(State_roots(s)),
         State_roots(s),
         State_code(s),
-        Plan_origin(env)
+        Plan_origin(env),
+        unknown(0)
     );
     factAt(proof, size(s) - 1, Roots_len(State_roots(s)) - 1, 1024, 8)
 }
@@ -6880,7 +6967,32 @@ fn factBinding(f: Facts, i: Int, reg: Int, fuel: Int, depth: Int) -> Fact
     }
     else
     {
-        factAt(f, reg, i, fuel, depth)
+        if Ty_name(Op_ty(op)) == "Int" && Op_code(op) == "var"
+            && Op_first(op) == reg && rootBoundary(Facts_roots(f), i) == reg
+            && fuel > 0 && CopyIndex_len(Facts_index(f)) > 0
+            && !positionHas(Facts_index(f), Op_value(op))
+        {
+            lexicalInput(Facts_assume(f), i + 1, fuel - 1)
+        }
+        else
+        {
+            factAt(f, reg, i, fuel, depth)
+        }
+    }
+}
+
+// A whole immutable read of a scalar parameter is an opaque input.
+// Use the binding position, never the spelling or expression text.
+// The equality assumption lives in a single arm of a single proof.
+fn lexicalInput(a: Fact, id: Int, fuel: Int) -> Fact
+{
+    if Fact_kind(a) == "Input" && Fact_number(a) == id
+    {
+        singleton("Int", Fact_other(a), fuel)
+    }
+    else
+    {
+        singleton("Input", id, fuel)
     }
 }
 
@@ -6931,11 +7043,17 @@ fn factBranch(f: Facts, xs: Regs, prior: Int, c: Fact, depth: Int) -> Fact
     else
     {
         factArms(
-            f,
+            assumeEqual(f, c, "Different"),
             xs,
             prior,
             depth,
-            factAt(f, Regs_get(xs, 1), prior, Fact_fuel(c), depth)
+            factAt(
+                assumeEqual(f, c, "Equal"),
+                Regs_get(xs, 1),
+                prior,
+                Fact_fuel(c),
+                depth
+            )
         )
     }
 }
@@ -6944,6 +7062,18 @@ fn factArms(f: Facts, xs: Regs, prior: Int, depth: Int, a: Fact) -> Fact
 {
     let b = factAt(f, Regs_get(xs, 2), prior, Fact_fuel(a), depth);
     factChoice(a, b, Fact_fuel(b))
+}
+
+fn assumeEqual(f: Facts, c: Fact, kind: Text) -> Facts
+{
+    if Fact_kind(c) == kind
+    {
+        with_Facts_assume(f, Fact("Input", Fact_number(c), Fact_other(c), 0))
+    }
+    else
+    {
+        f
+    }
 }
 
 // Resolve an exact one-read helper by its checked formal. Skip
@@ -7150,7 +7280,8 @@ fn factBody(f: Facts, m: Maker, args: Values, fuel: Int, depth: Int) -> Fact
         CopyIndex_empty(),
         Roots_empty(),
         Block_code(b),
-        0
+        0,
+        unknown(0)
     );
     if Names_len(Block_params(b)) == Values_len(args)
     {
@@ -7196,14 +7327,35 @@ fn factChoice(a: Fact, b: Fact, fuel: Int) -> Fact
         }
         else
         {
-            unknown(fuel)
+            if includesChoice(a, b)
+            {
+                with_Fact_fuel(a, fuel)
+            }
+            else
+            {
+                if includesChoice(b, a)
+                {
+                    with_Fact_fuel(b, fuel)
+                }
+                else
+                {
+                    unknown(fuel)
+                }
+            }
         }
     }
 }
 
+fn includesChoice(a: Fact, b: Fact) -> Bool
+{
+    Fact_kind(a) == "Either" && Fact_kind(b) == "Int"
+        && (Fact_number(b) == Fact_number(a) || Fact_number(b) == Fact_other(a))
+}
+
 fn factUnary(tag: Text, x: Fact, fuel: Int) -> Fact
 {
-    if Fact_kind(x) == "Int" && (tag == "zero" || tag == "nonzero")
+    if integerChoices(x) && (tag == "zero" || tag == "nonzero")
+        && ((Fact_number(x) == 0) == (Fact_other(x) == 0))
     {
         boolFact((tag == "zero") == (Fact_number(x) == 0), fuel)
     }
@@ -7261,10 +7413,64 @@ fn factBool(x: Fact, n: Int) -> Bool
 // comparison. Never collapse them to a single integer.
 fn factPair(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
 {
+    if (tag == "==Int" || tag == "!=Int") && Fact_kind(x) == "Input"
+        && Fact_kind(y) == "Int"
+    {
+        inputTest(tag, x, y, fuel)
+    }
+    else
+    {
+        if (tag == "==Int" || tag == "!=Int") && Fact_kind(y) == "Input"
+            && Fact_kind(x) == "Int"
+        {
+            inputTest(tag, y, x, fuel)
+        }
+        else
+        {
+            if tag == "+" && Fact_kind(x) == "Either" && Fact_kind(y) == "Int"
+            {
+                factChoice(
+                    factInt("+", Fact_number(x), Fact_number(y), fuel),
+                    factInt("+", Fact_other(x), Fact_number(y), fuel),
+                    fuel
+                )
+            }
+            else
+            {
+                factValues(tag, x, y, fuel)
+            }
+        }
+    }
+}
+
+fn inputTest(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
+{
+    Fact(
+        if tag == "==Int"
+        {
+            "Equal"
+        }
+        else
+        {
+            "Different"
+        },
+        Fact_number(x),
+        Fact_number(y),
+        fuel
+    )
+}
+
+fn integerChoices(x: Fact) -> Bool
+{
+    Fact_kind(x) == "Int" || Fact_kind(x) == "Either"
+}
+
+fn factValues(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
+{
     if Fact_kind(x) == "Either" || Fact_kind(y) == "Either"
     {
-        if (tag == "==Int" || tag == "!=Int") && Fact_kind(x) != ""
-            && Fact_kind(y) != "" && Fact_number(x) != Fact_number(y)
+        if (tag == "==Int" || tag == "!=Int") && integerChoices(x)
+            && integerChoices(y) && Fact_number(x) != Fact_number(y)
             && Fact_number(x) != Fact_other(y)
             && Fact_other(x) != Fact_number(y) && Fact_other(x) != Fact_other(y)
         {
@@ -7945,7 +8151,8 @@ fn exportRoot(r: Root) -> Root
 fn runTransition(env: Plan, n: Node, item: Node, call: Node, s: State) -> State
 {
     let first = operand_at(call, 0);
-    let next = if Node_tag(first) == "call" && transitionTarget(env, first)
+    let next = if Node_tag(first) == "call"
+        && (transitionTarget(env, first) || freshOwner(env, first))
     {
         if directArmCall(n, call) && strictSteps(env, call, 8)
         {
@@ -8783,7 +8990,7 @@ fn workerInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let count = Args_len(args);
-    count >= 2 && count <= 5 && arity(n) >= count + 3
+    count >= 2 && count <= 6 && arity(n) >= count + 3
         && scalarOutput(result_type(sig)) && statefulWorker(sig)
         && Node_tag(operand_at(n, count)) == "result"
         && Node_tag(operand_at(n, count + 1)) == "effect"
@@ -8827,7 +9034,7 @@ fn workerSink(r: Records, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let k = Args_len(args) - 2;
-    statefulWorker(sig) && k >= 0 && k <= 3 && scalarOutput(result_type(sig))
+    statefulWorker(sig) && k >= 0 && k <= 4 && scalarOutput(result_type(sig))
         && receiptType(r, Args_get(args, k)) && Ty_once(Args_get(args, k))
         && receiptType(r, Args_get(args, k + 1))
         && Ty_once(Args_get(args, k + 1))
@@ -8894,14 +9101,15 @@ fn indexWorker(
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
     let role = workerRole(env, n, sig, body);
-    let indexed = if role != ""
+    let depth = handoffs(env, body, role);
+    let indexed = if role != "" && depth <= 4
     {
         with_Records_workers(
             r,
             Workers_put(
                 Records_workers(r),
                 path,
-                WorkerEntry(source, n, links, role, Regs_empty())
+                WorkerEntry(source, n, links, role, depth, Regs_empty())
             )
         )
     }
@@ -8978,17 +9186,45 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     }
 }
 
-// A forwarding worker can only deliver to an already registered
-// terminal listener. A chain can therefore contain one such relay.
+// Registration follows one already resolved destination. Each
+// forwarding worker and each listener claiming it add one edge.
+// Four such edges allow two transfers before the final listener.
+fn handoffs(env: Plan, x: Node, role: Text) -> Int
+{
+    if role == "forward" || role == "chain"
+    {
+        1 + WorkerEntry_depth(workerEntry(env, operand_at(x, arity(x) - 1)))
+    }
+    else
+    {
+        0
+    }
+}
+
+fn receiptBinding(env: Plan, n: Node, k: Int) -> Bool
+{
+    let item = operand_at(n, k + 2);
+    Node_tag(item) == "let" && fieldReceipt(env, operand_at(item, 0))
+        && directArmCall(n, operand_at(item, 0))
+        && sameLocal(operand_at(operand_at(item, 0), 0), operand_at(n, k - 1))
+}
+
 fn listenerRole(env: Plan, n: Node, x: Node, k: Int) -> Text
 {
     let direct = arity(n) == k + 3
         || (
-        arity(n) == k + 4 && Node_tag(operand_at(n, k + 2)) == "requires"
-            && flowBinding(env, n, operand_at(n, k + 2))
+        arity(n) == k + 4
+            && (
+            receiptBinding(env, n, k)
+                || (
+                Node_tag(operand_at(n, k + 2)) == "requires"
+                    && flowBinding(env, n, operand_at(n, k + 2))
+            )
+        )
     );
     if (direct && listenerBody(env, n, x, k, "sink"))
         || (arity(n) >= k + 4 && closingFlow(env, n))
+        || terminalListener(env, n, x, k)
     {
         "listener"
     }
@@ -9012,12 +9248,41 @@ fn listenerRole(env: Plan, n: Node, x: Node, k: Int) -> Text
     }
 }
 
+fn terminalListener(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    arity(n) == k + 4 && localBindings(n, k + 2)
+        && terminalReport(env, n, letExpr(n, k + 2), k) && directArmCall(n, x)
+        && flowLeaf(env, x)
+}
+
+fn terminalReport(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    registeredArm(env, n, x) && arity(x) == 1 && consumesOwner(env, x, false)
+        && sameLocal(operand_at(x, 0), operand_at(n, k - 2))
+}
+
 fn taskStage(env: Plan, n: Node, i: Int, prior: Int) -> Bool
 {
     let x = letExpr(n, i);
-    transitionTarget(env, x) && directArmCall(n, x) && strictSteps(env, x, 1)
+    directArmCall(n, x) && strictSteps(env, x, 2)
+        && (
+        taskUpdates(env, x, operand_at(n, prior), 2)
+            || (
+            arity(x) == 1 && registeredArm(env, n, x)
+                && consumesOwner(env, x, true)
+                && sameLocal(operand_at(x, 0), operand_at(n, prior))
+        )
+    )
+}
+
+fn taskUpdates(env: Plan, x: Node, owner: Node, left: Int) -> Bool
+{
+    left > 0 && transitionTarget(env, x) && arity(x) > 0
         && controlValues(env, x, 1)
-        && sameLocal(operand_at(x, 0), operand_at(n, prior))
+        && (
+        sameLocal(operand_at(x, 0), owner)
+            || taskUpdates(env, operand_at(x, 0), owner, left - 1)
+    )
 }
 
 fn taskTransfer(env: Plan, n: Node, x: Node, prior: Int, k: Int) -> Bool
@@ -9036,14 +9301,30 @@ fn terminalTransfer(env: Plan, n: Node, x: Node, k: Int) -> Bool
         && directArmCall(n, x) && flowLeaf(env, x)
 }
 
+// Each local before completing the task must advance the incoming
+// owner exactly once. A stage can itself contain two strict updates.
+fn taskPrefix(env: Plan, n: Node, k: Int, i: Int, prior: Int) -> Bool
+{
+    if i == arity(n) - 2
+    {
+        taskTransfer(env, n, letExpr(n, i), prior, k)
+    }
+    else
+    {
+        taskStage(env, n, i, prior) && taskPrefix(env, n, k, i + 1, i)
+    }
+}
+
 fn forwardWorker(env: Plan, n: Node, x: Node, k: Int) -> Bool
 {
-    arity(n) == k + 8 && localBindings(n, k + 4) && taskStage(env, n, k + 4, k)
-        && taskStage(env, n, k + 5, k + 4)
-        && taskTransfer(env, n, letExpr(n, k + 6), k + 5, k)
+    arity(n) >= k + 6 && arity(n) <= k + 11 && localBindings(n, k + 4)
+        && taskPrefix(env, n, k, k + 4, k)
         && workerBridge(env, n, arity(n) - 1, x)
-        && sameLocal(operand_at(x, 0), operand_at(n, k + 6))
-        && workerName(env, Node_value(operand_at(x, 1)), "listener")
+        && sameLocal(operand_at(x, 0), operand_at(n, arity(n) - 2))
+        && (
+        workerName(env, Node_value(operand_at(x, 1)), "listener")
+            || workerName(env, Node_value(operand_at(x, 1)), "chain")
+    )
 }
 
 fn letExpr(n: Node, i: Int) -> Node
@@ -9191,7 +9472,7 @@ fn workerReference(env: Plan, n: Node, i: Int, cb: Node, role: Text) -> Bool
         && (
         (Node_tag(cb) == "var" && arity(cb) == 0)
             || (
-            Node_tag(cb) == "call" && arity(cb) > 0 && arity(cb) <= 3
+            Node_tag(cb) == "call" && arity(cb) > 0 && arity(cb) <= 4
                 && workerLocals(env, n, i, cb, 0)
         )
     )
@@ -9271,7 +9552,7 @@ fn workerTicket(n: Node) -> Node
 }
 
 // A claim goes through a relay and delegate before the sink. The sink
-// may hand the new owner to one terminal listener. Registration checks
+// can hand back an owner within a checked chain. Registration checks
 // each edge, including the final receiver, before its template is used.
 fn workerFrame(r: Records, w: WorkerEntry, sink: WorkerEntry, args: Step) ->
     State
@@ -9346,7 +9627,7 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
             if role == "listener" || role == "observer" || role == "forward"
                 || role == "chain"
             {
-                workerResult(child, n, phase(child, n, "let", 0, s))
+                workerResult(child, n, workerLocalsAt(child, n, 0, s))
             }
             else
             {
@@ -9389,6 +9670,27 @@ fn workerBindings(env: Plan, n: Node, s: State) -> State
         State_code(s)
     );
     with_State_code(out, code)
+}
+
+// Preserve the first failed transition. An invalid owner must
+// never become the input to another stage or to the receiver.
+fn workerLocalsAt(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    if failedTransition(s) || i + 1 >= arity(n)
+    {
+        s
+    }
+    else
+    {
+        if Node_tag(operand_at(n, i)) == "let"
+        {
+            workerLocalsAt(env, n, i + 1, statement(env, n, i, s))
+        }
+        else
+        {
+            workerLocalsAt(env, n, i + 1, s)
+        }
+    }
 }
 
 fn workerResult(env: Plan, n: Node, s: State) -> State

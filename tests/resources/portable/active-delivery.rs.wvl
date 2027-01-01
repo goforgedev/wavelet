@@ -1,0 +1,36 @@
+module ActiveChecks
+
+import QueueDelivery (
+    exercise
+)
+
+export
+    main
+
+// The clock may not move backwards from the acknowledged sample (3),
+// and the deadline itself (7) counts as late.
+fn outcomes(withdraw: Int) -> Bool needs { State }
+{
+    exercise(withdraw, 2, true) == 42 && exercise(withdraw, 3, true) == 41
+        && exercise(withdraw, 6, true) == 41
+        && exercise(withdraw, 7, true) == 42
+        && exercise(withdraw, 8, true) == 42
+        && exercise(withdraw, 2, false) == 42
+        && exercise(withdraw, 3, false) == 42
+        && exercise(withdraw, 6, false) == 42
+        && exercise(withdraw, 7, false) == 42
+        && exercise(withdraw, 8, false) == 42
+}
+
+fn main() -> Int needs { State }
+{
+    if outcomes(2) && outcomes(3) && outcomes(1) && outcomes(4) && outcomes(0)
+        && outcomes(-1)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

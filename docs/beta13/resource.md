@@ -510,12 +510,12 @@ possible index, zero. The scalar backends preserve every search step,
 predicate, increment and final success requirement. Only after that
 last check can the result use zero. [Search controls](../../tests/resources/portable/scan.sh)
 include negative, overflowing and exhausted starts, larger capacities
-with nonzero answers and malformed range and progress checks. On Wasm
-the task program used 4,974 temporary and 1,074 emitted operations.
+with nonzero answers and malformed range and progress checks. Before the private-copy
+pass, the Wasm task test used 4,974 temporary and 1,074 emitted operations.
 It exceeded the existing temporary budget when either the singleton
 result or the helper links below were left unknown.
 
-A worker may forward the new owner to an already checked terminal
+A worker may forward the new owner to an already checked
 listener. Lookup defers unresolved receivers until the next declaration
 pass. A cycle cannot register. Delegation resolves its helper calls
 in the declaring module before a receiving worker reasons about the new
@@ -536,8 +536,8 @@ first real grant. Its worker returns 20101 and -20101. The unmodified
 six-function caller must also run on all nine targets. The three request
 paths give 22201, 20201 and 20211 before expiry and their negatives
 upon retirement. The first two paths withdraw one of the pending
-requests. The third leaves both waiting. In the measured Wasm plan,
-5,989 temporary operations compacted to 2,089 emitted operations.
+requests. The third leaves both waiting. Before the private-copy
+pass, 5,989 temporary Wasm operations compacted to 2,089.
 The same entry previously needed 7,730 and 3,830 respectively, close
 to the limits of 7,800 and 3,900.
 
@@ -661,7 +661,7 @@ calls alternate on-time, expired and on-time completions with different
 request IDs. A separate direct worker receives both an integer and a
 Boolean. A missing grant traps before delivery.
 
-The compiler permits up to three explicitly supplied immutable locals.
+A worker can receive up to four explicitly supplied immutable locals.
 Each must be a scalar Int or Bool, a supported plain product, or a
 reusable receipt without collection snapshots. An expression such as
 `now + 0` must first be assigned to a local on these scalar targets.
@@ -916,6 +916,57 @@ both calls. A failed second constructor traps before the final marker.
 "$out/wvl" run --target wasm --entry Incarnation.main \
     stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
     tests/resources/pool/incarnation.rs.wvl
+```
+
+## Two timed deliveries
+
+[QueueDelivery](../../tests/resources/pool/proof/delivery.rs.wvl) submits
+two pending requests while a worker holds the only slot. It retries an
+overflowed request, cancels by a runtime argument, tries an old receipt
+and transfers the slot to a second worker. A stale timer and settlement
+must leave the new generation intact. A stop refuses another submission.
+The final clean acknowledgement returns the slot only at times in
+the half-open interval from 3 to 7. An earlier clock sample, a missed
+deadline or a failed cleanup retires it.
+
+The scalar planner follows at most four previously resolved callback
+edges. An inspection can bind a receipt directly from its dispatch.
+The worker may retain one task across five local owner updates before
+its completion. A local can nest two direct transitions. The linear
+checker still checks the original function before this planning.
+
+The planner can distinguish an immutable parameter from a literal.
+It uses the exact earlier binding and reasons from equality only inside
+the matching branch. It can track two alternative small integer values
+and check whether both are nonzero. Removing one unknown request cannot
+remove both distinct pending IDs. Unknown calls and ambiguous aliases
+lose that evidence. Nested arguments resolve in the caller's module.
+All calls and preconditions still execute.
+
+A producer inside a large frame can discard its own private copies.
+The compiler checks the producer body separately and builds a local
+definition index beginning at the first already evaluated argument.
+A candidate has to be a unique whole read of an earlier immutable
+scalar of exactly the same type. Checked reads with deferred markers
+and snapshot writers bypass this pass. The compiler keeps the inputs,
+result columns, all computed operations and each precondition. The
+same 7,800 transient and 3,900 emitted limits apply. The delivery
+trace used 6,963 intermediate operations and emitted 3,063.
+
+[The caller](../../tests/resources/portable/active-delivery.rs.wvl)
+checks the final result of all 60 withdrawal, clock and cleanup cases
+from the [existing oracle](../../tests/resources/pool/proof/delivery.mjs).
+The JS harness also inspects the intermediate event sequence.
+[The controls](../../tests/resources/portable/real-delivery.sh) change
+the deadline to six, try another stage, and compare two independently
+selected inputs. Only the bounded scalar profiles reject the excess
+stage.
+
+```sh
+"$out/wvl" run --target wasm --entry ActiveChecks.main \
+    stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+    tests/resources/pool/proof/delivery.rs.wvl \
+    tests/resources/portable/active-delivery.rs.wvl
 ```
 
 ## Last usable generation
