@@ -108,6 +108,20 @@ for name in offset-false offset-empty; do
 done
 "$wvl" spec test window.lawspec --target browser --count 128
 replay offset-false lawCase1 '[81234n, 81238n, 81237n]'
+# List size is measured after drawing the list, including during shrinking.
+cp "$base/examples/lawspec/views/canonical/cuts.lawspec" .
+sed 's/prelude.at index items != Absent/index != 1/' cuts.lawspec >missing.lawspec
+"$wvl" spec hegel cuts.lawspec --count 128 -o cuts
+"$wvl" spec hegel missing.lawspec --count 128 -o missing
+node cuts/test.mjs
+"$wvl" spec test cuts.lawspec --target browser --count 128
+if "$wvl" spec test missing.lawspec --engine standalone --count 128 >log 2>&1
+then
+    exit 1
+fi
+grep -F 'failed law Every index' log
+replay missing lawCase2 '[[0n, 0n], 1n]'
+
 # Finite enum ordinals are constructed by the checked Wavelet model.
 # Only Brass makes the changed witness impossible. Require exact replay.
 cp "$base"/examples/lawspec/views/canonical/choice.lawspec .

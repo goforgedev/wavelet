@@ -1,0 +1,21 @@
+unit collection.cuts
+
+law "|Every split reassembles the input| is
+  definition:
+    for all (items :: List Int32) (cut :: Int32 where cut >= 0 and cut <=
+        prelude.length items) =>
+      prelude.take cut items ++ prelude.drop cut items = items
+    end for all
+  end definition
+end law
+
+law "|Every index in a nonempty list is present| is
+  definition:
+    for all (items :: List Int32) (index :: Int32 where index >= 0 and index <
+        prelude.length items) =>
+      prelude.at index items != Absent
+    end for all
+  end definition
+end law
+
+end unit

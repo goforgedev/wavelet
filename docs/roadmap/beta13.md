@@ -11,6 +11,9 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Idris 2, Lean 4, Rattle | [Split points and valid indices](../../examples/lawspec/views/py/cuts.py.lawspec) follow a list as it shrinks. Hegel replay reproduces the false law at <code>[[0,0],1]</code>. | JS model, standalone and browser. |
+| Lean 4, Idris 2 | [Predicate scans](../../tests/verify/predicate.sh) check the order and stopping point of generated any and all across 3,076 calls. | First-item implications and safe reads in the supported fragment. |
+| Go, Go+/XGo, Erlang/OTP | [Exact scalar records](../../tests/library/log/grant/check.go) extend the granted audit to the today and chapter routes. Both 23-response batches matched Go. | Optional fields need explicit rules. Nested schemas remain open. |
 | Go, Rattle, Lean 4, Unison | [Catalog and cart](../../tests/browser/checked/values.mjs) exchange typed vectors, sets and maps and preserve element identity through updates. | Opaque handles stay inside one linked artifact instance. |
 | Go, Go+/XGo, Erlang/OTP | [Typed problem replies](../../tests/library/oracle/problem_read.go) travel through the granted JSON reader and audit logger. Duplicate fields and decimal or exponent spellings for integer fields are rejected. | Shipped response shapes only. |
 | Idris 2, Lean 4, Rattle | [Page offsets](../../examples/lawspec/views/py/window.py.lawspec) draw a focus inside two previously drawn endpoints. A false claim replays at `[81234,81238,81237]`. | Whole two-sided Int32 intervals. |

@@ -53,6 +53,7 @@ def matrix(src):
         return base / (name + ext)
     call('check', unit('data'))
     call('test', unit('window'), '--count', '128', '--engine', 'standalone')
+    call('test', unit('cuts'), '--count', '128', '--engine', 'standalone')
     call('test', unit('indicator'), '--count', '64', '--engine', 'standalone')
     source = unit('indicator').read_text()
     assert 'using direct' in source

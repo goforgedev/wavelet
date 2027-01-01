@@ -473,8 +473,14 @@ fn dependentPlans() -> Text
     let s1 = text_concat(s0, "function endpoint(code, values, step) {\n");
     let s2 = text_concat(s1, "  const open = code.startsWith(\"!\");\n");
     let s3 = text_concat(s2, "  const word = open ? code.slice(1) : code;\n");
-    let s4 = text_concat(
+    let size = text_concat(
         s3,
+        "  if(word.startsWith(\"#\")){\n    const xs=values[Number(word.slice(1\
+|))];\n    if(!Array.isArray(xs))throw Error(\"invalid length reference\");\n  \
+|  return BigInt(xs.length)+(open?step:0n);\n  }\n"
+    );
+    let s4 = text_concat(
+        size,
         "  const n = word.startsWith(\"$\") ? values[Number(word.slice(1))] :\
 | BigInt(word);\n"
     );

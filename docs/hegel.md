@@ -201,6 +201,13 @@ nonzero exit. It cannot yield a passing test or a counterexample.
 These direct adapters still exclude opaque handles and arbitrary
 LawSpec functions.
 
+For [list cuts](../examples/lawspec/views/py/cuts.py.lawspec), the JS model
+draws the list first. It measures the current draw again during shrinking
+so the second value stays inside the interval. In `laws.json`, `#0` means
+the length of the first input and `!#0` marks a strict endpoint. Changing
+the second claim to `index != 1` shrinks to a list of two zeros and
+index one. The regression requires byte-identical replay of the draw.
+
 The [JS model regression](../tests/property/guards.sh) also selects
 dependent offsets above 81,000 without relying on chance. Both Hegel
 and standalone sampling previously exhausted this input. Changing the

@@ -3889,9 +3889,21 @@ fn pointCode(fs: Fields, token: Text, step: Text) -> Text
         }
         else
         {
-            token
+            if prefix(token, "#")
+            {
+                measureBound(Fields_get(fs, integer(token, 1, 0)))
+            }
+            else
+            {
+                token
+            }
         }
     }
+}
+
+fn measureBound(f: Field) -> Text
+{
+    call(cat(Field_ty(f), "_len"), local(Field_name(f)))
 }
 
 fn relativeDraw(fs: Fields, s: Text, index: Text, seed: Text) -> Text

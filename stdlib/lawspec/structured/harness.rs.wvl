@@ -694,23 +694,72 @@ fn guided(h: Harness, title: Text, c: Cursor) -> Harness
 // of a disjunction, or resolve a name beyond its lexical position.
 fn guideFrom(h: Harness, title: Text, c: Cursor, prior: Names) -> Harness
 {
-    if ok(c) && next(c) == "(" && name(at(c, 1)) && at(c, 2) == "::"
-        && at(c, 3) == "Int32" && !contains(prior, at(c, 1), 0)
+    let k = at(c, 1);
+    let list = cat("#", k);
+    if !ok(c) || next(c) != "(" || !name(k) || at(c, 2) != "::"
+        || contains(prior, k, 0) || contains(prior, list, 0)
     {
-        guideField(h, title, c, at(c, 1), prior)
+        h
     }
     else
     {
-        h
+        if at(c, 3) == "Int32"
+        {
+            guideField(h, title, c, k, prior)
+        }
+        else
+        {
+            if at(c, 3) == "List" && name(at(c, 4)) && at(c, 5) == ")"
+            {
+                guideFrom(h, title, take(c, 6), Names_push(prior, list))
+            }
+            else
+            {
+                h
+            }
+        }
     }
 }
 
 fn endpoint(c: Cursor, prior: Names, strict: Bool) -> Bound
 {
-    let index = slotOf(prior, next(c), 0);
+    let len = next(c) == "prelude" && at(c, 1) == "." && at(c, 2) == "length";
+    let name = if len
+    {
+        cat("#", at(c, 3))
+    }
+    else
+    {
+        next(c)
+    };
+    let index = slotOf(prior, name, 0);
     let x = if index < Names_len(prior)
     {
-        Bound(take(c, 1), 0, cat("$", decimal(index)))
+        Bound(
+            take(
+                c,
+                if len
+                {
+                    4
+                }
+                else
+                {
+                    1
+                }
+            ),
+            0,
+            cat(
+                if len
+                {
+                    "#"
+                }
+                else
+                {
+                    "$"
+                },
+                decimal(index)
+            )
+        )
     }
     else
     {
@@ -777,7 +826,7 @@ fn guideUpper(h: Harness, title: Text, k: Text, prior: Names, low: Bound) ->
 
 fn relative(s: Text) -> Bool
 {
-    prefix(s, "$") || prefix(s, "!")
+    prefix(s, "$") || prefix(s, "!") || prefix(s, "#")
 }
 
 fn guideInterval(

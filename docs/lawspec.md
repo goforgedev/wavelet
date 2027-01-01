@@ -178,6 +178,12 @@ suffix is discarded by the original guard. If no trial is eligible,
 the command fails. This is a sampling rule for a specific predicate
 shape. It does not establish a theorem about all inputs.
 
+The [split and lookup laws](../examples/lawspec/views/py/cuts.py.lawspec)
+use a list drawn earlier in the same quantifier. A cut may equal
+`prelude.length items`. An index must be strictly smaller. An empty list
+therefore admits a split at zero and no lookup. The original predicate
+runs after sampling, including on replay.
+
 A campaign only checks the selected inputs. Widen the law to 12 workers
 and the three original boundaries still pass. Widen the range too and
 Hegel shrinks to 9. The [test](../tests/property/harness.sh) replays that

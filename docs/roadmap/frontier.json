@@ -3189,5 +3189,39 @@
     "done": true,
     "note": "Check the shipped problem response shape, transport status and integer tokens. Reject both decimal and exponential forms for signed integer fields.",
     "evidence": "tests/library/oracle/problem_read.go compares 2107 cases. The grant fixture carried all 42 HTTP replies and checked 36 audit cases. More route schemas remain open."
+  },
+  {
+    "group": "LawSpec",
+    "key": "listExtent",
+    "title": "Generate cuts and valid indices from an earlier list",
+    "needs": [
+      "dependentDraw"
+    ],
+    "done": true,
+    "note": "Draw an Int32 in a two-sided interval bounded by the length of a previously drawn list. Re-evaluate the length during shrinking. Preserve the guard and reject empty strict intervals.",
+    "evidence": "tests/property/guards.sh executes the cut and lookup laws in Chrome and Hegel. The changed second law fails standalone and shrinks to [[0,0],1] in Hegel. Replay reproduces the same draw. Native list-dependent bounds remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "predicateReads",
+    "title": "Check first-item implications in generated predicate searches",
+    "needs": [
+      "listEquality",
+      "pairedReads"
+    ],
+    "done": true,
+    "note": "Check ordered reads in any and all over the generated collection model. Reject invalid start positions and changed declarations.",
+    "evidence": "tests/verify/predicate.sh covers seven views, 17 changed declarations and 3076 runtime calls. This does not prove arbitrary predicates."
+  },
+  {
+    "group": "Wavelet",
+    "key": "schemaRead",
+    "title": "Match scalar records on the granted HTTP reply path",
+    "needs": [
+      "problemRead"
+    ],
+    "done": true,
+    "note": "Require exact field sets and distinguish optional fields from wrong field types. Reject duplicate rules. Keep integer checks exact.",
+    "evidence": "tests/library/oracle/json_object.go and tests/library/log/grant/check.go compare against Go and audit two batches of 23 replies over loopback. Nested schemas remain open."
   }
 ]
