@@ -1,6 +1,7 @@
 module IRLower
 
 import Syntax (
+    Children,
     Node
 )
 import TypeData (
@@ -51,6 +52,9 @@ export
     registerReceipt,
     lexicalSeal,
     Lookups,
+    Flows,
+    flowShape,
+    indexFlow,
     indexLookup
 
 // Nominal scalar carriers and finite products. The JS path and stage
@@ -76,6 +80,18 @@ struct Lookup
 type Lookups = Map<Text,
     Lookup>
 
+// Store a checked receiver's original type trace. Inlining it at
+// its strict call site preserves the caller's map history.
+struct Flow
+{
+    function: Node,
+    trace: Args,
+    depth: Int
+}
+
+type Flows = Map<Text,
+    Flow>
+
 struct Records
 {
     carriers: NamesByOp,
@@ -87,7 +103,8 @@ struct Records
     maps: NamesByOp,
     seals: NameSet,
     lookups: Lookups,
-    bridges: FlagsByName
+    bridges: FlagsByName,
+    flows: Flows
 }
 
 struct ReadGuard
@@ -142,7 +159,8 @@ fn noRecords() -> Records
         NamesByOp_empty(),
         NameSet_empty(),
         Lookups_empty(),
-        FlagsByName_empty()
+        FlagsByName_empty(),
+        Flows_empty()
     )
 }
 
@@ -723,13 +741,25 @@ fn scalarLocal(env: Plan, k: Text) -> Text
 
 fn lane(k: Text, i: Int) -> Text
 {
+    if text_len(k) > 5 && text_slice(k, 0, 5) == "flow:"
+    {
+        text_concat("f_", ordinaryLane(text_slice(k, 5, text_len(k)), i))
+    }
+    else
+    {
+        ordinaryLane(k, i)
+    }
+}
+
+fn ordinaryLane(k: Text, i: Int) -> Text
+{
     if i == 0
     {
         text_concat("p_", k)
     }
     else
     {
-        text_concat("p", lane(k, i - 1))
+        text_concat("p", ordinaryLane(k, i - 1))
     }
 }
 
@@ -4316,8 +4346,13 @@ fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
     }
     else
     {
-        Node_tag(cb) == "var" && !shadowed(n, i, Node_value(cb))
-            && directObserver(env, Node_value(cb), false)
+        !shadowed(n, i, Node_value(cb))
+            && (
+            (
+                Node_tag(cb) == "var"
+                    && directObserver(env, Node_value(cb), false)
+            ) || localFlow(env, n, cb)
+        )
     }
 }
 
@@ -4333,6 +4368,256 @@ fn directObserver(env: Plan, k: Text, single: Bool) -> Bool
         (single && onceObserver(r, Globals_get(g, k)))
             || (!single && observerSignature(r, Globals_get(g, k)))
     )
+}
+
+// A callback may close over up to two explicitly supplied immutable
+// receipts. Reject ordinary functions, opaque values and snapshot
+// handles even when their lowered field widths happen to agree.
+fn flowShape(r: Records, args: Args) -> Bool
+{
+    let count = Args_len(args);
+    count >= 2 && count <= 4 && receiverProducts(r, args, count - 2)
+        && immutablePrefix(r, args, count - 2)
+}
+
+fn immutablePrefix(r: Records, args: Args, i: Int) -> Bool
+{
+    i == 0
+        || (
+        receiptType(r, Args_get(args, i - 1)) && !Ty_once(Args_get(args, i - 1))
+            && Names_len(productFields(r, Args_get(args, i - 1))) > 0
+            && !contains(
+            productFields(r, Args_get(args, i - 1)),
+            "@snapshot",
+            0
+        ) && immutablePrefix(r, args, i - 1)
+    )
+}
+
+fn indexFlow(
+    r: Records,
+    source: Environment,
+    n: Node,
+    links: NamesByOp,
+    path: Text
+) -> Records
+{
+    let env = lowerPlan(source, n, r, links);
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    if scalarOutput(result_type(sig)) && flowShape(r, Ty_args(sig))
+        && arity(n) <= 16
+    {
+        storeFlow(r, source, n, path, flowDepth(env, n))
+    }
+    else
+    {
+        r
+    }
+}
+
+// Each accepted flow either closes an owner or has exactly one
+// forwarding site, in tail position, to an already checked flow.
+// No cycle can register. Bound the entire chain as well.
+fn flowDepth(env: Plan, n: Node) -> Int
+{
+    let last = arity(n) - 1;
+    let body = operand_at(n, last);
+    if closingFlow(env, n)
+    {
+        1
+    }
+    else
+    {
+        if Node_tag(body) == "body" && flowPrefix(env, n, last)
+            && directBridge(env, n, last, operand_at(body, 0))
+        {
+            childDepth(env, n, operand_at(operand_at(body, 0), 1))
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn childDepth(env: Plan, n: Node, cb: Node) -> Int
+{
+    if localFlow(env, n, cb)
+    {
+        1 + Flow_depth(
+            Flows_get(
+                Records_flows(Plan_records(env)),
+                NamesByOp_get(Plan_links(env), Node_value(cb))
+            )
+        )
+    }
+    else
+    {
+        0
+    }
+}
+
+fn storeFlow(r: Records, source: Environment, n: Node, path: Text, d: Int) ->
+    Records
+{
+    if d > 0 && d <= 8
+    {
+        with_Records_flows(
+            r,
+            Flows_put(
+                Records_flows(r),
+                path,
+                Flow(n, Environment_types(source), d)
+            )
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn flowLeaf(env: Plan, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    !(
+        Node_tag(x) == "call" && NamesByOp_has(links, k)
+            && FlagsByName_has(
+            Records_bridges(Plan_records(env)),
+            NamesByOp_get(links, k)
+        )
+    ) && safeWritePart(env, x)
+}
+
+fn closingFlow(env: Plan, n: Node) -> Bool
+{
+    let last = arity(n) - 1;
+    let item = operand_at(n, last - 1);
+    let body = operand_at(n, last);
+    Node_tag(item) == "let" && Node_tag(body) == "body"
+        && terminalChain(env, n, operand_at(item, 0))
+        && flowLeaf(env, operand_at(body, 0))
+        && directArmCall(n, operand_at(body, 0)) && flowPrefix(env, n, last - 1)
+}
+
+fn flowPrefix(env: Plan, n: Node, end: Int) -> Bool
+{
+    end == 0
+        || (
+        flowBinding(env, n, operand_at(n, end - 1))
+            && flowPrefix(env, n, end - 1)
+    )
+}
+
+fn flowBinding(env: Plan, n: Node, item: Node) -> Bool
+{
+    let tag = Node_tag(item);
+    tag == "field" || tag == "result" || tag == "effect"
+        || (
+        tag == "requires" && flowLeaf(env, operand_at(item, 0))
+            && directArmCall(n, operand_at(item, 0))
+    )
+        || (
+        tag == "let" && fieldReceipt(env, operand_at(item, 0))
+            && directArmCall(n, operand_at(item, 0))
+    )
+}
+
+// Caller and receiver must resolve names in the very same module.
+fn unitOf(links: NamesByOp, k: Text) -> Text
+{
+    let path = NamesByOp_get(links, k);
+    if text_len(path) > text_len(k)
+    {
+        text_slice(path, 0, text_len(path) - text_len(k))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn flowTarget(env: Plan, k: Text) -> Bool
+{
+    let links = Plan_links(env);
+    NamesByOp_has(links, k)
+        && Flows_has(Records_flows(Plan_records(env)), NamesByOp_get(links, k))
+}
+
+fn localFlow(env: Plan, n: Node, cb: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(cb);
+    flowTarget(env, k) && NamesByOp_has(links, Node_value(n))
+        && unitOf(links, k) == unitOf(links, Node_value(n))
+        && Node_value(
+        Flow_function(
+            Flows_get(Records_flows(Plan_records(env)), NamesByOp_get(links, k))
+        )
+    ) == k
+        && (
+        (Node_tag(cb) == "var" && arity(cb) == 0)
+            || (
+            Node_tag(cb) == "call" && arity(cb) > 0
+                && capturedReceipts(env, cb, 0)
+        )
+    )
+        && Args_len(Ty_args(Globals_get(World_globals(Plan_world(env)), k))) ==
+        arity(cb) + 2
+}
+
+fn capturedReceipts(env: Plan, cb: Node, i: Int) -> Bool
+{
+    i == arity(cb)
+        || (
+        Node_tag(operand_at(cb, i)) == "var"
+            && NameSet_has(Plan_receipts(env), Node_value(operand_at(cb, i)))
+            && capturedReceipts(env, cb, i + 1)
+    )
+}
+
+// Prefix only locally bound names. The colon cannot be supplied in
+// a source identifier. Each expansion has a distinct register index.
+fn renameFlow(n: Node, x: Node, prefix: Text) -> Node
+{
+    let tag = Node_tag(x);
+    let local = tag == "field" || tag == "let"
+        || (tag == "var" && shadowed(n, arity(n), Node_value(x)));
+    let k = if local
+    {
+        text_concat(prefix, Node_value(x))
+    }
+    else
+    {
+        Node_value(x)
+    };
+    Node(
+        tag,
+        k,
+        Node_line(x),
+        Node_column(x),
+        flowChildren(n, x, prefix, 0, Children_empty())
+    )
+}
+
+fn flowChildren(n: Node, x: Node, prefix: Text, i: Int, xs: Children) ->
+    Children
+{
+    if i == arity(x)
+    {
+        xs
+    }
+    else
+    {
+        flowChildren(
+            n,
+            x,
+            prefix,
+            i + 1,
+            Children_push(xs, renameFlow(n, operand_at(x, i), prefix))
+        )
+    }
 }
 
 // Materialize a checked owner expression before the receiver.
@@ -4386,6 +4671,26 @@ fn deliverOwner(
 ) -> State
 {
     let cb = operand_at(x, 1);
+    if flowTarget(env, Node_value(cb))
+    {
+        startFlow(env, item, x, s, base, name, cb)
+    }
+    else
+    {
+        deliverDirect(env, item, x, s, base, name, cb)
+    }
+}
+
+fn deliverDirect(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node
+) -> State
+{
     if explicitTask(cb, "bind")
     {
         bindReceiver(env, item, x, s, base, name, cb)
@@ -4486,6 +4791,113 @@ fn applyReceiver(
     }
 }
 
+fn startFlow(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node
+) -> State
+{
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(cb))
+    );
+    let r = Plan_records(env);
+    let links = Plan_links(env);
+    let step = operands(env, cb, 0, Step(base, Regs_empty(), Tests_empty()));
+    let origin = Step_state(step);
+    let lanes = productFields(r, Args_get(args, arity(cb)));
+    let owner = projectLanes(
+        operand_at(x, 0),
+        Projection(name, 0, 1),
+        lanes,
+        0,
+        origin
+    );
+    let regs = operandsSince(
+        State_code(owner),
+        size(origin),
+        size(owner),
+        Regs_empty()
+    );
+    let offset = FlagsByName_get(
+        Records_bridges(r),
+        NamesByOp_get(links, Node_value(x))
+    );
+    let count = Names_len(productFields(r, Args_get(args, arity(cb) + 1)));
+    if offset + count <= Regs_len(regs)
+    {
+        runFlow(
+            env,
+            item,
+            s,
+            size(base),
+            appendReport(owner, regs, offset, count),
+            Flows_get(Records_flows(r), NamesByOp_get(links, Node_value(cb)))
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn runFlow(env: Plan, item: Node, s: State, start: Int, args: State, flow: Flow)
+    -> State
+{
+    let raw = Flow_function(flow);
+    let n = renameFlow(
+        raw,
+        raw,
+        text_concat("flow:", text_concat(localNumber(start), "_"))
+    );
+    let child = lowerPlan(
+        Environment(Plan_world(env), Flow_trace(flow), true),
+        n,
+        Plan_records(env),
+        Plan_links(env)
+    );
+    let inputs = operandsSince(
+        State_code(args),
+        start,
+        size(args),
+        Regs_empty()
+    );
+    let names = params(child, n, 0, Names_empty());
+    if Regs_len(inputs) == Names_len(names)
+    {
+        finishFlow(
+            env,
+            item,
+            child,
+            n,
+            args,
+            argLets(names, inputs, "", 0, State_roots(args))
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn finishFlow(
+    env: Plan,
+    item: Node,
+    child: Plan,
+    n: Node,
+    args: State,
+    roots: Roots
+) -> State
+{
+    let pre = phase(child, n, "requires", 0, State(State_code(args), 0, roots));
+    let locals = phase(child, n, "let", 0, pre);
+    let result = phase(child, n, "body", 0, locals);
+    replaceResult(env, item, with_State_cursor(result, State_cursor(args) + 2))
+}
+
 fn appendReport(s: State, regs: Regs, i: Int, count: Int) -> State
 {
     if count == 0
@@ -4508,6 +4920,11 @@ fn transferBridge(env: Plan, item: Node, maker: Maker, s: State, start: Int) ->
 {
     let inputs = operandsSince(State_code(s), start, size(s), Regs_empty());
     let expanded = expandMaker(s, maker, inputs, ":observation_");
+    replaceResult(env, item, expanded)
+}
+
+fn replaceResult(env: Plan, item: Node, expanded: State) -> State
+{
     let xs = State_roots(expanded);
     let i = Roots_len(xs) - 1;
     let k = if Node_tag(item) == "let"

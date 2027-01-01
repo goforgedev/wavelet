@@ -88,6 +88,9 @@ import IRLower (
     registerReceipt,
     lexicalSeal,
     Lookups,
+    Flows,
+    flowShape,
+    indexFlow,
     indexLookup
 )
 import IRValidate (
@@ -644,7 +647,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_maps(r),
             Records_seals(r),
             Records_lookups(r),
-            Records_bridges(r)
+            Records_bridges(r),
+            Records_flows(r)
         )
     }
     else
@@ -673,7 +677,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_maps(r),
             Records_seals(r),
             Records_lookups(r),
-            Records_bridges(r)
+            Records_bridges(r),
+            Records_flows(r)
         )
     }
     else
@@ -1259,6 +1264,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
     let key = join(unit_name(ModuleInput_src(m)), ".", Node_value(n));
     if Makers_has(Records_makers(Output_records(out)), key)
         || FlagsByName_has(Records_bridges(Output_records(out)), key)
+        || Flows_has(Records_flows(Output_records(out)), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)
     {
         with_Output_found(out, found)
@@ -1387,6 +1393,41 @@ fn checkedMaker(r: Records, m: ModuleInput, path: Text, n: Node, fields: Names)
     }
     else
     {
+        checkedFlow(r, m, path, fields, env, n, links)
+    }
+}
+
+fn checkedFlow(
+    r: Records,
+    m: ModuleInput,
+    path: Text,
+    fields: Names,
+    env: Environment,
+    n: Node,
+    links: NamesByOp
+) -> Records
+{
+    let sig = Globals_get(
+        World_globals(Interface_world(ModuleInput_symbols(m))),
+        Node_value(n)
+    );
+    let args = Ty_args(sig);
+    let candidate = flowShape(r, args);
+    let found = if candidate
+    {
+        indexFlow(r, env, n, links, path)
+    }
+    else
+    {
+        r
+    };
+    if Flows_has(Records_flows(found), path)
+        || (candidate && Args_len(args) > 2)
+    {
+        found
+    }
+    else
+    {
         storeMaker(r, m, path, fields, producer(env, n, r, links, fields))
     }
 }
@@ -1437,7 +1478,8 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     let args = Ty_args(sig);
     let readOnly = Ty_kind(output) == "name"
         && (Ty_name(output) == "Int" || Ty_name(output) == "Bool")
-        && Args_len(args) > 1 && readerParams(r, n, args);
+        && Args_len(args) > 1
+        && (readerParams(r, n, args) || flowShape(r, args));
     let fields = if readOnly
     {
         Names_push(Names_empty(), Ty_name(output))
@@ -1448,6 +1490,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     };
     if path != entry && Names_len(fields) > 0
         && !Makers_has(Records_makers(r), path)
+        && !Flows_has(Records_flows(r), path)
         && (
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
@@ -1578,6 +1621,7 @@ fn resolvedMakers(
         found
     };
     if Makers_len(Records_makers(r)) == Makers_len(Records_makers(next))
+        && Flows_len(Records_flows(r)) == Flows_len(Records_flows(next))
     {
         next
     }

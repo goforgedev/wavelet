@@ -360,7 +360,7 @@ a vector with an unsupported element type. JS retains its general runtime.
 
 The [manual pool oracle](../../tests/resources/portable/manual.rs.wvl)
 uses `openPool`, `checkout`, `release`, `probe`, `shutdown` and `finish`
-on JS. It checks both generations of slot zero in a one-slot pool. The
+on JS with the entire library. It checks both generations of slot zero in a one-slot pool. The
 first return succeeds. Releasing the same receipt again reports
 `returnedAlready`. After another checkout the first receipt reports
 `stale` while the second reports `live`. Releasing the current generation
@@ -513,6 +513,33 @@ fails the finish guard. The scalar profiles allow up to eight strict
 first-argument owner transitions at this binding. The terminal producer
 must return a product without snapshot fields. A local function shadowing
 a transition has its own behavior on JS and is refused elsewhere.
+
+## Running the original manual consumer
+
+[The manual API harness](../../tests/resources/portable/manual-api.sh)
+takes every body used by [the original reference program](../../tests/resources/portable/manual.rs.wvl)
+from the pool and compiles the entire seven-function consumer unchanged.
+All nine targets run this selection. The full queue implementation is
+absent from that selection. The separate `full` inventory row includes
+every library body.
+
+The handler chain visits `held`, `freed`, `duplicate`, `again`, `old`
+and `current`. The two captured receipts refer to the same slot, one
+before and one after reuse. The final result is 102. Swapping the two
+generations in that result yields 201. A failing receiver guard takes
+precedence over a fault in its body. A local function shadowing the
+next callback changes the JS result and fails scalar compilation.
+
+On scalar targets these are statically resolved calls in the same
+module. Up to two leading receipt arguments may refer to immutable,
+verified locals. Every transfer has one terminal call into a known
+shorter chain or closes the owner. Each body has at most 16 immediate
+syntax children. Only eight receiver bodies can be joined. The ninth
+is a negative control, while JS runs all nine. No branch can duplicate
+a chain. Inlining introduces fresh internal names and retains the
+original receiver's type trace, guard order and caller's snapshot
+history. This run measured 3,511 out of 4,040 frame slots in native
+`main` with the arm64 macOS compiler.
 
 ## Probing a receipt without consuming its slot
 
