@@ -4,4 +4,3 @@ spec example.threshold:
     check:
       forall (x: Int32):
         x < 7
-

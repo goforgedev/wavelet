@@ -31,4 +31,3 @@ spec named.extra:
   property "Round trip":
     check:
       apply law "|round trip identity is preserved| inverse inverse
-

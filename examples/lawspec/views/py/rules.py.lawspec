@@ -194,4 +194,3 @@ spec compiler.rules:
 | "UInt32") and not (fitsTarget "UInt32" "Int32") and not (fitsTarget "UInt16"\
 | "UInt8") and not (fitsTarget "UInt64" "UInt32") and literalType "@count" ==\
 | "Int32" and literalType "@word" == "UInt64"
-

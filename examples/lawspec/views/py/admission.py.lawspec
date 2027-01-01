@@ -60,4 +60,3 @@ spec transfer.admission:
 | (admit 2 2 1 (head + 2) amount head head 0 amount)
           end let
         end let
-

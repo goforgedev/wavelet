@@ -34,4 +34,3 @@ spec sample.shapes:
     check:
       forall (x: Maybe Int64):
         x != Absent implies x == x
-

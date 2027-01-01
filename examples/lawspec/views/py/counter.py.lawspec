@@ -19,4 +19,3 @@ spec example.counter:
   property "Only a zero step preserves the starting counter":
     check:
       step 0 (start ()) == start () and step 1 (start ()) != start ()
-

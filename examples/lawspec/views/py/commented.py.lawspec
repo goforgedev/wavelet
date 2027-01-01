@@ -20,4 +20,3 @@ spec sample.notes:
       readNote "--kept" == Note "--kept"
       # retain the minus
       (3 - 1) and (readNote "🕊 --").raw == "🕊 --"
-

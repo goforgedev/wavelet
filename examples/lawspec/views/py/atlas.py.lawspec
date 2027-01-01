@@ -40,4 +40,3 @@ spec atlas.window:
     check:
       forall (a :: Span, b :: Span):
         touches a b must be (a.from <= b.upto and b.from <= a.upto)
-

@@ -18,4 +18,3 @@ spec resources.worker_grants:
           mayRead True True True 1 1 t (t - 1) and not (mayRead True True True\
 | 1 1 t t) and not (mayRead True True True 1 1 t (t + 1))
         end let
-

@@ -36,6 +36,7 @@ def matrix(src):
     shutil.copytree(gold / src, base)
     before = snapshot(base)
     assert len(before) >= 14
+    assert all(not b.endswith(b"\n\n") for b in before.values())
     assert all(max(map(len, b.decode().splitlines())) <= 80 for b in before.values())
     for dst in views:
         path = tmp / (src + '-' + dst)

@@ -35,4 +35,3 @@ spec sample.ordered:
           when Absent then False
           when Present items then prelude.all valid items
         end case
-

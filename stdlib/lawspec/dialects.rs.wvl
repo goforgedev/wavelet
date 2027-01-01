@@ -1512,6 +1512,20 @@ fn scan(f: Flow, b: Bytes, c: Lines, i: Int, end: Int) -> Lines
     }
 }
 
+// A Python unit ends by dedent. Its final separator precedes an
+// invisible closer, so trim the extra line at the end of the projection.
+fn document(out: Text, view: Text) -> Text
+{
+    if view == "py" && ends(out, "\n\n")
+    {
+        document(text_slice(out, 0, text_len(out) - 1), view)
+    }
+    else
+    {
+        out
+    }
+}
+
 fn project(input: Text, f: Flow) -> Text
 {
     let b = utf8(logicalText(input));
@@ -1538,7 +1552,7 @@ fn project(input: Text, f: Flow) -> Text
     };
     if Page_valid(result) && top(Page_scope(result)) == ""
     {
-        Page_out(result)
+        document(Page_out(result), target(f))
     }
     else
     {
