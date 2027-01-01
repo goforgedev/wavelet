@@ -1220,7 +1220,12 @@ fn checkedMaker(r: Records, m: ModuleInput, path: Text, n: Node, fields: Names)
 {
     let w = Interface_world(ModuleInput_symbols(m));
     let links = ModuleInput_links(m);
-    let c = check_function(w, n, Calls(links, ModuleInput_endings(m), false));
+    let c = check_function(
+        w,
+        n,
+        Calls(links, ModuleInput_endings(m), false),
+        Source_tree(ModuleInput_src(m))
+    );
     let env = Environment(w, Trace_types(Context_trace(c)), true);
     if Context_error(c) != ""
     {
