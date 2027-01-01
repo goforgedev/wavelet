@@ -28,7 +28,8 @@ struct State
 {
     output: Text,
     depth: Int,
-    margins: Margins
+    margins: Margins,
+    skip: Int
 }
 
 struct Line
@@ -295,9 +296,16 @@ fn padding(line: Line, depth: Int) -> Int
 {
     let k = head(line);
     let d = Line_dialect(line);
-    let root = heading(Line_items(line), Line_start(line), d) || meta(k);
-    let close = k == "end" || ((d == "ex" || d == "law") && k == "else")
-        || (d == "logo" && k == "]");
+    let local = d == "law" && raw(Line_items(line), Line_start(line) + 1) ==\
+| "=";
+    let root = !local
+        && (heading(Line_items(line), Line_start(line), d) || meta(k));
+    let close = !local
+        && (
+        k == "end" || ((d == "ex" || d == "law") && k == "else")
+            || (d == "law" && k == "in" && tail(line) == "in")
+            || (d == "logo" && k == "]")
+    );
     if root
     {
         0
@@ -323,8 +331,9 @@ fn nextLevel(line: Line, n: Int) -> Int
     let decl = heading(Line_items(line), Line_start(line), d);
     if d == "law"
     {
-        if z == "is" || z == "then" || z == "else" || z == "in"
-            || (a == "definition" && z == ":")
+        if z == "is" || z == "then" || z == "else"
+            || (z == "in" && (a == "let" || a == "in"))
+            || (a == "let" && z == "let") || (a == "definition" && z == ":")
         {
             n + 1
         }
@@ -434,7 +443,7 @@ fn render(line: Line, previous: State) -> State
     }
     else
     {
-        State(out, nextLevel(line, n), margins)
+        State(out, nextLevel(line, n), margins, State_skip(previous))
     }
 }
 
@@ -458,6 +467,120 @@ fn endOfLine(t: Tokens, i: Int, hi: Int) -> Int
     }
 }
 
+// Migrate contiguous one-line declarations only when a single body row
+// follows and each old closing pair occupies its own line. Neither a
+// comment nor a blank line between bindings may be crossed.
+fn oldBinding(t: Tokens, i: Int, stop: Int) -> Bool
+{
+    i + 4 < stop && raw(t, i) == "let" && word(raw(t, i + 1))
+        && raw(t, i + 2) == "=" && raw(t, stop - 1) == "in"
+        && row(t, stop) == row(t, i) + 1
+}
+
+fn afterBindings(t: Tokens, i: Int) -> Int
+{
+    let stop = endOfLine(t, i, Tokens_size(t));
+    if oldBinding(t, i, stop)
+    {
+        afterBindings(t, stop)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn afterEnds(t: Tokens, i: Int, count: Int) -> Int
+{
+    if count == 0
+    {
+        i
+    }
+    else
+    {
+        if raw(t, i) == "end" && raw(t, i + 1) == "let"
+            && row(t, i) == row(t, i + 1) && row(t, i) == row(t, i - 1) + 1
+            && row(t, i + 2) != row(t, i)
+        {
+            afterEnds(t, i + 2, count - 1)
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn assignments(t: Tokens, i: Int, end: Int, spaces: Text, out: Text) -> Text
+{
+    let stop = endOfLine(t, i, Tokens_size(t));
+    let line = Line(t, i + 1, stop - 1, "law");
+    if i >= end
+    {
+        out
+    }
+    else
+    {
+        assignments(
+            t,
+            stop,
+            end,
+            spaces,
+            join(out, spaces, cat(printRange(line, i + 1, stop - 1), "\n"))
+        )
+    }
+}
+
+fn grouped(line: Line, previous: State) -> State
+{
+    let t = Line_items(line);
+    let first = Line_start(line);
+    let body = afterBindings(t, first);
+    let stop = endOfLine(t, body, Tokens_size(t));
+    let last = afterEnds(t, stop, row(t, body) - row(t, first));
+    if last < 0 || comment(t, body) || raw(t, body) == "let"
+        || raw(t, body) == "end"
+    {
+        render(line, previous)
+    }
+    else
+    {
+        emitGroup(line, previous, body, stop, last)
+    }
+}
+
+fn emitGroup(line: Line, previous: State, body: Int, stop: Int, last: Int) ->
+    State
+{
+    let t = Line_items(line);
+    let first = Line_start(line);
+    let n = State_depth(previous);
+    let outer = pad(n * 2);
+    let inner = cat(outer, "  ");
+    let intro = join(
+        State_output(previous),
+        blank(line, n),
+        cat(outer, "let\n")
+    );
+    let items = assignments(t, first, body, inner, intro);
+    let end = printRange(Line(t, body, stop, "law"), body, stop);
+    let result = join(join(items, outer, "in\n"), inner, end);
+    State(join(result, "\n", cat(outer, "end let\n")), n, Ground(), last)
+}
+
+fn dispatch(line: Line, s: State) -> State
+{
+    if Line_dialect(line) == "law"
+        && oldBinding(Line_items(line), Line_start(line), Line_stop(line))
+    {
+        grouped(line, s)
+    }
+    else
+    {
+        render(line, s)
+    }
+}
+
 fn visit(t: Tokens, d: Text, i: Int, end: Int, s: State) -> State
 {
     let mid = i + (end - i) / 2;
@@ -469,9 +592,9 @@ fn visit(t: Tokens, d: Text, i: Int, end: Int, s: State) -> State
     {
         if i + 1 == end
         {
-            if i == 0 || row(t, i) != row(t, i - 1)
+            if i >= State_skip(s) && (i == 0 || row(t, i) != row(t, i - 1))
             {
-                render(Line(t, i, endOfLine(t, i, Tokens_size(t)), d), s)
+                dispatch(Line(t, i, endOfLine(t, i, Tokens_size(t)), d), s)
             }
             else
             {
@@ -488,7 +611,9 @@ fn visit(t: Tokens, d: Text, i: Int, end: Int, s: State) -> State
 fn layout(input: Text, dialect: Text) -> Text
 {
     let t = tokens(input, dialect);
-    State_output(visit(t, dialect, 0, Tokens_size(t), State("", 0, Ground())))
+    State_output(
+        visit(t, dialect, 0, Tokens_size(t), State("", 0, Ground(), 0))
+    )
 }
 
 fn renderViews(input: Text, dialect: Text) -> Text

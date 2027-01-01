@@ -810,7 +810,7 @@ fn binding(n: Node, d: Int) -> Text
         }
         else
         {
-            if d == 1 || d == 3 || d == 7
+            if d == 1 || d == 3
             {
                 join(
                     cat(indent(d), "let "),
@@ -827,7 +827,14 @@ fn binding(n: Node, d: Int) -> Text
             }
             else
             {
-                cat(indent(d), assign)
+                if d == 7
+                {
+                    cat("    ", assign)
+                }
+                else
+                {
+                    cat(indent(d), assign)
+                }
             }
         }
     }
@@ -904,7 +911,18 @@ fn result(n: Node, d: Int) -> Text
     let statements = lines(bindings, end);
     if d == 7
     {
-        join(statements, lawEnds(n, 0), "\nend function")
+        if bindings == ""
+        {
+            cat(end, "\nend function")
+        }
+        else
+        {
+            join(
+                "  let\n",
+                bindings,
+                join("\n  in\n    ", body, "\n  end let\nend function")
+            )
+        }
     }
     else
     {
@@ -937,28 +955,6 @@ fn result(n: Node, d: Int) -> Text
                 }
             }
         }
-    }
-}
-
-fn lawEnds(n: Node, i: Int) -> Text
-{
-    if i >= size(n)
-    {
-        ""
-    }
-    else
-    {
-        cat(
-            if Node_tag(child(n, i)) == "let"
-            {
-                "\nend let"
-            }
-            else
-            {
-                ""
-            },
-            lawEnds(n, i + 1)
-        )
     }
 }
 

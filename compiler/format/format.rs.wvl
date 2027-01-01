@@ -7,6 +7,7 @@ import JavaSource (
 import FormatTokens (
     pieceAt,
     logicalText,
+    expandedLets,
     physicalText,
     Token,
     Tokens,
@@ -313,11 +314,16 @@ fn issue(e: Problem) -> Text
     )
 }
 
+fn identical(a: Tokens, b: Tokens) -> Bool
+{
+    Tokens_size(a) == Tokens_size(b) && same(a, b, 0, Tokens_size(a))
+}
+
 fn verify(t: Tokens, d: Text, result: Text, strict: Bool) -> Formatted
 {
     let b = tokens(result, d);
-    let valid = Tokens_size(t) == Tokens_size(b)
-        && same(t, b, 0, Tokens_size(t));
+    let valid = identical(t, b)
+        || (d == "law" && identical(expandedLets(t), expandedLets(b)));
     if !valid
     {
         Formatted("", "refused a change to source tokens")

@@ -21,11 +21,11 @@ end function
 -- The room name is bound as a parameter, never appended to SQL text.
 function serve(method of type Text, path of type Text, query of type Text) ->\
 | Text is
-  let room = queryValue(query, "room") in
-    let sql = "SELECT 3 * (capacity - taken) FROM theatre.rooms WHERE name=?1"\
-| in
-      if ((method = "GET") and (path = "/seats")) then withRows(sql, room, "",\
+  let
+    room = queryValue(query, "room")
+    sql = "SELECT 3 * (capacity - taken) FROM theatre.rooms WHERE name=?1"
+  in
+    if ((method = "GET") and (path = "/seats")) then withRows(sql, room, "",\
 | display, "null") else "null" end if
-    end let
   end let
 end function

@@ -16,20 +16,21 @@ export
     main
 -- Build terms in the dependent kernel and check them with bounded fuel.
 function accepts(index of type Term) -> Bool needs State is
-  let flag = atom("Bool") in
-    let emptyRow = one("nil", flag) in
-      let row = two("Vec", flag, index) in
-        (Answer_error(check(emptyRow, row, 4000)) = "")
-      end let
-    end let
+  let
+    flag = atom("Bool")
+    emptyRow = one("nil", flag)
+    row = two("Vec", flag, index)
+  in
+    (Answer_error(check(emptyRow, row, 4000)) = "")
   end let
 end function
 
 -- The same constructor must fail when a one-element row is expected.
 function main() -> Int needs State is
-  let zero = atom("zero") in
-    let successor = one("succ", zero) in
-      if (accepts(zero) and (not accepts(successor))) then 42 else 0 end if
-    end let
+  let
+    zero = atom("zero")
+    successor = one("succ", zero)
+  in
+    if (accepts(zero) and (not accepts(successor))) then 42 else 0 end if
   end let
 end function

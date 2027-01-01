@@ -1,9 +1,10 @@
 -- Enter a program whose other six files each use a different Wavelet view.
 function main() -> Int is
   ensures result = 42
-  let x = answer(20) in
-    let y = if x = 42 and not (x < 0) then x else 0 end if in
-      y
-    end let
+  let
+    x = answer(20)
+    y = if x = 42 and not (x < 0) then x else 0 end if
+  in
+    y
   end let
 end function

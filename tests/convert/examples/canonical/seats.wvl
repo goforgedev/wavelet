@@ -19,23 +19,23 @@ end function
 
 -- Inspect a borrowed count before consuming the batch.
 function settle(view of type CountView, batch of type Batch) -> Int is
-  let expected = read(view) in
-    let actual = consume(batch) in
-      if ((expected = actual) and (actual < 16)) then remaining(16, actual)\
-| else 0 end if
-    end let
+  let
+    expected = read(view)
+    actual = consume(batch)
+  in
+    if ((expected = actual) and (actual < 16)) then remaining(16, actual) else\
+| 0 end if
   end let
 end function
 
 -- Report the value of the remaining seats at three credits each.
 function main() -> Int needs Streams is
-  let input = reader("taken") in
-    let taken = byte_len(read_all_bytes(input)) in
-      let closed = close_reader(input) in
-        let available = settle(borrow(taken), linear(taken)) in
-          (available * 3)
-        end let
-      end let
-    end let
+  let
+    input = reader("taken")
+    taken = byte_len(read_all_bytes(input))
+    closed = close_reader(input)
+    available = settle(borrow(taken), linear(taken))
+  in
+    (available * 3)
   end let
 end function

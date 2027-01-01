@@ -9,7 +9,9 @@ function add_two(a of type Int, b of type Int) -> Int is
 end function
 
 function main(x of type Int) -> Int is
-  let inc = add_two(2) in
+  let
+    inc = add_two(2)
+  in
     inc(pick[Int](Some[Int](x), 0))
   end let
 end function

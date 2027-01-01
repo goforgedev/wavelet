@@ -57,3 +57,5 @@ for body in 'let x = 42 in x' 'if true then 42 else 0' 'definition: 42 end law';
 done
 
 bash "$base/tests/views/modules.sh" "$wvl"
+
+bash "$base/tests/views/grouped.sh" "$wvl"

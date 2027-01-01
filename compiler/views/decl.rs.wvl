@@ -4,6 +4,9 @@ import Stream (
     Pos,
     Read,
     here,
+    row,
+    column,
+    last,
     peek,
     next,
     expect,
@@ -464,11 +467,54 @@ fn lawResult(c: Pos, out: Node, body: Read) -> Read
     Read(rest(body), attach(out, tree(c, "body", "", one(node(body)))))
 }
 
+// Both spellings produce the same ordered local declarations. In a
+// group, only the first binding follows let and all share one in/end let.
 fn lawBinding(c: Pos, out: Node) -> Read
 {
     let id = next(c);
-    let bound = expression(expect(name(id), "="));
-    let local = tree(c, "let", here(id), one(node(bound)));
-    let tail = lawExpression(expect(rest(bound), "in"), attach(out, local));
+    let block = row(id) > row(c);
+    let terms = lawTerms(
+        id,
+        out,
+        if block
+        {
+            column(id)
+        }
+        else
+        {
+            0
+        }
+    );
+    let tail = lawExpression(expect(rest(terms), "in"), node(terms));
     Read(expect(expect(rest(tail), "end"), "let"), node(tail))
+}
+
+fn lawTerms(id: Pos, out: Node, margin: Int) -> Read
+{
+    let bound = expression(expect(name(id), "="));
+    let at = rest(bound);
+    let local = tree(id, "let", here(id), one(node(bound)));
+    let more = attach(out, local);
+    if margin == 0 || stuck(at)
+    {
+        Read(at, more)
+    }
+    else
+    {
+        if row(at) > row(last(at)) && kind(at) == 1 && peek(next(at), "=")
+        {
+            if column(at) == margin
+            {
+                lawTerms(at, more, margin)
+            }
+            else
+            {
+                Read(fail(at, "!unaligned let binding"), more)
+            }
+        }
+        else
+        {
+            Read(at, more)
+        }
+    }
 }
