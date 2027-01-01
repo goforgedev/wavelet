@@ -3,7 +3,8 @@ module Payload
 export
     keep,
     singleton,
-    choose
+    choose,
+    preserve
 
 type Items = Vec<Text>
 
@@ -27,6 +28,21 @@ fn singleton(x: Text) -> Items
     }
 {
     Items_push(Items_empty(), x)
+}
+
+fn preserve(xs: Items, i: Int, x: Text, y: Text) -> Items
+    requires
+    {
+        i >= 0 && i < Items_len(xs)
+    }
+    proves
+    {
+        Items_len(result) == Items_len(xs) + 2
+            && Items_get(result, i) == Items_get(xs, i)
+    }
+{
+    let added = Items_push(xs, x);
+    Items_push(added, y)
 }
 
 fn choose(xs: Items, flag: Bool, x: Text, y: Text) -> Items

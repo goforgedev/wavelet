@@ -41,7 +41,9 @@ struct Vector
     name: Text,
     lengths: Indices,
     payload: Text,
-    values: NamesByOp
+    values: NamesByOp,
+    origin: Text,
+    point: Text
 }
 
 struct Interval
@@ -946,6 +948,90 @@ fn expectedIndex(v: Vector, n: Node) -> Index
     }
 }
 
+// A single interval guard is inhabited: take i = 0 and a singleton
+// vector. We accept no additional filters, so contradictory or weaker
+// premises cannot discharge a read. The source and destination must
+// read exactly the bounded parameter and share an immutable input prefix.
+fn variableIs(n: Node, x: Text) -> Bool
+{
+    Node_tag(n) == "var" && Node_value(n) == x
+}
+
+fn guardedRead(v: Vector, n: Node, x: Text) -> Bool
+{
+    generatedOp(v, n, "_get", 2) && variableIs(operand(n, 0), x)
+        && variableIs(operand(n, 1), Vector_point(v))
+}
+
+fn prefixProof(v: Vector, left: Node, right: Node) -> Verdict
+{
+    let origin = Vector_origin(v);
+    let result = Indices_get(Vector_lengths(v), "result");
+    if origin != "" && guardedRead(v, left, "result")
+        && guardedRead(v, right, origin) && Index_base(result) == origin
+    {
+        Verdict(true, "")
+    }
+    else
+    {
+        Verdict(false, "vector proof needs the guarded input prefix and index")
+    }
+}
+
+fn intervalGuard(v: Vector, a: Node, b: Node) -> Vector
+{
+    if Node_tag(a) == ">=" && size(a) == 2 && Node_tag(operand(a, 0)) == "var"
+        && Node_tag(operand(a, 1)) == "literal"
+        && Node_value(operand(a, 1)) == "0" && Node_tag(b) == "<"
+        && size(b) == 2 && variableIs(operand(b, 0), Node_value(operand(a, 0)))
+        && generatedOp(v, operand(b, 1), "_len", 1)
+        && Node_tag(operand(operand(b, 1), 0)) == "var"
+    {
+        with_Vector_origin(
+            with_Vector_point(v, Node_value(operand(a, 0))),
+            Node_value(operand(operand(b, 1), 0))
+        )
+    }
+    else
+    {
+        v
+    }
+}
+
+fn guarded(v: Vector, g: Node) -> Vector
+{
+    if Node_tag(g) == "and" && size(g) == 2
+    {
+        intervalGuard(v, operand(g, 0), operand(g, 1))
+    }
+    else
+    {
+        v
+    }
+}
+
+fn proofBody(v: Vector, n: Node, i: Int) -> Verdict
+{
+    let point = Vector_point(v);
+    if point == ""
+    {
+        proveLength(v, n, i + 2, operand(operand(n, i + 1), 0))
+    }
+    else
+    {
+        if NamesByOp_has(Vector_values(v), point)
+            && NamesByOp_get(Vector_values(v), point) == "@index"
+            && Indices_has(Vector_lengths(v), Vector_origin(v))
+        {
+            proveLength(v, n, i + 3, operand(operand(n, i + 2), 0))
+        }
+        else
+        {
+            unsupportedIndex()
+        }
+    }
+}
+
 fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
 {
     let xs = lengthOf(v, operand(item, 0));
@@ -980,7 +1066,14 @@ fn compareVectors(v: Vector, left: Node, right: Node) -> Verdict
 {
     if generatedOp(v, left, "_get", 2)
     {
-        lookupProof(v, left, right)
+        if generatedOp(v, right, "_get", 2)
+        {
+            prefixProof(v, left, right)
+        }
+        else
+        {
+            lookupProof(v, left, right)
+        }
     }
     else
     {
@@ -1108,7 +1201,7 @@ fn vectorParams(v: Vector, n: Node, i: Int, limitIndex: Int) -> Verdict
     let key = Node_value(p);
     if i == limitIndex
     {
-        proveLength(v, n, i + 2, operand(operand(n, i + 1), 0))
+        proofBody(v, n, i)
     }
     else
     {
@@ -1133,9 +1226,24 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
     else
     {
         if k == "Bool" || k == Vector_payload(v)
+            || (x == Vector_point(v) && k == "Int")
         {
             vectorParams(
-                with_Vector_values(v, NamesByOp_put(Vector_values(v), x, k)),
+                with_Vector_values(
+                    v,
+                    NamesByOp_put(
+                        Vector_values(v),
+                        x,
+                        if x == Vector_point(v) && k == "Int"
+                        {
+                            "@index"
+                        }
+                        else
+                        {
+                            k
+                        }
+                    )
+                ),
                 n,
                 i + 1,
                 last
@@ -1164,7 +1272,16 @@ fn elementType(k: Text) -> Bool
 fn indexed(c: Context, n: Node, i: Int) -> Context
 {
     let globals = World_globals(Context_world(c));
-    let previous = operand(n, i - 1);
+    let guard = Node_tag(operand(n, i - 1)) == "requires" && i >= 2;
+    let header = if guard
+    {
+        i - 2
+    }
+    else
+    {
+        i - 1
+    };
+    let previous = operand(n, header);
     let k = Node_value(previous);
     let key = text_concat("@vector:", k);
     let t = if Globals_has(globals, key)
@@ -1175,11 +1292,19 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     {
         ""
     };
-    let v = Vector(k, Indices_empty(), t, NamesByOp_empty());
-    if Node_tag(previous) == "result" && i + 1 < size(n) && elementType(t)
-        && !shadowed(c, k)
+    let base = Vector(k, Indices_empty(), t, NamesByOp_empty(), "", "");
+    let v = if guard
     {
-        finish(c, operand(n, i), vectorParams(v, n, 0, i - 1))
+        guarded(base, operand(operand(n, i - 1), 0))
+    }
+    else
+    {
+        base
+    };
+    if Node_tag(previous) == "result" && i + 1 < size(n) && elementType(t)
+        && !shadowed(c, k) && (!guard || Vector_point(v) != "")
+    {
+        finish(c, operand(n, i), vectorParams(v, n, 0, header))
     }
     else
     {

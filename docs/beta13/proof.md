@@ -36,8 +36,8 @@ seven Wavelet source views.
 
 * Use a vector of `Bool`, `Text`, `Char`, `Int` or `UInt`. Parameters
   can have the vector type, its element type or `Bool`. Use a single
-  `proves` clause. Parameters are unconstrained. Each vector parameter
-  introduces an independent symbolic length.
+  `proves` clause. Each vector parameter introduces an independent
+  symbolic length. The guarded form below adds an integer parameter.
 * Use parameters, `empty`, `push`, vector-valued local bindings and
   conditionals. Push an element parameter or, for Booleans, a literal.
   Conditions are Boolean parameters or literals. Both branches must
@@ -47,11 +47,11 @@ seven Wavelet source views.
   nonnegative literal offset. Accumulated offsets must stay at or
   below 1,000,000,000. This bound applies to offsets, not input lengths.
   Length equalities and conjunctions can be checked without enumerating
-  inputs. A lookup equality requires proof that the index is exactly
-  a pushed position and the expected element is known there.
+  inputs. A lookup of a known element must have an index in the added
+  suffix. An input read needs a guard establishing valid bounds.
 * The checker rejects unsupported operations, including recursive calls,
-  even in a dead branch. Arbitrary arithmetic, arbitrary indexing and
-  the original input prefix remain outside this fragment.
+  even in a dead branch. Arbitrary arithmetic and arbitrary index
+  expressions remain outside this fragment.
 
 A postcondition is checked when a function is compiled. The emitted
 program also checks it at runtime. The proof concerns the behavior on
@@ -59,6 +59,32 @@ normal return, assuming well-typed values, immutable vectors and the
 specified primitive operations. Host values that violate the interface,
 resource exhaustion and correctness of machine code are outside this
 claim.
+
+## Preserving a guarded input read
+
+The [preserve example](../../tests/verify/vector_values.rs.wvl) appends
+two values and states that every legal input index keeps its old value.
+The guard remains a caller obligation, checked at runtime.
+
+```rust
+fn preserve(xs: Items, i: Int, x: Text, y: Text) -> Items
+    requires { i >= 0 && i < Items_len(xs) }
+    proves {
+        Items_len(result) == Items_len(xs) + 2
+            && Items_get(result, i) == Items_get(xs, i)
+    }
+{
+    let added = Items_push(xs, x);
+    Items_push(added, y)
+}
+```
+
+The ordinary checker requires this precise interval guard, one integer
+parameter for the index and the same index in both lookups. The guard
+has a witness at zero on a singleton input. Extra filters and weakened
+bounds fail. The index is reserved for the guard and reads. Every valid
+result path must retain the guarded source as its original prefix.
+Using a different vector with the same runtime length is insufficient.
 
 ## Independent replay
 
@@ -113,6 +139,17 @@ This fails if `i` measures an unrelated vector, even when the constant
 offsets fit. Replay supports distances from one through sixteen and
 remains subject to the kernel budget.
 
+For a guarded read, the independent pass checks the source bounds and
+identities itself. It inserts a natural argument for the nonnegative
+index and proves a stronger prefix property, for all lengths. In the
+reversed representation it deletes up to sixteen new cells by repeated
+tail operations. The result must reduce to the original vector.
+Each tail is an application of the existing dependent vector eliminator
+with a predecessor index built by natural number elimination. Equality
+of the prefixes implies equality at any valid input position. The
+guard-to-read implication belongs to the elaborator's trusted reasoning.
+The kernel checks vector equality, without an axiom about array access.
+
 `certify` allows 500,000 kernel steps. `recheck` takes a fresh source
 buffer and a budget for structural comparison and kernel checking.
 Parsing and elaboration are outside the meter. Use trusted input with
@@ -132,8 +169,8 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
-| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker establishes that a read falls within an added suffix. There is no general source type carrying an arbitrary bound. |
-| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. Unknown input elements and arbitrary updates still need proofs. |
+| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix or a guarded prefix read. There is no general source type carrying an arbitrary bound. |
+| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. Arbitrary updates still need proofs. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
 | Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |
@@ -184,7 +221,7 @@ vector support on every backend.
 [leanind]: https://lean-lang.org/theorem_proving_in_lean4/Inductive-Types/
 [leanvec]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L136-L137
 [leanfin]: https://lean-lang.org/doc/reference/latest/Basic-Types/Finite-Natural-Numbers/
-[leanlemmas]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L833-L844
+[leanlemmas]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L828-L844
 [leanrec]: https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/
 [leaneq]: https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/
 [leanclasses]: https://lean-lang.org/theorem_proving_in_lean4/Type-Classes/

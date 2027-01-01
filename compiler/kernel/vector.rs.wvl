@@ -54,6 +54,7 @@ type Slots = Map<Text,
 struct Scope
 {
     alias: Text,
+    point: Text,
     payload: Text,
     locals: Slots,
     depth: Int
@@ -164,6 +165,7 @@ fn binding(s: Scope, x: Text, idx: Term, kind: Text) -> Scope
     let slot = Slot(Scope_depth(s), idx, kind);
     Scope(
         Scope_alias(s),
+        Scope_point(s),
         Scope_payload(s),
         Slots_put(Scope_locals(s), x, slot),
         Scope_depth(s) + 1
@@ -562,6 +564,189 @@ fn withLookup(s: Scope, test: Node, ty: Term, value: Term) -> Derivation
     }
 }
 
+// Establish an arbitrary guarded read by proving a stronger statement:
+// after deleting the new suffix, the whole old vector is unchanged.
+// pred, tail and repeated tail are terms in the existing kernel.
+fn predecessor(k: Term) -> Term
+{
+    let nat = atom("Nat");
+    four(
+        "natElim",
+        lam(nat, nat),
+        atom("zero"),
+        lam(nat, lam(nat, variable(1))),
+        k
+    )
+}
+
+fn tailOf(a: Term, xs: Term, k: Term) -> Term
+{
+    let nat = atom("Nat");
+    let motive = lam(
+        nat,
+        lam(
+            family(raiseIndex(a, 1), variable(0)),
+            family(raiseIndex(a, 2), predecessor(variable(1)))
+        )
+    );
+    let step = lam(
+        nat,
+        lam(
+            raiseIndex(a, 1),
+            lam(
+                family(raiseIndex(a, 2), variable(1)),
+                lam(
+                    family(raiseIndex(a, 3), predecessor(variable(2))),
+                    variable(1)
+                )
+            )
+        )
+    );
+    six("vecElim", a, motive, one("nil", a), step, k, xs)
+}
+
+fn prefixOf(a: Term, xs: Term, k: Term, width: Int) -> Term
+{
+    if width == 0
+    {
+        xs
+    }
+    else
+    {
+        prefixOf(a, tailOf(a, xs, plus(k, width)), k, width - 1)
+    }
+}
+
+fn preserve(a: Term, xs: Vector, value: Term, ty: Term, width: Int) ->
+    Derivation
+{
+    let k = Vector_index(xs);
+    let original = Vector_element(xs);
+    let ascribed = ap(lam(ty, variable(0)), value);
+    if width > 16
+    {
+        invalid()
+    }
+    else
+    {
+        derived(
+            two("refl", family(a, k), original),
+            three("Eq", family(a, k), prefixOf(a, ascribed, k, width), original)
+        )
+    }
+}
+
+fn sameVar(n: Node, x: Text) -> Bool
+{
+    Node_tag(n) == "var" && Node_value(n) == x
+}
+
+fn reads(s: Scope, n: Node, name: Text) -> Bool
+{
+    call(s, n, "_get", 2) && sameVar(arg(n, 0), name)
+        && sameVar(arg(n, 1), Scope_point(s))
+}
+
+fn guardedClaim(s: Scope, n: Node, ty: Term, from: Text, value: Term) ->
+    Derivation
+{
+    if Node_tag(n) == "==" && count(n) == 2 && Term_tag(ty) == "Vec"
+        && reads(s, arg(n, 0), "result") && reads(s, arg(n, 1), from)
+    {
+        preserve(
+            element(s),
+            bound(s, from, Scope_alias(s)),
+            value,
+            ty,
+            distance(get_arg(ty, 1))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, value: Term) ->
+    Derivation
+{
+    let index = Scope_point(s);
+    if visible(s, index)
+        && Slot_kind(Slots_get(Scope_locals(s), index)) == "@index"
+        && Node_tag(lower) == ">=" && count(lower) == 2
+        && sameVar(arg(lower, 0), index) && Node_tag(arg(lower, 1)) == "literal"
+        && Node_value(arg(lower, 1)) == "0" && Node_tag(upper) == "<"
+        && count(upper) == 2 && sameVar(arg(upper, 0), index)
+        && call(s, arg(upper, 1), "_len", 1)
+        && Node_tag(arg(arg(upper, 1), 0)) == "var" && Node_tag(claim) == "and"
+        && count(claim) == 2
+    {
+        guardedClaim(
+            s,
+            arg(claim, 1),
+            post(s, arg(claim, 0)),
+            Node_value(arg(arg(upper, 1), 0)),
+            value
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn guarded(s: Scope, guard: Node, claim: Node, value: Term) -> Derivation
+{
+    if Node_tag(guard) == "and" && count(guard) == 2
+    {
+        guardedGoal(s, arg(guard, 0), arg(guard, 1), claim, value)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+// Identify a candidate binder only. guardedGoal checks the full bounds,
+// operand identities and typed integer argument before issuing evidence.
+fn indexCandidate(t: Node) -> Text
+{
+    if Node_tag(t) == "var"
+    {
+        Node_value(t)
+    }
+    else
+    {
+        if count(t) > 0 && (Node_tag(t) == "and" || Node_tag(t) == ">=")
+        {
+            indexCandidate(arg(t, 0))
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn point(n: Node, i: Int) -> Text
+{
+    if i >= count(n)
+    {
+        ""
+    }
+    else
+    {
+        if Node_tag(arg(n, i)) == "requires" && count(arg(n, i)) == 1
+        {
+            indexCandidate(arg(arg(n, i), 0))
+        }
+        else
+        {
+            point(n, i + 1)
+        }
+    }
+}
+
 fn parameter(s: Scope, n: Node, i: Int, x: Text, kind: Text) -> Derivation
 {
     let k = variable(0);
@@ -606,7 +791,17 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
     let x = Node_value(field);
     if k == "field" && count(field) == 1 && fresh(s, x) && i + 1 < count(n)
     {
-        parameter(s, n, i, x, Node_value(arg(field, 0)))
+        if x == Scope_point(s) && Node_value(arg(field, 0)) == "Int"
+        {
+            quantify(
+                atom("Nat"),
+                declaration(binding(s, x, bad(), "@index"), n, i + 1)
+            )
+        }
+        else
+        {
+            parameter(s, n, i, x, Node_value(arg(field, 0)))
+        }
     }
     else
     {
@@ -617,7 +812,23 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
         }
         else
         {
-            invalid()
+            if k == "result" && x == Scope_alias(s) && i + 3 < count(n)
+                && Node_tag(arg(n, i + 1)) == "requires"
+                && count(arg(n, i + 1)) == 1
+                && Node_tag(arg(n, i + 2)) == "proves"
+                && count(arg(n, i + 2)) == 1
+            {
+                guarded(
+                    s,
+                    arg(arg(n, i + 1), 0),
+                    arg(arg(n, i + 2), 0),
+                    body(s, n, i + 3)
+                )
+            }
+            else
+            {
+                invalid()
+            }
         }
     }
 }
@@ -638,13 +849,13 @@ fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
 {
     let d = if kind == "Bool"
     {
-        declaration(Scope(alias, kind, Slots_empty(), 0), n, 0)
+        declaration(Scope(alias, point(n, 0), kind, Slots_empty(), 0), n, 0)
     }
     else
     {
         quantify(
             universe(0),
-            declaration(Scope(alias, kind, Slots_empty(), 1), n, 0)
+            declaration(Scope(alias, point(n, 0), kind, Slots_empty(), 1), n, 0)
         )
     };
     with_Derivation_payload(d, kind)
