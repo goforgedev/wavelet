@@ -1,0 +1,69 @@
+module Bindings
+
+import SlashPath (
+    isAbs,
+    base,
+    dir,
+    ext,
+    clean,
+    join,
+    splitDir,
+    splitFile,
+    validPath
+)
+
+export
+    bind_absolute,
+    bind_normalize,
+    bind_combine,
+    bind_prefix,
+    bind_tail,
+    bind_filename,
+    bind_folder,
+    bind_suffix,
+    bind_accepted
+
+fn bind_absolute(s: Text) -> Bool
+{
+    isAbs(s)
+}
+
+fn bind_normalize(s: Text) -> Text
+{
+    clean(s)
+}
+
+fn bind_combine(s: Text, t: Text) -> Text
+{
+    join(s, t)
+}
+
+fn bind_prefix(s: Text) -> Text
+{
+    splitDir(s)
+}
+
+fn bind_tail(s: Text) -> Text
+{
+    splitFile(s)
+}
+
+fn bind_filename(s: Text) -> Text
+{
+    base(s)
+}
+
+fn bind_folder(s: Text) -> Text
+{
+    dir(s)
+}
+
+fn bind_suffix(s: Text) -> Text
+{
+    ext(s)
+}
+
+fn bind_accepted(s: Text) -> Bool
+{
+    validPath(s)
+}

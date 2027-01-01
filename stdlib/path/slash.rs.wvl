@@ -1,0 +1,217 @@
+module SlashPath
+
+import TextSearch (
+    index,
+    lastIndex,
+    trimRight,
+    hasPrefix,
+    hasSuffix
+)
+
+export
+    isAbs,
+    base,
+    dir,
+    ext,
+    clean,
+    join,
+    splitDir,
+    splitFile,
+    validPath
+
+// Lexical paths only. A backslash is a normal scalar. Splitting preserves
+// the separator and any repeated separators in the directory half.
+fn isAbs(s: Text) -> Bool
+{
+    hasPrefix(s, "/")
+}
+
+fn splitDir(s: Text) -> Text
+{
+    text_slice(s, 0, lastIndex(s, "/") + 1)
+}
+
+fn splitFile(s: Text) -> Text
+{
+    text_slice(s, lastIndex(s, "/") + 1, text_len(s))
+}
+
+fn base(s: Text) -> Text
+{
+    let without = trimRight(s, "/");
+    if s == ""
+    {
+        "."
+    }
+    else
+    {
+        if without == ""
+        {
+            "/"
+        }
+        else
+        {
+            splitFile(without)
+        }
+    }
+}
+
+fn ext(s: Text) -> Text
+{
+    let filename = splitFile(s);
+    let dot = lastIndex(filename, ".");
+    if dot < 0
+    {
+        ""
+    }
+    else
+    {
+        text_slice(filename, dot, text_len(filename))
+    }
+}
+
+// Recurse on complete components rather than on individual characters.
+fn separator(s: Text) -> Int
+{
+    let n = text_len(s);
+    let mid = n / 2;
+    let right = index(text_slice(s, mid, n), "/");
+    if right < 0
+    {
+        lastIndex(text_slice(s, 0, mid), "/")
+    }
+    else
+    {
+        mid + right
+    }
+}
+
+fn remove(out: Text) -> Text
+{
+    let pos = lastIndex(out, "/");
+    if pos < 0
+    {
+        ""
+    }
+    else
+    {
+        if pos == 0
+        {
+            "/"
+        }
+        else
+        {
+            text_slice(out, 0, pos)
+        }
+    }
+}
+
+fn add(out: Text, part: Text) -> Text
+{
+    if part == "" || part == "."
+    {
+        out
+    }
+    else
+    {
+        if part == ".." && out != "" && out != ".." && !hasSuffix(out, "/..")
+        {
+            remove(out)
+        }
+        else
+        {
+            if out == "" || out == "/"
+            {
+                text_concat(out, part)
+            }
+            else
+            {
+                text_concat(out, text_concat("/", part))
+            }
+        }
+    }
+}
+
+fn fold(out: Text, raw: Text) -> Text
+{
+    let pos = separator(raw);
+    if pos < 0
+    {
+        add(out, raw)
+    }
+    else
+    {
+        fold(
+            fold(out, text_slice(raw, 0, pos)),
+            text_slice(raw, pos + 1, text_len(raw))
+        )
+    }
+}
+
+fn clean(s: Text) -> Text
+{
+    let out = fold(
+        if isAbs(s)
+        {
+            "/"
+        }
+        else
+        {
+            ""
+        },
+        s
+    );
+    if out == ""
+    {
+        "."
+    }
+    else
+    {
+        out
+    }
+}
+
+fn dir(s: Text) -> Text
+{
+    clean(splitDir(s))
+}
+
+fn join(a: Text, b: Text) -> Text
+{
+    if a == "" && b == ""
+    {
+        ""
+    }
+    else
+    {
+        if a == ""
+        {
+            clean(b)
+        }
+        else
+        {
+            clean(text_concat(a, text_concat("/", b)))
+        }
+    }
+}
+
+// io/fs checks the original spelling. Cleaning first would incorrectly
+// accept names with internal parent components or empty elements.
+fn components(s: Text) -> Bool
+{
+    let pos = separator(s);
+    if pos < 0
+    {
+        s != "" && s != "." && s != ".."
+    }
+    else
+    {
+        components(text_slice(s, 0, pos))
+            && components(text_slice(s, pos + 1, text_len(s)))
+    }
+}
+
+fn validPath(name: Text) -> Bool
+{
+    name == "." || components(name)
+}

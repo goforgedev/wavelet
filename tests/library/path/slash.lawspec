@@ -1,0 +1,63 @@
+unit library.slash
+
+absolute of type Text -> Bool
+normalize of type Text -> Text
+combine of type Text -> Text -> Text
+prefix of type Text -> Text
+tail of type Text -> Text
+filename of type Text -> Text
+folder of type Text -> Text
+suffix of type Text -> Text
+accepted of type Text -> Bool
+
+law "|Filesystem names are checked before cleaning| is
+  definition:
+    accepted "." and accepted "a/🐢" and accepted "a\\b" and not (accepted "")
+      and not (accepted "..") and not (accepted "/") and not (accepted "a//b")
+      and not (accepted "a/../b") and not (accepted "./dir") and not (accepted
+      "a/") and not (accepted "a/.")
+  end definition
+end law
+
+law "|A root absorbs further parents and a relative name keeps them| is
+  definition:
+    normalize "a/../../b" = "../b" and normalize "/a/../../b" = "/b" and
+      normalize ".././../a//../b" = "../../b" and normalize "" = "." and combine
+      "" "" = "" and combine "a/b" "/x" = "a/b/x"
+  end definition
+end law
+
+law "|Base removes trailing slashes but extension reads the final element| is
+  definition:
+    filename "" = "." and filename "////" = "/" and filename "a.b/" = "a.b" and
+      suffix "a.b/" = "" and suffix "d/.file" = ".file" and suffix "name." = "."
+      and suffix "dir.ext/item" = ""
+  end definition
+end law
+
+law "|A split retains the original spelling| is
+  definition:
+    for all (s of type Text) =>
+      prefix s ++ tail s = s and folder s = normalize (prefix s)
+    end for all
+  end definition
+end law
+
+law "|Cleaning is idempotent and preserves rootedness| is
+  definition:
+    for all (s of type Text) =>
+      normalize (normalize s) = normalize s and absolute (normalize s) =
+        absolute s and not (normalize s = "")
+    end for all
+  end definition
+end law
+
+law "|An accepted name is already clean and relative| is
+  definition:
+    for all (s of type Text) =>
+      not (accepted s) or (normalize s = s and not (absolute s))
+    end for all
+  end definition
+end law
+
+end unit

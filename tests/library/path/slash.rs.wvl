@@ -1,0 +1,38 @@
+module PathChecks
+
+import SlashPath (
+    isAbs,
+    base,
+    dir,
+    ext,
+    clean,
+    join,
+    splitDir,
+    splitFile,
+    validPath
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    if isAbs("///") && !isAbs("C:/example") && base("///") == "/"
+        && base("dir/../") == ".." && dir("dir/../") == "."
+        && dir("a//b/c") == "a/b" && ext("a.b/c") == ""
+        && ext("a/.profile") == ".profile"
+        && clean("a/../../b///./c") == "../b/c"
+        && clean("/a/../../../b") == "/b" && clean("") == "."
+        && splitDir("//a//") == "//a//" && splitFile("//a//") == ""
+        && join("", "") == "" && join("a/b", "/../c") == "a/c"
+        && join("..", "../../x") == "../../../x" && validPath(".")
+        && validPath("Δ/🐢") && validPath("a\\b") && !validPath("a//b")
+        && !validPath("a/..") && !validPath("a/")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

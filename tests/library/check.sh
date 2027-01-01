@@ -67,3 +67,5 @@ if "$wvl" run --target js --entry ConversionChecks.invalid \
     exit 1
 fi
 grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+verify path slash SlashPath 's/components(name)/components(clean(name))/' \
+    'Filesystem names are checked before cleaning' stdlib/text/search.rs.wvl
