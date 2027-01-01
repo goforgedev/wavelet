@@ -501,7 +501,10 @@
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
-    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery now fits under the original limits. Composite maps and full receipt traces on every target remain open."
+    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery now fits under the original limits. Composite maps and full receipt traces on every target remain open. Nine callbacks now preserve the two generations, a false guard and the frame limit on all nine backends. See tests/resources/portable/chains.sh.",
+    "start": [
+      "tests/resources/portable/chains.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -836,7 +839,8 @@
       "servedLabels"
     ],
     "note": "Connect graph-wide name collection, identity merging, multirow SQLite storage and weak alias rendering. Replay the original served output through the service.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas 1ffa9396b and f0c490415. Compared 105 merge pairs, 88 identity lookups and 11 verse groups with Rust. Six ordered SQLite rows covered all five tags. Thirteen alterations failed. Graph-wide collection, display names and served rendering remain open."
   },
   {
     "group": "Atlas",
@@ -847,7 +851,8 @@
       "ordinalChecks"
     ],
     "note": "Follow enclosures through transitive geographic links. Compare Rust and Wavelet on cycles, ties and missing edges.",
-    "done": false
+    "done": true,
+    "evidence": "Atlas 562497dc1 and e29571c3b. Pinned Rust closure matched on 3,756 graphs including ties, cycles, missing edges and holding links. 26 Rust properties and 11 original LawSpec laws passed. Six laws checked only. Geometry filtering and decoding remain with geography and wire."
   },
   {
     "group": "Wavelet",
@@ -908,7 +913,11 @@
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
-    "evidence": "The kernel rechecks imported pair records, clamped take/drop, guarded byte reads and bounded-threshold byte classifiers from compiler sources. The source translations still require trust. Arbitrary families remain open."
+    "evidence": "The kernel rechecks imported pair records, clamped take/drop, guarded byte reads and bounded-threshold byte classifiers from compiler sources. The source translations still require trust. Arbitrary families remain open.",
+    "start": [
+      "tests/verify/vector_audit.sh",
+      "tests/verify/affine.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -924,7 +933,11 @@
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
-    "evidence": "check and effects work for source files. The host runtime, seed and remaining historical commands still require review."
+    "evidence": "check and effects work for source files. The host runtime, seed and remaining historical commands still require review.",
+    "start": [
+      "tests/host/bootstrap.sh",
+      "tests/host/inspect.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -946,7 +959,12 @@
       "signedMinimum"
     ],
     "note": "Regenerate parsers and printers and test direct execution plus identity-preserving round trips.",
-    "done": false
+    "done": false,
+    "start": [
+      "tests/views/check.sh",
+      "tests/convert/check.sh"
+    ],
+    "evidence": "49 executable conversions passed, including SQLite, vector witnesses and isolated failures in each view. Generated parser and printer identity still needs independent verification."
   },
   {
     "group": "Wavelet",
@@ -957,7 +975,10 @@
       "yearArithmetic"
     ],
     "note": "Migrate remaining syntax, prelude, adapters, reporting and regressions. Scalar laws already have positive and negative checks across nine targets.",
-    "done": false
+    "done": false,
+    "start": [
+      "tests/lawspec/examples/check.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -980,23 +1001,29 @@
       "beta"
     ],
     "note": "Repeat target checks on physical x86-64 Linux. Emulation covers development checks only.",
-    "done": false
+    "done": false,
+    "start": [
+      "tools/targets/qualify-linux.sh"
+    ],
+    "evidence": "The native preflight refuses this Arm64 Mac. No self-hosted GitHub runner was registered. Attach physical machine provenance with the Linux output."
   },
   {
     "group": "Atlas",
     "key": "types",
     "title": "Types · 146 open",
     "needs": [],
-    "note": "Passed 47 chronology laws and seven canonical ID laws. The 3,501 comparisons with Rust include edge encoding and position errors. Provenance, holdings and waypoints now have differential tests. Next, complete ID wrappers, geographic closure and wire serialization. Preserve identities, graph vocabulary, time bounds and generated type shapes.",
-    "done": false
+    "note": "Pinned ID and time laws, Rust comparisons and ordinal checks pass with beta.13. Finish the remaining identity wrappers, vocabulary and wire codecs. Use the pinned snapshots to start dependent work independently.",
+    "done": false,
+    "evidence": "Atlas 731b1b696. 47 chronology laws, seven canonical ID laws and all 65,536 ordinal comparisons with Rust passed. The previous 3,501 comparisons include edge encoding and position errors. Provenance, holdings and waypoints have differential checks."
   },
   {
     "group": "Atlas",
     "key": "law-tools",
     "title": "Law tools · 95 open",
     "needs": [],
-    "note": "The pinned reference law and both inline examples passed on 0c2ae2e, with 3,000 round trips across 66 books. npm beta.11 still requires a projected law. Next, compare arbitrary input strings against Rust. Compare laws, diagnostics and fixture formats with the supplied Wavelet toolchain. Document any retired tooling.",
-    "done": false
+    "note": "The original reference_formats law runs directly under npm beta.13. Compare arbitrary strings, diagnostics and remaining fixture formats with Rust. Document any retired tooling.",
+    "done": false,
+    "evidence": "Atlas 731b1b696. All 66 books, 3,000 format round trips, two inline cases and four adverse controls. No projected law required."
   },
   {
     "group": "Atlas",
@@ -1016,14 +1043,16 @@
       "types"
     ],
     "note": "Rebuild admitted inputs offline and compare provenance, counts and rejected records.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas 28889e58f. All 377,973 KJV rows match the shared columns of the expanded snapshot. A changed verse and relabelled schema fail. Raw admission remains open."
   },
   {
     "group": "Atlas",
     "key": "geography",
     "title": "Geography · 69 open",
     "needs": [
-      "types"
+      "types",
+      "enclosure"
     ],
     "note": "Compare partitions, holes, stable feature IDs and stop geometry.",
     "done": false
@@ -1035,7 +1064,8 @@
     "needs": [
       "contracts",
       "ingestion",
-      "geography"
+      "geography",
+      "mentionGraph"
     ],
     "note": "Rebuild the persisted graph and compare queries, indexes and publication metadata.",
     "done": false
@@ -1058,7 +1088,8 @@
       "graph"
     ],
     "note": "Differentially exercise every route, failures, security limits and graph swaps.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas 28889e58f. Checked all five SQLite section identities, shifted digests, user_version, ordered source output and refusal paths on local fixtures."
   },
   {
     "group": "Atlas",
@@ -1094,12 +1125,13 @@
   {
     "group": "Atlas",
     "key": "cli",
-    "title": "Cli · 20 open",
+    "title": "Cli · 19 open",
     "needs": [
       "service"
     ],
     "note": "Compare output streams, exit status and verification failures.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas 40df8806a. All eight pinned CLI error laws, a wrong exit-code control and 32 Rust comparisons passed. Command dispatch remains open."
   },
   {
     "group": "Atlas",
@@ -1206,12 +1238,13 @@
   {
     "group": "Atlas",
     "key": "examples",
-    "title": "Examples · 43 open",
+    "title": "Examples · 42 open",
     "needs": [
       "regression"
     ],
     "note": "Exercise examples and maintenance tools or record reviewed replacements.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas f44b77420. The Wavelet S3 saves example matched both lines of the archived C# oracle and the pinned F# fixture. Menu integration remains open."
   },
   {
     "group": "Wavelet",
@@ -1417,8 +1450,12 @@
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
-    "evidence": "Finite weighted strategies and pure ability handlers execute. Stateful effects, asynchronous runners, exported wrappers, filtered strategies and model runs remain open.",
-    "stage": 0
+    "evidence": "Finite weighted strategies and pure ability handlers execute. Stateful effects, asynchronous runners, exported wrappers, filtered strategies and model runs remain open. Set literals and named mailbox declarations round-trip with no token loss on the five previously incomplete inputs. Selected model declarations also convert. The checker, test runner and generator explicitly refuse unsupported model and mailbox execution.",
+    "stage": 0,
+    "start": [
+      "tests/lawspec/dialects/unit.sh",
+      "tests/lawspec/dialects/check.py"
+    ]
   },
   {
     "group": "Wavelet",
@@ -1453,7 +1490,11 @@
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
     "evidence": "Two independently drawn lists and up to 32 signed scalar fields work in one nested record on five native Hegel runners. Third lists, multiple structured laws and opaque handles remain open.",
-    "stage": 0
+    "stage": 0,
+    "start": [
+      "tests/property/direct/layout.sh",
+      "tests/property/direct/check.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -1466,7 +1507,10 @@
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
     "evidence": "",
-    "stage": 0
+    "stage": 0,
+    "start": [
+      "tests/resources/inventory/check.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -1488,7 +1532,10 @@
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
     "evidence": "",
-    "stage": 0
+    "stage": 0,
+    "start": [
+      "tests/targets/go/check.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -1682,11 +1729,17 @@
       "liveRestart",
       "replyPoll",
       "beta13",
-      "registry13"
+      "registry13",
+      "genericFunctions",
+      "dynamicTypes",
+      "law"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
-    "done": false
+    "done": false,
+    "start": [
+      "tests/host/doctor.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -2345,7 +2398,10 @@
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
-    "evidence": "One or two type parameters over Int, Bool and Char work across nine targets. Text instantiations work on six hosted targets. More parameters, records, ownership parameters and constraints remain open."
+    "evidence": "One or two type parameters over Int, Bool and Char work across nine targets. Text instantiations work on six hosted targets. More parameters, records, ownership parameters and constraints remain open.",
+    "start": [
+      "tests/targets/scalars.sh"
+    ]
   },
   {
     "group": "Wavelet",
@@ -2359,7 +2415,11 @@
     ],
     "done": false,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
-    "evidence": "Int, Bool and Char traverse Wasm and OTP. Linked public JavaScript APIs preserve nominal records, variants, vectors, sets and maps within one module instance. Cross-process structured identity and general reflection remain open."
+    "evidence": "Int, Bool and Char traverse Wasm and OTP. Linked public JavaScript APIs preserve nominal records, variants, vectors, sets and maps within one module instance. Cross-process structured identity and general reflection remain open.",
+    "start": [
+      "tests/browser/checked/check.sh",
+      "tests/targets/live/check.sh"
+    ]
   },
   {
     "group": "Wavelet",

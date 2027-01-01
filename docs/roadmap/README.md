@@ -12,6 +12,31 @@ See [current resource, type and proof checks](../guarantees.md) for the executab
 
 A separate development archive tagged `last-bootstrapped-commit` holds the 0.23 implementation, original graph, test harnesses and evidence. Its 92 recorded completions out of 100 are historical. The Wavelet-only tree must requalify those results. T2 accepts Podman with x86-64 emulation for development. R1 still requires physical Linux x86-64.
 
+## Starting work before all dependencies finish
+
+`python3 -B tools/frontier.py --starts` lists every open node, its entry
+checks and the dependencies still needed to finish it. For example, the
+Atlas reader can exercise the private snapshot while full navigation
+parity remains open. A successful entry check never changes the graph.
+
+Run a selection from this checkout. Set `WVL` to a compiler rebuilt from
+this tree. Set `ATLAS` to the private checkout of `lane/codex/WAVELET`
+with locked dependencies installed under `wavelet/`.
+
+```sh
+python3 -B tools/frontier.py --start fullpool --wvl "$WVL"
+python3 -B tools/frontier.py --start reader mapLayers --atlas "$ATLAS"
+python3 -B tools/frontier.py --start host law-tools \
+  --wvl "$WVL" --atlas "$ATLAS"
+python3 -B tests/frontier.py
+```
+
+The runner checks every requested name and required checkout before
+launching a test. Each shared check runs once per invocation. Failures
+produce a nonzero exit after independent checks have had a chance to run.
+The [post-release verification record](after-beta13.md) gives the
+tested scope and the remaining acceptance work.
+
 ## Cross-language review
 
 The [combined feature review](reference/features.md) names the languages

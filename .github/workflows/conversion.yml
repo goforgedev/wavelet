@@ -21,6 +21,7 @@ jobs:
         run: |
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           python3 tools/frontier.py
+          python3 -B tests/frontier.py
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
           python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"
