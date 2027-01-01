@@ -120,6 +120,7 @@ struct Context
     locals: Globals,
     authorities: Layouts,
     memoryOwners: NamesByOp,
+    memoryEvents: Layouts,
     stopped: NameSet,
     remaining: NameSet,
     allowed: Names,

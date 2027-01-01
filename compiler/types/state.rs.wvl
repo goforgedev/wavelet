@@ -86,6 +86,7 @@ fn start(world: World, effects: Names, calls: Calls) -> Context
         Globals_empty(),
         Layouts_empty(),
         NamesByOp_empty(),
+        Layouts_empty(),
         NameSet_empty(),
         NameSet_empty(),
         effects,
@@ -240,6 +241,7 @@ fn lookup(c: Context, n: Node) -> Value
                     c,
                     n,
                     if memoryHandle(Globals_get(locals, k))
+                        || Ty_name(Globals_get(locals, k)) == "ExprId"
                     {
                         "use of retired memory resource"
                     }
@@ -1785,8 +1787,15 @@ fn revoked(stopped: NameSet, key: Text) -> Bool
     }
     else
     {
-        NameSet_has(stopped, key)
+        NameSet_has(stopped, key) || staleExpression(stopped, key)
     }
+}
+
+// A path-local rewind can invalidate a node even when another arm
+// commits. Union these local facts at joins but never export the name.
+fn staleExpression(stopped: NameSet, k: Text) -> Bool
+{
+    NameSet_len(stopped) > 0 && NameSet_has(stopped, text_concat("$", k))
 }
 
 fn anyStopped(stopped: NameSet, names: Names, i: Int) -> Bool
@@ -1802,7 +1811,7 @@ fn inactive(c: Context, k: Text) -> Bool
 {
     let stopped = Context_stopped(c);
     let known = Context_authorities(c);
-    NameSet_has(stopped, k)
+    NameSet_has(stopped, k) || staleExpression(stopped, k)
         || (
         Layouts_has(known, k) && anyStopped(stopped, Layouts_get(known, k), 0)
     )
@@ -2191,6 +2200,40 @@ fn memorySite(c: Context, n: Node) -> Text
     }
 }
 
+// Only fresh node creation joins this list. A child projection can
+// name a node from before the checkpoint and must not be aged here.
+fn rememberMemory(c: Context, item: Node, site: Text) -> Context
+{
+    let local = Node_value(item);
+    let owner = with_Context_memoryOwners(
+        c,
+        NamesByOp_put(Context_memoryOwners(c), local, site)
+    );
+    let source = operand(item, 0);
+    let k = Node_value(source);
+    let all = Context_memoryEvents(c);
+    let xs = if Layouts_has(all, site)
+    {
+        Layouts_get(all, site)
+    }
+    else
+    {
+        Names_empty()
+    };
+    if Node_tag(source) == "call"
+        && (k == "arena_mark" || k == "arena_leaf" || k == "arena_branch")
+    {
+        with_Context_memoryEvents(
+            owner,
+            Layouts_put(all, site, Names_push(xs, local))
+        )
+    }
+    else
+    {
+        owner
+    }
+}
+
 fn memoryBinding(c: Context, item: Node) -> Context
 {
     let site = memorySite(c, operand(item, 0));
@@ -2200,10 +2243,7 @@ fn memoryBinding(c: Context, item: Node) -> Context
     }
     else
     {
-        with_Context_memoryOwners(
-            c,
-            NamesByOp_put(Context_memoryOwners(c), Node_value(item), site)
-        )
+        rememberMemory(c, item, site)
     }
 }
 
@@ -2713,6 +2753,7 @@ fn agrees(xs: NameIter, other: NameSet) -> Bool
         || (
         (
             text_slice(NameIter_item(xs), 0, 1) == "@"
+                || starts(NameIter_item(xs), "$")
                 || NameSet_has(other, NameIter_item(xs))
         ) && agrees(NameIter_next(xs), other)
     )
@@ -2882,9 +2923,94 @@ fn checkedSite(c: Context, n: Node, k: Text, offset: Int) -> Context
     }
 }
 
+fn eventBefore(c: Context, n: Node, local: Text, rewind: Bool) -> Context
+{
+    let locals = Context_locals(c);
+    let kind = if Globals_has(locals, local)
+    {
+        Ty_name(Globals_get(locals, local))
+    }
+    else
+    {
+        ""
+    };
+    if kind == "Checkpoint" && !inactive(c, local)
+    {
+        fail_at(c, n, "checkpoint is not the latest active mark")
+    }
+    else
+    {
+        if rewind && kind == "ExprId"
+        {
+            with_Context_stopped(
+                c,
+                NameSet_insert(Context_stopped(c), text_concat("$", local))
+            )
+        }
+        else
+        {
+            c
+        }
+    }
+}
+
+fn afterMark(c: Context, n: Node, xs: Names, i: Int, key: Text, rewind: Bool) ->
+    Context
+{
+    if i == 0 || bad(c) || Names_get(xs, i - 1) == key
+    {
+        c
+    }
+    else
+    {
+        afterMark(
+            eventBefore(c, n, Names_get(xs, i - 1), rewind),
+            n,
+            xs,
+            i - 1,
+            key,
+            rewind
+        )
+    }
+}
+
+fn closeCheckpoint(c: Context, n: Node, token: Node, rewind: Bool) -> Context
+{
+    let site = memorySite(c, token);
+    let all = Context_memoryEvents(c);
+    let xs = if Layouts_has(all, site)
+    {
+        Layouts_get(all, site)
+    }
+    else
+    {
+        Names_empty()
+    };
+    let key = Node_value(token);
+    if Node_tag(token) == "var" && contains(xs, key, 0)
+    {
+        afterMark(c, n, xs, Names_len(xs), key, rewind)
+    }
+    else
+    {
+        c
+    }
+}
+
 fn namedCall(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
 {
-    called(checkedSite(c, n, k, offset), n, k, f, offset)
+    let checked = checkedSite(c, n, k, offset);
+    let ready = if !bad(checked) && (k == "arena_rewind" || k == "arena_commit")
+        && Children_len(Node_children(n)) == 2 + offset
+        && !NamesByOp_has(Calls_links(Context_calls(c)), k)
+    {
+        closeCheckpoint(checked, n, operand(n, offset + 1), k == "arena_rewind")
+    }
+    else
+    {
+        checked
+    };
+    called(ready, n, k, f, offset)
 }
 
 fn called(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
