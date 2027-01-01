@@ -73,10 +73,11 @@ action(P,E,N,Cap,Slots,{held,S,K},{open,Values,Budget})
     case link_policy:call(1,true,E,E,N,Serial,0,Budget,map_size(Slots),Cap) of
         true ->
             Until = now_ms()+Budget,
+            Expected = expected(Values),
             case exchange(P,1,E,Serial,Budget,Values) of
                 {1,0} ->
                     Id = case Cap of 1 -> opened; _ -> {opened,Serial} end,
-                    {Id,Serial,Slots#{Serial => {S,K,Until}},idle};
+                    {Id,Serial,Slots#{Serial => {S,K,Until,Expected}},idle};
                 {0,0} ->
                     abandon(S,K),
                     {denied,N,Slots,idle}
@@ -90,8 +91,8 @@ action(P,E,N,1,Slots,Held,Cmd) when Cmd =:= poll; Cmd =:= revoke ->
 action(P,E,N,Cap,Slots,Held,{Cmd,Serial}) when Cmd =:= poll; Cmd =:= revoke ->
     case maps:take(Serial,Slots) of
         error -> {denied,N,Slots,Held};
-        {{S,K,Until},Rest} when Cmd =:= poll ->
-            {Kind,Value} = frame(P,2,E,Serial,0,<<>>),
+        {{S,K,Until,Expected},Rest} when Cmd =:= poll ->
+            {Kind,Value} = frame(P,2,E,Serial,0,<<>>,Expected),
             Authorized = link_policy:call(2,true,E,E,N,Serial,Serial,
                                           Until-now_ms(),map_size(Slots),Cap),
             case poll_policy:call(Authorized,Kind =/= 4,Kind =:= 2) of
@@ -110,7 +111,7 @@ action(P,E,N,Cap,Slots,Held,{Cmd,Serial}) when Cmd =:= poll; Cmd =:= revoke ->
                     abandon(S,K),
                     {expired,N,Rest,Held}
             end;
-        {{S,K,Until},Rest} ->
+        {{S,K,Until,_},Rest} ->
             true = link_policy:call(3,true,E,E,N,Serial,Serial,
                                     Until-now_ms(),map_size(Slots),Cap),
             {Kind,0} = exchange(P,3,E,Serial,0,[]),
@@ -131,29 +132,55 @@ default_ref() ->
     [Hex] = [H || #{<<"file">> := <<"public/fit.wasm">>, <<"sha256">> := H} <- Files],
     binary:decode_hex(Hex).
 
+%% Default facet lookup returns Bool. Other calls state their expected
+%% result independently of the registered digest.
+expected(Values) when is_list(Values) -> 1;
+expected({_,int,_}) -> 0;
+expected({_,bool,_}) -> 1;
+expected({_,char,_}) -> 2;
+expected(_) -> invalid.
+
+encode([],Bytes) -> Bytes;
+encode([X|Xs],Bytes) when is_integer(X), X >= -(1 bsl 63), X < (1 bsl 63) ->
+    encode(Xs,<<Bytes/binary,0,X:64/signed>>);
+encode([true|Xs],Bytes) -> encode(Xs,<<Bytes/binary,1,1:64>>);
+encode([false|Xs],Bytes) -> encode(Xs,<<Bytes/binary,1,0:64>>);
+encode([<<X/utf8>>|Xs],Bytes) -> encode(Xs,<<Bytes/binary,2,X:64>>);
+encode(_,_) -> invalid.
+
+decode(0,X) -> X;
+decode(1,X) -> X =:= 1;
+decode(2,X) -> <<X/utf8>>.
+
 exchange(Port,1,Epoch,N,Budget,Values) when is_list(Values) ->
-    exchange(Port,1,Epoch,N,Budget,{default_ref(),Values});
-exchange(Port,1,Epoch,N,Budget,{Id,Values})
+    exchange(Port,1,Epoch,N,Budget,{default_ref(),bool,Values});
+exchange(Port,1,Epoch,N,Budget,Request={Id,_,Values})
   when is_binary(Id), byte_size(Id) =:= 32, is_list(Values), length(Values) =< 255 ->
-    case lists:all(fun(X) -> is_integer(X) andalso
-        X >= -(1 bsl 63) andalso X < (1 bsl 63) end,Values) of
-        true ->
-            Args = << <<X:64/signed>> || X <- Values >>,
-            frame(Port,1,Epoch,N,Budget,<<Id/binary,Args/binary>>);
-        false -> {0,0}
+    case {expected(Request),encode(Values,<<>>)} of
+        {invalid,_} -> {0,0};
+        {_,invalid} -> {0,0};
+        {Tag,Args} ->
+            frame(Port,1,Epoch,N,Budget,<<Id/binary,Tag,Args/binary>>,none)
     end;
 exchange(Port,Op,Epoch,N,Budget,[]) when Op =:= 2; Op =:= 3 ->
-    case frame(Port,Op,Epoch,N,Budget,<<>>) of
+    case frame(Port,Op,Epoch,N,Budget,<<>>,1) of
         {4,0} when Op =:= 2 ->
             receive after 5 -> exchange(Port,Op,Epoch,N,Budget,[]) end;
         Result -> Result
     end;
 exchange(_,_,_,_,_,_) -> {0,0}.
 
-frame(Port,Op,Epoch,N,Budget,Words) ->
+frame(Port,Op,Epoch,N,Budget,Words,Expected) ->
     true = port_command(Port, <<Op,Epoch:64,N:64,Budget:64,Words/binary>>),
     receive
-        {Port,{data,<<Status,Epoch:64,N:64,Value:64/signed>>}} -> {Status,Value};
+        {Port,{data,<<2,Epoch:64,N:64,Value:64/signed,Tag>>}} when Op =:= 2 ->
+            case typed_policy:call(Expected,Tag,Value) of
+                true -> {2,decode(Tag,Value)};
+                false -> exit(invalid_response)
+            end;
+        {Port,{data,<<Status,Epoch:64,N:64,0:64>>}}
+          when (Status =:= Op andalso Op =/= 2) orelse
+               (Status =:= 4 andalso Op =:= 2) -> {Status,0};
         {Port,{data,<<0,_:64,N:64,0:64>>}} -> {0,0};
         {Port,{data,_}} -> exit(invalid_response);
         {Port,{exit_status,Why}} -> exit({node_down,Why})

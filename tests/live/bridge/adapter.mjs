@@ -15,8 +15,8 @@ const allowed = calculation(policy, 'ReplyLink.window',
   'Bool Int Bool Int Int Int Int Int Int Int Int')
 const poll = calculation(new WebAssembly.Module(readFileSync('poll.wasm')),
   'ReplyLink.poll','Int Bool Bool Bool')
-const word = calculation(new WebAssembly.Module(readFileSync('word.wasm')),
-  'ReplyLink.word','Bool Int Int')
+const typed = calculation(new WebAssembly.Module(readFileSync('typed.wasm')),
+  'ReplyLink.typed','Bool Int Int Int')
 // Trusted deployment inputs. Packets never supply the manifest, path,
 // signature or module. A miss must fail before admission consumes a serial.
 const resolve = await calculationSet(process.argv.slice(4).map(dir => {
@@ -26,28 +26,14 @@ const resolve = await calculationSet(process.argv.slice(4).map(dir => {
   return {expected, name:entry, signature, bytes:readFileSync(dir + '/' + file)}
 }))
 
-function decode(data, signature) {
-  const types = signature.split(' ').slice(1)
-  if (types.length > 255 || data.length !== 57 + types.length * 8) return
-  const args = []
-  for (const [i,type] of types.entries()) {
-    const v = data.readBigInt64BE(57 + i * 8)
-    const tag = {Int:0n, Bool:1n, Char:2n}[type]
-    if (!word(tag,v)) return
-    args.push(type === 'Int' ? v : type === 'Bool' ? v === 1n :
-      String.fromCodePoint(Number(v)))
-  }
-  return args
-}
 // A cancelled calculation permanently retires its worker slot. Each
 // grant owns its own capacity, and we join before admitting a successor.
-async function compute({bytes,name,signature},input,budget,cancel) {
+async function compute({bytes,name,signature,codec},input,budget,cancel) {
   const pool = await openCalculationPool(bytes,name,signature)
   try {
     const value = await pool.submit(input,
       {timeoutMs:Number(budget),signal:cancel.signal})
-    if (typeof value === 'string') return BigInt(value.codePointAt(0))
-    return BigInt(value)
+    return codec.encode(value)
   } finally {
     await pool.close()
   }
@@ -57,9 +43,10 @@ const tick = () => process.hrtime.bigint() / 1000000n
 let last = 0n
 const pending = new Map()
 
-function reply(kind, serial, value=0n) {
-  const out = Buffer.alloc(27)
-  out.writeUInt16BE(25)
+function reply(kind, serial, value=0n, tag) {
+  const out = Buffer.alloc(kind === 2 ? 28 : 27)
+  out.writeUInt16BE(out.length - 2)
+  if (kind === 2) out.writeUInt8(tag,27)
   out[2] = kind
   out.writeBigInt64BE(epoch,3)
   out.writeBigInt64BE(serial,11)
@@ -83,7 +70,7 @@ function open(serial, budget, target, input) {
   const {port1,port2} = new MessageChannel()
   const grant = {address:port1,state:new Int32Array(new SharedArrayBuffer(4))}
   const cancel = new AbortController()
-  const job = {serial, grant, receiver:port2, cancel, until:tick()+budget}
+  const job = {serial, grant, tag:target.codec.resultTag, receiver:port2, cancel, until:tick()+budget}
   pending.set(serial,job)
   last = serial
   job.timer = setTimeout(() => release(job), Number(budget))
@@ -111,7 +98,7 @@ async function packet(data) {
   if (op === 1n) {
     if (budget > 60000n) return reply(0,serial)
     const target = resolve(data.subarray(25,57).toString('hex'))
-    const input = target && decode(data,target.signature)
+    const input = target?.codec.decode(data.subarray(57),typed)
     if (!input) return reply(0,serial)
     await Promise.all(joining)
     open(serial,budget,target,input)
@@ -130,7 +117,7 @@ async function packet(data) {
     const sent = runHandler(job.grant, null, () => deliver(value))
     const result = receiveMessageOnPort(job.receiver)
     if (!sent || result?.message !== value || !valid()) return reply(0,serial)
-    reply(2,serial,result.message)
+    reply(2,serial,result.message,job.tag)
   } finally {
     release(job)
   }
@@ -142,7 +129,7 @@ try {
     buffer = Buffer.concat([buffer, part])
     while (buffer.length >= 2) {
       const size = buffer.readUInt16BE(0)
-      if (size < 25 || size > 57 + 255 * 8) throw Error('invalid frame')
+      if (size < 25 || size > 58 + 255 * 9) throw Error('invalid frame')
       if (buffer.length < size+2) break
       await packet(buffer.subarray(2,size+2))
       buffer = buffer.subarray(size+2)

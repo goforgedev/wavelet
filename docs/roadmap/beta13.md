@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Unison, Erlang/OTP, Go, Rattle, Lean 4 | [Typed worker calls](../../tests/live/bridge/bridge_test.erl) check each argument against the registered signature and every reply against the channel owner's expectation. | Private OTP port with Int, Bool and Char. No general reflection. |
 | Go, Go+/XGo, BloodLang, Erlang/OTP, Unison | [Input strategies](../lawspec.md#select-inputs-with-a-harness) select boundary values or inclusive ranges in all eight views. Hegel shrank a false capacity law to 9 and replayed it. | Single-unit Int32 inputs. A narrow campaign can miss a failure. |
 | Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One type parameter over Int, Bool and Char. No type classes. |
 | Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call and [the minimum signed Int](../../tests/targets/signed.sh). | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |

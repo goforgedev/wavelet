@@ -24,6 +24,8 @@ mutate() {
 mutate 's/if !authorized/if authorized/'
 mutate 's/if !finished && !succeeded/if !finished/'
 mutate 's/if finished && succeeded/if finished/'
+mutate 's/expected == given/given == given/'
+mutate 's/word(given, value)/true/'
 mutate 's/tag == 1/tag == 4/'
 mutate 's/tag == 0/tag >= 0/'
 mutate 's/1114111/65535/'
@@ -38,9 +40,9 @@ mutate 's/used > 0/used >= 0/'
 cp "$tmp/link_policy/link_policy.erl" "$tmp/"
 cp "$tmp/link_policy/public/link_policy.wasm" "$tmp/link.wasm"
 cp "$tmp/link_policy/public/scalar.mjs" tools/targets/isolate.mjs "$tmp/"
-"$wvl" build --target live --entry ReplyLink.word "$src" -o "$tmp/word_policy"
-cp "$tmp/word_policy/word_policy.erl" "$tmp/"
-cp "$tmp/word_policy/public/word_policy.wasm" "$tmp/word.wasm"
+"$wvl" build --target live --entry ReplyLink.typed "$src" -o "$tmp/typed_policy"
+cp "$tmp/typed_policy/typed_policy.erl" "$tmp/"
+cp "$tmp/typed_policy/public/typed_policy.wasm" "$tmp/typed.wasm"
 "$wvl" build --target live --entry ReplyLink.poll "$src" -o "$tmp/poll_policy"
 cp "$tmp/poll_policy/poll_policy.erl" "$tmp/"
 cp "$tmp/poll_policy/public/poll_policy.wasm" "$tmp/poll.wasm"
@@ -69,6 +71,15 @@ cp tests/live/actor/reply_port.erl "$d"/*.erl "$d/adapter.mjs" "$tmp/"
 cd "$tmp"
 erlc -Werror *.erl
 erl -noshell -pa . -eval 'ok=bridge_test:run(),halt().'
+# Flip a valid Bool to Int with the same bits. Then send a non-Boolean
+# payload under the correct return tag. Both must close without delivery.
+cp adapter.mjs original.mjs
+for change in 's/result.message,job.tag/1n,0/' 's/result.message,job.tag/2n,1/'; do
+    sed "$change" original.mjs > adapter.mjs
+    ! cmp -s original.mjs adapter.mjs
+    erl -noshell -pa . -eval 'ok=bridge_test:wrong_type(),halt().'
+done
+mv original.mjs adapter.mjs
 # Hold the first successful computation until it is explicitly revoked.
 # No wall-clock ordering assumptions are needed for this trace.
 cp adapter.mjs normal.mjs

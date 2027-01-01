@@ -327,19 +327,29 @@ given ABI. It grants no authority on its own.
 | Command or reply | One byte |
 | Opening and serial | Two signed 64-bit big-endian words |
 | Budget or answer | One signed 64-bit word |
-| Open only | 32 digest bytes followed by 0–255 signed 64-bit words |
+| Open only | 32 digest bytes, a result tag and 0–255 tagged arguments |
+| Successful answer only | A result tag after the signed answer word |
 
-A control or response occupies 25 bytes before framing. The trusted
-signature fixes the argument count and how to interpret each word.
-[`ReplyLink.word`](../../stdlib/pi/link.rs.wvl) accepts the exact Int
-range, zero and one for Bool, and Unicode scalar values for Char.
+A control occupies 25 bytes before framing. A successful answer occupies
+26. Each argument has a one-byte type tag before a signed 64-bit word.
+The tags are 0 for Int, 1 for Bool and 2 for Char. Both endpoints use
+[ReplyLink.typed](../../stdlib/pi/link.rs.wvl) to compare the incoming
+tag with a local expectation and check its value. The deployer supplies
+the full argument signature. Each Erlang slot retains the expected
+result until collection. The owner delivers an integer, a Boolean atom
+or exactly one Unicode scalar encoded in UTF-8. The older untagged
+protocol and this protocol require separate connections.
+
 An unknown digest, extra argument or invalid scalar consumes no slot or
 serial. A calculation failure after admission cannot commit a reply.
 The [tests](../../tests/live/bridge/check.sh) use a Boolean fastener
 filter, an integer scaling operation and a Unicode character choice.
 The last two run concurrently and return in reverse order. Their answers
-must equal the paired BEAM functions. Twelve laws cover scalar boundaries,
-pending replies and the deadline. Thirteen incorrect policies must fail.
+must equal the paired BEAM functions. Thirteen laws cover scalar boundaries,
+pending replies and the deadline. Fifteen incorrect policies must fail.
+Two more tests corrupt a valid answer after admission. Returning an Int
+in place of a Bool or tagging 2 as a Bool closes the owner without
+delivery. A NUL character and integer zero remain distinct on return.
 
 One port can have multiple calculations in flight. The default is one.
 `bridge:start(2)` admits two, with a configured maximum of eight.

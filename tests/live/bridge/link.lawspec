@@ -1,6 +1,7 @@
 unit live.link
 
 poll of type Bool -> Bool -> Bool -> Int32
+typed of type Int32 -> Int32 -> Int32 -> Bool
 word of type Int32 -> Int32 -> Bool
 allowed of type Int32 -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->
   Int32 -> Bool
@@ -109,6 +110,17 @@ law "|Polling preserves only an authorized unfinished reply| is
       (poll right finished ok = 4) = (right and not finished and not ok) and (
         poll right finished ok = 2) = (right and finished and ok) and (poll
         right finished ok = 0) = (not right or not (finished = ok))
+    end for all
+  end definition
+end law
+
+law "|The same bits do not make scalar types interchangeable| is
+  definition:
+    for all (value :: Int32) =>
+      typed 0 0 value and typed 1 1 value = word 1 value and typed 2 2 value =
+        word 2 value and not (typed 3 3 value) and not (typed 1 0 value) and not
+        (typed 0 1 value) and not (typed 2 0 value) and not (typed 0 2 value)
+        and not (typed 1 2 value) and not (typed 2 1 value)
     end for all
   end definition
 end law

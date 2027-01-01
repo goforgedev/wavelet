@@ -78,6 +78,26 @@ assert.equal(find(options[0]), undefined)
 find(digest).bytes.fill(0)
 assert.deepEqual(Buffer.from(find(digest).bytes), bytes)
 assert.equal(find(digest).call(true, 'β', 'b'), 'β')
+const {codec} = find(digest)
+assert.equal(codec.resultTag, 2)
+assert.equal(codec.encode('🐢'), 0x1f422n)
+assert.throws(() => codec.encode(0x1f422n))
+const raw = Buffer.alloc(32).subarray(4)
+raw[0] = 2
+for (const [i, [tag, value]] of [[1,1n],[2,0x1f422n],[2,0x3b2n]].entries()) {
+  raw[1 + 9*i] = tag
+  raw.writeBigInt64BE(value, 2 + 9*i)
+}
+const tags = (a,b) => a === b
+assert.deepEqual(codec.decode(raw,tags), [true,'🐢','β'])
+assert.equal(codec.decode(raw, () => false), undefined)
+assert.equal(codec.decode(raw.subarray(0,27),tags), undefined)
+assert.equal(codec.decode(Buffer.concat([raw,Buffer.from([0])]),tags), undefined)
+for (const i of [0,1,10,19]) {
+  const bad = Buffer.from(raw)
+  bad[i] = 0
+  assert.equal(codec.decode(bad, () => true), undefined)
+}
 await assert.rejects(calculationSet([item, item]), /duplicate/)
 await assert.rejects(calculationSet([{...item, bytes: changed}]), /digest/)
 await assert.rejects(calculationSet([{...item, signature: 'Int'}]), /signature/)

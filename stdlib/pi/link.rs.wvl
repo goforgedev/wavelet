@@ -2,6 +2,7 @@ module ReplyLink
 
 export
     poll,
+    typed,
     word,
     permit,
     window
@@ -92,8 +93,8 @@ fn window(
     }
 }
 
-// The checked signature supplies the tag. The pipe contributes only an
-// exact signed 64-bit word. Never coerce an unknown tag or a surrogate.
+// A single signed 64-bit word must fit its declared type. Never coerce
+// an unknown tag or a surrogate.
 fn word(tag: Int, value: Int) -> Bool
 {
     tag == 0 || (tag == 1 && (value == 0 || value == 1))
@@ -101,6 +102,13 @@ fn word(tag: Int, value: Int) -> Bool
         tag == 2 && value >= 0 && value <= 1114111
             && (value < 55296 || value > 57343)
     )
+}
+
+// The expected type comes from the checked export or the local
+// receiver. The wire cannot choose how to interpret its own bits.
+fn typed(expected: Int, given: Int, value: Int) -> Bool
+{
+    expected == given && word(given, value)
 }
 
 // Both endpoints recheck authority at collection time. A pending answer

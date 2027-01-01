@@ -2,6 +2,7 @@ module Bindings
 
 import ReplyLink (
     poll,
+    typed,
     word,
     permit,
     window
@@ -9,6 +10,7 @@ import ReplyLink (
 
 export
     bind_poll,
+    bind_typed,
     bind_word,
     bind_allowed,
     bind_window
@@ -48,4 +50,9 @@ fn bind_word(tag: Int, value: Int) -> Bool
 fn bind_poll(authorized: Bool, finished: Bool, succeeded: Bool) -> Int
 {
     poll(authorized, finished, succeeded)
+}
+
+fn bind_typed(expected: Int, given: Int, value: Int) -> Bool
+{
+    typed(expected, given, value)
 }

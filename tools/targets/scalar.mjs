@@ -64,6 +64,31 @@ export async function verifiedCalculation(bytes, expected, name, signature) {
   return calculation(await WebAssembly.compile(copy), name, signature)
 }
 
+// Compact scalar invocation for private binary transports. The receiver
+// selects its own verified schema. A message can assert an expected result
+// tag and argument tags, never change the export or coerce the inputs.
+function wire(signature) {
+  const tag = {Int:0, Bool:1, Char:2}
+  const [result, ...args] = signature.split(' ')
+  const resultTag = tag[result]
+  function decode(payload, typed) {
+    if (!(payload instanceof Uint8Array) || args.length > 255 ||
+        payload.length !== 1 + 9 * args.length || payload[0] !== resultTag)
+      return
+    const data = new DataView(payload.buffer, payload.byteOffset, payload.length)
+    const input = []
+    for (const [i, type] of args.entries()) {
+      const observed = data.getUint8(1 + 9 * i)
+      const value = data.getBigInt64(2 + 9 * i)
+      if (typed(BigInt(tag[type]), BigInt(observed), value) !== true ||
+          observed !== tag[type]) return
+      input.push(unpack(type, value))
+    }
+    return input
+  }
+  return Object.freeze({decode, resultTag, encode:value => pack(result, value)})
+}
+
 // Register a fixed set of trusted deployment records before opening a
 // channel. A caller supplies only the digest, never a URL or code.
 // A lookup returns a fresh byte copy for transfer to a worker.
@@ -75,8 +100,9 @@ export async function calculationSet(entries) {
       throw TypeError('expected at most 8 MiB of calculation bytes')
     const copy = new Uint8Array(bytes)
     const call = await verifiedCalculation(copy, expected, name, signature)
+    const codec = wire(signature)
     registered.set(expected, () => ({
-      name, signature, call, bytes: copy.slice()
+      name, signature, call, codec, bytes: copy.slice()
     }))
   }
   return digest => registered.get(digest)?.()

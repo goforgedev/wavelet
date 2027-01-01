@@ -2334,11 +2334,12 @@
     "title": "Preserve runtime type identity at dynamic boundaries",
     "needs": [
       "modules",
-      "digestJobs"
+      "digestJobs",
+      "typedWire"
     ],
     "done": false,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
-    "evidence": "tests/targets/live/check.sh enforces scalar signatures on import-free Wasm. General records, sum types and user reflection remain open."
+    "evidence": "Checked Int, Bool and Char at the Wasm export and OTP port, including reverse-order concurrent calls. General records, sum types and user reflection remain open."
   },
   {
     "group": "Wavelet",
@@ -2530,5 +2531,17 @@
     "done": true,
     "note": "Separate strategies in all eight syntaxes. Keep full guards. Check names, bounds and explicit lists before execution.",
     "evidence": "tests/property/harness.sh exercises JS, Chrome, Hegel shrinking and replay. Extended worker capacity fails at 9. tests/lawspec/dialects/check.py covers all 64 conversions."
+  },
+  {
+    "group": "Wavelet",
+    "key": "typedWire",
+    "title": "Preserve the type of a private worker reply",
+    "needs": [
+      "replyPoll",
+      "digestJobs"
+    ],
+    "done": true,
+    "note": "Retain each result descriptor across reordering. Check arguments and replies. Refuse unknown or mismatched tags and impossible values.",
+    "evidence": "tests/live/bridge/check.sh and tests/targets/live/check.sh verified BEAM and Wasm in all seven views. Thirteen laws, fifteen policy mutations, two corrupt replies. NUL and integer zero returned separately."
   }
 ]
