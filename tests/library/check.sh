@@ -81,7 +81,7 @@ verify() {
     fi
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == RangeCursor ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == RangeCursor ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -207,6 +207,17 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify encoding varint BinaryVarint 's/i == 9 && b > 1/i == 9 \&\& b > 0/' \
+    'The high bit survives an exact ten byte word' stdlib/math/varword.rs.wvl stdlib/encoding/byte_view.rs.wvl
+for entry in broken outside; do
+    if "$wvl" run --target js --entry "BinaryChecks.$entry" \
+        stdlib/math/varword.rs.wvl stdlib/encoding/{byte_view,varint}.rs.wvl \
+        "$d/encoding/varint.rs.wvl" >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

@@ -25,7 +25,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link thirteen public package paths to
-20 of the 22 modules exercised here. IntRange and RangeCursor track
+21 of the 23 modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -90,6 +90,7 @@ in this suite only.
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
+| [BinaryVarint](../../stdlib/encoding/varint.rs.wvl) uvarint, varint, readUnsigned, readSigned, value, consumed, putUvarint, putVarint, appendUvarint, appendVarint | [Go Uvarint](https://pkg.go.dev/encoding/binary#Uvarint) and [overflow tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L121-L234) | Bounded ByteView decoding, new byte strings and buffer appends on JS. The signed form uses ZigZag. |
 | [VarintWord](../../stdlib/math/varword.rs.wvl) zigZag, unzigZag, unsignedWidth, signedWidth, unsignedByte, signedByte, addGroup | [Go binary varint encoding](https://pkg.go.dev/encoding/binary#AppendVarint) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/varint_test.go#L101-L145) | Enumerate encoded bytes or rebuild a 64-bit word from checked groups on all nine targets. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
 | RotateLeft, Reverse, ReverseBytes | [Go word permutations](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L337-L656) | Rotation distances are signed modulo the width. ReverseBytes has 16, 32 and 64-bit forms. |
@@ -126,6 +127,21 @@ group index `i`. The prior low groups must fit in 7 × i bits. A tenth
 group can carry only 0 or 1. Invalid payloads, indices and overlapping
 prior values fail contracts. The Go oracle checks each step by terminating
 successive prefixes and decoding each with binary.Uvarint.
+
+On JS include `ByteView` and `VarintWord` with `BinaryVarint`.
+`putUvarint(word)` and `putVarint(value)` allocate byte strings.
+`appendUvarint` and `appendVarint` extend the supplied Buffer. These
+writers need State. The pure readers `uvarint(bytes)` and `varint(bytes)`
+return a decoded result. Use `readUnsigned(view, offset)` or
+`readSigned(view, offset)` to stay within an existing byte window.
+
+For a positive `consumed(result)`, `value(result)` holds the decoded
+word. Overlong but valid encodings are accepted. Zero consumed indicates
+insufficient bytes. A terminating tenth payload greater than one gives
+−10. A tenth continuation without another byte still gives zero.
+Any following byte gives −11. Both overflow cases return value zero.
+The Go oracle checks every prefix of encoded boundary and sampled words,
+plus malformed inputs, without converting 64-bit values to JS numbers.
 
 ### Fixed-width words
 
@@ -460,7 +476,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 22 modules have 122 laws and 383,310 direct comparisons altogether.
+The 23 modules have 127 laws and 416,108 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -511,7 +527,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 22 | 122 |
+| JS | 23 | 127 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -533,6 +549,7 @@ Target counts include IntRange and three word modules on every target.
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| BinaryVarint | [5 laws](../../tests/library/encoding/varint.lawspec) | Reject a legal tenth payload carrying the top bit | [32,798](../../tests/library/oracle/varint.go) |
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |

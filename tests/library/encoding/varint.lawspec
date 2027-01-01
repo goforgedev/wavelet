@@ -1,0 +1,43 @@
+unit library.varint
+
+length of type Int32 -> Int32
+unsigned of type Int32 -> Int32
+signed of type Int32 -> Int32
+complete of type Text -> Bool
+edge of type Int32 -> Bool
+
+law "|Tenth payload overflow differs from an incomplete continuation| is
+  definition:
+    length 0 = 0 and length 1 = 0 and length 2 = -10 and length 3 = 0 and length
+      4 = -11
+  end definition
+end law
+
+law "|Nonminimal valid encodings retain the consumed count| is
+  definition:
+    length 5 = 2 and unsigned 5 = 0 and length 6 = 3 and unsigned 6 = 1 and
+      signed 6 = -1
+  end definition
+end law
+
+law "|Signed decoding uses the ZigZag low bit| is
+  definition:
+    unsigned 7 = 300 and signed 7 = 150 and unsigned 8 = 129 and signed 8 = -65
+  end definition
+end law
+
+law "|The high bit survives an exact ten byte word| is
+  definition:
+    edge 1
+  end definition
+end law
+
+law "|A suffix cannot alter a terminated integer| is
+  definition:
+    for all (s of type Text) =>
+      complete s
+    end for all
+  end definition
+end law
+
+end unit

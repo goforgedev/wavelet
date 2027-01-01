@@ -1,0 +1,150 @@
+module BinaryVarint
+
+import ByteView (
+    View,
+    view,
+    available,
+    octet
+)
+import VarintWord (
+    addGroup,
+    unsignedWidth,
+    unsignedByte,
+    zigZag,
+    unzigZag
+)
+
+export
+    Decoded,
+    readUnsigned,
+    readSigned,
+    uvarint,
+    varint,
+    value,
+    consumed,
+    appendUvarint,
+    appendVarint,
+    putUvarint,
+    putVarint
+
+struct Decoded
+{
+    word: Int,
+    size: Int
+}
+
+fn value(d: Decoded) -> Int
+{
+    Decoded_word(d)
+}
+
+fn consumed(d: Decoded) -> Int
+{
+    Decoded_size(d)
+}
+
+// Go's slice API distinguishes a tenth final payload above one (-10),
+// a continuation with no eleventh byte (incomplete), and the presence
+// of an eleventh byte (-11). Overlong encodings of valid values work.
+fn decode(v: View, pos: Int, i: Int, prior: Int) -> Decoded
+{
+    let b = octet(v, pos);
+    if b < 0
+    {
+        Decoded(0, 0)
+    }
+    else
+    {
+        if i == 10
+        {
+            Decoded(0, -11)
+        }
+        else
+        {
+            if b >= 128
+            {
+                decode(
+                    v,
+                    pos + 1,
+                    i + 1,
+                    if i == 9
+                    {
+                        0
+                    }
+                    else
+                    {
+                        addGroup(prior, i, b - 128)
+                    }
+                )
+            }
+            else
+            {
+                if i == 9 && b > 1
+                {
+                    Decoded(0, -10)
+                }
+                else
+                {
+                    Decoded(addGroup(prior, i, b), i + 1)
+                }
+            }
+        }
+    }
+}
+
+fn readUnsigned(v: View, pos: Int) -> Decoded
+    requires
+    {
+        available(v, pos, 0)
+    }
+{
+    decode(v, pos, 0, 0)
+}
+
+fn readSigned(v: View, pos: Int) -> Decoded
+{
+    let d = readUnsigned(v, pos);
+    Decoded(unzigZag(value(d)), consumed(d))
+}
+
+fn uvarint(data: Bytes) -> Decoded
+{
+    readUnsigned(view(data), 0)
+}
+
+fn varint(data: Bytes) -> Decoded
+{
+    readSigned(view(data), 0)
+}
+
+fn append(out: Buffer, word: Int, i: Int, width: Int) -> Buffer needs { State }
+{
+    if i == width
+    {
+        out
+    }
+    else
+    {
+        append(buffer_push(out, unsignedByte(word, i)), word, i + 1, width)
+    }
+}
+
+fn appendUvarint(out: Buffer, word: Int) -> Buffer needs { State }
+{
+    append(out, word, 0, unsignedWidth(word))
+}
+
+fn appendVarint(out: Buffer, n: Int) -> Buffer needs { State }
+{
+    appendUvarint(out, zigZag(n))
+}
+
+fn putUvarint(word: Int) -> Bytes needs { State }
+{
+    buffer_freeze(appendUvarint(buffer_new(), word))
+}
+
+fn putVarint(n: Int) -> Bytes needs { State }
+{
+    buffer_freeze(appendVarint(buffer_new(), n))
+}

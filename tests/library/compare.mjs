@@ -24,6 +24,10 @@ const decode = value => {
         assert.equal(typeof api[value.call], 'function', value.call)
         return api[value.call](...value.args.map(decode))
     }
+    if (value && typeof value === 'object' && 'bytes' in value) {
+        assert.match(value.bytes, /^(?:[0-9a-f]{2})*$/)
+        return Uint8Array.from(Buffer.from(value.bytes, 'hex'))
+    }
     if (value && typeof value === 'object' && 'integer' in value)
         return BigInt(value.integer)
     return value

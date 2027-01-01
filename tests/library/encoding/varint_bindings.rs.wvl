@@ -1,0 +1,111 @@
+module Bindings
+
+import BinaryVarint (
+    uvarint,
+    varint,
+    value,
+    consumed
+)
+
+export
+    bind_length,
+    bind_unsigned,
+    bind_signed,
+    bind_complete,
+    bind_edge
+
+fn group(n: Int) -> Bytes
+{
+    if n == 0
+    {
+        b""
+    }
+    else
+    {
+        if n == 1
+        {
+            b"\x80"
+        }
+        else
+        {
+            if n == 2
+            {
+                b"\x80\x80\x80\x80\x80\x80\x80\x80\x80\x02"
+            }
+            else
+            {
+                if n == 3
+                {
+                    b"\x80\x80\x80\x80\x80\x80\x80\x80\x80\x80"
+                }
+                else
+                {
+                    b"\x80\x80\x80\x80\x80\x80\x80\x80\x80\x80\x00"
+                }
+            }
+        }
+    }
+}
+
+fn data(n: Int) -> Bytes
+{
+    if n < 5
+    {
+        group(n)
+    }
+    else
+    {
+        if n == 5
+        {
+            b"\x80\x00"
+        }
+        else
+        {
+            if n == 6
+            {
+                b"\x81\x80\x00\x55"
+            }
+            else
+            {
+                if n == 7
+                {
+                    b"\xac\x02"
+                }
+                else
+                {
+                    b"\x81\x01"
+                }
+            }
+        }
+    }
+}
+
+fn bind_length(n: Int) -> Int
+{
+    consumed(uvarint(data(n)))
+}
+
+fn bind_unsigned(n: Int) -> Int
+{
+    value(uvarint(data(n)))
+}
+
+fn bind_signed(n: Int) -> Int
+{
+    value(varint(data(n)))
+}
+
+fn bind_complete(s: Text) -> Bool
+{
+    let bytes = utf8(text_concat("A", s));
+    let a = uvarint(bytes);
+    let b = varint(bytes);
+    value(a) == 65 && value(b) == -33 && consumed(a) == 1 && consumed(b) == 1
+}
+
+fn bind_edge(one: Int) -> Bool
+{
+    let max = b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01";
+    consumed(uvarint(max)) == 10 && value(uvarint(max)) == 0 - one
+        && value(varint(max)) == -9223372036854775807 - one
+}

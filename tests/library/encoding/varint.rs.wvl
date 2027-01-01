@@ -1,0 +1,60 @@
+module BinaryChecks
+
+import BinaryVarint (
+    readUnsigned,
+    readSigned,
+    uvarint,
+    varint,
+    consumed,
+    value,
+    appendUvarint,
+    appendVarint,
+    putUvarint,
+    putVarint
+)
+import ByteView (
+    view,
+    window
+)
+
+export
+    main,
+    outside,
+    broken
+
+fn outside() -> Int
+{
+    consumed(readUnsigned(view(b"abc"), 4))
+}
+
+fn broken() -> Int
+{
+    consumed(readSigned(window(view(b"abc"), 2, 3), 0))
+}
+
+fn main() -> Int needs { State }
+{
+    let least = -9223372036854775807 - 1;
+    let prefix = buffer_push(buffer_new(), 42);
+    let unsigned = appendUvarint(prefix, -1);
+    let signed = appendVarint(unsigned, least);
+    let raw = buffer_freeze(signed);
+    let bytes = window(view(raw), 1, 20);
+    let first = readUnsigned(bytes, 0);
+    let second = readSigned(bytes, consumed(first));
+    let short = window(bytes, 0, 9);
+    if byte_len(raw) == 21 && byte_at(raw, 0) == 42 && value(first) == -1
+        && consumed(first) == 10 && value(second) == least
+        && consumed(second) == 10 && consumed(readUnsigned(short, 0)) == 0
+        && consumed(readUnsigned(bytes, 20)) == 0
+        && value(varint(putVarint(-65))) == -65
+        && value(uvarint(putUvarint(least))) == least
+        && consumed(uvarint(b"\x80\x00")) == 2
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
