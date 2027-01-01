@@ -87,6 +87,13 @@ Every candidate after the first missing ID must have a short count. This
 monotonicity allows binary search even with completed writes after a gap.
 The final candidate is checked again before the transaction changes data.
 
+The observer holds a read transaction through the writer's first COMMIT
+attempt. The fixture requires SQLite to return BUSY with the writer
+transaction still active. It signals the observer to release the read
+lock and retries only COMMIT, with a two-second busy timeout. Unrelated
+failures propagate and competing writer acquisition stays nonblocking.
+Only the test adapter uses this barrier.
+
 A second crash loses the acknowledgement after committing a partial
 prefix. A new supervisor recovers the remaining jobs, including an
 out-of-order receipt. It must finish with nine distinct effects. The

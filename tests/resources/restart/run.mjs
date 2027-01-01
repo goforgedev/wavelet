@@ -144,11 +144,26 @@ async function retention() {
   recorded.push(6,8)
   // Lose the acknowledgement after commit. Observe the database from
   // a different connection, without a success message from the writer.
+  // Reproduce the former observer/writer race deterministically. Hold a
+  // read snapshot until SQLite refuses the first COMMIT. A replacement
+  // transaction could apply work twice, so only retry the commit itself.
+  db.exec('BEGIN')
+  const cutoff = db.prepare('SELECT floor FROM account')
+  assert.equal(cutoff.get().floor, 5)
+  const stalled = once(other.child, 'message')
   other.child.send({op:'ready', base:5n, dropReply:true})
-  const deadline = performance.now() + 5000
-  while (db.prepare('SELECT floor FROM account').get().floor === 5) {
-    assert.ok(performance.now() < deadline, 'missing committed cutoff')
-    await new Promise(resolve => setTimeout(resolve, 5))
+  assert.equal((await stalled)[0], 'commit blocked')
+  assert.equal(cutoff.get().floor, 5)
+  db.exec('ROLLBACK')
+  db.exec('PRAGMA busy_timeout=2000')
+  try {
+    const deadline = performance.now() + 5000
+    while (cutoff.get().floor === 5) {
+      assert.ok(performance.now() < deadline, 'missing committed cutoff')
+      await new Promise(resolve => setImmediate(resolve))
+    }
+  } finally {
+    db.exec('PRAGMA busy_timeout=0')
   }
   await interrupt(other)
   windowState(6, recorded, [7,9])

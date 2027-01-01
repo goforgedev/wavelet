@@ -34,7 +34,20 @@ export function addOnce(epoch, id, amount) {
   return true
 }
 export function commitWrite() {
-  db.exec('COMMIT')
+  try {
+    db.exec('COMMIT')
+  } catch (error) {
+    if (error.code !== 'ERR_SQLITE_ERROR' || error.errcode !== 5) throw error
+    assert.ok(db.isTransaction)
+    // Test barrier. COMMIT is still pending, no effect has been acknowledged.
+    process.send('commit blocked')
+    db.exec('PRAGMA busy_timeout=2000')
+    try {
+      db.exec('COMMIT')
+    } finally {
+      db.exec('PRAGMA busy_timeout=0')
+    }
+  }
   return !db.isTransaction
 }
 export function discardWrite() {
