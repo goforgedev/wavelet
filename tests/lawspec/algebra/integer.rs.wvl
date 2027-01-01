@@ -1,0 +1,61 @@
+module Bindings
+
+import LawNumbers (
+    Exact,
+    fromInt,
+    compareExact,
+    plusExact,
+    minusExact,
+    timesExact
+)
+
+export
+    bind_add,
+    bind_multiply,
+    bind_negateValue,
+    bind_maximumValue,
+    bind_subtractValue,
+    bind_divideLeft,
+    bind_divideRight
+
+fn bind_add(x: Exact, y: Exact) -> Exact
+{
+    plusExact(x, y)
+}
+
+fn bind_multiply(x: Exact, y: Exact) -> Exact
+{
+    timesExact(x, y)
+}
+
+fn bind_negateValue(x: Exact) -> Exact
+{
+    minusExact(fromInt(0), x)
+}
+
+fn bind_maximumValue(x: Exact, y: Exact) -> Exact
+{
+    if compareExact(x, y) > 0
+    {
+        x
+    }
+    else
+    {
+        y
+    }
+}
+
+fn bind_subtractValue(x: Exact, y: Exact) -> Exact
+{
+    minusExact(x, y)
+}
+// For subtraction, solve x - z = y and z - y = x respectively.
+fn bind_divideLeft(x: Exact, y: Exact) -> Exact
+{
+    minusExact(x, y)
+}
+
+fn bind_divideRight(x: Exact, y: Exact) -> Exact
+{
+    plusExact(x, y)
+}

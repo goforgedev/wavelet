@@ -22,7 +22,14 @@ import LawUnit (
     ok,
     fail,
     checkedName,
-    comma
+    comma,
+    prefix
+)
+import LawTerms (
+    Term,
+    requireType,
+    context,
+    bodyHint
 )
 import LawEmit (
     call,
@@ -227,13 +234,13 @@ fn inputsFor(k: Text, t: Text) -> Fields
 {
     let x = Fields_push(Fields_empty(), Field("x", t));
     let xy = Fields_push(x, Field("y", t));
-    if k == "associative"
+    if k == "associative" || distributes(k)
     {
         Fields_push(xy, Field("z", t))
     }
     else
     {
-        if k == "commutative"
+        if k == "commutative" || divides(k)
         {
             xy
         }
@@ -247,6 +254,35 @@ fn inputsFor(k: Text, t: Text) -> Fields
 fn algebra(k: Text) -> Bool
 {
     k == "commutative" || k == "associative" || k == "idempotent operation"
+        || identity(k) || absorbs(k) || inverse(k) || distributes(k)
+        || divides(k)
+}
+
+fn identity(k: Text) -> Bool
+{
+    k == "identity" || k == "left identity" || k == "right identity"
+}
+
+fn absorbs(k: Text) -> Bool
+{
+    k == "absorbing element" || k == "left absorbing element"
+        || k == "right absorbing element"
+}
+
+fn inverse(k: Text) -> Bool
+{
+    k == "invertible" || k == "left inverse element"
+        || k == "right inverse element"
+}
+
+fn distributes(k: Text) -> Bool
+{
+    k == "distributive" || k == "left distributive" || k == "right distributive"
+}
+
+fn divides(k: Text) -> Bool
+{
+    k == "divisible" || k == "left division" || k == "right division"
 }
 
 fn sameCarrier(f: Signature, t: Text, count: Int) -> Bool
@@ -282,6 +318,25 @@ fn binaryLaw(u: Scope, c: Cursor, k: Text, f: Signature) -> Application
 
 fn binaryApply(u: Scope, c: Cursor, k: Text, t: Text, f: Text) -> Application
 {
+    if identity(k) || absorbs(k)
+    {
+        element(u, c, k, t, f, "")
+    }
+    else
+    {
+        if inverse(k) || distributes(k) || divides(k)
+        {
+            withSecond(u, c, k, t, f, signature(u, next(c)))
+        }
+        else
+        {
+            simpleLaw(u, c, k, t, f)
+        }
+    }
+}
+
+fn simpleLaw(u: Scope, c: Cursor, k: Text, t: Text, f: Text) -> Application
+{
     let test = simpleBinary(k, t, f, local("x"), local("y"), local("z"));
     Application(equality(c, u, t), t, test, "true")
 }
@@ -303,4 +358,186 @@ fn simpleBinary(k: Text, t: Text, f: Text, x: Text, y: Text, z: Text) -> Text
             compareCode(t, pair(f, x, x), x)
         }
     }
+}
+
+fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Signature) ->
+    Application
+{
+    let n = if inverse(k)
+    {
+        1
+    }
+    else
+    {
+        2
+    };
+    let nextArg = checkedName(c);
+    let op = Signature_target(g);
+    if !sameCarrier(g, t, n)
+    {
+        invalid(
+            c,
+            cat(
+                "operation must have the same carrier and expected arity: ",
+                next(c)
+            )
+        )
+    }
+    else
+    {
+        if inverse(k)
+        {
+            element(u, nextArg, k, t, f, op)
+        }
+        else
+        {
+            if distributes(k)
+            {
+                Application(
+                    equality(nextArg, u, t),
+                    t,
+                    distribution(
+                        k,
+                        t,
+                        f,
+                        op,
+                        local("x"),
+                        local("y"),
+                        local("z")
+                    ),
+                    "true"
+                )
+            }
+            else
+            {
+                if k == "divisible"
+                {
+                    withRight(u, nextArg, t, f, op, signature(u, next(nextArg)))
+                }
+                else
+                {
+                    Application(
+                        equality(nextArg, u, t),
+                        t,
+                        division(k, t, f, op, op, local("x"), local("y")),
+                        "true"
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn withRight(u: Scope, c: Cursor, t: Text, f: Text, g: Text, h: Signature) ->
+    Application
+{
+    if !sameCarrier(h, t, 2)
+    {
+        invalid(c, "expected a closed right division over the same carrier")
+    }
+    else
+    {
+        Application(
+            equality(checkedName(c), u, t),
+            t,
+            division(
+                "divisible",
+                t,
+                f,
+                g,
+                Signature_target(h),
+                local("x"),
+                local("y")
+            ),
+            "true"
+        )
+    }
+}
+
+fn element(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Text) ->
+    Application
+{
+    let env = context(with_Scope_total(u, true), Fields_empty());
+    let e = requireType(bodyHint(env, c, t), t);
+    let x = local("x");
+    let other = if inverse(k)
+    {
+        call(g, x)
+    }
+    else
+    {
+        Term_code(e)
+    };
+    let expect = if identity(k)
+    {
+        x
+    }
+    else
+    {
+        Term_code(e)
+    };
+    let left = compareCode(t, pair(f, other, x), expect);
+    let right = compareCode(t, pair(f, x, other), expect);
+    Application(
+        equality(Term_rest(e), u, t),
+        t,
+        directional(k, left, right),
+        "true"
+    )
+}
+
+fn conjunction(a: Text, b: Text) -> Text
+{
+    join("(", a, join(" && ", b, ")"))
+}
+
+fn directional(k: Text, left: Text, right: Text) -> Text
+{
+    if prefix(k, "left ")
+    {
+        left
+    }
+    else
+    {
+        if prefix(k, "right ")
+        {
+            right
+        }
+        else
+        {
+            conjunction(left, right)
+        }
+    }
+}
+
+fn distribution(k: Text, t: Text, f: Text, g: Text, x: Text, y: Text, z: Text)
+    -> Text
+{
+    let left = compareCode(
+        t,
+        pair(f, x, pair(g, y, z)),
+        pair(g, pair(f, x, y), pair(f, x, z))
+    );
+    let right = compareCode(
+        t,
+        pair(f, pair(g, x, y), z),
+        pair(g, pair(f, x, z), pair(f, y, z))
+    );
+    directional(k, left, right)
+}
+
+// A division must undo the operation in both compositions.
+fn division(k: Text, t: Text, f: Text, g: Text, h: Text, x: Text, y: Text) ->
+    Text
+{
+    let xy = pair(f, x, y);
+    let left = conjunction(
+        compareCode(t, pair(f, x, pair(g, x, y)), y),
+        compareCode(t, pair(g, x, xy), y)
+    );
+    let right = conjunction(
+        compareCode(t, pair(f, pair(h, x, y), y), x),
+        compareCode(t, pair(h, xy, y), x)
+    );
+    directional(k, left, right)
 }
