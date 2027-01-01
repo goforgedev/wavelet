@@ -9,7 +9,7 @@ encoding/binary	VarintWord,BinaryVarint,ByteView	Unsigned and ZigZag varint octe
 encoding/csv	Csv	Strict CSV and TSV records, cursor byte offsets and field positions, width checks and both line endings
 encoding/hex	EscapedText,BinaryHex	UTF-8 text and arbitrary byte windows to hex, strict decoding and diagnostic prefixes
 hash/crc32	Archive	Chunked CRC-32 with IEEE, Castagnoli, Koopman and other reflected polynomials
-encoding/json	JsonFormat	Compact, Indent and validation for strict scalar JSON, retaining source token spelling
+encoding/json	JsonFormat,JsonMarshal	Marshal for typed values and string keys, Compact, Indent and validation for strict scalar JSON, retaining source token spelling
 io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks, indexed reads and bounded byte copying
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results

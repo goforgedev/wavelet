@@ -216,6 +216,36 @@ consume the bytes preceding each request without retaining them.
 
 The [Studio exercises](studio.md#json-lab) use the low-level `quoteWith`, `startWith` and `nextWith` functions. These accept a caller-supplied escape policy or hexadecimal step and can deliberately produce invalid results. For the usual JSON rules, use `quote`, `start` and `next`. To test a different hexadecimal step, pass it to every token read. The convenience functions `field`, `skip` and `complete` advance with the standard step.
 
+## Build a typed JSON reply
+
+[JsonMarshal](../stdlib/encoding/json_marshal.rs.wvl) builds objects and
+arrays as data. The [Node service](../tests/library/net/query_host.rs.wvl)
+uses it for success and error responses. On JS, include TextSearch,
+TextReplace, TextParts, TextList, TextOrder, ByteView, JsonStream, JsonWrite
+and JsonMarshal. Import Value, Values, Fields, Marshaled, put and marshal.
+
+```rs
+fn chapter(book: Text, number: Int) -> Marshaled
+{
+    let fields = put(Fields_empty(), "chapter", JInt(number));
+    let all = put(fields, "book", JText(book));
+    marshal(JObject(all), 1024)
+}
+```
+
+Check `Marshaled_error(result)` before using `Marshaled_text(result)`.
+The latter is empty on failure. Add values with `Values_push`, starting
+from `Values_empty()`, and wrap the vector with `JArray`. Other values
+include `JNull()`, `JBool(flag)` and `JNumber(decimalText)`. The last
+requires an entire JSON number without surrounding whitespace, preserving
+the exact decimal text. Duplicate field names fail during serialization.
+
+The byte budget includes punctuation and escapes. The writer allows
+64 container levels and 4,096 entries in each array or object. Bound the
+input separately, since a single escaped string can grow before the
+writer checks its encoded size. See [the Go comparisons](beta13/library.md#typed-json-replies)
+for the string policy and limitations.
+
 ## Compact or indent one JSON value
 
 Use ByteView, JsonStream and [JsonFormat](../stdlib/encoding/json_format.rs.wvl).

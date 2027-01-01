@@ -148,7 +148,13 @@ func main() {
 		}
 		var reply map[string]any
 		must(json.Unmarshal(raw, &reply))
-		if !maps.Equal(reply, expected(path, status)) {
+		want := expected(path, status)
+		exact, err := json.Marshal(want)
+		must(err)
+		if base == "" {
+			exact = append(exact, '\n')
+		}
+		if !bytes.Equal(raw, exact) || !maps.Equal(reply, want) {
 			panic(fmt.Sprint(path, " received ", string(raw)))
 		}
 		if status == 200 {
@@ -162,6 +168,7 @@ func main() {
 		"/search",
 		"/search?pane=map&page=4&layer=Relief&layer=Roads&key=John+3%3A16&empty",
 		"/search?key=%22quoted%22%00%2B&key=second&layer=Topology%20853%20BC&pane=world",
+		"/search?key=%3Cscript%3E%26%0A%5Cu000a%E2%80%A8%E2%80%A9",
 		"/search?key=%26%3B%3D%3F%23&%E6%96%87=2&%F0%9F%90%A2=1",
 	} {
 		request(request(path, 200), 200)

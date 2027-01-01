@@ -9,7 +9,8 @@ sources=(stdlib/text/{search,replace,parts,list,order}.rs.wvl \
 host=$work/node_modules/wavelet-node/host.mjs
 "$wvl" format --check "$d"/{links,query_host,query_page}.rs.wvl
 "$wvl" run stdlib/node/host.rs.wvl >"$host"
-"$wvl" web QueryHost "${sources[@]}" stdlib/net/routes.rs.wvl stdlib/encoding/json_write.rs.wvl \
+"$wvl" web QueryHost "${sources[@]}" stdlib/net/routes.rs.wvl \
+    stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl \
     stdlib/node/http_host.rs.wvl "$d/query_host.rs.wvl" -o "$work/service.mjs"
 go run "$d/routes/check.go" "$host" "$work/service.mjs"
 "$wvl" page QueryHistory "${sources[@]}" "$d/query_page.rs.wvl" -o "$work/history.html"

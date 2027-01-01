@@ -1,0 +1,105 @@
+module Bindings
+
+import JsonWrite (
+    decimal,
+    quote
+)
+import JsonMarshal (
+    Value,
+    Values,
+    Fields,
+    Marshaled,
+    put,
+    marshal
+)
+
+export
+    bind_sortedKeys,
+    bind_escaped,
+    bind_lexeme,
+    bind_decimalWord,
+    bind_budget,
+    bind_duplicates,
+    bind_rejectNumeric,
+    bind_nesting
+
+fn asText(v: Value) -> Text
+{
+    Marshaled_text(marshal(v, 512))
+}
+
+fn rejected(r: Marshaled) -> Bool
+{
+    Marshaled_text(r) == "" && Marshaled_error(r) != ""
+}
+
+fn bind_sortedKeys() -> Bool
+{
+    let high = put(Fields_empty(), "🐢", JInt(1));
+    let low = put(high, "文", JInt(2));
+    let first = put(low, "<", JInt(3));
+    asText(JObject(first)) == "{\"\\u003c\":3,\"文\":2,\"🐢\":1}"
+}
+
+fn bind_escaped() -> Bool
+{
+    let special = text_concat("<>&\n\r\t\\u000a", char_text(char_of(8232)));
+    asText(JText(special)) ==
+        "\"\\u003c\\u003e\\u0026\\n\\r\\t\\\\u000a\\u2028\""
+        && quote("<>&\n") == "\"<>&\\u000a\""
+}
+
+fn bind_lexeme() -> Bool
+{
+    let s = "-23000000000000000001.100e+002";
+    asText(JNumber(s)) == s
+}
+
+fn bind_decimalWord(n: Int) -> Bool
+{
+    asText(JInt(n)) == decimal(n)
+}
+
+fn bind_budget(n: Int) -> Bool
+{
+    let xs = Values_push(Values_empty(), JText("🐢"));
+    let data = marshal(JArray(xs), n);
+    if n >= 8
+    {
+        Marshaled_text(data) == "[\"🐢\"]" && Marshaled_error(data) == ""
+    }
+    else
+    {
+        rejected(data)
+    }
+}
+
+fn bind_duplicates() -> Bool
+{
+    let a = put(Fields_empty(), "key", JBool(true));
+    let b = put(a, "other", JNull());
+    let unsafe = put(b, "key", JBool(false));
+    rejected(marshal(JObject(unsafe), 128))
+}
+
+fn refuses(s: Text) -> Bool
+{
+    let xs = Values_push(Values_empty(), JInt(2));
+    let payload = JArray(Values_push(xs, JNumber(s)));
+    rejected(marshal(JObject(put(Fields_empty(), "data", payload)), 1024))
+}
+
+fn bind_rejectNumeric() -> Bool
+{
+    refuses(" 1") && refuses("1 ") && refuses("2,false")
+        && refuses("2],\"admin\":true") && refuses("null") && refuses("01")
+        && refuses("1.0e") && refuses("") && refuses("NaN")
+}
+
+fn bind_nesting() -> Bool
+{
+    let a = Values_push(Values_empty(), JNull());
+    let b = Values_push(a, JBool(true));
+    let c = Values_push(b, JObject(Fields_empty()));
+    asText(JArray(c)) == "[null,true,{}]"
+}

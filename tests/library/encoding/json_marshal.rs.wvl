@@ -1,0 +1,138 @@
+module MarshalProbe
+
+import JsonMarshal (
+    Value,
+    Values,
+    Fields,
+    Marshaled,
+    put,
+    marshal
+)
+
+export
+    main,
+    showText,
+    literal,
+    signed,
+    nested,
+    pair,
+    triplet,
+    many
+
+fn result(r: Marshaled) -> Text
+{
+    if Marshaled_error(r) == ""
+    {
+        Marshaled_text(r)
+    }
+    else
+    {
+        if Marshaled_text(r) == ""
+        {
+            "rejected"
+        }
+        else
+        {
+            "partial"
+        }
+    }
+}
+
+fn showText(s: Text, n: Int) -> Text
+{
+    result(marshal(JText(s), n))
+}
+
+fn literal(s: Text, n: Int) -> Text
+{
+    result(marshal(JNumber(s), n))
+}
+
+fn signed(i: Int, n: Int) -> Text
+{
+    result(marshal(JInt(i), n))
+}
+
+fn layer(v: Value, i: Int) -> Value
+{
+    if i == 0
+    {
+        v
+    }
+    else
+    {
+        if i % 2 == 0
+        {
+            layer(JArray(Values_push(Values_empty(), v)), i - 1)
+        }
+        else
+        {
+            layer(JObject(put(Fields_empty(), "a", v)), i - 1)
+        }
+    }
+}
+
+fn nested(i: Int, n: Int) -> Text
+    requires
+    {
+        i >= 0 && i <= 65
+    }
+{
+    result(marshal(layer(JNull(), i), n))
+}
+
+fn pair(a: Text, b: Text, n: Int) -> Text
+{
+    let first = put(Fields_empty(), a, JBool(false));
+    let entries = put(first, b, JBool(true));
+    result(marshal(JObject(entries), n))
+}
+
+fn triplet(key: Text, tag: Text, s: Text, n: Int) -> Text
+{
+    let a = Values_push(Values_empty(), JNull());
+    let b = Values_push(a, JText(tag));
+    let c = Values_push(b, JNumber(s));
+    let names = put(Fields_empty(), "tag", JArray(c));
+    let fields = put(names, key, JObject(Fields_empty()));
+    let more = put(fields, "list", JArray(Values_empty()));
+    result(marshal(JObject(more), n))
+}
+
+fn fill(xs: Values, n: Int) -> Values
+{
+    let mid = n / 2;
+    if n <= 1
+    {
+        Values_push(xs, JBool(true))
+    }
+    else
+    {
+        fill(fill(xs, mid), n - mid)
+    }
+}
+
+fn many(width: Int, n: Int) -> Text
+    requires
+    {
+        width > 0 && width <= 4097
+    }
+{
+    result(marshal(JArray(fill(Values_empty(), width)), n))
+}
+
+fn main() -> Int
+{
+    if nested(64, 1024) != "rejected" && nested(65, 1024) == "rejected"
+        && many(4097, 32768) == "rejected" && pair("a", "a", 100) == "rejected"
+        && triplet("b", "text", "2,3", 100) == "rejected"
+        && triplet("b", "text", "2.5", 100) ==
+        "{\"b\":{},\"list\":[],\"tag\":[null,\"text\",2.5]}"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

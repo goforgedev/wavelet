@@ -1,0 +1,64 @@
+unit library.json_marshal
+
+sortedKeys of type () -> Bool
+escaped of type () -> Bool
+lexeme of type () -> Bool
+decimalWord of type Int32 -> Bool
+budget of type Int32 -> Bool
+duplicates of type () -> Bool
+rejectNumeric of type () -> Bool
+nesting of type () -> Bool
+
+law "|Map ordering compares keys before escaping| is
+  definition:
+    sortedKeys ()
+  end definition
+end law
+
+law "|String escaping protects HTML without changing existing quoting| is
+  definition:
+    escaped ()
+  end definition
+end law
+
+law "|Decimal text preserves trailing zeros and exponent| is
+  definition:
+    lexeme ()
+  end definition
+end law
+
+law "|Signed integers retain their decimal value| is
+  definition:
+    for all (n of type Int32) =>
+      decimalWord n
+    end for all
+  end definition
+end law
+
+law "|Byte limits include the closing array bracket| is
+  definition:
+    for all (n of type Int32) =>
+      budget 7 and budget 8 and budget n
+    end for all
+  end definition
+end law
+
+law "|Duplicate fields invalidate the object| is
+  definition:
+    duplicates ()
+  end definition
+end law
+
+law "|Numbers cannot introduce extra tokens into a reply| is
+  definition:
+    rejectNumeric ()
+  end definition
+end law
+
+law "|Arrays preserve order and distinguish null from an empty object| is
+  definition:
+    nesting ()
+  end definition
+end law
+
+end unit

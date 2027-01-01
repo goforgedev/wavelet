@@ -5,6 +5,7 @@ export
     mustEscape,
     quote,
     quoteWith,
+    quoteHTML,
     decimal,
     boolean
 
@@ -52,19 +53,37 @@ fn escaped(n: Int) -> Text
     }
 }
 
-fn emit(code: Int, rule: EscapeRule) -> Text
+fn html(code: Int) -> Bool
 {
-    if rule(code)
+    mustEscape(code) || code == 38 || code == 60 || code == 62 || code == 8232
+        || code == 8233
+}
+
+fn abbreviation(n: Int) -> Text
+{
+    text_concat("\\", char_text(text_at("btn fr", n - 8)))
+}
+
+fn emit(code: Int, rule: EscapeRule, short: Bool) -> Text
+{
+    if short && code >= 8 && code <= 13 && code != 11
     {
-        escaped(code)
+        abbreviation(code)
     }
     else
     {
-        char_text(char_of(code))
+        if rule(code)
+        {
+            escaped(code)
+        }
+        else
+        {
+            char_text(char_of(code))
+        }
     }
 }
 
-fn range(s: Text, lo: Int, hi: Int, rule: EscapeRule) -> Text
+fn range(s: Text, lo: Int, hi: Int, rule: EscapeRule, short: Bool) -> Text
 {
     let mid = lo + (hi - lo) / 2;
     if lo == hi
@@ -75,11 +94,14 @@ fn range(s: Text, lo: Int, hi: Int, rule: EscapeRule) -> Text
     {
         if lo == mid
         {
-            emit(char_code(text_at(s, lo)), rule)
+            emit(char_code(text_at(s, lo)), rule, short)
         }
         else
         {
-            text_concat(range(s, lo, mid, rule), range(s, mid, hi, rule))
+            text_concat(
+                range(s, lo, mid, rule, short),
+                range(s, mid, hi, rule, short)
+            )
         }
     }
 }
@@ -87,12 +109,18 @@ fn range(s: Text, lo: Int, hi: Int, rule: EscapeRule) -> Text
 // The caller owns this policy. Use quote for the standard JSON rules.
 fn quoteWith(s: Text, rule: EscapeRule) -> Text
 {
-    text_concat("\"", text_concat(range(s, 0, text_len(s), rule), "\""))
+    text_concat("\"", text_concat(range(s, 0, text_len(s), rule, false), "\""))
 }
 
 fn quote(s: Text) -> Text
 {
     quoteWith(s, mustEscape)
+}
+
+// Match encoding/json.Marshal string escaping, including script separators.
+fn quoteHTML(s: Text) -> Text
+{
+    text_concat("\"", text_concat(range(s, 0, text_len(s), html, true), "\""))
 }
 
 // Work with negative magnitudes so the minimum signed integer fits.

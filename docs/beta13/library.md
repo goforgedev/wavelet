@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 23 public package paths to
-36 of the 38 in-memory modules exercised here. IntRange and RangeCursor track
+37 of the 39 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -98,6 +98,7 @@ in this suite only.
 | Archive.crc32, crc32Update, crc32IEEE, crc32Castagnoli, crc32Koopman | [Go hash/crc32](https://pkg.go.dev/hash/crc32#Update), [portable update](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_generic.go#L20-L53) and [cross checks](https://github.com/golang/go/blob/go1.26.5/src/hash/crc32/crc32_test.go#L77-L129) | Incremental checksums of byte views using unsigned 32-bit values represented by Int. Start at zero. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
+| [JsonMarshal](../../stdlib/encoding/json_marshal.rs.wvl) put, marshal and JsonWrite.quoteHTML | [Go Marshal](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L205-L221), [map ordering](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L765-L808) and [string escaping](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L999-L1055) | Nested typed values on JS. String keys must be unique. Integer and decimal tokens preserve precision. |
 | [JsonFormat](../../stdlib/encoding/json_format.rs.wvl) compact, indent, validJson | [Go Compact and Indent](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/indent.go#L39-L188) and [scanner tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/scanner_test.go#L31-L128) | Strict scalar JSON over a ByteView on JS. Preserve token bytes and duplicate keys. Limit output bytes and nesting. |
 | [JsonLines](../../stdlib/encoding/json_lines.rs.wvl) begin, advance, ready, done, copyLines | [JSON Lines](https://jsonlines.org/), [Go ScanLines](https://pkg.go.dev/bufio#ScanLines) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Bounded one-value-per-line reads on JS using the same strict scalar checks as JsonFormat. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
@@ -281,6 +282,25 @@ Go tar reader, in addition to comparing every uncompressed byte.
 On the published package the single executable is `package/lawspec.cjs`
 with mode 0755, byte offset 2,560 and length 779. The executable is
 inspected as data only.
+
+### Typed JSON replies
+
+[JsonMarshal](../encoding.md#build-a-typed-json-reply) sorts object keys
+by scalar value before quoting, equivalent to UTF-8 byte order for valid
+scalar strings. Arrays keep input order. JsonWrite.quoteHTML uses short
+escapes for backspace, tab, newline, form feed and carriage return. It
+also escapes HTML-sensitive characters and the two JavaScript line
+separators. The existing JsonWrite.quote policy remains unchanged.
+
+The [differential](../../tests/library/oracle/json_marshal.go) compares
+exact bytes with Go encoding/json.Marshal for every C0 control, keys
+containing literal escape sequences, signed 64-bit extremes, nested
+values and large decimal exponents. Each valid case also runs one
+byte short. Duplicate keys, over-limit containers and malformed number
+literals return an error without a prefix. A number must be nonempty.
+Go's zero value for `json.Number` instead encodes the empty spelling
+as 0. This profile excludes reflection, Go struct tags, custom methods,
+arbitrary byte strings and automatic binary floating-point conversion.
 
 ### Formatting JSON data
 
@@ -686,7 +706,9 @@ The [Node handler](../../tests/library/net/query_host.rs.wvl) follows
 the routes used by [NodeChecks](../../tests/node/service.rs.wvl).
 It rejects both a bad query and a valid input that would exceed the
 budget when updated. The [Go probe](../../tests/library/net/routes/check.go)
-compares 19 one-shot responses, including following the returned links.
+compares 21 one-shot responses byte for byte with Go Marshal,
+including following returned links and escaping HTML in the query.
+The host adds one newline in one-shot mode.
 `WVL_LIBRARY_HTTP=1` runs the same requests against an ephemeral
 loopback listener and checks the HTTP status codes.
 The [history test](../../tests/library/net/query_page.rs.wvl) uses
@@ -1195,7 +1217,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 38 modules have 228 laws and 529,683 direct comparisons altogether.
+The 39 modules have 236 laws and 531,632 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1272,7 +1294,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 38 | 228 |
+| JS | 39 | 236 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1297,6 +1319,7 @@ Target counts include IntRange and three word modules on every target.
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
+| JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |
 | JsonFormat | [6 laws](../../tests/library/encoding/json_format.lawspec) | Accept an extra byte or discard trailing whitespace in Indent | [2,241](../../tests/library/oracle/json_format.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |

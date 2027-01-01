@@ -21,10 +21,12 @@ import QueryLinks (
 import TextList (
     Pieces
 )
-import JsonWrite (
-    quote,
-    boolean,
-    decimal
+import JsonMarshal (
+    Marshaled,
+    Fields,
+    Value,
+    marshal,
+    put
 )
 import HttpRoutes (
     Routes,
@@ -43,42 +45,48 @@ import HttpHost (
 export
     serve
 
+fn flag(name: Text) -> Text
+{
+    let fields = put(Fields_empty(), name, JBool(true));
+    Marshaled_text(marshal(JObject(fields), 64))
+}
+
 fn reject(code: Int) -> Text
 {
     if replyStatus(code)
     {
-        "{\"error\":true}"
+        flag("error")
     }
     else
     {
-        "{}"
+        Marshaled_text(marshal(JObject(Fields_empty()), 2))
+    }
+}
+
+fn reply(fields: Fields) -> Text
+{
+    let out = marshal(JObject(fields), 1048576);
+    if Marshaled_error(out) == ""
+    {
+        Marshaled_text(out)
+    }
+    else
+    {
+        reject(500)
     }
 }
 
 fn body(q: Query, next: Query, book: Text) -> Text
 {
-    let head = text_concat("{\"book\":", quote(book));
-    let first = text_concat(
-        head,
-        text_concat(",\"key\":", quote(get(q, "key")))
-    );
-    let second = text_concat(
-        first,
-        text_concat(",\"empty\":", boolean(has(q, "empty")))
-    );
-    let third = text_concat(
-        second,
-        text_concat(",\"layers\":", decimal(Pieces_len(all(q, "layer"))))
-    );
-    let current = text_concat(
-        third,
-        text_concat(",\"canonical\":", quote(search(q)))
-    );
-    let target = text_concat(",\"next\":", quote(link("/search", next)));
+    let head = put(Fields_empty(), "book", JText(book));
+    let first = put(head, "key", JText(get(q, "key")));
+    let second = put(first, "empty", JBool(has(q, "empty")));
+    let third = put(second, "layers", JInt(Pieces_len(all(q, "layer"))));
+    let current = put(third, "canonical", JText(search(q)));
+    let target = put(current, "next", JText(link("/search", next)));
     let relative = text_concat("../", segment("A?B#C"));
     let sibling = href(resolve("/read/ISA/1", relative));
-    let action = text_concat(",\"sibling\":", quote(sibling));
-    text_concat(current, text_concat(target, text_concat(action, "}")))
+    reply(put(target, "sibling", JText(sibling)))
 }
 
 fn routes() -> Routes
@@ -91,10 +99,8 @@ fn routes() -> Routes
 
 fn chapter(m: Match) -> Text
 {
-    let book = quote(pathValue(m, "book"));
-    let section = quote(pathValue(m, "chapter"));
-    let start = text_concat("{\"book\":", book);
-    text_concat(start, text_concat(",\"chapter\":", text_concat(section, "}")))
+    let book = put(Fields_empty(), "book", JText(pathValue(m, "book")));
+    reply(put(book, "chapter", JText(pathValue(m, "chapter"))))
 }
 
 fn checked(m: Match, q: Query, next: Query) -> Text
@@ -107,7 +113,7 @@ fn checked(m: Match, q: Query, next: Query) -> Text
     {
         if Match_id(m) == "current"
         {
-            "{\"today\":true}"
+            flag("today")
         }
         else
         {

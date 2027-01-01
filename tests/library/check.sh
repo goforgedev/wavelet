@@ -141,6 +141,15 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == JsonMarshal ]]; then
+        local unsorted="$work/unsorted.rs.wvl" injected="$work/injected.rs.wvl"
+        sed 's/sorted(Index_keys(index))/Index_keys(index)/' "$src" >"$unsorted"
+        reject_mutation js 'Map ordering compares keys before escaping' \
+            "${law[@]}" --bindings "$unsorted"
+        sed 's/numeric(w, s)/emit(w, s)/' "$src" >"$injected"
+        reject_mutation js 'Numbers cannot introduce extra tokens into a reply' \
+            "${law[@]}" --bindings "$injected"
+        "$wvl" web MarshalProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonFormat ]]; then
         local lost="$work/lost.rs.wvl"
         sed 's/if !Style_pretty(style)/if true/' "$src" >"$lost"
@@ -167,7 +176,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -590,6 +599,10 @@ verify net routes HttpRoutes 's/subset(x, y) == subset(y, x)/false/' \
     'Incomparable patterns fail in either order' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
     stdlib/path/slash.rs.wvl stdlib/net/{query,local_route}.rs.wvl
+verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w) + 1/' \
+    'Byte limits include the closing array bracket' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl \
+    stdlib/encoding/{byte_view,json_stream,json_write}.rs.wvl
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

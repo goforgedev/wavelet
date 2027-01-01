@@ -1,0 +1,368 @@
+module JsonMarshal
+
+import TextList (
+    Pieces,
+    join
+)
+import TextOrder (
+    sorted
+)
+import JsonWrite (
+    decimal,
+    boolean,
+    quoteHTML
+)
+import JsonStream (
+    Stream,
+    start,
+    offset,
+    isNumber,
+    next,
+    done
+)
+import ByteView (
+    Cursor
+)
+
+export
+    Value,
+    Values,
+    Field,
+    Fields,
+    Marshaled,
+    put,
+    marshal
+
+type Values = Vec<Value>
+type Fields = Vec<Field>
+
+struct Field
+{
+    key: Text,
+    value: Value
+}
+
+enum Value
+{
+    JNull,
+    JBool(flag: Bool),
+    JInt(word: Int),
+    JText(data: Text),
+    JNumber(raw: Text),
+    JArray(items: Values),
+    JObject(fields: Fields)
+}
+
+struct Marshaled
+{
+    text: Text,
+    error: Text
+}
+
+// Use different types for the open fragments and the committed document.
+// Only marshal can expose the result. Failure discards every fragment.
+struct Output
+{
+    chunks: Pieces,
+    room: Int,
+    error: Text
+}
+
+type Positions = Map<Text,
+    Int>
+
+struct Index
+{
+    keys: Pieces,
+    positions: Positions,
+    room: Int,
+    error: Text
+}
+
+fn put(fields: Fields, name: Text, v: Value) -> Fields
+{
+    Fields_push(fields, Field(name, v))
+}
+
+fn failed(reason: Text) -> Output
+{
+    Output(Pieces_empty(), 0, reason)
+}
+
+fn emit(w: Output, text: Text) -> Output
+{
+    let n = byte_len(utf8(text));
+    if Output_error(w) != ""
+    {
+        w
+    }
+    else
+    {
+        if n > Output_room(w)
+        {
+            failed("JSON byte budget")
+        }
+        else
+        {
+            Output(Pieces_push(Output_chunks(w), text), Output_room(w) - n, "")
+        }
+    }
+}
+
+fn numeric(w: Output, s: Text) -> Output
+{
+    let b = utf8(s);
+    let p = start(b);
+    if isNumber(p) && offset(p) == 0
+        && Cursor_offset(Stream_after(p)) == byte_len(b) && done(next(p))
+    {
+        emit(w, s)
+    }
+    else
+    {
+        failed("invalid JSON number")
+    }
+}
+
+fn quoted(w: Output, s: Text) -> Output
+{
+    if text_len(s) > Output_room(w)
+    {
+        failed("JSON byte budget")
+    }
+    else
+    {
+        emit(w, quoteHTML(s))
+    }
+}
+
+// Keep the exact decimal spelling. Reject whitespace as well as injection
+// of any token after the number.
+fn number(w: Output, s: Text) -> Output
+{
+    if text_len(s) > Output_room(w)
+    {
+        failed("JSON byte budget")
+    }
+    else
+    {
+        numeric(w, s)
+    }
+}
+
+// Check a lower bound on the output size before sorting untrusted keys.
+fn record(xs: Fields, i: Int, acc: Index) -> Index
+{
+    let k = Field_key(Fields_get(xs, i));
+    let m = Index_positions(acc);
+    let room = Index_room(acc) - 3 - text_len(k);
+    if room < 0
+    {
+        Index(Pieces_empty(), m, 0, "JSON byte budget")
+    }
+    else
+    {
+        if Positions_has(m, k)
+        {
+            Index(Pieces_empty(), m, 0, "duplicate JSON key")
+        }
+        else
+        {
+            Index(
+                Pieces_push(Index_keys(acc), k),
+                Positions_put(m, k, i),
+                room,
+                ""
+            )
+        }
+    }
+}
+
+fn collect(xs: Fields, i: Int, j: Int, acc: Index) -> Index
+{
+    let mid = i + (j - i) / 2;
+    if Index_error(acc) != "" || i == j
+    {
+        acc
+    }
+    else
+    {
+        if i == mid
+        {
+            record(xs, i, acc)
+        }
+        else
+        {
+            collect(xs, mid, j, collect(xs, i, mid, acc))
+        }
+    }
+}
+
+fn member(w: Output, xs: Fields, key: Text, m: Positions, i: Int, depth: Int) ->
+    Output
+{
+    let v = Field_value(Fields_get(xs, Positions_get(m, key)));
+    let part = emit(quoted(separate(w, i), key), ":");
+    write(part, v, depth)
+}
+
+fn halves(
+    w: Output,
+    xs: Fields,
+    keys: Pieces,
+    m: Positions,
+    i: Int,
+    mid: Int,
+    j: Int,
+    depth: Int
+) -> Output
+{
+    let left = members(w, xs, keys, m, i, mid, depth);
+    members(left, xs, keys, m, mid, j, depth)
+}
+
+fn fields(w: Output, xs: Fields, index: Index, n: Int, depth: Int) -> Output
+{
+    let keys = sorted(Index_keys(index));
+    let m = Index_positions(index);
+    emit(members(emit(w, "{"), xs, keys, m, 0, n, depth + 1), "}")
+}
+
+fn separate(w: Output, i: Int) -> Output
+{
+    if i == 0
+    {
+        w
+    }
+    else
+    {
+        emit(w, ",")
+    }
+}
+
+fn keyed(w: Output, xs: Fields, n: Int, depth: Int) -> Output
+{
+    let init = Index(Pieces_empty(), Positions_empty(), Output_room(w), "");
+    let index = collect(xs, 0, n, init);
+    if Index_error(index) != ""
+    {
+        failed(Index_error(index))
+    }
+    else
+    {
+        fields(w, xs, index, n, depth)
+    }
+}
+
+fn members(
+    w: Output,
+    xs: Fields,
+    keys: Pieces,
+    m: Positions,
+    i: Int,
+    j: Int,
+    depth: Int
+) -> Output
+{
+    let mid = i + (j - i) / 2;
+    if Output_error(w) != "" || i == j
+    {
+        w
+    }
+    else
+    {
+        if i == mid
+        {
+            member(w, xs, Pieces_get(keys, i), m, i, depth)
+        }
+        else
+        {
+            halves(w, xs, keys, m, i, mid, j, depth)
+        }
+    }
+}
+
+fn object(w: Output, xs: Fields, depth: Int) -> Output
+{
+    let n = Fields_len(xs);
+    if depth >= 64 || n > 4096
+    {
+        failed("JSON container limit")
+    }
+    else
+    {
+        keyed(w, xs, n, depth)
+    }
+}
+
+fn items(w: Output, xs: Values, i: Int, j: Int, depth: Int) -> Output
+{
+    let mid = i + (j - i) / 2;
+    if Output_error(w) != "" || i == j
+    {
+        w
+    }
+    else
+    {
+        if i == mid
+        {
+            write(separate(w, i), Values_get(xs, i), depth)
+        }
+        else
+        {
+            items(items(w, xs, i, mid, depth), xs, mid, j, depth)
+        }
+    }
+}
+
+fn array(w: Output, xs: Values, depth: Int) -> Output
+{
+    let n = Values_len(xs);
+    if depth >= 64 || n > 4096
+    {
+        failed("JSON container limit")
+    }
+    else
+    {
+        emit(items(emit(w, "["), xs, 0, n, depth + 1), "]")
+    }
+}
+
+fn render(v: Value, maxBytes: Int) -> Marshaled
+{
+    let w = write(Output(Pieces_empty(), maxBytes, ""), v, 0);
+    Marshaled(join(Output_chunks(w), ""), Output_error(w))
+}
+
+fn write(w: Output, v: Value, depth: Int) -> Output
+{
+    if Output_error(w) != ""
+    {
+        w
+    }
+    else
+    {
+        cases(
+            v,
+            JNull(), emit(w, "null"),
+            JBool(flag), emit(w, boolean(flag)),
+            JInt(n), emit(w, decimal(n)),
+            JText(s), quoted(w, s),
+            JNumber(raw), number(w, raw),
+            JArray(a), array(w, a, depth),
+            JObject(o), object(w, o, depth)
+        )
+    }
+}
+
+fn marshal(v: Value, maxBytes: Int) -> Marshaled
+{
+    if maxBytes < 0
+    {
+        Marshaled("", "JSON byte budget")
+    }
+    else
+    {
+        render(v, maxBytes)
+    }
+}
