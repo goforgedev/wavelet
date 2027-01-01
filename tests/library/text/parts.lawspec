@@ -1,0 +1,53 @@
+unit library.parts
+
+size of type Text -> Int32
+counted of type Text -> Text -> Int32 -> Int32
+item of type Text -> Text -> Int32 -> Int32 -> Text
+kept of type Text -> Text -> Int32 -> Int32 -> Text
+words of type Text -> Int32
+word of type Text -> Int32 -> Text
+
+law "|Empty separators split scalars without boundary fields| is
+  definition:
+    for all (s of type Text) =>
+      counted s "" -1 = size s and item ("🐢" ++ s) "" -1 0 = "🐢" and kept ("🐢"
+        ++ s) "" 1 0 = "🐢" ++ s
+    end for all
+  end definition
+end law
+
+law "|Adjacent separators retain empty components| is
+  definition:
+    counted "::a::::" "::" -1 = 4 and kept "::a::::" "::" -1 1 = "a::" and item
+      "::a::::" "::" -1 3 = "" and item "aaa" "aa" -1 1 = "a"
+  end definition
+end law
+
+law "|The limit reserves the unsplit remainder| is
+  definition:
+    for all (s of type Text) =>
+      counted ("a," ++ s) "," 2 = 2 and item ("a," ++ s) "," 2 1 = s and kept (
+        "a," ++ s) "," 2 0 = "a," and kept ("a," ++ s) "," 2 1 = s
+    end for all
+  end definition
+end law
+
+law "|Absent pieces use the fallback| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      counted s t 0 = 0 and item s t 0 0 = "missing" and kept s t -1 -1 =
+        "missing" and item s t -1 (counted s t -1) = "missing"
+    end for all
+  end definition
+end law
+
+law "|Consecutive Unicode spaces delimit one field| is
+  definition:
+    for all (s of type Text) =>
+      words ("  x　 " ++ s) = words s + 1 and word ("　🐢　" ++ s) 0 = "🐢" and word
+        s (words s) = "missing"
+    end for all
+  end definition
+end law
+
+end unit

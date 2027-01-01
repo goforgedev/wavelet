@@ -6,6 +6,7 @@ import TextSearch (
 
 export
     count,
+    afterMatches,
     replace,
     replaceAll,
     repeat
@@ -85,6 +86,58 @@ fn advance(s: Text, part: Text, pos: Int, k: Int) -> Int
     else
     {
         right
+    }
+}
+
+// A nonempty pattern consumes each matched span. For an empty pattern
+// match 1 is the boundary before the first scalar.
+fn afterMatches(s: Text, part: Text, k: Int) -> Int
+{
+    let n = text_len(s);
+    let w = text_len(part);
+    let end = if k < 0
+    {
+        -1
+    }
+    else
+    {
+        if k == 0
+        {
+            0
+        }
+        else
+        {
+            if w == 0
+            {
+                if k - 1 <= n
+                {
+                    k - 1
+                }
+                else
+                {
+                    -1
+                }
+            }
+            else
+            {
+                if k > n / w
+                {
+                    -1
+                }
+                else
+                {
+                    advance(s, part, 0, k)
+                }
+            }
+        }
+    };
+    if end < 0
+    {
+        -1
+    }
+    else
+    {
+        end
     }
 }
 

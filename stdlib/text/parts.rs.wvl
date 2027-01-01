@@ -1,0 +1,239 @@
+module TextParts
+
+import TextSearch (
+    spaceSet,
+    indexAny,
+    contains
+)
+import TextReplace (
+    count,
+    afterMatches
+)
+
+export
+    splitCount,
+    splitStart,
+    splitAt,
+    splitAfterAt,
+    fieldCount,
+    fieldStart,
+    fieldAt
+
+fn splitCount(s: Text, sep: Text, n: Int) -> Int
+{
+    let length = if n == 0
+    {
+        0
+    }
+    else
+    {
+        if sep == ""
+        {
+            text_len(s)
+        }
+        else
+        {
+            count(s, sep) + 1
+        }
+    };
+    if n < 0 || n > length
+    {
+        length
+    }
+    else
+    {
+        n
+    }
+}
+
+// First scalar in the i-th component of an unbounded split.
+fn splitStart(s: Text, sep: Text, i: Int) -> Int
+{
+    if sep == ""
+    {
+        if i >= 0 && i < text_len(s)
+        {
+            i
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        afterMatches(s, sep, i)
+    }
+}
+
+fn pick(s: Text, sep: Text, n: Int, i: Int, keep: Bool, fallback: Text) -> Text
+{
+    let start = if n >= 0 && i >= n
+    {
+        -1
+    }
+    else
+    {
+        splitStart(s, sep, i)
+    };
+    let next = if start < 0 || i + 1 == n
+    {
+        -1
+    }
+    else
+    {
+        splitStart(s, sep, i + 1)
+    };
+    let stop = if next < 0
+    {
+        text_len(s)
+    }
+    else
+    {
+        if keep
+        {
+            next
+        }
+        else
+        {
+            next - text_len(sep)
+        }
+    };
+    if start < 0
+    {
+        fallback
+    }
+    else
+    {
+        text_slice(s, start, stop)
+    }
+}
+
+fn splitAt(s: Text, sep: Text, n: Int, i: Int, fallback: Text) -> Text
+{
+    pick(s, sep, n, i, false, fallback)
+}
+
+fn splitAfterAt(s: Text, sep: Text, n: Int, i: Int, fallback: Text) -> Text
+{
+    pick(s, sep, n, i, true, fallback)
+}
+
+// A field begins at a non-space after space or at the start of the input.
+// If the requested start is absent, return -1 minus the count traversed.
+fn scan(s: Text, spaces: Text, prior: Bool, i: Int) -> Int
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let left = if n < 2
+    {
+        -1
+    }
+    else
+    {
+        scan(text_slice(s, 0, h), spaces, prior, i)
+    };
+    let right = if n < 2 || left >= 0
+    {
+        -1
+    }
+    else
+    {
+        scan(
+            text_slice(s, h, n),
+            spaces,
+            contains(spaces, text_slice(s, h - 1, h)),
+            i + (left + 1)
+        )
+    };
+    if n < 2
+    {
+        if n == 1 && prior && !contains(spaces, s)
+        {
+            if i == 0
+            {
+                0
+            }
+            else
+            {
+                -2
+            }
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        if left >= 0
+        {
+            left
+        }
+        else
+        {
+            if right >= 0
+            {
+                h + right
+            }
+            else
+            {
+                left + 1 + right
+            }
+        }
+    }
+}
+
+fn fieldCount(s: Text) -> Int
+{
+    -1 - scan(s, spaceSet(), true, text_len(s))
+}
+
+fn fieldStart(s: Text, i: Int) -> Int
+{
+    let result = if i < 0 || i >= text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        scan(s, spaceSet(), true, i)
+    };
+    if result < 0
+    {
+        -1
+    }
+    else
+    {
+        result
+    }
+}
+
+fn fieldAt(s: Text, i: Int, fallback: Text) -> Text
+{
+    let pos = fieldStart(s, i);
+    let tail = if pos < 0
+    {
+        ""
+    }
+    else
+    {
+        text_slice(s, pos, text_len(s))
+    };
+    let end = indexAny(tail, spaceSet());
+    if pos < 0
+    {
+        fallback
+    }
+    else
+    {
+        if end < 0
+        {
+            tail
+        }
+        else
+        {
+            text_slice(tail, 0, end)
+        }
+    }
+}

@@ -36,8 +36,8 @@ byte strings are outside the portable Text interface.
 | indexByte, lastIndexByte, utf8Width, utf8Byte | [Go byte search](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L240-L268) and [UTF-8](https://github.com/golang/go/blob/go1.26.5/src/unicode/utf8/utf8.go) | Byte search can find continuation bytes. utf8Width returns zero for invalid points. utf8Byte returns −1 for invalid points or byte positions. |
 | compare | [Go Compare](https://github.com/golang/go/blob/go1.26.5/src/strings/compare_test.go#L37-L49) | Returns −1, 0 or 1. Scalar order agrees with UTF-8 lexical order on valid text. |
 | hasPrefix, hasSuffix, trimPrefix, trimSuffix | [Go strings](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | A trim removes at most one matching affix. |
-| trim, trimLeft, trimRight, trimSpace | [Go trim tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L888-L980) | Cutsets contain scalars. trimSpace uses Unicode White_Space and preserves U+200B and U+FEFF. |
-| [TextReplace](../../stdlib/text/replace.rs.wvl) count, replace, replaceAll | [Go replacement tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1446-L1495) and [Count](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1779-L1806) | Matches consume the full pattern, left to right. Empty patterns match every scalar boundary. A negative limit means all matches. |
+| trim, trimLeft, trimRight, trimSpace, spaceSet | [Go trim tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L888-L980) | Cutsets contain scalars. trimSpace uses Unicode White_Space and preserves U+200B and U+FEFF. |
+| [TextReplace](../../stdlib/text/replace.rs.wvl) count, afterMatches, replace, replaceAll | [Go replacement tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1446-L1495) and [Count](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1779-L1806) | Matches consume the full pattern, left to right. Empty patterns match every scalar boundary. A negative limit means all matches. |
 | repeat | [Go Repeat](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | Contracts reject negative counts and overflowing scalar lengths. Callers must still budget for host allocation and byte limits. |
 | [Strconv](../../stdlib/text/strconv.rs.wvl) validInt, parseInt, atoi, validUint, parseUint | [Go integer parsing tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atoi_test.go) and [integer literal syntax](https://go.dev/ref/spec#Integer_literals) | Bases 2–36 or 0 for inference. Only base 0 allows separators. Width 0 selects 64 bits. Widths 1–64 have explicit range checks. |
 | formatInt, formatUint, itoa | [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/itoa_test.go) | Bases 2–36 use lowercase digits. Invalid output bases fail the contract. Uint64 preserves the bit pattern in a signed Int. |
@@ -46,10 +46,21 @@ byte strings are outside the portable Text interface.
 | validPath | [Go io/fs.ValidPath](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs.go#L54-L85) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs_test.go#L12-L50) | Check the original spelling. A dot names the root. Other components must be nonempty and different from a dot or double dot. |
 | [EscapedText](../../stdlib/encoding/escaped.rs.wvl) hexEncode, validHex, hexDecode | [Go hex tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go) | Encodes UTF-8 as lowercase hex and accepts both cases on input. Odd lengths and invalid UTF-8 return the supplied fallback. |
 | queryEscape, queryUnescape, pathEscape, pathUnescape, validEscapes | [Go URL tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1046-L1118) and [allowed characters](https://github.com/golang/go/blob/go1.26.5/src/net/url/gen_encoding_table.go#L190-L193) | Escapes a single query value or a single path segment. A literal plus decodes as a space only in query mode. The complete decoded value must be UTF-8. |
+| [TextParts](../../stdlib/text/parts.rs.wvl) splitCount, splitStart, splitAt, splitAfterAt | [Go Split and SplitAfter tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L476-L546) | Count and index SplitN or SplitAfterN without materializing a vector. A zero limit yields zero parts. A negative limit is unbounded. The last part retains the unsplit remainder. |
+| fieldCount, fieldStart, fieldAt | [Go Fields tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L549-L589) | Runs of Unicode White_Space separate nonempty fields. Positions count scalars and start at zero. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. No normalization or case folding occurs.
+
+### Positions and splitting
+
+Use `afterMatches(s, sep, k)` for the scalar position after k matches.
+Zero matches end at zero. With an empty pattern the first match ends at
+zero too. An empty separator in a split instead yields the individual
+scalars. For example, `splitAt("🐢ab", "", 2, 1, "missing")` returns "ab".
+`splitStart` uses the unbounded split. Absent positions return −1.
+Repeated indexed access can rescan a prefix on each call.
 
 ### Conversion results
 
@@ -95,11 +106,12 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
-| TextSearch | [7 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [35,942](../../tests/library/oracle/search.go) |
-| TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [6,672](../../tests/library/oracle/replace.go) |
+| TextSearch | [7 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [35,943](../../tests/library/oracle/search.go) |
+| TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [10,719](../../tests/library/oracle/replace.go) |
 | Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
+| TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |
 
 Still open are locale and casing, collection methods,
 floating-point conversions, quoting and wider package coverage.

@@ -24,7 +24,8 @@ export
     trimLeft,
     trimRight,
     trim,
-    trimSpace
+    trimSpace,
+    spaceSet
 
 // Search and slicing operate on scalar positions. Convert at a byte API
 // boundary explicitly. The end of the input is a valid boundary.
@@ -364,13 +365,18 @@ fn trim(s: Text, set: Text) -> Text
     trimRight(trimLeft(s, set), set)
 }
 
-fn trimSpace(s: Text) -> Text
+fn spaceSet() -> Text
 {
     let low = "\t\n\u000b\u000c\r \u0085\u00a0\u1680";
     let middle =
         "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a";
     let high = "\u2028\u2029\u202f\u205f\u3000";
-    trim(s, text_concat(low, text_concat(middle, high)))
+    text_concat(low, text_concat(middle, high))
+}
+
+fn trimSpace(s: Text) -> Text
+{
+    trim(s, spaceSet())
 }
 
 fn compare(a: Text, b: Text) -> Int

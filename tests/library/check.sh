@@ -71,3 +71,5 @@ verify path slash SlashPath 's/components(name)/components(clean(name))/' \
     'Filesystem names are checked before cleaning' stdlib/text/search.rs.wvl
 verify encoding escaped EscapedText 's/query \&\& c == 32/query \&\& c == 33/' \
     'A plus is only a space in query mode' stdlib/text/search.rs.wvl
+verify text parts TextParts 's/^            text_len(s)$/            text_len(s) + 1/' \
+    'Empty separators split scalars without boundary fields' stdlib/text/{search,replace}.rs.wvl

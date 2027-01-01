@@ -1,0 +1,47 @@
+module Bindings
+
+import TextParts (
+    splitCount,
+    splitAt,
+    splitAfterAt,
+    fieldCount,
+    fieldAt
+)
+
+export
+    bind_size,
+    bind_counted,
+    bind_item,
+    bind_kept,
+    bind_words,
+    bind_word
+
+fn bind_size(s: Text) -> Int
+{
+    text_len(s)
+}
+
+fn bind_counted(s: Text, t: Text, n: Int) -> Int
+{
+    splitCount(s, t, n)
+}
+
+fn bind_item(s: Text, t: Text, n: Int, i: Int) -> Text
+{
+    splitAt(s, t, n, i, "missing")
+}
+
+fn bind_kept(s: Text, t: Text, n: Int, i: Int) -> Text
+{
+    splitAfterAt(s, t, n, i, "missing")
+}
+
+fn bind_words(s: Text) -> Int
+{
+    fieldCount(s)
+}
+
+fn bind_word(s: Text, i: Int) -> Text
+{
+    fieldAt(s, i, "missing")
+}

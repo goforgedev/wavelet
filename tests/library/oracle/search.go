@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -65,6 +66,13 @@ func searchInput(s string) {
 	}
 }
 func search() {
+	var whitespace strings.Builder
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if unicode.IsSpace(r) {
+			whitespace.WriteRune(r)
+		}
+	}
+	check("spaceSet", whitespace.String())
 	for _, r := range []rune{-1, 0, 127, 128, 2047, 2048, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0xffff, 0x10000, 0x10ffff, 0x110000} {
 		width := utf8.RuneLen(r)
 		if width < 0 {
