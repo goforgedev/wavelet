@@ -426,6 +426,7 @@ wavelet:storage	origin-storage	StorageHost.storageWriteInt	(Text,Text,Int) -> Bo
 wavelet:storage	origin-storage	StorageHost.storageWriteText	(Text,Text,Text) -> Bool
 wavelet:webgl2	GPU	GLHost.attributeGL	(Int,Int,Int,Int,Int,Int,Int) -> Bool
 wavelet:webgl2	GPU	GLHost.bindGL	(Int,Int,Int) -> Bool
+wavelet:webgl2	GPU	GLHost.claimGL	(Text,Bool,Bool) -> Int
 wavelet:webgl2	GPU	GLHost.closeGL	(Int) -> Bool
 wavelet:webgl2	GPU	GLHost.compileGL	(Int,Int,Text) -> Int
 wavelet:webgl2	GPU	GLHost.dataGL	(Int,Int,F64Buffer,Bool) -> Bool

@@ -59,6 +59,10 @@ import DOMHost (
     domPathArc,
     domPathClose
 )
+import GLHost (
+    claimGL,
+    closeGL
+)
 import WebGL2 (
     context,
     ready,
@@ -161,9 +165,14 @@ fn uniforms(root: Int) -> Bool
     let ok = mounted && ready(c) && activate(p) && float1(p, "k", x)
         && float2(p, "p", x, x) && float3(p, "t", x, x, x)
         && matrix4(p, "mat", f64New(16));
+    let denied = claimGL("probe", false, false) == 0;
     let released = releaseProgram(p);
     let disposed = dispose(c);
-    ok && released && disposed && !ready(c) && domRemove(page)
+    let key = claimGL("probe", false, false);
+    let conflict = !ready(context("probe", false, false));
+    let done = closeGL(key);
+    ok && released && disposed && !ready(c) && denied && key > 0 && conflict
+        && done && domRemove(page)
 }
 
 fn main() -> Bool

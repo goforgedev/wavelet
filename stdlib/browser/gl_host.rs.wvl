@@ -1,6 +1,7 @@
 foreign GLHost "wavelet:webgl2"
 {
     fn openGL(Text, Bool, Bool) -> Int
+    fn claimGL(Text, Bool, Bool) -> Int
     fn closeGL(Int) -> Bool
     fn isLost(Int) -> Bool
     fn pixelWidth(Int) -> Int

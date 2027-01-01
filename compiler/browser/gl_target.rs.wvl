@@ -97,13 +97,27 @@ fn helpers() -> Text
     let m = line(
         l,
         "function shutdown(id){const d=contexts.get(id);if(!d)return\
-| false;d.gl.canvas.removeEventListener('webglcontextlost',d.lost);for(const\
-| [n,r] of d.objects)free(d,n,r.k);contexts.delete(id);return true}"
+| false;contexts.delete(id);d.gl.canvas.removeEventListener('webglcontextlost',\
+|d.lost);const failures=[];for(const [n,r] of d.objects){try{free(d,n,r.k)}catc\
+|h(e){failures.push(e)}}if(failures.length)throw new AggregateError(failures,'G\
+|PU release');return true}"
+    );
+    let n = line(
+        m,
+        "let closed=false;function acquire(name,alpha,antialias,exclusive){if(c\
+|losed)return 0n;const gl=(typeof $element==='function'?$element(name):document\
+|.getElementById(name))?.getContext?.('webgl2',{alpha,antialias});if(!gl||gl.is\
+|ContextLost())return 0n;for(const d of contexts.values())if(d.gl===gl&&(exclus\
+|ive||d.exclusive))return 0n;const id=next++,objects=new Map(),lost=()=>objects\
+|.clear();gl.canvas.addEventListener('webglcontextlost',lost);contexts.set(id,{\
+|gl,objects,lost,exclusive});return id}"
     );
     cat(
-        m,
-        "if(typeof $dispose==='function')$dispose(()=>{for(const id of\
-| contexts.keys())shutdown(id)});return Object.freeze({\n"
+        n,
+        "if(typeof $dispose==='function')$dispose(()=>{closed=true;const\
+| failures=[];for(const id of contexts.keys()){try{shutdown(id)}catch(e){failur\
+|es.push(e)}}if(failures.length)throw new AggregateError(failures,'GPU\
+| disposal')});return Object.freeze({\n"
     )
 }
 
@@ -113,13 +127,15 @@ fn setup(s: Methods) -> Methods
         s,
         "openGL",
         "name,alpha,antialias",
-        "const gl=(typeof $element==='function'?$element(name):document.getElem\
-|entById(name))?.getContext?.('webgl2',{alpha,antialias});if(!gl)return\
-| 0n;const id=next++;const objects=new Map(),lost=()=>objects.clear();gl.canvas\
-|.addEventListener('webglcontextlost',lost);contexts.set(id,{gl,objects,lost});\
-|return id"
+        "return acquire(name,alpha,antialias,false)"
     );
-    let b = operation(a, "closeGL", "id", "return shutdown(id)");
+    let claim = operation(
+        a,
+        "claimGL",
+        "name,alpha,antialias",
+        "return acquire(name,alpha,antialias,true)"
+    );
+    let b = operation(claim, "closeGL", "id", "return shutdown(id)");
     let c = operation(
         b,
         "isLost",
