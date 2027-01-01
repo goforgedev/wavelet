@@ -1,6 +1,6 @@
 {
   "name": "@goforgedev/lawspec",
-  "version": "0.25.0-beta.13",
+  "version": "0.25.0-beta.14",
   "description": "LawSpec for Wavelet, including specification checks, property tests and binding generation",
   "author": "goforge.dev",
   "license": "MIT",
@@ -8,5 +8,5 @@
   "bin": { "lawspec": "lawspec.cjs" },
   "engines": { "node": ">=26" },
   "files": ["lawspec.cjs", "LICENSE", "README.md"],
-  "dependencies": { "@goforgedev/wavelet": "0.25.0-beta.13" }
+  "dependencies": { "@goforgedev/wavelet": "0.25.0-beta.14" }
 }

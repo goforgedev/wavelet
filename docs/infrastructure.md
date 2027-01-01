@@ -1,11 +1,21 @@
 # Infrastructure without an application
 
-Use the compiler built from this checkout. The public beta.13 CLI predates
-`up`. You need Node 26 and a trusted infrastructure definition. You can
-provision the local messaging service before writing any application.
+Install Wavelet beta.14 or later with Node 26. The local broker runs
+independently of your application. Run only trusted infrastructure
+definitions. To try the packaged example in a disposable directory, run
 
-From the repository root, set `BETA12` to the absolute path to the
-published beta.12 compiler. Build the development CLI once.
+```sh
+demo=$(mktemp -d)
+cd "$demo"
+npm install --ignore-scripts --no-audit --no-fund @goforgedev/wavelet@0.25.0-beta.14
+cp -R node_modules/@goforgedev/wavelet/source/examples/cloud .
+export PATH="$PWD/node_modules/.bin:$PATH"
+cd cloud
+wvl up --local
+```
+
+To build from the repository instead, set `BETA12` to the absolute path
+of the published beta.12 compiler and run from the repository root.
 
 ```sh
 out=$(mktemp -d)
