@@ -1,0 +1,76 @@
+module QueueHandoff
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Dispatch,
+    Requests,
+    modelQueue,
+    pending,
+    event,
+    dispatch,
+    handoff,
+    generation,
+    slotOf
+)
+
+export
+    main,
+    empty,
+    badSlot
+
+fn main() -> Int
+{
+    let owner = modelQueue(9, 2, 3);
+    let s = invoke(owner, Resume());
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 71);
+    let b = Requests_push(a, 9);
+    let c = Requests_push(b, 4);
+    let original = event(s, 0, c);
+    let ids = pending(original);
+    let granted = handoff(original, 1, ids);
+    let next = invoke(granted, Resume());
+    let d = dispatch(next);
+    let t = Dispatch_ticket(d);
+    let before = Requests_get(ids, 0);
+    let after = pending(next);
+    let first = Requests_get(after, 0);
+    let second = Requests_get(after, 1);
+    if before == 71 && first == 9 && second == 4 && Dispatch_waiting(d) == 2
+        && Dispatch_id(d) == 71 && Dispatch_status(d) == "granted"
+        && Dispatch_held(d) == 1 && slotOf(t) == 1 && generation(t) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn empty() -> Int
+{
+    let owner = modelQueue(9, 1, 1);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    let next = handoff(s, 0, xs);
+    let after = invoke(next, Resume());
+    let d = dispatch(after);
+    Dispatch_id(d)
+}
+
+fn badSlot() -> Int
+{
+    let owner = modelQueue(9, 1, 1);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    let ids = Requests_push(xs, 2);
+    let next = handoff(s, 1, ids);
+    let after = invoke(next, Resume());
+    let d = dispatch(after);
+    Dispatch_id(d)
+}

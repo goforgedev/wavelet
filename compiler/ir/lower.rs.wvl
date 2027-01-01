@@ -1163,6 +1163,7 @@ fn localMember(env: Plan, n: Node, i: Int, t: Ty) -> Bool
         && (
         productConstructor(env, k, result_type(Globals_get(g, k)))
             || (i == 1 && selector(env, n) >= 0)
+            || (i == 2 && transitionTarget(env, n))
             || (
             i == 2 && NamesByOp_has(Plan_links(env), k)
                 && Makers_has(
@@ -5058,9 +5059,10 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let out = result_type(sig);
-    Args_len(args) == 2 && arity(n) >= 6 && arity(n) <= 16
+    (Args_len(args) == 2 || vectorTransition(r, args))
+        && arity(n) >= Args_len(args) + 4 && arity(n) <= 16
         && Names_len(Ty_needs(sig)) == 0
-        && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, Args_len(args))) == "result"
         && Node_tag(operand_at(n, arity(n) - 1)) == "body"
         && (
         Node_tag(operand_at(operand_at(n, arity(n) - 1), 0)) == "if"
@@ -5070,6 +5072,14 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
         && Ty_kind(Args_get(args, 1)) == "name"
         && Ty_name(Args_get(args, 1)) == "Int"
         && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
+}
+
+fn vectorTransition(r: Records, args: Args) -> Bool
+{
+    Args_len(args) == 3 && Ty_kind(Args_get(args, 0)) == "name"
+        && Ty_kind(Args_get(args, 2)) == "name"
+        && NamesByOp_has(Records_maps(r), Ty_name(Args_get(args, 2)))
+        && Names_len(localFields(r, Args_get(args, 2))) == 2
 }
 
 fn transitionSource(r: Records, t: Ty, output: Text) -> Bool
@@ -5091,7 +5101,8 @@ fn indexTransition(
     let env = lowerPlan(source, n, r, links);
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
-    if transitionInputs(r, n, sig) && transitionLets(env, n, 3)
+    let first = Args_len(Ty_args(sig)) + 1;
+    if transitionInputs(r, n, sig) && transitionLets(env, n, first)
         && directArmCall(n, body)
     {
         storeTransition(
@@ -5100,7 +5111,10 @@ fn indexTransition(
             n,
             links,
             path,
-            joinDepth(transitionDepth(env, n, body, 3), filterDepth(env, n, 3))
+            joinDepth(
+                transitionDepth(env, n, body, 3),
+                filterDepth(env, n, first)
+            )
         )
     }
     else
@@ -5193,7 +5207,26 @@ fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
             || (i == 3 && forwardsReceipt(env, n, x))
             || nestedReplacement(env, x) || transitionVector(env, n, x)
             || localFilterCall(env, x) || localDecision(env, x)
+            || checkedElement(env, x)
     )
+}
+
+fn checkedElement(env: Plan, x: Node) -> Bool
+{
+    arity(x) == 2 && stampOperation(env, x) == "get"
+        && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "literal"
+        && Names_len(
+        localFields(
+            Plan_records(env),
+            Args_get(
+                Ty_args(
+                    Globals_get(World_globals(Plan_world(env)), Node_value(x))
+                ),
+                0
+            )
+        )
+    ) == 2
 }
 
 fn nestedReplacement(env: Plan, x: Node) -> Bool
@@ -5307,7 +5340,8 @@ fn transitionTarget(env: Plan, x: Node) -> Bool
 {
     let k = Node_value(x);
     let links = Plan_links(env);
-    Node_tag(x) == "call" && arity(x) == 2 && NamesByOp_has(links, k)
+    Node_tag(x) == "call" && (arity(x) == 2 || arity(x) == 3)
+        && NamesByOp_has(links, k)
         && Transitions_has(
         Records_transitions(Plan_records(env)),
         NamesByOp_get(links, k)
@@ -5324,7 +5358,8 @@ fn transitionFor(env: Plan, x: Node) -> Transition
 
 fn transitionLeaf(env: Plan, n: Node, x: Node) -> Int
 {
-    if transitionTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
+    if transitionTarget(env, x) && arity(x) == 2
+        && Node_tag(operand_at(x, 0)) == "var"
         && Node_tag(operand_at(x, 1)) == "var"
     {
         1 + Transition_depth(transitionFor(env, x))
@@ -5597,7 +5632,7 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
             Globals_get(World_globals(Plan_world(child)), Node_value(n))
         )
     );
-    let ps = params(child, n, 0, Names_empty());
+    let ps = transitionNames(params(child, n, 0, Names_empty()), n, arity(x));
     if Names_len(ps) == Regs_len(Step_inputs(args))
     {
         executeTransition(child, n, args, ps, label, fields)
@@ -5605,6 +5640,23 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
     else
     {
         s
+    }
+}
+
+// Only a local version and its length cross this lexical call.
+// No caller-owned collection becomes a backend ABI parameter.
+fn transitionNames(ps: Names, n: Node, count: Int) -> Names
+{
+    if count == 3
+    {
+        Names_push(
+            Names_set(ps, Names_len(ps) - 1, mapName(operand_at(n, 2))),
+            lengthName(operand_at(n, 2))
+        )
+    }
+    else
+    {
+        ps
     }
 }
 
@@ -5620,7 +5672,19 @@ fn executeTransition(
     let base = Step_state(args);
     let roots = argLets(ps, Step_inputs(args), "", 0, State_roots(base));
     let frame = State(State_code(base), 0, roots);
-    let s = transitionBindings(env, n, 3, frame);
+    let s = transitionBindings(
+        env,
+        n,
+        if Node_tag(operand_at(n, 2)) == "field"
+        {
+            4
+        }
+        else
+        {
+            3
+        },
+        frame
+    );
     let x = operand_at(operand_at(n, arity(n) - 1), 0);
     let out = transitionBranch(env, x, s, label, fields);
     let code = copyOps(

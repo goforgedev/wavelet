@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 45 of the 61 slices. The unchanged module
+Wasm now accepts at least 46 of the 61 slices. The unchanged module
 first fails at `ResourcePool.stopped` with an unsupported signature.
 
 | Group | Accepted functions |
@@ -463,7 +463,7 @@ first fails at `ResourcePool.stopped` with an unsupported signature.
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
-| Queue admission | `admit`, `submit` |
+| Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
@@ -515,6 +515,13 @@ the queue guard. Those paths return a different status and trap,
 respectively. These consumers used 2,889 and 3,201 native slots on
 Apple Silicon. One local filter counts toward the same expansion
 budget as a scan or transition.
+
+[Queue handoff](../../tests/resources/portable/handoff.rs.wvl) moves
+the first pending ID into the actual lease assignment. The caller
+supplies a locally bound vector. Its version and length remain in the
+current lexical frame. A changed read index changes the selected
+waiter, and empty input or an invalid slot traps. The scalar backends
+refuse an unbound vector expression as the third argument.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 queue shutdown and the full ownership API still require more
