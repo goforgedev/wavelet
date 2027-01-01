@@ -232,8 +232,16 @@ fn runner(ts: Bool, direct: Bool) -> Text
 |alue:0n,maxValue:18446744073709551615n}).map(n=>model.lawUInt64(String(n)));\n"
         )
     };
+    let bounded = if direct
+    {
+        words
+    }
+    else
+    {
+        text_concat(words, intervals())
+    };
     let s14 = text_concat(
-        words,
+        bounded,
         "  const match=/^(U?)Int(8|16|32|64)$/.exec(type);\n"
     );
     let s15 = text_concat(s14, "  if(match&&type!==\"UInt64\"){\n");
@@ -395,4 +403,19 @@ fn checker() -> Text
     );
     let s16 = text_concat(s15, "}\n");
     s16
+}
+
+// Keep the bound in the Hegel strategy so shrinking and replay see the
+// actual input. The model predicate and guard remain unchanged.
+fn intervals() -> Text
+{
+    let a = "  if(type.startsWith(\"Int32:\")){\n";
+    let items =
+        "    if(type.startsWith(\"Int32:one:\"))return g.sampledFrom(type.split\
+|(\":\").slice(2).map(BigInt));\n";
+    let b = "    const [_,lo,hi]=type.split(\":\");\n";
+    let c =
+        "    return g.bigIntegers({minValue:BigInt(lo),maxValue:BigInt(hi)});\n\
+|";
+    text_concat(text_concat(text_concat(a, items), b), text_concat(c, "  }\n"))
 }

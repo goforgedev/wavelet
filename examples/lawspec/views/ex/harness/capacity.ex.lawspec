@@ -1,0 +1,13 @@
+defmodule bridge.capacity do
+
+  admits :: Int32 -> Bool
+
+  property "An empty bridge accepts its first call" do
+    check do
+      forall (slots :: Int32 where slots >= 1 and slots <= 8) do
+        admits slots
+      end
+    end
+  end
+
+end

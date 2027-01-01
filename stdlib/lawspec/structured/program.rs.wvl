@@ -1,5 +1,13 @@
 module LawProgram
 
+import LawHarness (
+    Harness,
+    blankHarness,
+    selectedDomain,
+    guided,
+    checkLaw,
+    missingLaw
+)
 import LawApplications (
     Application,
     applyNamed
@@ -107,6 +115,7 @@ import LawEmit (
 export
     Program,
     compileUnit,
+    harnessUnit,
     browserUnit,
     counted,
     generateUnit,
@@ -173,7 +182,8 @@ struct State
     browser: Bool,
     symbolic: Fields,
     hegel: Bool,
-    extra: Exports
+    extra: Exports,
+    harness: Harness
 }
 
 enum Progress
@@ -304,7 +314,29 @@ fn process(
     hegel: Bool
 ) -> Program
 {
-    let c = want(start(source), "unit");
+    harnessUnit(source, seed, count, moduleName, browser, hegel, blankHarness())
+}
+
+fn harnessUnit(
+    source: Text,
+    seed: Int,
+    count: Int,
+    moduleName: Text,
+    browser: Bool,
+    hegel: Bool,
+    harness: Harness
+) -> Program
+{
+    let begin = want(start(source), "unit");
+    let c = if Harness_target(harness) != ""
+        && Harness_target(harness) != unitName(begin)
+    {
+        fail(begin, "harness selects another unit")
+    }
+    else
+    {
+        begin
+    };
     let state = State(
         unitName(c),
         moduleName,
@@ -322,7 +354,8 @@ fn process(
         browser,
         Fields_empty(),
         hegel,
-        Exports("", "")
+        Exports("", ""),
+        harness
     );
     let result = steps(MoreDeclarations(path(c), state), text_len(source) + 1);
     cases(
@@ -1782,7 +1815,21 @@ fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
     {
         if next(c) == "for"
         {
-            quantify(s, n, domain(State_scope(s), c, Fields_empty(), "true", 0))
+            quantify(
+                if State_moduleName(s) == "" && at(c, 1) == "all"
+                {
+                    with_State_harness(
+                        s,
+                        guided(State_harness(s), n, take(c, 2))
+                    )
+                }
+                else
+                {
+                    s
+                },
+                n,
+                domain(State_scope(s), c, Fields_empty(), "true", 0)
+            )
         }
         else
         {
@@ -2299,6 +2346,19 @@ fn finishAssertion(s: State, n: Text, fs: Fields, q: Claim, rest: Cursor) ->
 }
 
 fn addCase(c: Cursor, s: State, n: Text, fs: Fields, q: Claim) -> Progress
+{
+    let issue = checkLaw(State_harness(s), n, fs);
+    if issue != ""
+    {
+        error(c, issue)
+    }
+    else
+    {
+        selectedCase(c, s, n, fs, q)
+    }
+}
+
+fn selectedCase(c: Cursor, s: State, n: Text, fs: Fields, q: Claim) -> Progress
 {
     let id = decimal(Names_len(State_laws(s)) + 1);
     let key = cat("lawCase", id);
@@ -3646,7 +3706,11 @@ fn libraryCase(c: Cursor, s: State, n: Text, fs: Fields, q: Claim, key: Text) ->
                 hegelGuard(more, fs, q, key),
                 cat(State_generated(s), code)
             ),
-            join(State_domains(s), fieldTypes(fs, 0, ""), "\n")
+            join(
+                State_domains(s),
+                wireTypes(State_harness(s), n, fs, 0, ""),
+                "\n"
+            )
         )
     )
 }
@@ -3665,7 +3729,7 @@ fn sampledLaw(
     let code = generated(key, argsText(fs, 0, ""), "Bool", Claim_test(q));
     let run = if many
     {
-        trials(s, key, fs, Claim_guard(q))
+        trials(s, n, key, fs, Claim_guard(q))
     }
     else
     {
@@ -3701,7 +3765,7 @@ fn sampledLaw(
     MoreDeclarations(c, with_State_quantified(more, count))
 }
 
-fn trials(s: State, key: Text, fs: Fields, guard: Text) -> Text
+fn trials(s: State, title: Text, key: Text, fs: Fields, guard: Text) -> Text
 {
     let fnName = cat(key, "Run");
     let baseline = State_count(s) + 8;
@@ -3718,7 +3782,10 @@ fn trials(s: State, key: Text, fs: Fields, guard: Text) -> Text
         }
     );
     let args = values(fs, 0, "");
-    let bindings = cat(trialIndices(cross, decimal(baseline)), samples(fs, 0));
+    let bindings = cat(
+        trialIndices(cross, decimal(baseline)),
+        samples(State_harness(s), title, fs, 0)
+    );
     let advance = call(
         fnName,
         join("round+1,nextSeed(seed),", "seen || ", "eligible")
@@ -3768,7 +3835,7 @@ fn trialIndices(cross: Bool, limit: Text) -> Text
     }
 }
 
-fn samples(fs: Fields, i: Int) -> Text
+fn samples(h: Harness, title: Text, fs: Fields, i: Int) -> Text
 {
     if i == Fields_len(fs)
     {
@@ -3776,11 +3843,11 @@ fn samples(fs: Fields, i: Int) -> Text
     }
     else
     {
-        sample(fs, i, Fields_get(fs, i))
+        sample(h, title, fs, i, Fields_get(fs, i))
     }
 }
 
-fn sample(fs: Fields, i: Int, field: Field) -> Text
+fn sample(h: Harness, title: Text, fs: Fields, i: Int, field: Field) -> Text
 {
     let seed = cat("seed", decimal(i));
     let prior = if i == 0
@@ -3792,12 +3859,35 @@ fn sample(fs: Fields, i: Int, field: Field) -> Text
         call("nextSeed", cat("seed", decimal(i - 1)))
     };
     let init = join(join("let ", seed, " = "), prior, ";\n");
+    let selection = selectedDomain(h, title, Field_name(field));
+    let before = if prefix(selection, "one:")
+    {
+        cat(
+            init,
+            discrete(
+                selection,
+                seed,
+                if i % 2 == 1
+                {
+                    "j"
+                }
+                else
+                {
+                    "i"
+                }
+            )
+        )
+    }
+    else
+    {
+        init
+    };
     let value = join(
         join("let ", local(Field_name(field)), " = "),
-        drawAt(Field_ty(field), seed, i % 2 == 1),
+        harnessDraw(selection, Field_ty(field), seed, i % 2 == 1),
         ";\n"
     );
-    join(init, value, samples(fs, i + 1))
+    join(before, value, samples(h, title, fs, i + 1))
 }
 
 fn drawCode(t: Text, seed: Text) -> Text
@@ -3978,6 +4068,30 @@ fn details(s: State) -> Text
 }
 
 fn finish(c: Cursor, s: State) -> Progress
+{
+    let miss = missingLaw(State_harness(s), State_laws(s));
+    if miss != ""
+        || (Harness_target(State_harness(s)) != "" && next(c) == "unit")
+    {
+        error(
+            c,
+            if miss != ""
+            {
+                miss
+            }
+            else
+            {
+                "expected one unit with a harness"
+            }
+        )
+    }
+    else
+    {
+        finishUnit(c, s)
+    }
+}
+
+fn finishUnit(c: Cursor, s: State) -> Progress
 {
     if next(c) == "unit" && ok(c)
     {
@@ -4773,6 +4887,140 @@ fn numbered(fs: Fields, i: Int, out: Fields) -> Fields
             fs,
             i + 1,
             Fields_push(out, Field(decimal(i), Field_ty(Fields_get(fs, i))))
+        )
+    }
+}
+
+// Hegel receives an explicit interval per selected input. The law and
+// eligibility functions still bind the original arguments, unchanged.
+fn wireTypes(h: Harness, title: Text, fs: Fields, i: Int, out: Text) -> Text
+{
+    if i == Fields_len(fs)
+    {
+        out
+    }
+    else
+    {
+        wireTypes(
+            h,
+            title,
+            fs,
+            i + 1,
+            comma(out, wireType(h, title, Fields_get(fs, i)))
+        )
+    }
+}
+
+fn wireType(h: Harness, title: Text, f: Field) -> Text
+{
+    let range = selectedDomain(h, title, Field_name(f));
+    if range == ""
+    {
+        Field_ty(f)
+    }
+    else
+    {
+        cat("Int32:", range)
+    }
+}
+
+fn separator(s: Text, i: Int) -> Int
+{
+    if i >= text_len(s) || char_code(text_at(s, i)) == 58
+    {
+        i
+    }
+    else
+    {
+        separator(s, i + 1)
+    }
+}
+
+fn harnessDraw(range: Text, t: Text, seed: Text, swap: Bool) -> Text
+{
+    let split = separator(range, 0);
+    let index = if swap
+    {
+        "j"
+    }
+    else
+    {
+        "i"
+    };
+    if range == ""
+    {
+        drawAt(t, seed, swap)
+    }
+    else
+    {
+        if prefix(range, "one:")
+        {
+            options(range, 4, 0, cat("choice", seed))
+        }
+        else
+        {
+            call(
+                "drawRange",
+                comma(
+                    text_slice(range, 0, split),
+                    comma(
+                        text_slice(range, split + 1, text_len(range)),
+                        comma(index, seed)
+                    )
+                )
+            )
+        }
+    }
+}
+
+// Visit each declared option once when the trial budget allows it.
+// Later trials draw an index using the per-input seed.
+fn choices(s: Text, start: Int, i: Int) -> Int
+{
+    let end = separator(s, start);
+    if end == text_len(s)
+    {
+        i + 1
+    }
+    else
+    {
+        choices(s, end + 1, i + 1)
+    }
+}
+
+fn discrete(s: Text, seed: Text, index: Text) -> Text
+{
+    let count = decimal(choices(s, 4, 0));
+    let random = call(
+        "drawRange",
+        join("0,", count, join("-1,", index, cat(",", seed)))
+    );
+    let selector = join(
+        "(if ",
+        index,
+        join(
+            "<=",
+            count,
+            join(" { ", index, join("-1 } else { ", random, " })"))
+        )
+    );
+    join(join("let choice", seed, " = "), selector, ";\n")
+}
+
+fn options(s: Text, start: Int, i: Int, selector: Text) -> Text
+{
+    let end = separator(s, start);
+    let value = text_slice(s, start, end);
+    if end == text_len(s)
+    {
+        value
+    }
+    else
+    {
+        join(
+            join("if ", selector, cat(" == ", decimal(i))),
+            join(" { ", value, " } else { "),
+            cat(options(s, end + 1, i + 1, selector), " }")
         )
     }
 }

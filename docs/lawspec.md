@@ -140,6 +140,41 @@ u=tests/lawspec/units
 
 `check` validates declarations and law expressions without loading an implementation. `emit` writes a test program. `test` compiles and runs the tests, returning failure for a false law or a quantified guard that never holds. Quantified cases use eight directed trials and the requested number of seeded trials. All arguments share the boundary index. Text and finite floating point samples cover a small subset of possible inputs. Use the same `--seed` and `--count` to replay. A passing run gives sampled evidence.
 
+### Select inputs with a harness
+
+[Bridge capacity](../examples/lawspec/views/py/harness/capacity.py.lawspec)
+asks whether the first request fits an empty worker window. Keep the law
+and its implementation fixed and choose either
+[three boundaries](../examples/lawspec/views/py/harness/limits.py.lawspec)
+or an [inclusive range](../examples/lawspec/views/py/harness/range.py.lawspec).
+
+```sh
+d=examples/lawspec/views/py/harness
+unit=$d/capacity.py.lawspec
+plan=$d/limits.py.lawspec
+lawspec check "$unit" --harness "$plan"
+lawspec test "$unit" --harness "$plan" --engine standalone \
+  --bindings examples/lawspec/bridge.rs.wvl --bindings stdlib/pi/link.rs.wvl
+lawspec hegel "$unit" --harness "$d/range.py.lawspec" -o campaign \
+  --bindings examples/lawspec/bridge.rs.wvl --bindings stdlib/pi/link.rs.wvl
+```
+
+The plan names the unit, law and quantified Int32 input. Check both files
+together. Each strategy draws from one inclusive literal interval or a
+list of 1 to 32 literal values. The standalone engine visits the list in
+order before sampling. Hegel uses its integer or sampled-value generator.
+The original guard still applies. With no explicit strategy, the standalone
+engine recognizes a whole guard of the form
+`n >= low and n <= high` on an Int32 binder and samples the interval.
+It never treats one branch of a disjunction as the whole range.
+
+A campaign only checks the selected inputs. Widen the law to 12 workers
+and the three original boundaries still pass. Widen the range too and
+Hegel shrinks to 9. The [test](../tests/property/harness.sh) replays that
+failure. Harness selection supports one structured unit with JS Hegel
+or the standalone JS and browser runners. Native Hegel, imported unit
+trees and other strategies remain outside this interface.
+
 ### Apply a named law
 
 ### Examples and expectation tables in structured laws

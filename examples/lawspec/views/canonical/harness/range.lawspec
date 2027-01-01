@@ -1,0 +1,8 @@
+harness bridge.all for bridge.capacity is
+  strategy sizes :: (n :: Int32 where n >= 1 and n <= 8) is
+    any
+  end strategy
+  for law "|An empty bridge accepts its first call|
+    use sizes for slots
+  end for law
+end harness

@@ -1,0 +1,13 @@
+module Bindings
+
+import ReplyLink (
+    window
+)
+
+export
+    bind_admits
+
+fn bind_admits(slots: Int) -> Bool
+{
+    window(1, true, 7, 7, 0, 1, 0, 100, 0, slots)
+}

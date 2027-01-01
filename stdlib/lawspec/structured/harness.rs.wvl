@@ -1,0 +1,501 @@
+module LawHarness
+
+import LawUnit (
+    Cursor,
+    Fields,
+    Field,
+    start,
+    next,
+    at,
+    ok,
+    take,
+    want,
+    fail,
+    number,
+    integer,
+    name,
+    path,
+    unitName,
+    phraseName
+)
+import FormatTokens (
+    cat,
+    join
+)
+import TypeData (
+    Names,
+    contains
+)
+
+export
+    Harness,
+    blankHarness,
+    readHarness,
+    selectedDomain,
+    guided,
+    checkLaw,
+    missingLaw
+
+// A harness selects generators only. It cannot edit the unit, its
+// predicates, its guards or the implementation names.
+type Strategies = Map<Text,
+    Text>
+type Choices = Vec<Selection>
+
+struct Selection
+{
+    title: Text,
+    field: Text,
+    range: Text
+}
+
+struct Harness
+{
+    target: Text,
+    strategies: Strategies,
+    choices: Choices,
+    error: Text
+}
+
+struct Bound
+{
+    rest: Cursor,
+    value: Int,
+    spelling: Text
+}
+
+fn blankHarness() -> Harness
+{
+    Harness("", Strategies_empty(), Choices_empty(), "")
+}
+
+fn readHarness(source: Text) -> Harness
+{
+    let id = want(start(source), "harness");
+    let target = want(path(id), "for");
+    let after = want(path(target), "is");
+    entries(after, with_Harness_target(blankHarness(), unitName(target)))
+}
+
+fn bad(c: Cursor, h: Harness, why: Text) -> Harness
+{
+    with_Harness_error(h, Cursor_problem(fail(c, why)))
+}
+
+fn entries(c: Cursor, h: Harness) -> Harness
+{
+    if !ok(c)
+    {
+        bad(c, h, "invalid harness")
+    }
+    else
+    {
+        if next(c) == "strategy"
+        {
+            strategy(take(c, 1), h)
+        }
+        else
+        {
+            if next(c) == "for"
+            {
+                assignment(want(take(c, 1), "law"), h)
+            }
+            else
+            {
+                if next(c) == "end" && at(c, 1) == "harness" && at(c, 2) == ""
+                {
+                    h
+                }
+                else
+                {
+                    bad(c, h, "expected strategy, for law or end harness")
+                }
+            }
+        }
+    }
+}
+
+fn strategy(c: Cursor, h: Harness) -> Harness
+{
+    let id = next(c);
+    let body = want(take(c, 1), "::");
+    if !name(id) || Strategies_has(Harness_strategies(h), id)
+    {
+        bad(c, h, "expected a unique strategy name")
+    }
+    else
+    {
+        if next(body) == "("
+        {
+            interval(take(body, 1), h, id)
+        }
+        else
+        {
+            alternatives(
+                want(want(want(want(body, "Int32"), "is"), "one"), "of"),
+                h,
+                id,
+                "one",
+                0
+            )
+        }
+    }
+}
+
+fn bound(c: Cursor) -> Bound
+{
+    let minus = next(c) == "-";
+    let digits = if minus
+    {
+        take(c, 1)
+    }
+    else
+    {
+        c
+    };
+    let s = next(digits);
+    if ok(c) && text_len(s) <= 10 && number(s)
+    {
+        signedBound(c, digits, minus, s, integer(s, 0, 0))
+    }
+    else
+    {
+        Bound(fail(c, "expected Int32 bound"), 0, "")
+    }
+}
+
+fn signedBound(c: Cursor, digits: Cursor, minus: Bool, s: Text, v: Int) -> Bound
+{
+    let n = if minus
+    {
+        -v
+    }
+    else
+    {
+        v
+    };
+    if n < -2147483648 || n > 2147483647
+        || (text_len(s) > 1 && char_code(text_at(s, 0)) == 48)
+    {
+        Bound(fail(c, "invalid Int32 bound"), 0, "")
+    }
+    else
+    {
+        Bound(
+            take(digits, 1),
+            n,
+            if minus
+            {
+                cat("-", s)
+            }
+            else
+            {
+                s
+            }
+        )
+    }
+}
+
+fn interval(c: Cursor, h: Harness, id: Text) -> Harness
+{
+    let field = next(c);
+    let ty = want(want(take(c, 1), "::"), "Int32");
+    let lower = want(want(want(ty, "where"), field), ">=");
+    let low = bound(lower);
+    let sep = Bound_rest(low);
+    let upper = want(
+        want(
+            want(
+                sep,
+                if next(sep) == "&&"
+                {
+                    "&&"
+                }
+                else
+                {
+                    "and"
+                }
+            ),
+            field
+        ),
+        "<="
+    );
+    let high = bound(upper);
+    let end = want(want(want(Bound_rest(high), ")"), "is"), "any");
+    let value = join(Bound_spelling(low), ":", Bound_spelling(high));
+    if !name(field) || !ok(end) || Bound_value(low) > Bound_value(high)
+    {
+        bad(end, h, "expected an ordered inclusive Int32 range")
+    }
+    else
+    {
+        store(want(want(end, "end"), "strategy"), h, id, value)
+    }
+}
+
+fn store(c: Cursor, h: Harness, id: Text, value: Text) -> Harness
+{
+    let updated = Strategies_put(Harness_strategies(h), id, value);
+    entries(c, with_Harness_strategies(h, updated))
+}
+
+fn assignment(c: Cursor, h: Harness) -> Harness
+{
+    let s = next(c);
+    if ok(c) && (phraseName(c) || name(s)) && at(c, 1) == "use"
+    {
+        selections(
+            take(c, 1),
+            h,
+            if name(s)
+            {
+                s
+            }
+            else
+            {
+                text_slice(s, 2, text_len(s) - 1)
+            }
+        )
+    }
+    else
+    {
+        bad(c, h, "expected a named law and use clause")
+    }
+}
+
+fn selections(c: Cursor, h: Harness, title: Text) -> Harness
+{
+    if !ok(c) || next(c) != "use"
+    {
+        entries(want(want(want(c, "end"), "for"), "law"), h)
+    }
+    else
+    {
+        useStrategy(c, h, title, at(c, 1), at(c, 3))
+    }
+}
+
+fn useStrategy(c: Cursor, h: Harness, title: Text, id: Text, field: Text) ->
+    Harness
+{
+    let ds = Harness_strategies(h);
+    if !Strategies_has(ds, id)
+    {
+        bad(c, h, "unknown strategy")
+    }
+    else
+    {
+        if at(c, 2) != "for" || !name(field)
+            || selectedDomain(h, title, field) != ""
+        {
+            bad(c, h, "expected a unique input in use STRATEGY for INPUT")
+        }
+        else
+        {
+            selected(
+                take(c, 4),
+                h,
+                title,
+                Selection(title, field, Strategies_get(ds, id))
+            )
+        }
+    }
+}
+
+fn selected(c: Cursor, h: Harness, title: Text, x: Selection) -> Harness
+{
+    let out = Choices_push(Harness_choices(h), x);
+    selections(c, with_Harness_choices(h, out), title)
+}
+
+fn selectedDomain(h: Harness, title: Text, field: Text) -> Text
+{
+    find(Harness_choices(h), title, field, 0)
+}
+
+fn find(xs: Choices, title: Text, field: Text, i: Int) -> Text
+{
+    if i >= Choices_len(xs)
+    {
+        ""
+    }
+    else
+    {
+        if Selection_title(Choices_get(xs, i)) == title
+            && Selection_field(Choices_get(xs, i)) == field
+        {
+            Selection_range(Choices_get(xs, i))
+        }
+        else
+        {
+            find(xs, title, field, i + 1)
+        }
+    }
+}
+
+fn checkLaw(h: Harness, title: Text, fs: Fields) -> Text
+{
+    checkFields(Harness_choices(h), title, fs, 0)
+}
+
+fn checkFields(xs: Choices, title: Text, fs: Fields, i: Int) -> Text
+{
+    if i >= Choices_len(xs)
+    {
+        ""
+    }
+    else
+    {
+        if Selection_title(Choices_get(xs, i)) == title
+            && !intField(fs, Selection_field(Choices_get(xs, i)), 0)
+        {
+            cat(
+                "expected a quantified Int32 input named ",
+                Selection_field(Choices_get(xs, i))
+            )
+        }
+        else
+        {
+            checkFields(xs, title, fs, i + 1)
+        }
+    }
+}
+
+fn intField(fs: Fields, k: Text, i: Int) -> Bool
+{
+    i < Fields_len(fs)
+        && (
+        (
+            Field_name(Fields_get(fs, i)) == k
+                && Field_ty(Fields_get(fs, i)) == "Int32"
+        ) || intField(fs, k, i + 1)
+    )
+}
+
+fn missingLaw(h: Harness, laws: Names) -> Text
+{
+    unbound(Harness_choices(h), laws, 0)
+}
+
+fn unbound(xs: Choices, laws: Names, i: Int) -> Text
+{
+    if i >= Choices_len(xs)
+    {
+        ""
+    }
+    else
+    {
+        if contains(laws, Selection_title(Choices_get(xs, i)), 0)
+        {
+            unbound(xs, laws, i + 1)
+        }
+        else
+        {
+            cat("unknown harness law ", Selection_title(Choices_get(xs, i)))
+        }
+    }
+}
+
+// The standalone sampler used to draw across all of Int32 and discard
+// almost every input of a narrow range. Recognize an entire inclusive
+// interval only. The expression checker still parses and enforces the
+// original guard. In particular never drop a disjunction or extra clause.
+fn guided(h: Harness, title: Text, c: Cursor) -> Harness
+{
+    if ok(c) && next(c) == "(" && name(at(c, 1)) && at(c, 2) == "::"
+        && at(c, 3) == "Int32"
+    {
+        guideField(h, title, c, at(c, 1))
+    }
+    else
+    {
+        h
+    }
+}
+
+fn guideField(h: Harness, title: Text, c: Cursor, k: Text) -> Harness
+{
+    if at(c, 4) == ")"
+    {
+        guided(h, title, take(c, 5))
+    }
+    else
+    {
+        if at(c, 4) == "where" && at(c, 5) == k && at(c, 6) == ">="
+        {
+            guideUpper(h, title, k, bound(take(c, 7)))
+        }
+        else
+        {
+            h
+        }
+    }
+}
+
+fn guideUpper(h: Harness, title: Text, k: Text, low: Bound) -> Harness
+{
+    let c = Bound_rest(low);
+    if ok(c) && (next(c) == "and" || next(c) == "&&") && at(c, 1) == k
+        && at(c, 2) == "<="
+    {
+        guideInterval(h, title, k, low, bound(take(c, 3)))
+    }
+    else
+    {
+        h
+    }
+}
+
+fn guideInterval(h: Harness, title: Text, k: Text, lo: Bound, hi: Bound) ->
+    Harness
+{
+    let c = Bound_rest(hi);
+    let range = join(Bound_spelling(lo), ":", Bound_spelling(hi));
+    let selected = Selection(title, k, range);
+    if ok(c) && next(c) == ")" && Bound_value(lo) <= Bound_value(hi)
+    {
+        guided(
+            if selectedDomain(h, title, k) != ""
+            {
+                h
+            }
+            else
+            {
+                with_Harness_choices(
+                    h,
+                    Choices_push(Harness_choices(h), selected)
+                )
+            },
+            title,
+            take(c, 1)
+        )
+    }
+    else
+    {
+        h
+    }
+}
+
+// Keep declaration order and repeated alternatives. Emit only validated
+// decimal words, never arbitrary fragments of the input.
+fn alternatives(c: Cursor, h: Harness, id: Text, s: Text, i: Int) -> Harness
+{
+    let option = bound(c);
+    let rest = Bound_rest(option);
+    let value = join(s, ":", Bound_spelling(option));
+    if i >= 32 || !ok(rest)
+    {
+        bad(rest, h, "expected one to 32 explicit Int32 values")
+    }
+    else
+    {
+        if next(rest) == ","
+        {
+            alternatives(take(rest, 1), h, id, value, i + 1)
+        }
+        else
+        {
+            store(want(want(rest, "end"), "strategy"), h, id, value)
+        }
+    }
+}

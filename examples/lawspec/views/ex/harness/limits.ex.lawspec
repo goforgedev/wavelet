@@ -1,0 +1,9 @@
+harness bridge.boundaries for bridge.capacity do
+    # Prefer a single worker, a pair and the full eight-worker window.
+    strategy sizes: Int32 do
+        one of 1, 2, 8
+    end
+    for_law "An empty bridge accepts its first call" do
+        use sizes for slots
+    end
+end

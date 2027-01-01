@@ -1401,11 +1401,12 @@
       "finiteWitness",
       "documentaryFields",
       "localTemplates",
-      "fencedCases"
+      "fencedCases",
+      "harnessRanges"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
-    "evidence": "The formatter and views retain wrapper, async and export declarations. Their execution remains open, as do harnesses and other standalone forms.",
+    "evidence": "The formatter and views retain wrapper, async and export declarations. Their execution remains open, as do strategies beyond bounded and enumerated Int32 draws.",
     "stage": 0
   },
   {
@@ -2517,5 +2518,17 @@
     "done": true,
     "note": "Round trip four supported eight-bit channel layouts with explicit budgets and CRC checks.",
     "evidence": "tests/library/image/png/check.go"
+  },
+  {
+    "group": "Wavelet",
+    "key": "harnessRanges",
+    "title": "Choose quantified Int32 inputs by law",
+    "needs": [
+      "fencedCases",
+      "hegelDomain"
+    ],
+    "done": true,
+    "note": "Separate strategies in all eight syntaxes. Keep full guards. Check names, bounds and explicit lists before execution.",
+    "evidence": "tests/property/harness.sh exercises JS, Chrome, Hegel shrinking and replay. Extended worker capacity fails at 9. tests/lawspec/dialects/check.py covers all 64 conversions."
   }
 ]

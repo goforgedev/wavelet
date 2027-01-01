@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Go+/XGo, BloodLang, Erlang/OTP, Unison | [Input strategies](../lawspec.md#select-inputs-with-a-harness) select boundary values or inclusive ranges in all eight views. Hegel shrank a false capacity law to 9 and replayed it. | Single-unit Int32 inputs. A narrow campaign can miss a failure. |
 | Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One type parameter over Int, Bool and Char. No type classes. |
 | Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call and [the minimum signed Int](../../tests/targets/signed.sh). | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
@@ -45,7 +46,9 @@ negative cases and repeated fixtures. With finite witnesses, the
 [reproducible probe](../../tools/parity/lawspec.py) accepted 221 paths
 and 132 distinct inputs. With numeric titles and review metadata the
 same probe accepts 239 paths and 140 distinct inputs, retaining all
-previous successes. Both laws from the original rc1 law-metadata
+previous successes. Adding harnesses increased that to 256 paths and 149
+distinct inputs without losing any previous success. These results measure
+conversion. Both laws from the original rc1 law-metadata
 example ran in the standalone engine. The [review fixture](../../examples/lawspec/views/py/review.py.lawspec)
 also runs in Chrome. Its deliberately false companion fails in all eight views.
 

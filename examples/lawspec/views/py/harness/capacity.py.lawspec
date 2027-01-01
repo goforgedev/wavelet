@@ -1,0 +1,8 @@
+spec bridge.capacity:
+
+  admits :: Int32 -> Bool
+
+  property "An empty bridge accepts its first call":
+    check:
+      forall (slots :: Int32 where slots >= 1 and slots <= 8):
+        admits slots

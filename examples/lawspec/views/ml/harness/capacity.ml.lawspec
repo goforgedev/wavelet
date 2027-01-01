@@ -1,0 +1,13 @@
+module bridge.capacity = struct
+
+  admits :: Int32 -> Bool
+
+  law "An empty bridge accepts its first call" = begin
+    check = begin
+      forall (slots :: Int32 where slots >= 1 and slots <= 8) = begin
+        admits slots
+      end
+    end
+  end
+
+end

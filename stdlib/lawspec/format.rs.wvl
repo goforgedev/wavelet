@@ -766,7 +766,10 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
             1
         }
     );
-    if !complete(d) || raw(t, end) != key || !closed
+    if !(
+        complete(d)
+            || ((key == "harness" || key == "strategy") && phase(d) == 1)
+    ) || raw(t, end) != key || !closed
     {
         rejected(d, t, i, cat("unmatched or incomplete end ", raw(t, end)))
     }
@@ -777,6 +780,18 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
 }
 
 fn firstUnit(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    if raw(t, i) == "harness" && startsWord(following(t, i))
+    {
+        enter(written(breakBefore(d, 2), "harness", 0), "harness", i, 2)
+    }
+    else
+    {
+        namedUnit(d, t, i)
+    }
+}
+
+fn namedUnit(d: Draft, t: Tokens, i: Int) -> Draft
 {
     if raw(t, i) == "unit" && startsWord(following(t, i))
     {
@@ -1179,6 +1194,19 @@ fn branchToken(d: Draft, t: Tokens, i: Int) -> Draft
 
 fn inside(d: Draft, t: Tokens, i: Int) -> Draft
 {
+    let k = kind(d);
+    if k == "harness" || k == "strategy" || k == "for law"
+    {
+        harnessToken(d, t, i, k, raw(t, i))
+    }
+    else
+    {
+        ordinaryInside(d, t, i)
+    }
+}
+
+fn ordinaryInside(d: Draft, t: Tokens, i: Int) -> Draft
+{
     let x = raw(t, i);
     let k = kind(d);
     let header = (k == "function" && phase(d) < 2)
@@ -1382,7 +1410,14 @@ fn single(d: Draft, t: Tokens, i: Int) -> Draft
     {
         if x == "end"
         {
-            closeBlock(d, t, i)
+            if kind(d) == "for law"
+            {
+                closeUse(d, t, i)
+            }
+            else
+            {
+                closeBlock(d, t, i)
+            }
         }
         else
         {
@@ -1514,7 +1549,7 @@ fn formatWith(input: Text, wrap: Bool) -> FormatResult
         }
         else
         {
-            if Draft_previous(d) != "unit"
+            if Draft_previous(d) != "unit" && Draft_previous(d) != "harness"
             {
                 FormatResult("", "expected a complete unit")
             }
@@ -1536,4 +1571,81 @@ fn checkedFormat(input: Text) -> FormatResult
 fn checkedLayout(input: Text) -> FormatResult
 {
     formatWith(input, false)
+}
+
+fn harnessToken(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
+{
+    if k == "for law"
+    {
+        if x == "use"
+        {
+            written(breakBefore(state(d, 1), 1), x, margin(d))
+        }
+        else
+        {
+            written(d, x, margin(d))
+        }
+    }
+    else
+    {
+        if phase(d) == 0
+        {
+            if x == "is"
+            {
+                transition(d, x, 1, false)
+            }
+            else
+            {
+                written(d, x, margin(d) - 2)
+            }
+        }
+        else
+        {
+            if k == "strategy"
+            {
+                written(d, x, margin(d))
+            }
+            else
+            {
+                harnessMember(d, t, i, x)
+            }
+        }
+    }
+}
+
+fn harnessMember(d: Draft, t: Tokens, i: Int, x: Text) -> Draft
+{
+    let key = if x == "strategy"
+    {
+        x
+    }
+    else
+    {
+        "for law"
+    };
+    if x == "strategy" || (x == "for" && following(t, i) == "law")
+    {
+        enter(written(breakBefore(d, 1), x, margin(d)), key, i, margin(d) + 2)
+    }
+    else
+    {
+        rejected(d, t, i, "expected strategy or for law")
+    }
+}
+
+fn closeUse(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let key = ahead(t, i + 1);
+    let end = ahead(t, key + 1);
+    if phase(d) == 0 || raw(t, key) != "for" || raw(t, end) != "law"
+    {
+        rejected(d, t, i, "expected use and end for law")
+    }
+    else
+    {
+        with_Draft_through(
+            written(breakBefore(leave(d), 1), "end", margin(d) - 2),
+            end
+        )
+    }
 }

@@ -109,6 +109,25 @@ fn mark(d: Text) -> Text
 
 fn name(key: Text, d: Text) -> Text
 {
+    if key == "for law"
+    {
+        if d == "lisp"
+        {
+            "for-law"
+        }
+        else
+        {
+            "for_law"
+        }
+    }
+    else
+    {
+        declarationName(key, d)
+    }
+}
+
+fn declarationName(key: Text, d: Text) -> Text
+{
     if key == "unit"
     {
         if d == "py"
@@ -350,7 +369,8 @@ fn suffix(key: Text, d: Text) -> Text
                     {
                         if key == "function" || key == "law" || key == "unit"
                             || key == "type" || key == "refinement"
-                            || key == "wrapper"
+                            || key == "wrapper" || key == "harness"
+                            || key == "strategy"
                         {
                             " is"
                         }
@@ -408,7 +428,7 @@ fn ordinaryHeader(key: Text) -> Header
     {
         key
     };
-    let tail = if key == "unit"
+    let tail = if key == "unit" || key == "for law"
     {
         ""
     }
@@ -421,7 +441,8 @@ fn ordinaryHeader(key: Text) -> Header
         else
         {
             if key == "function" || key == "law" || key == "refinement"
-                || key == "type" || key == "wrapper"
+                || key == "type" || key == "wrapper" || key == "harness"
+                || key == "strategy"
             {
                 " is"
             }
@@ -649,6 +670,39 @@ fn lawPart(x: Text, d: Text) -> Text
 
 fn opening(x: Text, context: Text, d: Text) -> Text
 {
+    if context == "" && isHeader(x, "harness", d)
+    {
+        "harness"
+    }
+    else
+    {
+        if context == "harness"
+        {
+            if isHeader(x, "strategy", d)
+            {
+                "strategy"
+            }
+            else
+            {
+                if isHeader(x, "for law", d)
+                {
+                    "for law"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+        else
+        {
+            ordinaryOpening(x, context, d)
+        }
+    }
+}
+
+fn ordinaryOpening(x: Text, context: Text, d: Text) -> Text
+{
     if context == ""
     {
         if isHeader(x, "unit", d)
@@ -793,7 +847,7 @@ fn indent(p: Page, f: Flow, n: Int) -> Int
     }
     else
     {
-        if k == "type" || k == "refinement"
+        if k == "type" || k == "refinement" || k == "strategy" || k == "for law"
         {
             n + 4
         }
@@ -995,32 +1049,54 @@ fn update(r: Rewrite, i: Int, a: Edits) -> Edits
     }
     else
     {
-        if annotate(r) && !reading && x == "of" && raw(t, i + 1) == "type"
-            && i > 0
+        if Rewrite_context(r) == "strategy"
+            && ((reading && x == ":") || (!reading && x == "::"))
         {
-            span(r, i, a, endOffset(t, i - 1), i + 1, ":")
-        }
-        else
-        {
-            if annotate(r) && reading && x == ":"
-            {
-                tokenEdit(r, i, a, i, " of type")
-            }
-            else
-            {
-                if Rewrite_signature(r)
+            span(
+                r,
+                i,
+                a,
+                endOffset(t, i - 1),
+                i,
+                if reading
                 {
-                    parameters(r, i, a)
+                    " ::"
                 }
                 else
                 {
-                    if expression(r)
+                    ":"
+                }
+            )
+        }
+        else
+        {
+            if annotate(r) && !reading && x == "of" && raw(t, i + 1) == "type"
+                && i > 0
+            {
+                span(r, i, a, endOffset(t, i - 1), i + 1, ":")
+            }
+            else
+            {
+                if annotate(r) && reading && x == ":"
+                {
+                    tokenEdit(r, i, a, i, " of type")
+                }
+                else
+                {
+                    if Rewrite_signature(r)
                     {
-                        comparison(r, i, a)
+                        parameters(r, i, a)
                     }
                     else
                     {
-                        a
+                        if expression(r)
+                        {
+                            comparison(r, i, a)
+                        }
+                        else
+                        {
+                            a
+                        }
                     }
                 }
             }
@@ -1332,8 +1408,8 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
         text_len(Header_prefix(a)),
         text_len(x) - text_len(Header_suffix(a))
     );
-    let rendered = if key == "law" || key == "function" || key == "for all"
-        || key == "exists" || key == "none"
+    let rendered = if key == "strategy" || key == "law" || key == "function"
+        || key == "for all" || key == "exists" || key == "none"
     {
         translate(f, key, body, true)
     }
@@ -1341,7 +1417,7 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     {
         body
     };
-    let label = if key == "law" || key == "example"
+    let label = if key == "law" || key == "example" || key == "for law"
     {
         title(f, rendered)
     }

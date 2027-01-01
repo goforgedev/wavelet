@@ -8,6 +8,10 @@ structured specifications. Use `--engine standalone` for bounded sampling,
 or `--engine hegel` to require Hegel. A failing engine is never retried with
 a different sampler.
 
+Use `lawspec check SPEC --harness PLAN` to validate an Int32 input strategy.
+Pass the same files to `lawspec test` or `lawspec hegel` for a single
+structured unit. See the [worker capacity example](https://github.com/goforgedev/wavelet/blob/main/docs/lawspec.md#select-inputs-with-a-harness).
+
 `lawspec convert --to py --check` previews a recursive conversion.
 `lawspec convert --to py` writes a fresh lawspec-py directory.
 [Browse all eight syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)

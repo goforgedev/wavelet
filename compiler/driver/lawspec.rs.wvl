@@ -9,7 +9,16 @@ import LawProject (
     listing,
     diagnostic
 )
+import LawFormat (
+    FormatResult,
+    checkedFormat
+)
+import LawHarness (
+    Harness,
+    readHarness
+)
 import LawProgram (
+    harnessUnit,
     browserUnit,
     counted,
     Program,
@@ -98,6 +107,8 @@ export
     Tasks,
     plan,
     prepare,
+    prepareHarness,
+    canonicalLayout,
     loadUnits,
     browserExpected,
     outcome,
@@ -153,18 +164,19 @@ fn usage() -> Text
 {
     text_concat(
         convertUsage(),
-        "wvl spec test FILE [--engine hegel|standalone] [--target TARGET]\nwvl\
-| spec hegel FILE [--target js|java|go|clr|python|rust|ts] [--bindings FILE]...\
-| [--units DIR] [--seed N] [--count N] [-o DIR]\nwvl spec graph DIR\nwvl spec\
-| test FILE --target browser [--bindings FILE.VIEW.wvl]...\nUse --units DIR\
-| with check, test, build, emit or generate to resolve imports by unit\
-| name.\nwvl spec generate FILE [--target wavelet] [--module LawModel] [-o\
-| FILE.rs.wvl]\nwvl spec check|test|prove|emit|build FILE [--entry Module.main]\
-| [--target TARGET] [--bindings FILE.VIEW.wvl]... [--view bindings|inventory|un\
-|it|rs|py|ml|logo|ex|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec\
-| suite FILE... [--prove] [--seed N] [--count N] [-o REPORT]\nwvl spec fmt\
-| [--check] FILE...\nSupply a .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl\
-| model exports main() -> Text. Use --entry to override it or supply a LawSpec\
+        "wvl spec test FILE [--harness PLAN.lawspec] [--engine\
+| hegel|standalone] [--target TARGET]\nwvl spec hegel FILE [--target\
+| js|java|go|clr|python|rust|ts] [--bindings FILE]... [--units DIR] [--seed N]\
+| [--count N] [-o DIR]\nwvl spec graph DIR\nwvl spec test FILE --target browser\
+| [--bindings FILE.VIEW.wvl]...\nUse --units DIR with check, test, build, emit\
+| or generate to resolve imports by unit name.\nwvl spec generate FILE\
+| [--target wavelet] [--module LawModel] [-o FILE.rs.wvl]\nwvl spec\
+| check|test|prove|emit|build FILE [--entry Module.main] [--target TARGET]\
+| [--bindings FILE.VIEW.wvl]... [--view bindings|inventory|unit|rs|py|ml|logo|e\
+|x|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec suite FILE...\
+| [--prove] [--seed N] [--count N] [-o REPORT]\nwvl spec fmt [--check]\
+| FILE...\nSupply a .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl model\
+| exports main() -> Text. Use --entry to override it or supply a LawSpec\
 | unit.\n"
     )
 }
@@ -1757,11 +1769,23 @@ fn formatSpec(input: Text, d: Text) -> Formatted needs { State }
     let text = projectSpec(input, d, d);
     if text != ""
     {
-        Formatted(text, "")
+        validated(text, projectSpec(input, d, "canonical"))
     }
     else
     {
         formatLegacy(input, d, asUnit(input, d))
+    }
+}
+
+fn validated(text: Text, canonicalText: Text) -> Formatted
+{
+    if next(start(canonicalText)) == "harness"
+    {
+        Formatted(text, Harness_error(readHarness(canonicalText)))
+    }
+    else
+    {
+        Formatted(text, "")
     }
 }
 
@@ -1805,7 +1829,7 @@ fn convertSpec(input: Text, from: Text, to: Text) -> Formatted
     }
     else
     {
-        checkedSpec(source, to, projectSpec(source, "canonical", to))
+        checkedHarnessSpec(source, to, validated(source, source))
     }
 }
 
@@ -1825,4 +1849,92 @@ fn hegelTarget(target: Text) -> Bool
 {
     target == "js" || target == "java" || target == "go" || target == "clr"
         || target == "python" || target == "rust" || target == "ts"
+}
+
+// This path accepts only the typed structured runner. A harness cannot
+// silently fall back to the legacy example reader.
+fn prepareHarness(o: Options, source: Text, path: Text, body: Text) -> Job needs
+    { State }
+{
+    let spec = suiteInput(Options_file(o), source);
+    let selected = suiteInput(path, body);
+    if Formatted_error(spec) != "" || Formatted_error(selected) != ""
+    {
+        Job(
+            "",
+            cat(Formatted_error(spec), Formatted_error(selected)),
+            Tasks_empty(),
+            "",
+            Names_empty()
+        )
+    }
+    else
+    {
+        runHarness(
+            o,
+            Formatted_text(spec),
+            readHarness(Formatted_text(selected))
+        )
+    }
+}
+
+fn runHarness(o: Options, source: Text, h: Harness) -> Job needs { State }
+{
+    if Harness_error(h) != ""
+    {
+        Job("", Harness_error(h), Tasks_empty(), "", Names_empty())
+    }
+    else
+    {
+        harnessOutput(
+            o,
+            harnessUnit(
+                source,
+                Options_seed(o),
+                Options_count(o),
+                Options_moduleName(o),
+                Options_target(o) == "browser",
+                Options_view(o) == "hegel",
+                h
+            )
+        )
+    }
+}
+
+fn harnessOutput(o: Options, p: Program) -> Job needs { State }
+{
+    if Options_view(o) == "hegel"
+    {
+        outputLibrary(p, "hegel")
+    }
+    else
+    {
+        structured(o, p)
+    }
+}
+
+fn checkedHarnessSpec(source: Text, to: Text, checked: Formatted) -> Formatted
+{
+    if Formatted_error(checked) != ""
+    {
+        checked
+    }
+    else
+    {
+        checkedSpec(source, to, projectSpec(source, "canonical", to))
+    }
+}
+
+fn canonicalLayout(input: Text) -> Formatted
+{
+    let out = checkedFormat(input);
+    let text = FormatResult_text(out);
+    if FormatResult_error(out) != ""
+    {
+        Formatted("", FormatResult_error(out))
+    }
+    else
+    {
+        validated(text, text)
+    }
 }
