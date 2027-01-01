@@ -266,6 +266,15 @@ toolchains. These tests use the installed Go library offline.
 bash tests/library/check.sh /absolute/path/to/wvl
 ```
 
+The optional `WVL_LIBRARY_ROUNDING=1` setting adds
+[6,138 arithmetic cases](../../tests/library/oracle/rounding.go) outside
+the table totals. For each of the 2,046 normal exponent fields, the
+generator selects two adjacent binary64 values and constructs their
+midpoint exactly in decimal using powers of five or integer shifts.
+The midpoint and one decimal quantum on either side must round to
+the expected neighbor. At the tie, the even significand must win.
+This check derives expected words directly from adjacent bit patterns.
+
 The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
@@ -303,7 +312,9 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | FloatParse | [5 laws](../../tests/library/text/float.lawspec) | Ignore discarded nonzero digits above a midpoint | [6,220](../../tests/library/oracle/float.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
-Of the [56 method references](xgo-methods.tsv), Cap remains open for ordinary vectors. The mapped analogue uses TextSlice. Integer conversion has the fallback
+Of the [56 method references](xgo-methods.tsv), Cap remains open for
+ordinary vectors. The mapped analogue uses TextSlice. Integer conversion
+has the fallback
 semantics above. Index results count scalars unless named Byte.
 Collection-returning functions require the JS vector profile. The table
 records callable functions and their differences from the reference,

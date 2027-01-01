@@ -136,3 +136,6 @@ for entry in tooHigh hidden inverted negative escape; do
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+if [[ ${WVL_LIBRARY_ROUNDING:-0} == 1 ]]; then
+    "$work/oracle" rounding | node "$d/compare.mjs" "$work/float.mjs" FloatParse
+fi
