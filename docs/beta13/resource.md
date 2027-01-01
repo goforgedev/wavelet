@@ -832,8 +832,9 @@ report. A direct named function cannot satisfy the once-only parameter.
 The checker rejects a second consumption nested inside a helper call.
 An arithmetic failure in the captured argument traps before the receiver
 runs. These requirements apply to all targets. The scalar profiles
-currently inline only a known receiver with one scalar capture, passed
-directly at the observer call. JS also accepts a captured linear record.
+inline a known receiver with one direct capture. Supported captures
+include a linear scalar and the paired owner described below.
+JS also accepts a captured linear record.
 
 [NestedObserver](../../tests/resources/portable/nested-observer.rs.wvl)
 checks the original manual consumer's entry expression with a short
@@ -876,6 +877,45 @@ path returns the fallback without raising a failure.
 "$out/wvl" run --target wasm --entry PoolSmoke.main \
     stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
     tests/resources/pool/main.rs.wvl
+```
+
+## Two independent owners
+
+[Incarnation](../../tests/resources/pool/incarnation.rs.wvl) opens
+two live pools with the same label, then compares a live pool with
+a replay in both orders. Slot and generation agree. Presenting the
+other pool's ticket must still report `wrongPool` and leave one held
+slot. Releasing the owner's own ticket must close it. The unmodified
+entry returns 42. Replacing token identity with unconditional equality
+changes the result to zero.
+
+The scalar profiles can move a second independent owner into a direct
+`bind` on a one-use observer. Both owner updates are strict and must
+receive distinct linear arguments. The bound receiver and its callees
+are local to the same module. The receiver closes one
+owner and passes the other into a new inspection. It cannot copy,
+omit or return either owner. An ordinary partial
+application may still capture only reusable receipts.
+
+Each paired call begins with two checked constructors. The inputs can
+be literals or already bound scalar values. No owner, collection or
+callback passes out. A private frame must validate before folding
+simple copies. An input whose name could collide with a private local
+is refused before that fold. Each appended frame gets separate names.
+A declaration without owner inputs can make up to three direct calls,
+each with at most 3,900 raw operations. The parent and any one child
+must fit 7,800 together. Appending the folded child must leave at most
+3,900 operations in the parent. Four calls are rejected during planning.
+
+[Controls](../../tests/resources/portable/real-owners.sh) include
+duplicating, losing and computing a capture. A pair of calls shares a
+runtime capacity, first one and then zero. Console markers bracket
+both calls. A failed second constructor traps before the final marker.
+
+```sh
+"$out/wvl" run --target wasm --entry Incarnation.main \
+    stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+    tests/resources/pool/incarnation.rs.wvl
 ```
 
 ## Last usable generation

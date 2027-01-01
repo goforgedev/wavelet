@@ -449,6 +449,7 @@ source "$base/real-pool.sh"
 source "$base/real-queue.sh"
 source "$base/real-tasks.sh"
 source "$base/real-exhaust.sh"
+source "$base/real-owners.sh"
 source "$base/queued-pair.sh"
 for target do
     request_probes
@@ -501,6 +502,7 @@ for target do
     queue_consumer_probes
     task_consumer_probes
     expiry_probes
+    pair_probes
     queued_pair_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")

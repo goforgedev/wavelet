@@ -9656,40 +9656,61 @@ fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
 fn otherStatement(env: Plan, n: Node, i: Int, item: Node, call: Node, s: State)
     -> State
 {
-    if (Node_tag(item) == "body" || Node_tag(item) == "let")
-        && Bridges_len(Records_bridges(Plan_records(env))) > 0
-        && directBridge(env, n, i, call)
+    if pairSite(env, item) && directArmCall(n, call)
+        && freshOwner(env, operand_at(call, 0))
+        && freshOwner(env, operand_at(call, 1))
+        && NamesByOp_has(Plan_links(env), Node_value(n))
+        && unitOf(Plan_links(env), Node_value(n)) == unitOf(
+        Plan_links(env),
+        Node_value(call)
+    ) && NameSet_len(Plan_receipts(env)) == 0
     {
-        applyBridge(env, item, call, s)
+        if size(s) <= 3900 && pairBudget(env, n, 0, 3)
+        {
+            pairFrame(env, item, call, s)
+        }
+        else
+        {
+            plannerFailure(s, "exceeded paired observation budget")
+        }
     }
     else
     {
         if (Node_tag(item) == "body" || Node_tag(item) == "let")
-            && Workers_len(Records_workers(Plan_records(env))) > 0
-            && workerBridge(env, n, i, call)
+            && Bridges_len(Records_bridges(Plan_records(env))) > 0
+            && directBridge(env, n, i, call)
         {
-            launchWorker(env, item, call, s)
+            applyBridge(env, item, call, s)
         }
         else
         {
-            if Node_tag(item) == "body" && Node_tag(call) == "if"
-                && Bridges_len(Records_bridges(Plan_records(env))) > 0
-                && (
-                guardedBridge(env, n, i, call, 1, 2)
-                    || guardedBridge(env, n, i, call, 2, 1)
-            )
+            if (Node_tag(item) == "body" || Node_tag(item) == "let")
+                && Workers_len(Records_workers(Plan_records(env))) > 0
+                && workerBridge(env, n, i, call)
             {
-                conditionalBridge(
-                    env,
-                    item,
-                    call,
-                    s,
-                    guardedBridge(env, n, i, call, 1, 2)
-                )
+                launchWorker(env, item, call, s)
             }
             else
             {
-                ordinaryStatement(env, n, i, s)
+                if Node_tag(item) == "body" && Node_tag(call) == "if"
+                    && Bridges_len(Records_bridges(Plan_records(env))) > 0
+                    && (
+                    guardedBridge(env, n, i, call, 1, 2)
+                        || guardedBridge(env, n, i, call, 2, 1)
+                )
+                {
+                    conditionalBridge(
+                        env,
+                        item,
+                        call,
+                        s,
+                        guardedBridge(env, n, i, call, 1, 2)
+                    )
+                }
+                else
+                {
+                    ordinaryStatement(env, n, i, s)
+                }
             }
         }
     }
@@ -9698,6 +9719,224 @@ fn otherStatement(env: Plan, n: Node, i: Int, item: Node, call: Node, s: State)
 // Admit a single tail inspection paired with a scalar literal.
 // The flag precedes the owner constructor. Keep every constructor,
 // receiver and guard inside the selected arm, including fresh IDs.
+// Fresh constructors pass only scalar controls. Neither owner, map,
+// nor callback can leave this observation. A caller can have at most
+// three sites in a declaration without owner inputs. Each has a
+// 3,900-operation limit before folding copies. The existing caller
+// and one child must fit the transient limit together.
+fn pairSite(env: Plan, item: Node) -> Bool
+{
+    (Node_tag(item) == "let" || Node_tag(item) == "body")
+        && pairedCall(env, operand_at(item, 0))
+}
+
+fn pairedCall(env: Plan, x: Node) -> Bool
+{
+    Node_tag(x) == "call" && arity(x) == 2 && flowTarget(env, Node_value(x))
+        && pairInputs(
+        Plan_records(env),
+        Ty_args(Globals_get(World_globals(Plan_world(env)), Node_value(x)))
+    )
+}
+
+fn pairBudget(env: Plan, n: Node, i: Int, left: Int) -> Bool
+{
+    left >= 0
+        && (
+        i == arity(n)
+            || pairBudget(
+            env,
+            n,
+            i + 1,
+            if pairSite(env, operand_at(n, i))
+            {
+                left - 1
+            }
+            else
+            {
+                left
+            }
+        )
+    )
+}
+
+fn pairFrame(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let raw = runPair(
+        env,
+        with_Node_tag(item, "body"),
+        x,
+        State(Ops_empty(), State_cursor(s), Roots_empty())
+    );
+    if size(raw) > 3900 || failedTransition(raw)
+    {
+        plannerFailure(s, "exceeded paired observation budget")
+    }
+    else
+    {
+        if validate(Block("", Names_empty(), State_code(raw), State_roots(raw)))
+        {
+            foldPair(
+                env,
+                item,
+                x,
+                s,
+                raw,
+                copyDefinitions(State_roots(raw), 0, CopyIndex_empty())
+            )
+        }
+        else
+        {
+            plannerFailure(s, "unsupported paired observation")
+        }
+    }
+}
+
+// Check the complete, unoptimized child before allowing any alias
+// substitution. External scalar reads must have no local definition.
+fn foldPair(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    raw: State,
+    index: CopyIndex
+) -> State
+{
+    if pairArguments(env, operand_at(x, 0), index, 0)
+        && pairArguments(env, operand_at(x, 1), index, 0)
+    {
+        joinPair(
+            env,
+            item,
+            s,
+            foldCopies(
+                raw,
+                0,
+                index,
+                NamesByOp_empty(),
+                State(Ops_empty(), State_cursor(raw), Roots_empty())
+            )
+        )
+    }
+    else
+    {
+        plannerFailure(s, "unsupported paired observation arguments")
+    }
+}
+
+fn joinPair(env: Plan, item: Node, s: State, child: State) -> State
+{
+    // Nested flow names already contain the private colon marker.
+    // Use a separate prefix outside v_ and the physical lane names.
+    let prefix = text_concat("pair_", text_concat(localNumber(size(s)), "_"));
+    let xs = State_roots(child);
+    let count = Roots_len(xs);
+    let aliases = pairNames(xs, 0, prefix, NamesByOp_empty());
+    if size(s) + size(child) <= 3900
+    {
+        replaceResult(
+            env,
+            item,
+            State(
+                copyTree(
+                    State_code(child),
+                    aliases,
+                    0,
+                    size(child),
+                    size(s),
+                    State_code(s)
+                ),
+                State_cursor(child),
+                copyLets(
+                    xs,
+                    prefix,
+                    "",
+                    size(s),
+                    0,
+                    count,
+                    -count,
+                    State_roots(s)
+                )
+            )
+        )
+    }
+    else
+    {
+        plannerFailure(s, "exceeded paired observation budget")
+    }
+}
+
+fn pairNames(xs: Roots, i: Int, prefix: Text, aliases: NamesByOp) -> NamesByOp
+{
+    if i == Roots_len(xs)
+    {
+        aliases
+    }
+    else
+    {
+        pairNames(
+            xs,
+            i + 1,
+            prefix,
+            pairName(Roots_get(xs, i), prefix, aliases)
+        )
+    }
+}
+
+fn pairName(root: Root, prefix: Text, aliases: NamesByOp) -> NamesByOp
+{
+    let name = Root_name(root);
+    if Root_action(root) == "let" && name != ""
+    {
+        NamesByOp_put(aliases, name, expandedName(prefix, name))
+    }
+    else
+    {
+        aliases
+    }
+}
+
+fn pairArguments(env: Plan, x: Node, aliases: CopyIndex, i: Int) -> Bool
+{
+    i == arity(x)
+        || (
+        safePairArg(env, operand_at(x, i), aliases)
+            && pairArguments(env, x, aliases, i + 1)
+    )
+}
+
+fn safePairArg(env: Plan, x: Node, aliases: CopyIndex) -> Bool
+{
+    literalNumber(x)
+        || (
+        Node_tag(x) == "var"
+            && !positionHas(aliases, scalarLocal(env, Node_value(x)))
+    )
+}
+
+fn runPair(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let step = writeInputs(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    let origin = Step_state(step);
+    let cols = Step_inputs(step);
+    let args = readColumns(origin, cols, 0);
+    let flow = Flows_get(
+        Records_flows(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    );
+    // runFlow normally consumes a callback and the outer call. This
+    // direct entry has no callback expression in the caller's trace.
+    if Regs_len(cols) > 0 && State_cursor(args) > 0
+    {
+        runFlow(env, item, s, size(origin), advance(args, -1), flow)
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
 fn guardedBridge(env: Plan, n: Node, i: Int, x: Node, a: Int, b: Int) -> Bool
 {
     let call = operand_at(x, a);
@@ -10044,13 +10283,78 @@ fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
     }
 }
 
+fn pairDepth(env: Plan, n: Node) -> Int
+{
+    let i = arity(n) - 1;
+    let x = letExpr(n, i);
+    if i == 3 && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, i)) == "body" && arity(x) == 2
+        && directBridge(env, n, i, x) && explicitTask(operand_at(x, 1), "bind")
+        && onceFlow(env, n, operand_at(x, 1))
+        && ownedBy(env, n, operand_at(x, 0), 0)
+        && ownedBy(env, n, operand_at(operand_at(x, 1), 1), 1)
+    {
+        1 + Flow_depth(
+            Flows_get(
+                Records_flows(Plan_records(env)),
+                NamesByOp_get(
+                    Plan_links(env),
+                    Node_value(operand_at(operand_at(x, 1), 0))
+                )
+            )
+        )
+    }
+    else
+    {
+        0
+    }
+}
+
+fn ownedBy(env: Plan, n: Node, x: Node, i: Int) -> Bool
+{
+    directArmCall(n, x) && registeredArm(env, n, x)
+        && consumesOwner(env, x, true)
+        && sameLocal(operand_at(x, 0), operand_at(n, i))
+        && controlValues(env, x, 1)
+}
+
+fn onceFlow(env: Plan, n: Node, cb: Node) -> Bool
+{
+    let k = Node_value(operand_at(cb, 0));
+    let links = Plan_links(env);
+    flowTarget(env, k) && NamesByOp_has(links, Node_value(n))
+        && unitOf(links, k) == unitOf(links, Node_value(n))
+        && Node_value(
+        Flow_function(
+            Flows_get(Records_flows(Plan_records(env)), NamesByOp_get(links, k))
+        )
+    ) == k
+        && ownerReceiver(
+        Plan_records(env),
+        Ty_args(Globals_get(World_globals(Plan_world(env)), k))
+    ) && registeredArm(env, n, operand_at(cb, 1))
+        && consumesOwner(env, operand_at(cb, 1), true)
+        && directArmCall(n, operand_at(cb, 1))
+        && strictSteps(env, operand_at(cb, 1), 1)
+        && controlValues(env, operand_at(cb, 1), 1)
+}
+
+fn ownerReceiver(r: Records, a: Args) -> Bool
+{
+    Args_len(a) == 3 && ownerInput(r, Args_get(a, 0))
+        && receiverProducts(r, a, 1)
+}
+
 fn plainCallback(env: Plan, n: Node, i: Int, cb: Node, sig: Ty) -> Bool
 {
     if Ty_once(Args_get(Ty_args(sig), 1))
     {
         explicitTask(cb, "bind")
             && !shadowed(n, i, Node_value(operand_at(cb, 0)))
-            && directObserver(env, Node_value(operand_at(cb, 0)), true)
+            && (
+            directObserver(env, Node_value(operand_at(cb, 0)), true)
+                || onceFlow(env, n, cb)
+        )
     }
     else
     {
@@ -10078,14 +10382,31 @@ fn directObserver(env: Plan, k: Text, single: Bool) -> Bool
     )
 }
 
-// A callback may close over up to two explicitly supplied immutable
-// receipts. Reject ordinary functions, opaque values and snapshot
-// handles even when their lowered field widths happen to agree.
+// A second owner can move only through an explicit one-use bind.
+// Ordinary partial application remains restricted to immutable captures.
+fn ownerInput(r: Records, t: Ty) -> Bool
+{
+    Ty_once(t) && receiptType(r, t)
+        && contains(productFields(r, t), "@snapshot", 0)
+}
+
+fn pairInputs(r: Records, a: Args) -> Bool
+{
+    Args_len(a) == 2 && ownerInput(r, Args_get(a, 0))
+        && ownerInput(r, Args_get(a, 1))
+}
+
 fn flowShape(r: Records, args: Args) -> Bool
 {
     let count = Args_len(args);
-    count >= 2 && count <= 4 && receiverProducts(r, args, count - 2)
-        && immutablePrefix(r, args, count - 2)
+    pairInputs(r, args)
+        || (
+        count >= 2 && count <= 4 && receiverProducts(r, args, count - 2)
+            && (
+            immutablePrefix(r, args, count - 2)
+                || (count == 3 && ownerInput(r, Args_get(args, 0)))
+        )
+    )
 }
 
 fn immutablePrefix(r: Records, args: Args, i: Int) -> Bool
@@ -10115,7 +10436,14 @@ fn indexFlow(
     if scalarOutput(result_type(sig)) && flowShape(r, Ty_args(sig))
         && arity(n) <= 16
     {
-        storeFlow(r, source, n, path, flowDepth(env, n))
+        if pairInputs(r, Ty_args(sig))
+        {
+            storeFlow(r, source, n, path, pairDepth(env, n))
+        }
+        else
+        {
+            storeFlow(r, source, n, path, flowDepth(env, n))
+        }
     }
     else
     {
@@ -10240,8 +10568,26 @@ fn flowBinding(env: Plan, n: Node, item: Node) -> Bool
             && directArmCall(n, operand_at(item, 0))
     )
         || (
-        tag == "let" && flowUpdate(env, operand_at(item, 0))
-            && directArmCall(n, operand_at(item, 0))
+        tag == "let"
+            && (
+            flowUpdate(env, operand_at(item, 0))
+                || (
+                terminalChain(env, n, operand_at(item, 0))
+                    && Globals_has(
+                    World_globals(Plan_world(env)),
+                    Node_value(n)
+                )
+                    && ownerReceiver(
+                    Plan_records(env),
+                    Ty_args(
+                        Globals_get(
+                            World_globals(Plan_world(env)),
+                            Node_value(n)
+                        )
+                    )
+                )
+            )
+        ) && directArmCall(n, operand_at(item, 0))
     )
 }
 
@@ -10283,7 +10629,12 @@ fn localFlow(env: Plan, n: Node, cb: Node) -> Bool
 {
     let links = Plan_links(env);
     let k = Node_value(cb);
-    flowTarget(env, k) && NamesByOp_has(links, Node_value(n))
+    flowTarget(env, k)
+        && immutablePrefix(
+        Plan_records(env),
+        Ty_args(Globals_get(World_globals(Plan_world(env)), k)),
+        arity(cb)
+    ) && NamesByOp_has(links, Node_value(n))
         && unitOf(links, k) == unitOf(links, Node_value(n))
         && Node_value(
         Flow_function(
@@ -10545,6 +10896,93 @@ fn deliverDirect(
 }
 
 fn bindReceiver(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node
+) -> State
+{
+    let key = Node_value(operand_at(cb, 0));
+    if flowTarget(env, key)
+    {
+        bindOwner(env, item, x, s, base, name, cb, key)
+    }
+    else
+    {
+        bindScalar(env, item, x, s, base, name, cb)
+    }
+}
+
+// Evaluate the capture exactly once, after preparing the observed
+// owner. Its checked product columns become the first argument.
+fn bindOwner(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node,
+    key: Text
+) -> State
+{
+    let r = Plan_records(env);
+    let flow = Flows_get(Records_flows(r), NamesByOp_get(Plan_links(env), key));
+    let types = Ty_args(Globals_get(World_globals(Plan_world(env)), key));
+    let tag = temporary(base);
+    let capture = operand_at(cb, 1);
+    let captured = armResult(
+        env,
+        capture,
+        tag,
+        Names_len(productFields(r, Args_get(types, 0))),
+        advance(base, 1)
+    );
+    let bound = projectLanes(
+        capture,
+        Projection(tag, 0, 1),
+        productFields(r, Args_get(types, 0)),
+        0,
+        captured
+    );
+    let owner = projectLanes(
+        operand_at(x, 0),
+        Projection(name, 0, 1),
+        productFields(r, Args_get(types, 1)),
+        0,
+        bound
+    );
+    let regs = operandsSince(
+        State_code(owner),
+        size(bound),
+        size(owner),
+        Regs_empty()
+    );
+    let offset = Bridge_offset(forwarding(env, x));
+    let count = Names_len(productFields(r, Args_get(types, 2)));
+    if size(captured) > size(base) && offset >= 0
+        && offset + count <= Regs_len(regs)
+        && Ty_once(Args_get(Plan_types(env), State_cursor(captured)))
+    {
+        runFlow(
+            env,
+            item,
+            s,
+            size(captured),
+            appendReport(owner, regs, offset, count),
+            flow
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn bindScalar(
     env: Plan,
     item: Node,
     x: Node,
