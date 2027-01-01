@@ -1,0 +1,14 @@
+unit native.ticket
+
+handle Ticket
+read of type Ticket -> Int32
+
+law "|Nonnegative| is
+  definition:
+    for all (t of type Ticket) =>
+      read t >= 0
+    end for all
+  end definition
+end law
+
+end unit

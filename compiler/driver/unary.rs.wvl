@@ -44,6 +44,7 @@ export
     parameters,
     structured,
     structuredFor,
+    structuredLaw,
     listArgument,
     implementation
 
@@ -1710,30 +1711,43 @@ fn recordArgument(xs: Children, target: Text, unit: Declaration) -> Text
     }
     else
     {
-        if next(c) == "type"
+        if next(c) == "handle"
         {
-            recordArgument(xs, target, readData(scope, c))
+            arguments(
+                xs,
+                take(c, 2),
+                target,
+                at(c, 1),
+                handleLayout(at(c, 1), target)
+            )
         }
         else
         {
-            if ty == "List"
+            if next(c) == "type"
             {
-                arguments(xs, c, target, "", emptyLayout())
+                recordArgument(xs, target, readData(scope, c))
             }
             else
             {
-                arguments(
-                    xs,
-                    c,
-                    target,
-                    ty,
-                    recordLayout(
-                        Domain(scope, target),
-                        emptyLayout(),
-                        Location("", "", 0),
-                        visible(scope, ty)
+                if ty == "List"
+                {
+                    arguments(xs, c, target, "", emptyLayout())
+                }
+                else
+                {
+                    arguments(
+                        xs,
+                        c,
+                        target,
+                        ty,
+                        recordLayout(
+                            Domain(scope, target),
+                            emptyLayout(),
+                            Location("", "", 0),
+                            visible(scope, ty)
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -1840,4 +1854,167 @@ fn rustLink(name: Text, kind: Text, arg: Text) -> Text
         ") -> i32 { bindings::r#"
     );
     join(start, name, join("(", arg, ") }"))
+}
+
+// The host enumerates every law from the checked model. Select by
+// declaration identity, never by textual replacement inside expressions.
+// Retain every adapter and helper for the regular projection checks.
+fn numbered(name: Text, i: Int) -> Bool
+{
+    if i == text_len(name)
+    {
+        true
+    }
+    else
+    {
+        char_code(text_at(name, i)) >= 48 && char_code(text_at(name, i)) <= 57
+            && numbered(name, i + 1)
+    }
+}
+
+fn lawPart(n: Node, key: Text, out: Children) -> Children
+{
+    let name = Node_value(n);
+    if Node_tag(n) == "fn" && text_len(name) > 7
+        && text_slice(name, 0, 7) == "lawCase" && numbered(name, 7)
+    {
+        if name == key
+        {
+            Children_push(out, with_Node_value(n, "lawCase1"))
+        }
+        else
+        {
+            out
+        }
+    }
+    else
+    {
+        Children_push(out, n)
+    }
+}
+
+fn keepLaw(xs: Children, i: Int, key: Text, out: Children) -> Children
+{
+    if i == Children_len(xs)
+    {
+        out
+    }
+    else
+    {
+        keepLaw(xs, i + 1, key, lawPart(Children_get(xs, i), key, out))
+    }
+}
+
+fn structuredLaw(unit: Text, code: Text, target: Text, key: Text) -> Text
+{
+    let c = path(take(start(unit), 1));
+    let r = parse_source(utf8(logical(code)));
+    let xs = keepLaw(Report_declarations(r), 0, key, Children_empty());
+    if !ok(c) || Errors_len(Report_errors(r)) > 0
+    {
+        ""
+    }
+    else
+    {
+        recordArgument(xs, target, Declaration(c, emptyUnit()))
+    }
+}
+
+// A quantified handle is drawn by the user's own native adapter. Only
+// the two draw inputs enter the replay frame. No fields are inspected.
+fn handleLayout(name: Text, target: Text) -> Layout
+{
+    let fields = Names_push(Names_push(Names_empty(), "drawIndex"), "drawSeed");
+    let checks = if target == "java"
+    {
+        join(
+            "try { if (@BINDINGS@.class.getDeclaredMethod(\"lawDraw_",
+            name,
+            join(
+                "\", long.class, long.class).getReturnType() != ",
+                name,
+                ".class) throw new IllegalArgumentException(); } catch\
+| (ReflectiveOperationException ex) { throw new IllegalArgumentException(ex); }"
+            )
+        )
+    }
+    else
+    {
+        if target == "clr"
+        {
+            join(
+                "Func<long,long,global::@",
+                name,
+                join(
+                    "> draw = global::@@BINDINGS@.lawDraw_",
+                    name,
+                    "; if (draw.Method.ReturnType != typeof(T)) throw new\
+| ArgumentException();"
+                )
+            )
+        }
+        else
+        {
+            ""
+        }
+    };
+    Layout(
+        fields,
+        Names_empty(),
+        Names_push(Names_empty(), name),
+        drawHandle(name, target),
+        checks,
+        Names_empty(),
+        Names_empty(),
+        true
+    )
+}
+
+fn drawHandle(name: Text, target: Text) -> Text
+{
+    if target == "python"
+    {
+        join("bindings.lawDraw_", name, "(x[0], x[1])")
+    }
+    else
+    {
+        if target == "rust"
+        {
+            join(
+                "{ let handle: bindings::r#",
+                name,
+                join(
+                    " = bindings::lawDraw_",
+                    name,
+                    "(i64::from(x[0]),i64::from(x[1])); handle }"
+                )
+            )
+        }
+        else
+        {
+            if target == "go"
+            {
+                join("lawDraw_", name, "(int64(x[0]), int64(x[1]))")
+            }
+            else
+            {
+                if target == "java"
+                {
+                    join(
+                        "java.util.Objects.requireNonNull(@BINDINGS@.lawDraw_",
+                        name,
+                        "((long)x[0], (long)x[1]))"
+                    )
+                }
+                else
+                {
+                    join(
+                        "global::@@BINDINGS@.lawDraw_",
+                        name,
+                        "((long)x[0], (long)x[1])"
+                    )
+                }
+            }
+        }
+    }
 }

@@ -190,6 +190,42 @@ a new list with one zero. Replay with `WVL_CASE='[0,0]'` or, for Go,
 `WVL_REPLAY='[[0,0]]'`. The same test replays two 32-element lists and
 rejects negative lengths, truncated payloads and oversized tails.
 
+### Multiple native record laws
+
+A unit may contain several quantified comparison laws over the same
+structured input and observer. Run the generated project's `bash test.sh`
+to check all laws in order. Each law gets its own native project. Select
+one with `WVL_LAW=lawCase2 bash test.sh`. A replay requires a selection.
+The parent `laws.json` maps keys to the original titles. Each child
+contains its own binding and replay metadata. Generation stages the
+whole directory before publishing any output. A rejected second law
+therefore leaves no incomplete first project.
+
+[The native suite](../tests/property/direct/suite.sh) uses two
+independently drawn lists inside a nested record. It runs a guarded
+passing law and a false law, verifies the minimized case and replays only
+the second law on all five native profiles. Rust uses a distinct binary
+name for each law so shared Cargo output directories cannot reuse the
+first executable. The launcher needs Bash and each target's tools.
+Set `PYTHON` to the interpreter with Hegel installed for the Python test.
+
+### Opaque native draws
+
+For [an opaque ticket](../tests/property/direct/ticket.lawspec), define
+`lawDraw_Ticket(index, seed)` and `read(ticket)` in the binding.
+The former returns the binding's own Ticket type. The latter returns
+a signed Int32. Hegel varies two signed Int32 values independently
+and the binding receives them as signed 64-bit integers on statically
+typed hosts. Python uses integers. These are generated inputs, separate
+from the campaign seed. Only these inputs enter the shrink and replay
+data. Keep the constructor deterministic and free of external effects.
+
+[The five adapters](../tests/property/direct/handles.sh) implement
+different private representations and replay a deliberately broken
+property at `[0,0]`. The supported shape has one directly quantified
+handle and one observer. Nested opaque fields, general handle equality
+and arbitrary chains of effectful operations remain unsupported.
+
 ### Guards and discarded cases
 
 The [native guard tests](../tests/property/direct/domains.sh) restrict
@@ -197,9 +233,6 @@ the first corner to `first.x <= last.x`. The implementation throws on
 out-of-domain calls. All five runners complete 100 trials. Changing the
 guard to `first.x < first.x` must report filtering exhaustion with a
 nonzero exit. It cannot yield a passing test or a counterexample.
-
-These direct adapters still exclude opaque handles and arbitrary
-LawSpec functions.
 
 The two binder spellings `of type` and `::` share an annotation parser.
 A harness selecting values for `start` overrides just that field. The
