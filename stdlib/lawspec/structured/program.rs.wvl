@@ -529,6 +529,18 @@ fn opaqueDeclaration(c: Cursor, s: State, d: TypeDef) -> Progress
 
 fn external(c: Cursor, s: State, n: Text) -> Progress
 {
+    if (n == "model" || n == "mailbox") && at(c, 1) != "::" && at(c, 1) != "of"
+    {
+        error(c, cat(n, " declarations currently support conversion only"))
+    }
+    else
+    {
+        externalSignature(c, s, n)
+    }
+}
+
+fn externalSignature(c: Cursor, s: State, n: Text) -> Progress
+{
     let pos = fieldType(checkedName(c));
     if hasName(State_scope(s), n)
     {

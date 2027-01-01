@@ -371,7 +371,7 @@ fn suffix(key: Text, d: Text) -> Text
                             || key == "law" || key == "unit" || key == "type"
                             || key == "refinement" || key == "wrapper"
                             || key == "harness" || key == "strategy"
-                            || key == "bind"
+                            || key == "model" || key == "bind"
                         {
                             " is"
                         }
@@ -455,7 +455,7 @@ fn ordinaryHeader(key: Text) -> Header
         {
             if abilityBlock(key) || key == "function" || key == "law"
                 || key == "refinement" || key == "type" || key == "wrapper"
-                || key == "harness" || key == "strategy"
+                || key == "harness" || key == "strategy" || key == "model"
             {
                 " is"
             }
@@ -621,7 +621,15 @@ fn declaration(x: Text, d: Text) -> Text
                     }
                     else
                     {
-                        ""
+                        if isHeader(x, "model", d)
+                            && !adapter(tokens(x, "law"), 0)
+                        {
+                            "model"
+                        }
+                        else
+                        {
+                            ""
+                        }
                     }
                 }
             }
@@ -1369,7 +1377,7 @@ fn member(t: Tokens) -> Bool
             }
             else
             {
-                if x == "mailbox"
+                if x == "mailbox" && !adapter(t, 0)
                 {
                     identifier(raw(t, 1)) && raw(t, 2) == "of"
                         && pathEnd(t, 3) == Tokens_size(t)

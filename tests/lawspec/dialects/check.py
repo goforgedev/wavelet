@@ -199,6 +199,93 @@ end unit
     print('Set literal sigils, quoted text, comments and mailbox boundaries passed')
 
 
+def model_views():
+    source = '''unit example.work
+handle Box
+newBox :: Unit -> Box
+push :: Box -> Unit
+model counter :: shared Box by Integer is
+  consistency eventual
+  start newBox ~ 0
+  push by ref.next when ref.open
+  abstract ref.size
+  invariant ref.live
+end model
+model tags of type shared Box behaves like SortedSet Int32 is
+  start newBox
+  insert as add
+  checkTag as contains
+end model
+model pair :: shared Box by Pairing is
+  start newBox by (Pairing record{ a = 0, b = -1 })
+  push ~ bothUp
+end model
+law "|Always| is definition: true end definition end law
+end unit
+'''
+    path = tmp / 'work.lawspec'
+    path.write_text(source)
+    for d in views:
+        folder = tmp / ('model-' + d)
+        call('convert', path, '--to', d, '-o', folder)
+        shown = folder / ('work' + suffix(d))
+        code = shown.read_text()
+        for item in ('start newBox ~ 0', 'push by ref.next when ref.open',
+                     'consistency eventual', 'abstract ref.size', 'insert as add',
+                     'checkTag as contains', 'push ~ bothUp', 'b = -1'):
+            assert item in code, (d, item, code)
+        restored = tmp / ('restore-model-' + d)
+        call('convert', shown, '--to', 'canonical', '-o', restored)
+        assert snapshot(restored) == snapshot(tmp / 'model-canonical')
+    assert path.read_text() == source
+    for old, new in [
+            ('counter ::', 'counter'),
+            ('by Integer is', 'by is'),
+            ('by Integer is', 'Integer is'),
+            ('consistency eventual', 'consistency maybe'),
+            ('consistency eventual', 'consistency eventual consistency causal'),
+            ('push ~ bothUp', 'push ~ bothUp (junk)'),
+            ('push ~ bothUp', 'push ~ bothUp ++'),
+            ('counter ::', '[bad] counter ::'),
+            ('start newBox ~ 0', 'start newBox ~'),
+            ('start newBox ~ 0', 'start newBox'),
+            ('start newBox ~ 0', 'start newBox ~ 0 start newBox ~ 1'),
+            ('start newBox ~ 0', ''),
+            ('push by ref.next when ref.open', ''),
+            ('ref.next when', 'ref. when'),
+            ('when ref.open', 'when'),
+            ('invariant ref.live', 'invariant'),
+            ('behaves like SortedSet Int32', 'behaves like SortedSet'),
+            ('behaves like SortedSet Int32', 'behaves like KeyVal Int32'),
+            ('behaves like SortedSet Int32', 'behaves like Integer'),
+            ('insert as add', 'insert as offer'),
+            ('insert as add', 'insert ~ add'),
+            ('insert as add', 'insert as'),
+            ('a = 0, b = -1', 'a = 0, b ='),
+            ('end model', 'end type'),
+            ('end model', '')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        out = tmp / 'bad-model'
+        call('convert', path, '--to', 'py', '-o', out, bad=True)
+        assert not out.exists()
+    # The same words still name plain adapter signatures.
+    path.write_text('unit x model :: Unit -> Bool mailbox of type Unit -> Bool end unit')
+    for d in views:
+        call('convert', path, '--to', d, '--check')
+    # No ignored declarations in a run of the trailing trivial law.
+    for key, text in [('model', source), ('mailbox', source.replace(
+            'handle Box', 'mailbox inbox of Unit\nhandle Box'))]:
+        path.write_text(text)
+        out = tmp / 'unsupported.rs.wvl'
+        for args in [('check', path), ('test', path, '--engine', 'standalone'),
+                     ('generate', path, '--target', 'wavelet', '-o', out)]:
+            result = call(*args, bad=True)
+            assert key + ' declarations currently support conversion only' in result, result
+            assert not out.exists()
+    print('Model commands and collection references preserved, execution refused')
+
+
 def templates():
     source = (gold / 'canonical/short.lawspec').read_text()
     path = tmp / 'bad-template.lawspec'
@@ -334,6 +421,7 @@ with tempfile.TemporaryDirectory() as work:
         list(jobs.map(matrix, views))
     tree()
     legacy_members()
+    model_views()
     documentation()
     templates()
     metadata()
