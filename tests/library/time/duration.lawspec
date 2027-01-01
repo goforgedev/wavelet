@@ -1,0 +1,62 @@
+unit library.duration
+
+nearest of type Int32 -> Int32 -> Int32 -> Int32 -> Bool
+ties of type () -> Bool
+boundary of type () -> Bool
+nonpositive of type Int32 -> Bool
+smallerUnits of type Int32 -> Bool
+cutoff of type Int32 -> Bool
+finiteWorker of type () -> Bool
+
+law "|The nearest multiple is never farther than truncation| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (c of type Int32) (d of type
+        Int32) =>
+      nearest a b c d
+    end for all
+  end definition
+end law
+
+law "|An exact tie moves away from zero| is
+  definition:
+    ties ()
+  end definition
+end law
+
+law "|Rounding saturates at signed limits| is
+  definition:
+    boundary ()
+  end definition
+end law
+
+law "|Nonpositive steps leave the duration unchanged| is
+  definition:
+    for all (n of type Int32) =>
+      nonpositive n
+    end for all
+  end definition
+end law
+
+law "|Smaller units discard the fraction toward zero| is
+  definition:
+    for all (n of type Int32) =>
+      smallerUnits n
+    end for all
+  end definition
+end law
+
+law "|A failed deadline never turns off expiry| is
+  definition:
+    for all (n of type Int32) =>
+      cutoff n
+    end for all
+  end definition
+end law
+
+law "|Workers require positive whole milliseconds| is
+  definition:
+    finiteWorker ()
+  end definition
+end law
+
+end unit

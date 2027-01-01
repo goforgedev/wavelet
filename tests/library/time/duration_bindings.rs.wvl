@@ -1,0 +1,96 @@
+module Bindings
+
+import Duration (
+    absolute,
+    truncate,
+    roundTo,
+    milliseconds,
+    microseconds,
+    deadline,
+    workerTimeoutMs
+)
+
+export
+    bind_nearest,
+    bind_ties,
+    bind_boundary,
+    bind_nonpositive,
+    bind_smallerUnits,
+    bind_cutoff,
+    bind_finiteWorker
+
+fn word(hi: Int, lo: Int) -> Int
+{
+    hi * 4294967296 + if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    }
+}
+
+fn bind_nearest(a: Int, b: Int, c: Int, d: Int) -> Bool
+{
+    let ns = word(a, b);
+    let step = absolute(word(c, d));
+    let value = roundTo(ns, step);
+    let limit = 9223372036854775807;
+    absolute(value - ns) <= absolute(truncate(ns, step) - ns)
+        && (
+        step == 0 || value == limit || value == -limit - 1 || value % step == 0
+    )
+}
+
+fn bind_ties() -> Bool
+{
+    roundTo(-1500, 1000) == -2000 && roundTo(2500, 1000) == 3000
+        && roundTo(1499, 1000) == 1000 && roundTo(-1499, 1000) == -1000
+}
+
+fn bind_boundary() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -hi - 1;
+    absolute(lo) == hi && roundTo(hi, 10) == hi && roundTo(lo, 10) == lo
+        && roundTo(lo, hi) == -hi && truncate(lo, hi) == -hi
+}
+
+fn bind_nonpositive(n: Int) -> Bool
+{
+    let step = -absolute(n);
+    roundTo(n, step) == n && truncate(n, step) == n && roundTo(n, 0) == n
+        && truncate(n, 0) == n
+}
+
+fn bind_smallerUnits(n: Int) -> Bool
+{
+    let ns = n * 1000000 + if n < 0
+    {
+        -999999
+    }
+    else
+    {
+        999999
+    };
+    milliseconds(ns) == n && microseconds(ns) == ns / 1000
+        && truncate(ns, 1000000) == n * 1000000
+}
+
+fn bind_cutoff(n: Int) -> Bool
+{
+    let start = absolute(n);
+    let end = 9223372036854775807;
+    deadline(start, end - start) == end
+        && deadline(start + 1, end - start) == -1 && deadline(start, 0) == -1
+        && deadline(-1, start) == -1 && deadline(start, -1) == -1
+}
+
+fn bind_finiteWorker() -> Bool
+{
+    workerTimeoutMs(1) == -1 && workerTimeoutMs(0) == -1
+        && workerTimeoutMs(1000000) == 1 && workerTimeoutMs(1000001) == -1
+        && workerTimeoutMs(2147483647000000) == 2147483647
+        && workerTimeoutMs(2147483648000000) == -1
+}

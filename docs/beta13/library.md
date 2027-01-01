@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 23 public package paths to
-37 of the 39 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 24 public package paths to
+38 of the 40 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -148,6 +148,7 @@ in this suite only.
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
+| [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
 | [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
@@ -1100,6 +1101,34 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### Signed durations
+
+Use [Duration](../../stdlib/time/duration.rs.wvl) for intervals in signed
+nanoseconds. Integer conversions and `truncate(ns, step)` discard the
+fraction toward zero. `roundTo(ns, step)` breaks ties away from zero.
+When a rounded value exceeds the signed range, it saturates at the
+closest endpoint. Both operations preserve the original value for any
+nonpositive step. `absolute` maps the most negative value to the largest
+positive value. The [oracle](../../tests/library/oracle/duration.go) includes
+both signed endpoints, random full-width integers and steps larger than
+half the positive range.
+
+For a trusted monotonic nanosecond sample use `deadline(now, interval)`.
+This returns −1 on a negative sample, nonpositive interval or sum that
+would overflow. `workerTimeoutMs(interval)` accepts only an exact whole
+number of milliseconds between 1 and 2,147,483,647 and returns −1 on
+failure. These Wavelet policy helpers preserve the host distinction
+between invalid input and a zero timer that disables expiry. Neither
+helper reads a clock or grants authority.
+
+Run `bash tests/library/time/worker.sh /absolute/path/to/wvl` with Node
+26. The [adapter test](../../tests/library/time/worker.mjs) passes the
+computed cutoff to the actual ResourcePool and checks release one
+nanosecond before expiry and retirement at equality. A worker thread
+accepts an ordinary timeout, rejects invalid timing options and reports
+expiry on a stalled operation. The deterministic pool test uses supplied
+ticks. The live worker check makes no assertion about scheduler latency.
+
 ### Integer ranges
 
 Use `rangeLength(8, 1, -3)` to get 3 and `rangeAt(8, 1, -3, 2)` to get 2.
@@ -1241,7 +1270,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 39 modules have 236 laws and 531,632 direct comparisons altogether.
+The 40 modules have 243 laws and 541,236 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1289,8 +1318,8 @@ The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
-executables currently lack Text. IntRange, PortableBits, VarintWord and
-WordArithmetic also run on Wasm.
+executables currently lack Text. IntRange, PortableBits, VarintWord,
+Duration and WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -1318,13 +1347,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 39 | 236 |
-| TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
-| Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
+| JS | 40 | 243 |
+| TS, Go, JVM, CLR and BEAM, each | 17 | 97 |
+| Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include IntRange and three word modules on every target.
+Target counts include IntRange, Duration and three word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -1362,6 +1391,7 @@ Target counts include IntRange and three word modules on every target.
 | FileGlob | [5 laws](../../tests/library/path/glob.lawspec) | Accept a parent directory in a relative pattern | [7,710](../../tests/library/oracle/glob.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
+| Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
 | Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |

@@ -20,5 +20,6 @@ path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching
 slices	TextSlice,TextOrder	Reslicing, Clip, stable sort, adjacent compaction and binary search
 strconv	Strconv,TextQuote,TextUnquote,FloatParse	Integer and Boolean conversion, binary64 parsing and shortest formatting, and Go literals
 strings	TextSearch,TextReplace,TextParts,TextList,TextCase,TextListCase	Search, trim, splitting, vector transforms and Unicode casing
+time	Duration	Signed nanoseconds with saturating Abs and Round, Truncate and exact integer unit conversions
 unicode	TextCase,TextSearch	Scalar case mappings, simple folds, classification and spacing
 unicode/utf8	TextSearch,EscapedText	Byte offsets, encoding and validation of UTF-8 text

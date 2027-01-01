@@ -1,0 +1,35 @@
+module DurationChecks
+
+import Duration (
+    absolute,
+    truncate,
+    roundTo,
+    milliseconds,
+    microseconds,
+    deadline,
+    workerTimeoutMs
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let hi = 9223372036854775807;
+    let lo = -hi - 1;
+    if absolute(lo) == hi && truncate(lo, hi) == -hi && roundTo(lo, hi) == -hi
+        && roundTo(hi, 10) == hi && roundTo(lo, 10) == lo
+        && roundTo(-15, 10) == -20 && roundTo(15, 10) == 20
+        && roundTo(-15, lo) == -15 && truncate(lo, -1) == lo
+        && milliseconds(-1999999) == -1 && microseconds(1999999) == 1999
+        && deadline(hi, 1) == -1 && deadline(0, hi) == hi
+        && deadline(0, lo) == -1 && workerTimeoutMs(1000001) == -1
+        && workerTimeoutMs(5000000) == 5
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,145 @@
+module Duration
+
+export
+    absolute,
+    truncate,
+    roundTo,
+    microseconds,
+    milliseconds,
+    deadline,
+    workerTimeoutMs
+
+// Signed nanoseconds. The minimum has no positive counterpart, so its
+// absolute value saturates one nanosecond below the mathematical result.
+fn maximum() -> Int
+{
+    9223372036854775807
+}
+
+fn minimum() -> Int
+{
+    -9223372036854775807 - 1
+}
+
+fn absolute(ns: Int) -> Int
+{
+    if ns == minimum()
+    {
+        maximum()
+    }
+    else
+    {
+        if ns < 0
+        {
+            -ns
+        }
+        else
+        {
+            ns
+        }
+    }
+}
+
+fn truncate(ns: Int, step: Int) -> Int
+{
+    if step <= 0
+    {
+        ns
+    }
+    else
+    {
+        ns - ns % step
+    }
+}
+
+fn farther(ns: Int, delta: Int) -> Int
+{
+    if ns < 0
+    {
+        if ns < minimum() + delta
+        {
+            minimum()
+        }
+        else
+        {
+            ns - delta
+        }
+    }
+    else
+    {
+        if ns > maximum() - delta
+        {
+            maximum()
+        }
+        else
+        {
+            ns + delta
+        }
+    }
+}
+
+// Compare distances without doubling the remainder or computing either
+// neighbouring multiple outside the signed range.
+fn nearest(ns: Int, step: Int) -> Int
+{
+    let near = absolute(ns % step);
+    let far = step - near;
+    if near < far
+    {
+        truncate(ns, step)
+    }
+    else
+    {
+        farther(ns, far)
+    }
+}
+
+fn roundTo(ns: Int, step: Int) -> Int
+{
+    if step <= 0
+    {
+        ns
+    }
+    else
+    {
+        nearest(ns, step)
+    }
+}
+
+fn microseconds(ns: Int) -> Int
+{
+    ns / 1000
+}
+
+fn milliseconds(ns: Int) -> Int
+{
+    ns / 1000000
+}
+
+// These two adapters serve the pool and worker host. Reject overflow,
+// disabled or indefinite expiry and implicit precision loss. Never use
+// zero as a failure value because it disables worker expiry.
+fn deadline(now: Int, ns: Int) -> Int
+{
+    if now < 0 || ns <= 0 || now > maximum() - ns
+    {
+        -1
+    }
+    else
+    {
+        now + ns
+    }
+}
+
+fn workerTimeoutMs(ns: Int) -> Int
+{
+    let ms = milliseconds(ns);
+    if ms <= 0 || ms > 2147483647 || ns % 1000000 != 0
+    {
+        -1
+    }
+    else
+    {
+        ms
+    }
+}

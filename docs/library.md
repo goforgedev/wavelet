@@ -6,7 +6,8 @@ The [portable library checks](beta13/library.md) cover selected
 [Go operations](beta13/go-references.tsv) and map individual
 [XGo method references](beta13/xgo-coverage.tsv) to tested Wavelet
 functions. Word operations, [varint octets](beta13/library.md#variable-length-integers)
-and [integer ranges](beta13/library.md#integer-ranges)
+[integer ranges](beta13/library.md#integer-ranges)
+and [signed durations](beta13/library.md#signed-durations)
 run across the nine-target profile. The six text targets support signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)

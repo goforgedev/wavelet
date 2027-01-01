@@ -141,6 +141,15 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Duration ]]; then
+        local partial="$work/ms.rs.wvl" indefinite="$work/zero.rs.wvl"
+        sed 's/ns % 1000000 != 0/false/' "$src" >"$partial"
+        reject_mutation js 'Workers require positive whole milliseconds' \
+            "${law[@]}" --bindings "$partial"
+        sed '/if now < 0/,/else/s/^        -1$/        0/' "$src" >"$indefinite"
+        reject_mutation js 'A failed deadline never turns off expiry' \
+            "${law[@]}" --bindings "$indefinite"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == JsonMarshal ]]; then
         local unsorted="$work/unsorted.rs.wvl" injected="$work/injected.rs.wvl"
         sed 's/sorted(Index_keys(index))/Index_keys(index)/' "$src" >"$unsorted"
@@ -178,7 +187,7 @@ verify() {
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal) targets=js ;;
     esac
-    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
@@ -251,6 +260,9 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify time duration Duration 's/if near < far/if near <= far/' \
+    'An exact tie moves away from zero'
+bash "$d/time/worker.sh" "$wvl"
 verify math range IntRange 's/i < count/i <= count/' \
     'The stop is exclusive in both directions'
 for entry in zeroStep tooLong pastEnd negative; do
