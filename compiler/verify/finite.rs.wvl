@@ -2279,6 +2279,110 @@ fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
     }
 }
 
+// A total read of the immutable Bytes primitive. The implementation
+// checks membership. Its claim checks the complement, including i=len.
+// Restrict the module to declarations that cannot replace either
+// primitive, and check the actual receiver and index at each use.
+fn primitiveScope(ns: Children, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (
+        (
+            Node_tag(Children_get(ns, i)) == "export"
+                || (
+                Node_tag(Children_get(ns, i)) == "fn"
+                    && Node_value(Children_get(ns, i)) != "byte_len"
+                    && Node_value(Children_get(ns, i)) != "byte_at"
+            )
+        ) && primitiveScope(ns, i + 1)
+    )
+}
+
+fn byteCall(n: Node, x: Text, p: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == "byte_at" && size(n) == 2
+        && variableIs(operand(n, 0), x) && variableIs(operand(n, 1), p)
+}
+
+fn byteRegion(n: Node, x: Text, p: Text, inside: Bool) -> Bool
+{
+    pairOp(
+        n,
+        if inside
+        {
+            "and"
+        }
+        else
+        {
+            "or"
+        }
+    ) && pairOp(
+        operand(n, 0),
+        if inside
+        {
+            ">="
+        }
+        else
+        {
+            "<"
+        }
+    ) && variableIs(operand(operand(n, 0), 0), p)
+        && constantIs(operand(operand(n, 0), 1), "0")
+        && pairOp(
+        operand(n, 1),
+        if inside
+        {
+            "<"
+        }
+        else
+        {
+            ">="
+        }
+    ) && variableIs(operand(operand(n, 1), 0), p)
+        && unaryClause(operand(operand(n, 1), 1), "call")
+        && Node_value(operand(operand(n, 1), 1)) == "byte_len"
+        && variableIs(operand(operand(operand(n, 1), 1), 0), x)
+}
+
+fn missingByte(n: Node) -> Bool
+{
+    unaryClause(n, "neg") && constantIs(operand(n, 0), "1")
+}
+
+fn byteBranches(x: Text, p: Text, claim: Node, body: Node) -> Bool
+{
+    x != p && Node_tag(body) == "if" && size(body) == 3
+        && byteRegion(operand(body, 0), x, p, true)
+        && byteCall(operand(body, 1), x, p) && missingByte(operand(body, 2))
+        && Node_tag(claim) == "if" && size(claim) == 3
+        && byteRegion(operand(claim, 0), x, p, false)
+        && pairOp(operand(claim, 1), "==")
+        && variableIs(operand(operand(claim, 1), 0), "result")
+        && missingByte(operand(operand(claim, 1), 1))
+        && pairOp(operand(claim, 2), "==")
+        && variableIs(operand(operand(claim, 2), 0), "result")
+        && byteCall(operand(operand(claim, 2), 1), x, p)
+}
+
+fn byteProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 5 && appendField(operand(n, 0), "Bytes")
+        && appendField(operand(n, 1), "Int")
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Int"
+        && unaryClause(operand(n, 3), "proves")
+        && unaryClause(operand(n, 4), "body")
+        && !Globals_has(Context_locals(c), "byte_at")
+        && !Globals_has(Context_locals(c), "byte_len") && Children_len(ns) > 0
+        && Node_tag(Children_get(ns, 0)) == "module" && primitiveScope(ns, 1)
+        && byteBranches(
+        Node_value(operand(n, 0)),
+        Node_value(operand(n, 1)),
+        operand(operand(n, 3), 0),
+        operand(operand(n, 4), 0)
+    )
+}
+
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     if i == size(n)
@@ -2299,7 +2403,14 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
             }
             else
             {
-                indexed(c, n, i, ns)
+                if byteProof(c, n, ns)
+                {
+                    c
+                }
+                else
+                {
+                    indexed(c, n, i, ns)
+                }
             }
         }
         else

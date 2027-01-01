@@ -2751,6 +2751,224 @@ fn visit(
     }
 }
 
+// View the total byte reader's range {-1} union [0,255] inside Nat.
+// The exceptional result is zero. A byte b is represented by succ b,
+// so the proof does not depend on any bound on the selected natural.
+fn byteReading(n: Node, src: Text, index: Text, hit: Bool, actual: Bool) -> Term
+{
+    let nat = atom("Nat");
+    let observe = triple(nat, variable(4), variable(3), successor(variable(1)));
+    if hit && Node_tag(n) == "call" && Node_value(n) == "byte_at"
+        && count(n) == 2 && sameVar(arg(n, 0), src) && sameVar(arg(n, 1), index)
+    {
+        if actual
+        {
+            applyTriple(observe, variable(2), variable(1), variable(0))
+        }
+        else
+        {
+            successor(variable(1))
+        }
+    }
+    else
+    {
+        if Node_tag(n) == "neg" && count(n) == 1
+            && Node_tag(arg(n, 0)) == "literal" && Node_value(arg(n, 0)) == "1"
+        {
+            atom("zero")
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn byteGoal(src: Text, index: Text, body: Node, claim: Node, hit: Bool) ->
+    Derivation
+{
+    let nat = atom("Nat");
+    let got = byteReading(body, src, index, hit, true);
+    let want = byteReading(arg(claim, 1), src, index, hit, false);
+    let eq = derived(two("refl", nat, want), three("Eq", nat, got, want));
+    if hit
+    {
+        // p bytes before the read, q afterwards. The focus and
+        // both surroundings are arbitrary and vary independently.
+        quantify(
+            nat,
+            quantify(
+                nat,
+                quantify(
+                    family(nat, variable(1)),
+                    quantify(nat, quantify(family(nat, variable(2)), eq))
+                )
+            )
+        )
+    }
+    else
+    {
+        // For length n and distance t, i=-(1+t) or i=n+t.
+        quantify(nat, quantify(nat, quantify(family(nat, variable(0)), eq)))
+    }
+}
+
+// Validate each comparison's two operands independently. The first
+// threshold is zero, the second is this exact buffer's length.
+fn byteTest(n: Node, src: Text, index: Text, lower: Bool) -> Bool
+{
+    count(n) == 2 && (Node_tag(n) == "<" || Node_tag(n) == ">=")
+        && sameVar(arg(n, 0), index) && (
+        if lower
+        {
+            exactZero(arg(n, 1))
+        }
+        else
+        {
+            Node_tag(arg(n, 1)) == "call" && count(arg(n, 1)) == 1
+                && Node_value(arg(n, 1)) == "byte_len"
+                && sameVar(arg(arg(n, 1), 0), src)
+        }
+    )
+}
+
+fn byteIf(n: Node, src: Text, index: Text, inside: Bool) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3 && count(arg(n, 0)) == 2
+        && Node_tag(arg(n, 0)) == (
+        if inside
+        {
+            "and"
+        }
+        else
+        {
+            "or"
+        }
+    ) && byteTest(arg(arg(n, 0), 0), src, index, true)
+        && byteTest(arg(arg(n, 0), 1), src, index, false)
+}
+
+// The truth of each comparison is constant within each region.
+// Choose the actual branch and the stated equality separately.
+fn selectedByte(n: Node, negative: Bool, past: Bool) -> Node
+{
+    let guard = arg(n, 0);
+    let lo = (Node_tag(arg(guard, 0)) == "<") == negative;
+    let hi = (Node_tag(arg(guard, 1)) == ">=") == past;
+    let yes = if Node_tag(guard) == "and"
+    {
+        lo && hi
+    }
+    else
+    {
+        lo || hi
+    };
+    arg(
+        n,
+        if yes
+        {
+            1
+        }
+        else
+        {
+            2
+        }
+    )
+}
+
+fn byteRegion(
+    src: Text,
+    index: Text,
+    body: Node,
+    claim: Node,
+    negative: Bool,
+    past: Bool
+) -> Derivation
+{
+    let op = selectedByte(body, negative, past);
+    let eq = selectedByte(claim, negative, past);
+    let hit = !negative && !past;
+    if equals(eq) && sameVar(arg(eq, 0), "result")
+        && Node_tag(arg(eq, 1)) == (
+        if hit
+        {
+            "call"
+        }
+        else
+        {
+            "neg"
+        }
+    )
+    {
+        byteGoal(src, index, op, eq, hit)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn byteCases(src: Text, index: Text, body: Node, claim: Node) -> Derivation
+{
+    if src != index && src != "result" && index != "result" && src != "byte_at"
+        && src != "byte_len" && index != "byte_at" && index != "byte_len"
+        && byteIf(body, src, index, true) && byteIf(claim, src, index, false)
+    {
+        with_Derivation_payload(
+            regionCase(
+                0,
+                byteRegion(src, index, body, claim, true, false),
+                regionCase(
+                    0,
+                    byteRegion(src, index, body, claim, false, true),
+                    byteRegion(src, index, body, claim, false, false)
+                )
+            ),
+            "octet"
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn byteDeclaration(n: Node) -> Derivation
+{
+    if count(n) == 5 && hasType(arg(n, 0), "Bytes") && hasType(arg(n, 1), "Int")
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Int"
+        && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
+    {
+        byteCases(
+            Node_value(arg(n, 0)),
+            Node_value(arg(n, 1)),
+            arg(arg(n, 4), 0),
+            arg(arg(n, 3), 0)
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn byteModule(ns: Children, name: Text) -> Derivation
+{
+    let selected = sliceLocal(ns, name, 1, 0);
+    if selected > 0 && Children_len(ns) > 2
+        && Node_tag(Children_get(ns, 1)) == "export" && onlyFunctions(ns, 2)
+        && distinctName(ns, "Bytes", "byte_at", 1)
+        && distinctName(ns, "Bytes", "byte_len", 1)
+    {
+        byteDeclaration(Children_get(ns, selected))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
 {
     let ns = Report_declarations(r);
@@ -2758,7 +2976,14 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
         && Node_tag(Children_get(ns, 0)) == "module"
         && Node_value(Children_get(ns, 0)) == owner && !supported(alias)
     {
-        seek(ns, 1, name, alias, "", "", 0)
+        if alias == "Bytes"
+        {
+            byteModule(ns, name)
+        }
+        else
+        {
+            seek(ns, 1, name, alias, "", "", 0)
+        }
     }
     else
     {

@@ -1,0 +1,113 @@
+module OctetCheck
+
+import Octets (
+    read_source
+)
+import FormatTokens (
+    logicalText
+)
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two,
+    three,
+    four,
+    ap,
+    same
+)
+import Kernel (
+    Answer,
+    infer,
+    check,
+    normalize
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn exact(answer: Answer, expected: Term) -> Bool needs { State }
+{
+    Answer_error(answer) == ""
+        && same(Answer_value(answer), expected, stack_push(stack_new(), 500000))
+}
+
+fn
+    proves(call: Term, want: Term, wrong: Term) -> Bool needs { State }
+{
+    let nat = atom("Nat");
+    let t = three("Eq", nat, want, want);
+    let miss = three("Eq", nat, want, wrong);
+    exact(normalize(Answer_value(infer(call, 500000)), 500000), t)
+        && exact(normalize(call, 500000), two("refl", nat, want))
+        && Answer_error(check(call, miss, 500000)) != ""
+}
+
+// The selected zero byte is encoded as one. Both surrounding bytes
+// differ from it. The sentinel is zero even on the very first miss.
+fn instances(f: Term) -> Bool needs { State }
+{
+    let nat = atom("Nat");
+    let z = atom("zero");
+    let n = one("succ", z);
+    let k = one("succ", n);
+    let empty = one("nil", nat);
+    let xs = four("cons", nat, z, n, empty);
+    let ys = four("cons", nat, z, k, empty);
+    let negative = ap(f, atom("true"));
+    let rest = ap(f, atom("false"));
+    let past = ap(rest, atom("true"));
+    let inside = ap(rest, atom("false"));
+    let middle = ap(ap(ap(ap(ap(inside, n), n), xs), z), ys);
+    let single = ap(ap(ap(ap(ap(inside, z), z), empty), n), empty);
+        proves(middle, n, z) &&
+        proves(single, k, n) &&
+        proves(ap(ap(ap(negative, z), z), empty), z, n)
+        &&
+        proves(ap(ap(ap(negative, n), n), xs), z, n)
+        &&
+        proves(ap(ap(ap(past, z), z), empty), z, n)
+        &&
+        proves(ap(ap(ap(past, z), n), xs), z, n)
+        &&
+        proves(ap(ap(ap(past, k), n), xs), z, n)
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = utf8(logicalText(decode_utf8(read_source(buffer_new()))));
+    let r = certify(src, "Octets", "at", "Bytes");
+    let accepted = recheck(r, src, "Octets", "at", "Bytes", 500000);
+    if Receipt_trust(r) == "rejected" && !accepted
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && accepted
+            && !recheck(r, src, "Octets", "at", "Bytes", 1)
+            && !recheck(r, src, "Octets", "at", "Other", 500000)
+            && !recheck(
+            with_Receipt_proof(r, atom("zero")),
+            src,
+            "Octets",
+            "at",
+            "Bytes",
+            500000
+        ) && instances(Receipt_proof(r))
+        {
+            42
+        }
+        else
+        {
+            0
+        }
+    }
+}

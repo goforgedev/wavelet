@@ -373,6 +373,42 @@ Both orientations of the equality are accepted. The body must be
 a direct read or an immediate read of a single direct update. An
 out-of-range caller fails the precondition before reaching the read.
 
+### A total byte reader
+
+The standard library's [Octets.at](../../stdlib/compiler/bytes.rs.wvl)
+uses a signed index and an explicit sentinel. The compiler recognizes
+the following checked declaration in a module with no imports or type
+declarations. The two primitive names cannot be shadowed.
+
+```rust
+fn at(src: Bytes, i: Int) -> Int
+    proves {
+        if i < 0 || i >= byte_len(src) { result == -1 }
+        else { result == byte_at(src, i) }
+    }
+{
+    if i >= 0 && i < byte_len(src) { byte_at(src, i) }
+    else { -1 }
+}
+```
+
+The implementation tests membership. The postcondition tests its
+complement. Both comparisons must use this parameter and this input.
+In particular an index equal to the length selects the sentinel.
+
+For this declaration use `Bytes` as the receipt's collection name.
+Replay evaluates the two conditions independently on three regions.
+For length `n`, the two misses are `i = -(1+t)` and `i = n+t`, for
+any natural distance `t`. For a hit the input consists of an arbitrary
+prefix of length `i`, a selected natural and an arbitrary suffix.
+The reader projects the middle element. The expected result comes
+from the separately bound element. The kernel checks their equality
+under all these binders. The encoding maps −1 to zero and a byte
+`b` to `succ b`. Thus a zero byte cannot stand for a failed lookup.
+The proof assumes immutable bytes and the usual length and access
+semantics. This rule neither proves byte arithmetic nor exports a
+general theorem about signed machine integers.
+
 ## Preserving a guarded input read
 
 The [preserve example](../../tests/verify/vector_values.rs.wvl) appends
@@ -714,6 +750,7 @@ bash tests/verify/kernel_views.sh "$out/wvl"
 bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
+bash tests/verify/octets.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
 bash tests/verify/append.sh "$out/wvl"
 bash tests/verify/clamp.sh "$out/wvl"
@@ -796,6 +833,14 @@ both bounds from −1 to one past the end for lengths 0 to 8.
 All three loop forms and both bounded parameter orders compile in
 seven views, each with a rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
+
+The [octet gate](../../tests/verify/octets.sh) adds just the displayed
+contract to a scratch copy of the standard library because beta.12
+cannot bootstrap the new rule. The actual reader then runs inside the
+parser that replays the complete library. It also checks the isolated
+accessor, its normalized terms, fourteen mutations and seven source
+views. Execution covers all 256 byte values, an empty input, both signed
+extremes and indices just outside every tested buffer.
 
 The [clamp gate](../../tests/verify/clamp.sh) reads generated calls
 from the [signed-count laws](../../tests/verify/clamp.lawspec) and the
