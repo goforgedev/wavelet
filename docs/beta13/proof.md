@@ -811,8 +811,12 @@ checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It covers Boolean, vector
 and scalar results, including the standard byte reader. Every view
 must reject both a read past the end and a postcondition confusing
-a missing byte with a zero byte. The gate checks that
-independently valid changes invalidate old receipts. In particular,
+a missing byte with a zero byte. For the digit classifier the same
+receipt must work with either open or closed equivalent bounds. Adding
+negative inputs to the implementation only must fail. Narrowing both
+the claim and implementation produces a valid, different receipt.
+The gate checks that independently valid changes invalidate old
+receipts. In particular,
 replacing `i != j` with `i < j` proves a new scalar read claim with
 a narrower domain. The view gate also presents all three recursive copies
 as `Lexer.trim` with the same vector alias and element type. Each
@@ -875,6 +879,8 @@ contracts to `Octets.cont`, `blank`, `digit`, `alpha` and `punctuation`
 in scratch. The parser built with those definitions replays each one.
 The gate applies the checked digit tree at both boundaries and checks
 all five web exports from −1 through 256 and at both signed extremes.
+The emitted modules must agree byte for byte across all seven views,
+and a defect on negative inputs must prevent emission in each view.
 Nine mutations include changes that agree on every byte but disagree
 on one of the signed tails. Replacing both sides with a valid, changed
 classifier also invalidates the original receipt.

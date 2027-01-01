@@ -42,15 +42,19 @@ for (const n of [-(2n**63n),2n**63n-1n,
     assert.equal(punctuation(n),marks.has(Number(n)))
 }
 JS
-reject() {
-    local file="$1.rs.wvl"
-    sed "$2" classes.rs.wvl >"$file"
+refuse() {
+    local file=$1
     if "$wvl" web Octets "$file" -o bad.mjs >log 2>&1; then
         echo "accepted $file" >&2; exit 1
     fi
     test ! -e bad.mjs
-    grep -Fq "${3:-proof needs lower and upper Int bounds}" log ||
+    grep -Fq "${2:-proof needs lower and upper Int bounds}" log ||
         { echo "$file"; cat log; exit 1; }
+}
+reject() {
+    local file="$1.rs.wvl"
+    sed "$2" classes.rs.wvl >"$file"
+    refuse "$file" "${3:-}"
     kernel "$file" 1
 }
 reject body 's/b <= 57/b < 57/' 'proof failed for b=57'
@@ -63,4 +67,12 @@ reject lowclaim 's/b < 58/b < 58 || b < 0/'
 reject highclaim 's/b < 58/b < 58 || b > 255/'
 reject arithmetic 's/b <= 57/b <= 57 || b - 1 > 254/'
 reject dead 's/b <= 57/b <= 57 || (b == 3 \&\& b > 255)/'
-echo 'Checked five Octets classifiers over signed Int and replayed byte boundaries'
+mkdir inputs
+cp classes.rs.wvl negative.rs.wvl inputs/
+for view in rs py ml ex law logo lisp; do
+    "$wvl" convert inputs --to "$view" -o "$view" >log
+    "$wvl" web Octets "$view/classes.$view.wvl" -o "$view.mjs"
+    cmp checked.mjs "$view.mjs"
+    refuse "$view/negative.$view.wvl"
+done
+echo 'Checked five signed Octets classifiers in seven views and replayed byte boundaries'

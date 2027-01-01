@@ -67,19 +67,26 @@ fn vectorCase(tag: Int) -> VectorCase
 fn issue(data: Bytes, view: Text, tag: Int) -> Receipt needs { State }
 {
     let target = vectorCase(tag);
-    if tag == 66
+    if tag == 68
     {
-        certifyBoolean(data, view, "CheckedFlag", "pick")
+        certifyBoolean(data, view, "Octets", "digit")
     }
     else
     {
-        certifyVector(
-            data,
-            view,
-            VectorCase_owner(target),
-            VectorCase_name(target),
-            VectorCase_alias(target)
-        )
+        if tag == 66
+        {
+            certifyBoolean(data, view, "CheckedFlag", "pick")
+        }
+        else
+        {
+            certifyVector(
+                data,
+                view,
+                VectorCase_owner(target),
+                VectorCase_name(target),
+                VectorCase_alias(target)
+            )
+        }
     }
 }
 
@@ -87,21 +94,28 @@ fn accept(r: Receipt, data: Bytes, view: Text, tag: Int, f: Int) -> Bool needs {
     State }
 {
     let target = vectorCase(tag);
-    if tag == 66
+    if tag == 68
     {
-        recheckBoolean(r, data, view, "CheckedFlag", "pick", f)
+        recheckBoolean(r, data, view, "Octets", "digit", f)
     }
     else
     {
-        recheckVector(
-            r,
-            data,
-            view,
-            VectorCase_owner(target),
-            VectorCase_name(target),
-            VectorCase_alias(target),
-            f
-        )
+        if tag == 66
+        {
+            recheckBoolean(r, data, view, "CheckedFlag", "pick", f)
+        }
+        else
+        {
+            recheckVector(
+                r,
+                data,
+                view,
+                VectorCase_owner(target),
+                VectorCase_name(target),
+                VectorCase_alias(target),
+                f
+            )
+        }
     }
 }
 
@@ -150,8 +164,8 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
     }
 }
 
-// Byte tag (B Boolean, V vector, R scalar, C copy, O byte), view name, NUL,
-// rs reference source, NUL, candidate source.
+// Tags B flag, D digit, V vector, R scalar, C copy, O byte.
+// Tag, view name, NUL, rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
     let input = reader("input");
@@ -162,7 +176,7 @@ fn main() -> Int needs { State, Streams }
     if k >= byte_len(b) || end >= byte_len(b)
         || (
         byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
-            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79
+            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79 && byte_at(b, 0) != 68
     )
     {
         0

@@ -26,6 +26,21 @@ cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"
 "$wvl" format "$tmp/src/octet.rs.wvl"
 sed 's/i < byte_len/i <= byte_len/' "$tmp/src/octet.rs.wvl" > "$tmp/src/overrun.rs.wvl"
 sed 's/result == -1/result == 0/' "$tmp/src/octet.rs.wvl" > "$tmp/src/wrongmissing.rs.wvl"
+# The first change preserves the classified set. The second is wrong
+# only below the byte range. The third is a different valid classifier.
+{
+    echo 'module Octets'
+    echo 'export digit'
+    sed -n '/^fn digit(/,/^}/p' stdlib/compiler/bytes.rs.wvl |
+        awk -f tests/verify/classifiers.awk
+} > "$tmp/src/digit.rs.wvl"
+"$wvl" format "$tmp/src/digit.rs.wvl"
+sed 's/b >= 48/b > 47/' "$tmp/src/digit.rs.wvl" > "$tmp/src/openbound.rs.wvl"
+sed 's/b <= 57/b <= 57 || b < 0/' "$tmp/src/digit.rs.wvl" > "$tmp/src/negative.rs.wvl"
+sed 's/b <= 57/b <= 56/;s/b < 58/b < 57/' "$tmp/src/digit.rs.wvl" > "$tmp/src/narrow.rs.wvl"
+if cmp -s "$tmp/src/digit.rs.wvl" "$tmp/src/openbound.rs.wvl"; then
+    echo "unchanged open-bound candidate" >&2; exit 1
+fi
 # Express all three checked recursive loops under the very same
 # module, operation, vector alias and element type. Each proves a
 # different length law, so the kernel must refuse a swapped receipt.
@@ -87,6 +102,7 @@ echo '{"version":1,"readers":{"input":"pair"}}' >allow.json
 check() {
     local base=flag result
     if [[ $1 == C ]]; then base=${5:-trim}; fi
+    if [[ $1 == D ]]; then base=digit; fi
     if [[ $1 == O ]]; then base=octet; fi
     if [[ $1 == V ]]; then base=vector_values; fi
     if [[ $1 == R ]]; then base=other_index; fi
@@ -97,6 +113,10 @@ check() {
 for view in rs py ml ex lisp law logo; do
     "$wvl" convert src --to "$view" -o "$view" >log
     check B "$view" "$view/flag.$view.wvl" 42
+    check D "$view" "$view/digit.$view.wvl" 42
+    check D "$view" "$view/openbound.$view.wvl" 42
+    check D "$view" "$view/negative.$view.wvl" 1
+    check D "$view" "$view/narrow.$view.wvl" 2
     check V "$view" "$view/vector_values.$view.wvl" 42
     check B "$view" "$view/false.$view.wvl" 1
     check V "$view" "$view/wrong.$view.wvl" 1
@@ -121,7 +141,7 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/rename.$view.wvl" 42 take
     check C "$view" "$view/modified.$view.wvl" 1 take
     check C "$view" "$view/stub.$view.wvl" 1 take
-    echo "$view replayed Boolean, byte, vector, scalar and copy claims, caught errors and drift"
+    echo "$view replayed Boolean, digit, byte, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1
 check V unknown src/vector_values.rs.wvl 1
