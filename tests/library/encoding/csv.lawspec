@@ -1,0 +1,56 @@
+unit library.csv
+
+problem of type Text -> Int32 -> Text
+record of type Text -> Int32
+second of type Text -> Int32 -> Text
+encoded of type Text -> Bool -> Text
+stripCR of type Text -> Text
+separator of type Int32 -> Bool
+
+law "|A later short row is rejected without returning a prefix| is
+  definition:
+    problem "a,b\n\nx\n" 0 = "field count" and record "a,b\n\nx\n" = 2 and
+      problem "a,b\n\nx\n" -1 = "" and problem "a,b\n" 3 = "field count"
+  end definition
+end law
+
+law "|Quotes preserve embedded delimiters and normalize line endings| is
+  definition:
+    second "a,\"b,c\r\nd\"\"e\"\n" 44 = "b,c\nd\"e" and second "a\t\"b\tc\"\r" 9
+      = "b\tc" and second "a🐢\"b🐢c\"" 128034 = "b🐢c"
+  end definition
+end law
+
+law "|Malformed quotes are distinguished| is
+  definition:
+    problem "a\"b" 0 = "bare quote" and problem "\"a\" " 0 = "quote" and problem
+      "c,\"d" 0 = "quote" and problem "\"\"\"\n" 0 = "quote"
+  end definition
+end law
+
+law "|Writers double quotes and protect leading whitespace| is
+  definition:
+    encoded " x" false = "head,\" x\"\n" and encoded "a\"b" true =
+      "head,\"a\"\"b\"\r\n" and encoded "\\." false = "head,\"\\.\"\n" and
+      encoded "" false = "head,\n"
+  end definition
+end law
+
+law "|Both line endings round trip fields without carriage returns| is
+  definition:
+    for all (s of type Text) (crlf of type Bool) =>
+      second (encoded (stripCR s) crlf) 44 = stripCR s
+    end for all
+  end definition
+end law
+
+law "|The delimiter must be a permitted scalar| is
+  definition:
+    for all (n of type Int32) =>
+      separator n = (n > 0 and n <= 1114111 and (n < 55296 or n > 57343) and not
+        (n = 10) and not (n = 13) and not (n = 34) and not (n = 65533))
+    end for all
+  end definition
+end law
+
+end unit

@@ -24,8 +24,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link eleven public package paths to
-18 of the 20 modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link twelve public package paths to
+19 of the 21 modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -100,6 +100,8 @@ in this suite only.
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
+| [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
+| writeRecord, writeAll | [Go CSV Writer](https://pkg.go.dev/encoding/csv#Writer), [Go writer tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/writer_test.go#L14-L76) | Write immutable vectors with configurable separator, doubled quotes and LF or CRLF. |
 | [TextOrder](../../stdlib/text/order.rs.wvl) sorted, sortedStableFunc, isSorted, isSortedFunc, compact, compactFunc | [Go stable sort](https://pkg.go.dev/slices#SortStableFunc), [Go compaction tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L785-L844) | Immutable TextList.Pieces on JS. Stable sorting and first-of-run compaction with either scalar order or caller-supplied functions. |
 | index, indexFunc, lowerBound, member | [Go binary search tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L284-L361), [custom comparator](https://pkg.go.dev/slices#BinarySearchFunc) | Check ordering once, then return either the first insertion position or whether the key is present. |
 | [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
@@ -149,6 +151,39 @@ and TextList together. For example,
 `join(trimSpaceEach(split(" a , b ,", ",")), "|")` returns "a|b|".
 TextList exposes no capacity because the Wavelet vector is immutable.
 The JS run checks the original vector after a derived value is computed.
+
+### CSV and TSV
+
+`Csv` reads and writes whole documents on the JS vector profile.
+Use `readAll(text, 44, 0)` for comma-separated records with a field count
+inferred from the first nonblank record. Use `readAll(text, 9, 3)` for
+three tab-separated fields. A negative count permits varying widths.
+The separator is a Unicode scalar value. Zero, quote, CR, LF and U+FFFD
+are invalid. A quoted field can include newlines, doubled quotes and the
+separator. CRLF becomes LF even inside quotes. One trailing CR at the
+end of the input is dropped. Blank lines are skipped. Spaces are data.
+
+`problem(result)` returns the empty string on success, otherwise
+`delimiter`, `bare quote`, `quote` or `field count`. `badRecord(result)`
+counts nonblank logical records from one. It returns zero for success
+or an invalid delimiter. Call `records(result)` only on success.
+A failure discards all earlier rows and rejects access to partial data.
+
+`writeAll(rows, 44, false)` uses LF. With `true` the writer drops CR
+characters and writes CRLF for each LF, following Go. It quotes leading
+Unicode whitespace and the PostgreSQL end marker. An empty record and
+a single empty field both produce a blank line, which a reader skips.
+These conversions are lossy. The implementation omits streams, comments,
+lazy quotes, space trimming, mutable reuse, byte positions and invalid
+UTF-8. It stores text and records in memory. Large field counts and row
+counts can incur quadratic copying with immutable vectors.
+
+The generator reads the actual package references as three-column TSV.
+The offline suite includes quoted separators and multiline descriptions,
+a wrong field count, a missing package and an unterminated quoted field.
+The Go reader oracle enumerates all inputs of up to five characters from
+`a`, comma, double quote, carriage return and line feed. Other cases
+include Unicode delimiters, NUL data, a long field and random records.
 
 ### Sorting and searching
 
@@ -377,7 +412,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 20 modules have 108 laws and 305,702 direct comparisons altogether.
+The 21 modules have 114 laws and 318,380 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -428,7 +463,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 20 | 108 |
+| JS | 21 | 114 |
 | TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
 | Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
 
@@ -456,6 +491,7 @@ Target counts include IntRange and both word modules on every target.
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
+| Csv | [6 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks or remove leading whitespace protection | [12,678](../../tests/library/oracle/csv.go) |
 | TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 

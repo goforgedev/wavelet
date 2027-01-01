@@ -1,0 +1,56 @@
+module Bindings
+
+import Csv (
+    Rows,
+    readAll,
+    problem,
+    badRecord,
+    records,
+    writeRecord,
+    validSeparator
+)
+import TextList (
+    Pieces
+)
+import TextReplace (
+    replaceAll
+)
+
+export
+    bind_problem,
+    bind_record,
+    bind_second,
+    bind_encoded,
+    bind_stripCR,
+    bind_separator
+
+fn bind_problem(text: Text, width: Int) -> Text
+{
+    problem(readAll(text, 44, width))
+}
+
+fn bind_record(text: Text) -> Int
+{
+    badRecord(readAll(text, 44, 0))
+}
+
+fn bind_second(text: Text, sep: Int) -> Text
+{
+    Pieces_get(Rows_get(records(readAll(text, sep, 2)), 0), 1)
+}
+
+fn bind_encoded(value: Text, crlf: Bool) -> Text
+{
+    let row = Pieces_push(Pieces_push(Pieces_empty(), "head"), value);
+    writeRecord(row, 44, crlf)
+}
+
+fn bind_stripCR(text: Text) -> Text
+{
+    replaceAll(text, "\r", "")
+}
+
+fn bind_separator(n: Int) -> Bool
+{
+    validSeparator(n)
+}

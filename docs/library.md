@@ -10,7 +10,8 @@ run across the nine-target profile. The six text targets support signed and unsi
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
 use the JS vector profile. The package inventory generator uses those
-operations to validate the coverage table.
+operations and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
+to validate the coverage table.
 
 ## What to reuse
 
@@ -41,7 +42,7 @@ For Wavelet, record compiler seed, generated rule comparison, actual runner, hos
 | Area | Present evidence | What is still needed |
 | --- | --- | --- |
 | Values and containers | Checked Int, Bool and Unit in the nine-target profile. Text, vectors, maps and variants on the richer JS path | Shared representation laws, comparable iteration behavior, checked conversions, allocation limits and equivalent errors on every runner |
-| Formats | ByteView, JsonStream, JsonWrite, Archive, Shapefile and focused tests | Streaming APIs, malformed input corpus, compatibility fixtures, full compression and encoding support |
+| Formats | ByteView, JsonStream, JsonWrite, Archive, Shapefile, Csv and focused tests | Streaming APIs, malformed input corpus, compatibility fixtures, full compression and encoding support |
 | I/O and networking | Node process and shared-library calls, browser asset requests | File handles, bounded reads, cancellation, HTTP server callbacks, TLS through established libraries, SQL drivers, connection lifetime and error mapping |
 | Concurrency | Browser event loop and retained application state | Concurrent task and channel semantics, cancellation, backpressure, race tests and deterministic scheduling |
 | Browser | Typed imports, UI data, resource lifetimes, optional JS/TS bundling | Complete Wasm browser support, structured emission for remaining target templates, tested disposal across providers |

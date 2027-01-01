@@ -1,0 +1,400 @@
+module Csv
+
+import TextSearch (
+    containsAny,
+    containsRune,
+    spaceSet
+)
+import TextReplace (
+    replaceAll
+)
+import TextList (
+    Pieces
+)
+
+export
+    Rows,
+    Result,
+    validSeparator,
+    readAll,
+    records,
+    problem,
+    badRecord,
+    writeRecord,
+    writeAll
+
+type Rows = Vec<Pieces>
+
+struct Result
+{
+    rows: Rows,
+    error: Text,
+    record: Int
+}
+
+// A field begins empty, then becomes plain or quoted. In the latter
+// case a quote waits for one more scalar to distinguish an escaped
+// quote from the close. Store the start, not a growing copy of text.
+enum Phase
+{
+    Empty,
+    Plain,
+    Quoted,
+    Closed
+}
+
+struct Scan
+{
+    done: Rows,
+    fields: Pieces,
+    width: Int,
+    start: Int,
+    phase: Phase,
+    error: Text
+}
+
+fn validSeparator(sep: Int) -> Bool
+{
+    sep > 0 && sep <= 1114111 && (sep < 55296 || sep > 57343) && sep != 65533
+        && sep != 34 && sep != 10 && sep != 13
+}
+
+fn state(s: Scan, p: Phase, issue: Text) -> Scan
+{
+    Scan(Scan_done(s), Scan_fields(s), Scan_width(s), Scan_start(s), p, issue)
+}
+
+fn piece(text: Text, i: Int, j: Int, p: Phase) -> Text
+{
+    if cases(p, Closed(), true, _, false)
+    {
+        replaceAll(text_slice(text, i + 1, j - 1), "\"\"", "\"")
+    }
+    else
+    {
+        text_slice(text, i, j)
+    }
+}
+
+fn commit(s: Scan, row: Pieces, next: Int) -> Scan
+{
+    let n = Pieces_len(row);
+    let width = if Scan_width(s) == 0
+    {
+        n
+    }
+    else
+    {
+        Scan_width(s)
+    };
+    if width > 0 && n != width
+    {
+        state(s, Empty(), "field count")
+    }
+    else
+    {
+        Scan(
+            Rows_push(Scan_done(s), row),
+            Pieces_empty(),
+            width,
+            next,
+            Empty(),
+            ""
+        )
+    }
+}
+
+fn boundary(s: Scan, text: Text, i: Int, line: Bool) -> Scan
+{
+    let p = Scan_phase(s);
+    let row = Scan_fields(s);
+    let value = piece(text, Scan_start(s), i, p);
+    if line
+    {
+        if cases(p, Empty(), true, _, false) && Pieces_len(row) == 0
+        {
+            Scan(Scan_done(s), row, Scan_width(s), i + 1, Empty(), "")
+        }
+        else
+        {
+            commit(s, Pieces_push(row, value), i + 1)
+        }
+    }
+    else
+    {
+        Scan(
+            Scan_done(s),
+            Pieces_push(row, value),
+            Scan_width(s),
+            i + 1,
+            Empty(),
+            ""
+        )
+    }
+}
+
+fn quote(s: Scan) -> Scan
+{
+    let p = Scan_phase(s);
+    if cases(p, Plain(), true, _, false)
+    {
+        state(s, p, "bare quote")
+    }
+    else
+    {
+        state(
+            s,
+            if cases(p, Quoted(), true, _, false)
+            {
+                Closed()
+            }
+            else
+            {
+                Quoted()
+            },
+            ""
+        )
+    }
+}
+
+fn scalar(s: Scan, text: Text, i: Int, sep: Int) -> Scan
+{
+    let code = char_code(text_at(text, i));
+    let p = Scan_phase(s);
+    if code == 34
+    {
+        quote(s)
+    }
+    else
+    {
+        if cases(p, Quoted(), true, _, false)
+        {
+            s
+        }
+        else
+        {
+            if code == sep || code == 10
+            {
+                boundary(s, text, i, code == 10)
+            }
+            else
+            {
+                if cases(p, Closed(), true, _, false)
+                {
+                    state(s, p, "quote")
+                }
+                else
+                {
+                    if cases(p, Empty(), true, _, false)
+                    {
+                        state(s, Plain(), "")
+                    }
+                    else
+                    {
+                        s
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn scan(s: Scan, text: Text, i: Int, j: Int, sep: Int) -> Scan
+{
+    let mid = i + (j - i) / 2;
+    if i == j || Scan_error(s) != ""
+    {
+        s
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            scalar(s, text, i, sep)
+        }
+        else
+        {
+            scan(scan(s, text, i, mid, sep), text, mid, j, sep)
+        }
+    }
+}
+
+fn finish(s: Scan) -> Result
+{
+    if Scan_error(s) == ""
+    {
+        Result(Scan_done(s), "", 0)
+    }
+    else
+    {
+        Result(Rows_empty(), Scan_error(s), Rows_len(Scan_done(s)) + 1)
+    }
+}
+
+fn parse(text: Text, sep: Int, width: Int) -> Result
+{
+    let start = Scan(Rows_empty(), Pieces_empty(), width, 0, Empty(), "");
+    let s = scan(start, text, 0, text_len(text), sep);
+    if Scan_error(s) != ""
+    {
+        finish(s)
+    }
+    else
+    {
+        if cases(Scan_phase(s), Quoted(), true, _, false)
+        {
+            finish(state(s, Quoted(), "quote"))
+        }
+        else
+        {
+            finish(boundary(s, text, text_len(text), true))
+        }
+    }
+}
+
+// Width zero infers from the first record. Negative permits ragged rows.
+// Go strips exactly one final CR and normalizes CRLF even inside quotes.
+fn readAll(text: Text, sep: Int, width: Int) -> Result
+{
+    let n = text_len(text);
+    let end = if n > 0 && char_code(text_at(text, n - 1)) == 13
+    {
+        n - 1
+    }
+    else
+    {
+        n
+    };
+    if validSeparator(sep)
+    {
+        parse(replaceAll(text_slice(text, 0, end), "\r\n", "\n"), sep, width)
+    }
+    else
+    {
+        Result(Rows_empty(), "delimiter", 0)
+    }
+}
+
+fn records(result: Result) -> Rows
+    requires
+    {
+        Result_error(result) == ""
+    }
+{
+    Result_rows(result)
+}
+
+fn problem(result: Result) -> Text
+{
+    Result_error(result)
+}
+
+fn badRecord(result: Result) -> Int
+{
+    Result_record(result)
+}
+
+fn encoded(text: Text, crlf: Bool) -> Text
+{
+    let quoted = replaceAll(text, "\"", "\"\"");
+    let body = if crlf
+    {
+        replaceAll(replaceAll(quoted, "\r", ""), "\n", "\r\n")
+    }
+    else
+    {
+        quoted
+    };
+    text_concat("\"", text_concat(body, "\""))
+}
+
+fn field(text: Text, separator: Text, crlf: Bool) -> Text
+{
+    if text != ""
+        && (
+        text == "\\." || containsAny(text, text_concat(separator, "\"\r\n"))
+            || containsRune(spaceSet(), char_code(text_at(text, 0)))
+    )
+    {
+        encoded(text, crlf)
+    }
+    else
+    {
+        text
+    }
+}
+
+fn combine(xs: Pieces, i: Int, j: Int, sep: Text, crlf: Bool) -> Text
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            field(Pieces_get(xs, i), sep, crlf)
+        }
+        else
+        {
+            text_concat(
+                combine(xs, i, mid, sep, crlf),
+                text_concat(sep, combine(xs, mid, j, sep, crlf))
+            )
+        }
+    }
+}
+
+fn writeRecord(xs: Pieces, sep: Int, crlf: Bool) -> Text
+    requires
+    {
+        validSeparator(sep)
+    }
+{
+    let row = combine(xs, 0, Pieces_len(xs), char_text(char_of(sep)), crlf);
+    text_concat(
+        row,
+        if crlf
+        {
+            "\r\n"
+        }
+        else
+        {
+            "\n"
+        }
+    )
+}
+
+fn writeRows(xs: Rows, i: Int, j: Int, sep: Int, crlf: Bool) -> Text
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            writeRecord(Rows_get(xs, i), sep, crlf)
+        }
+        else
+        {
+            text_concat(
+                writeRows(xs, i, mid, sep, crlf),
+                writeRows(xs, mid, j, sep, crlf)
+            )
+        }
+    }
+}
+
+fn writeAll(xs: Rows, sep: Int, crlf: Bool) -> Text
+    requires
+    {
+        validSeparator(sep)
+    }
+{
+    writeRows(xs, 0, Rows_len(xs), sep, crlf)
+}

@@ -4,7 +4,6 @@ grants
 import TextList (
     Pieces,
     fields,
-    split,
     join
 )
 import TextOrder (
@@ -15,8 +14,13 @@ import TextOrder (
     member
 )
 import TextSearch (
-    contains,
-    indexRune
+    contains
+)
+import Csv (
+    Rows,
+    readAll,
+    records,
+    writeRecord
 )
 
 export
@@ -61,13 +65,13 @@ fn select(xs: Pieces, i: Int, j: Int, out: Pieces) -> Pieces
     }
 }
 
-fn exists(ix: Index, row: Text) -> Bool
+fn exists(ix: Index, row: Pieces) -> Bool
 {
-    let end = indexRune(row, 9);
-    row == "" || (end > 0 && member(ix, text_slice(row, 0, end)))
+    member(ix, Pieces_get(row, 0)) && Pieces_get(row, 1) != ""
+        && Pieces_get(row, 2) != ""
 }
 
-fn listed(ix: Index, rows: Pieces, i: Int, j: Int) -> Bool
+fn listed(ix: Index, rows: Rows, i: Int, j: Int) -> Bool
 {
     let h = i + (j - i) / 2;
     if i >= j
@@ -78,7 +82,7 @@ fn listed(ix: Index, rows: Pieces, i: Int, j: Int) -> Bool
     {
         if i + 1 == j
         {
-            exists(ix, Pieces_get(rows, i))
+            exists(ix, Rows_get(rows, i))
         }
         else
         {
@@ -87,14 +91,18 @@ fn listed(ix: Index, rows: Pieces, i: Int, j: Int) -> Bool
     }
 }
 
-fn checked(names: Pieces, rows: Pieces) -> Text
+fn checked(names: Pieces, rows: Rows) -> Text
     requires
     {
-        Pieces_len(names) > 0 && Pieces_len(rows) > 1
+        Pieces_len(names) > 0 && Rows_len(rows) > 1
     }
     requires
     {
-        listed(index(names), rows, 1, Pieces_len(rows))
+        writeRecord(Rows_get(rows, 0), 9, false) == "package\tmodules\tscope\n"
+    }
+    requires
+    {
+        listed(index(names), rows, 1, Rows_len(rows))
     }
 {
     join(names, "\n")
@@ -106,7 +114,7 @@ fn main() -> Text needs { Streams }
     let names = fields(decode_utf8(read_all_bytes(input)));
     let done = close_reader(input);
     let registry = reader("references");
-    let rows = split(decode_utf8(read_all_bytes(registry)), "\n");
+    let rows = records(readAll(decode_utf8(read_all_bytes(registry)), 9, 3));
     let closed = close_reader(registry);
     let paths = select(names, 0, Pieces_len(names), Pieces_empty());
     checked(compact(sorted(paths)), rows)

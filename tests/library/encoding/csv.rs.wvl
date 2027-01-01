@@ -1,0 +1,51 @@
+module CsvChecks
+
+import Csv (
+    Rows,
+    readAll,
+    problem,
+    badRecord,
+    records,
+    writeAll
+)
+import TextList (
+    Pieces
+)
+
+export
+    main,
+    invalidWriter,
+    incomplete
+
+fn invalidWriter() -> Text
+{
+    writeAll(Rows_empty(), 10, false)
+}
+
+fn incomplete() -> Int
+{
+    Rows_len(records(readAll("hello,world\nfailed", 44, 0)))
+}
+
+fn main() -> Int
+{
+    let input = "a\tb\tc\r\n\r\n\"line\r\n2\"\t\"\"\"\"\t\"a\tb\"\r";
+    let xs = records(readAll(input, 9, 3));
+    let row = Rows_get(xs, 1);
+    let out = writeAll(xs, 9, true);
+    let wrong = readAll("abc\n\ndef,ghi\n", 44, 0);
+    if Rows_len(xs) == 2 && Pieces_get(row, 0) == "line\n2"
+        && Pieces_get(row, 1) == "\"" && Pieces_get(row, 2) == "a\tb"
+        && out == "a\tb\tc\r\n\"line\r\n2\"\t\"\"\"\"\t\"a\tb\"\r\n"
+        && problem(wrong) == "field count" && badRecord(wrong) == 2
+        && problem(readAll("a\"b", 44, 0)) == "bare quote"
+        && problem(readAll("\"a", 44, 0)) == "quote"
+        && problem(readAll("a\nb,c", 44, -1)) == ""
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
