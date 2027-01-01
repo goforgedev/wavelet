@@ -693,7 +693,8 @@ fn bootstrap() -> Names
     let list103 = Names_push(list102, "stdlib/encoding/json_write.rs.wvl");
     let list104 = Names_push(list103, "compiler/driver/arguments.rs.wvl");
     let list105 = Names_push(list104, "compiler/verify/affine.rs.wvl");
-    Names_push(list105, "compiler/kernel/affine.rs.wvl")
+    let list106 = Names_push(list105, "compiler/kernel/affine.rs.wvl");
+    Names_push(list106, "compiler/driver/scalars.rs.wvl")
 }
 
 fn modelFiles() -> Names

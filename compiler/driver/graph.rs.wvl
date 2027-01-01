@@ -1,5 +1,9 @@
 module BuildGraph
 
+import ScalarFunctions (
+    Expansion,
+    expand
+)
 import BuildFiles (
     Inputs,
     Blobs,
@@ -115,7 +119,7 @@ fn graphWith(inputs: Inputs, plain: Table, grants: Table, trees: Trees) -> Graph
     }
     else
     {
-        linked(parsed, Inputs_sources(inputs), 0)
+        expanded(parsed, Inputs_sources(inputs), expand(Graph_files(parsed)))
     }
 }
 
@@ -282,5 +286,17 @@ fn issue(g: Graph, result: Resolution) -> Graph
                 Fault_code(err)
             )
         )
+    }
+}
+
+fn expanded(g: Graph, data: Blobs, result: Expansion) -> Graph
+{
+    if Expansion_error(result) != ""
+    {
+        with_Graph_error(g, Expansion_error(result))
+    }
+    else
+    {
+        linked(with_Graph_files(g, Expansion_files(result)), data, 0)
     }
 }

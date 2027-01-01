@@ -1,0 +1,322 @@
+module ScalarFunctions
+
+import Syntax (
+    Node,
+    Children
+)
+import ResolveImports (
+    Source,
+    Files,
+    unit_name,
+    declarations
+)
+import BuildFiles (
+    cat,
+    join
+)
+import BuildLinks (
+    here,
+    item
+)
+
+export
+    Expansion,
+    expand
+
+// Int, Bool and Char are the word-sized argument types shared by all
+// backends. Check every declared specialization even in a library with no
+// callers. In particular an Int operation cannot escape through an unused
+// type parameter. No generic value is boxed and no effects are erased.
+type Keys = Set<Text>
+
+struct Expansion
+{
+    files: Files,
+    error: Text
+}
+
+fn family(n: Node) -> Bool
+{
+    let k = Node_value(n);
+    let size = text_len(k);
+    Node_tag(n) == "fn" && size > 2 && char_code(text_at(k, size - 2)) == 64
+}
+
+fn base(n: Node) -> Text
+{
+    let k = Node_value(n);
+    text_slice(k, 0, text_len(k) - 2)
+}
+
+fn key(owner: Text, name: Text) -> Text
+{
+    join(owner, ".", name)
+}
+
+fn collect(src: Source, i: Int, seen: Keys) -> Keys
+{
+    if i == declarations(src)
+    {
+        seen
+    }
+    else
+    {
+        collect(src, i + 1, remember(src, item(src, i), seen))
+    }
+}
+
+fn remember(src: Source, n: Node, seen: Keys) -> Keys
+{
+    if family(n)
+    {
+        Keys_insert(seen, key(unit_name(src), base(n)))
+    }
+    else
+    {
+        seen
+    }
+}
+
+fn collectFiles(fs: Files, i: Int, seen: Keys) -> Keys
+{
+    if i == Files_len(fs)
+    {
+        seen
+    }
+    else
+    {
+        collectFiles(fs, i + 1, collect(Files_get(fs, i), 0, seen))
+    }
+}
+
+fn instance(n: Node, t: Text) -> Node
+{
+    with_Node_value(n, join(Node_value(n), "@", t))
+}
+
+// Expand public and imported names only in the defining namespace. A
+// local declaration in an unrelated module can have the same spelling.
+fn names(x: Children, i: Int, owner: Text, seen: Keys, out: Children) ->
+    Children
+{
+    if i == Children_len(x)
+    {
+        out
+    }
+    else
+    {
+        names(
+            x,
+            i + 1,
+            owner,
+            seen,
+            expose(Children_get(x, i), owner, seen, out)
+        )
+    }
+}
+
+fn expose(n: Node, owner: Text, seen: Keys, out: Children) -> Children
+{
+    if Keys_has(seen, key(owner, Node_value(n)))
+    {
+        Children_push(
+            Children_push(
+                Children_push(out, instance(n, "Int")),
+                instance(n, "Bool")
+            ),
+            instance(n, "Char")
+        )
+    }
+    else
+    {
+        Children_push(out, n)
+    }
+}
+
+fn substituted(n: Node, param: Text, t: Text) -> Text
+{
+    let tag = Node_tag(n);
+    let s = Node_value(n);
+    let size = text_len(s);
+    if (tag == "name" || tag == "result") && s == param
+    {
+        t
+    }
+    else
+    {
+        if (tag == "call" || tag == "fn") && size > 2
+            && text_slice(s, size - 2, size) == cat("@", param)
+        {
+            join(base(n), "@", t)
+        }
+        else
+        {
+            s
+        }
+    }
+}
+
+fn replace(n: Node, param: Text, t: Text) -> Node
+{
+    Node(
+        Node_tag(n),
+        substituted(n, param, t),
+        Node_line(n),
+        Node_column(n),
+        parts(Node_children(n), 0, param, t, Children_empty())
+    )
+}
+
+fn parts(x: Children, i: Int, p: Text, t: Text, out: Children) -> Children
+{
+    if i == Children_len(x)
+    {
+        out
+    }
+    else
+    {
+        parts(
+            x,
+            i + 1,
+            p,
+            t,
+            Children_push(out, replace(Children_get(x, i), p, t))
+        )
+    }
+}
+
+fn variants(n: Node, out: Children) -> Children
+{
+    let k = Node_value(n);
+    let p = text_slice(k, text_len(k) - 1, text_len(k));
+    let a = Children_push(out, replace(n, p, "Int"));
+    let b = Children_push(a, replace(n, p, "Bool"));
+    Children_push(b, replace(n, p, "Char"))
+}
+
+fn header(n: Node, own: Text, seen: Keys) -> Node
+{
+    let owner = if Node_tag(n) == "import"
+    {
+        Node_value(n)
+    }
+    else
+    {
+        own
+    };
+    if Node_tag(n) == "import" || Node_tag(n) == "export"
+    {
+        with_Node_children(
+            n,
+            names(Node_children(n), 0, owner, seen, Children_empty())
+        )
+    }
+    else
+    {
+        n
+    }
+}
+
+fn write(src: Source, i: Int, seen: Keys, out: Children) -> Children
+{
+    if i == declarations(src)
+    {
+        out
+    }
+    else
+    {
+        declare(src, i, seen, out, item(src, i))
+    }
+}
+
+fn declare(src: Source, i: Int, seen: Keys, out: Children, n: Node) -> Children
+{
+    write(
+        src,
+        i + 1,
+        seen,
+        if family(n)
+        {
+            variants(n, out)
+        }
+        else
+        {
+            Children_push(out, header(n, unit_name(src), seen))
+        }
+    )
+}
+
+fn collision(src: Source, i: Int, seen: Keys) -> Text
+{
+    if i == declarations(src)
+    {
+        ""
+    }
+    else
+    {
+        collisionAt(src, i, seen, item(src, i))
+    }
+}
+
+fn collisionAt(src: Source, i: Int, seen: Keys, n: Node) -> Text
+{
+    if Node_tag(n) == "fn" && Keys_has(seen, key(unit_name(src), Node_value(n)))
+    {
+        here(
+            Source_path(src),
+            Node_line(n),
+            Node_column(n),
+            cat("conflicting scalar family ", Node_value(n))
+        )
+    }
+    else
+    {
+        collision(src, i + 1, seen)
+    }
+}
+
+fn files(fs: Files, i: Int, seen: Keys, out: Files) -> Expansion
+{
+    if i == Files_len(fs)
+    {
+        Expansion(out, "")
+    }
+    else
+    {
+        add(fs, i, seen, out, Files_get(fs, i))
+    }
+}
+
+fn add(fs: Files, i: Int, seen: Keys, out: Files, src: Source) -> Expansion
+{
+    let error = collision(src, 0, seen);
+    if error != ""
+    {
+        Expansion(fs, error)
+    }
+    else
+    {
+        files(
+            fs,
+            i + 1,
+            seen,
+            Files_push(
+                out,
+                with_Source_tree(src, write(src, 0, seen, Children_empty()))
+            )
+        )
+    }
+}
+
+fn expand(fs: Files) -> Expansion
+{
+    let seen = collectFiles(fs, 0, Keys_empty());
+    if Keys_len(seen) == 0
+    {
+        Expansion(fs, "")
+    }
+    else
+    {
+        files(fs, 0, seen, Files_empty())
+    }
+}

@@ -1,0 +1,22 @@
+module Choices
+
+export
+    choose,
+    prefer
+
+fn choose<T>(useFirst: Bool, first: T, second: T) -> T
+{
+    if useFirst
+    {
+        first
+    }
+    else
+    {
+        second
+    }
+}
+
+fn prefer<A>(valid: Bool, fallback: A, candidate: A) -> A
+{
+    choose::<A>(valid, candidate, fallback)
+}

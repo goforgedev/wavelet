@@ -50,8 +50,8 @@ fn effects(c: Cursor, out: Node) -> Parse
 fn signature(c: Cursor) -> Parse
 {
     let id = expect(c, "fn");
-    let header = tree(c, "fn", here(id), empty());
-    let params = fields(expect(name(id), "("), ")", header);
+    let header = functionName(c, id, name(id));
+    let params = fields(expect(rest(header), "("), ")", node(header));
     let result = expect(rest(params), "->");
     let out = attach(node(params), leaf(result, "result"));
     let after = name(result);
@@ -113,5 +113,39 @@ fn function(c: Cursor) -> Parse
     Parse(
         expect(rest(body), "}"),
         attach(node(block), tree(rest(block), "body", "", one(node(body))))
+    )
+}
+
+// An internal @ cannot occur in a user identifier. The converter prints
+// the scalar parameter in each source view before canonical parsing.
+fn functionName(start: Cursor, id: Cursor, c: Cursor) -> Parse
+{
+    if peek(c, "<")
+    {
+        parameter(start, id, next(c))
+    }
+    else
+    {
+        Parse(c, tree(start, "fn", here(id), empty()))
+    }
+}
+
+fn parameter(start: Cursor, id: Cursor, c: Cursor) -> Parse
+{
+    let t = here(c);
+    let key = text_concat(here(id), text_concat("@", t));
+    let end = expect(name(c), ">");
+    let valid = text_len(t) == 1 && char_code(text_at(t, 0)) >= 65
+        && char_code(text_at(t, 0)) <= 90;
+    Parse(
+        if valid
+        {
+            end
+        }
+        else
+        {
+            fail(c, "one uppercase type parameter")
+        },
+        tree(start, "fn", key, empty())
     )
 }

@@ -1,0 +1,16 @@
+module Selector
+
+import Choices (
+    choose,
+    prefer
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let valid = choose::<Bool>(false, false, true);
+    let mark = prefer::<Char>(valid, '-', '+');
+    prefer::<Int>(mark == '+', 0, 42)
+}

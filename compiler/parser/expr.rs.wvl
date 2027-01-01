@@ -149,7 +149,33 @@ fn arguments(c: Cursor, call: Node) -> Parse
 fn variable(c: Cursor) -> Parse
 {
     let at = name(c);
-    let call = leaf(c, "call");
+    if peek(at, ":") && peek(next(at), ":")
+    {
+        specialized(c, expect(next(next(at)), "<"))
+    }
+    else
+    {
+        invoked(c, at, leaf(c, "call"))
+    }
+}
+
+fn specialized(c: Cursor, t: Cursor) -> Parse
+{
+    let end = expect(name(t), ">");
+    let key = text_concat(here(c), text_concat("@", here(t)));
+    let call = tree(c, "call", key, empty());
+    if peek(end, "(")
+    {
+        invoked(c, end, call)
+    }
+    else
+    {
+        Parse(fail(end, "call after type argument"), call)
+    }
+}
+
+fn invoked(c: Cursor, at: Cursor, call: Node) -> Parse
+{
     if !peek(at, "(")
     {
         Parse(at, leaf(c, "var"))
