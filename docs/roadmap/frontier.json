@@ -842,7 +842,7 @@
     ],
     "note": "Connect graph-wide name collection, identity merging, multirow SQLite storage and weak alias rendering. Replay the original served output through the service.",
     "done": true,
-    "evidence": "Atlas 5acbec510 and 42c0069e2. 4,337 identities and 35,841 source links across 31,102 supplied verse texts produced all 41,377 ordered rows of the pre-review schema 53 snapshot. The pinned Rust locator and both chapter routes agreed. A fresh text rebuild capitalizes one name differently in Acts 20:4, affecting one location."
+    "evidence": "Atlas 5acbec510 and 42c0069e2. 4,337 identities and 35,841 source links across 31,102 supplied verse texts produced all 41,377 ordered rows of the pre-review schema 53 snapshot. The pinned Rust locator and both chapter routes agreed. A fresh text rebuild capitalizes one name differently in Acts 20:4, affecting one location. The source-text decision is deferred to Donovan and is outside the port acceptance criteria."
   },
   {
     "group": "Atlas",
@@ -915,11 +915,13 @@
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
-    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open.",
+    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open. Pure call-free Boolean helpers now elaborate to closed lambdas with ordered applications. Verified structural replay across seven views and a reversed-arguments mutant. Calls are limited to 1–4 Bool arguments, 128 nodes per declaration and 512 module entries.",
     "start": [
       "tests/verify/vector_audit.sh",
       "tests/verify/affine.sh",
-      "tests/verify/rows.sh"
+      "tests/verify/rows.sh",
+      "tests/verify/finite_calls.sh",
+      "tests/verify/calls.sh"
     ]
   },
   {
@@ -936,11 +938,12 @@
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
-    "evidence": "The full bootstrap transport, seed and primitive ABI are pinned. Inspection refuses changed and appended instructions. Rebuilt from npm beta.12 with two byte-identical stages. Restored typecheck and selfhost with independent file digests, fresh arithmetic and isolated stages. Ordinary type errors and unsafe archive destinations fail. The host retains filesystem and process authority. Legacy flags, definition store, notebook, REPL, editor and deployment commands remain open.",
+    "evidence": "The full bootstrap transport, seed and primitive ABI are pinned. Inspection refuses changed and appended instructions. Rebuilt from npm beta.12 with two byte-identical stages. Restored typecheck and selfhost with independent file digests, fresh arithmetic and isolated stages. Ordinary type errors and unsafe archive destinations fail. The host retains filesystem and process authority. Legacy flags, definition store, notebook, REPL, editor and deployment commands remain open. kernelcheck checks, infers, normalizes and replays closed declarations without the old runtime. An emitted CommonJS worker also checks identities. Seven historical inferred types and normal forms matched the independent Python implementation. V4 audit replay remains open.",
     "start": [
       "tests/host/bootstrap.sh",
       "tests/host/inspect.sh",
-      "tests/host/selfhost.sh"
+      "tests/host/selfhost.sh",
+      "tests/host/kernelcheck.sh"
     ]
   },
   {
@@ -982,9 +985,11 @@
     "start": [
       "tests/lawspec/examples/check.sh",
       "tests/lawspec/dialects/unit.sh",
-      "tests/lawspec/dialects/check.py"
+      "tests/lawspec/dialects/check.py",
+      "tests/lawspec/workflows/check.py",
+      "tests/lawspec/workflows/views.py"
     ],
-    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open."
+    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open."
   },
   {
     "group": "Wavelet",
@@ -1020,16 +1025,16 @@
     "needs": [],
     "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Another 33 laws require bindings."
+    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open."
   },
   {
     "group": "Atlas",
     "key": "law-tools",
-    "title": "Law tools · 91 open",
+    "title": "Law tools · 90 open",
     "needs": [],
     "note": "Finish remaining diagnostics, fixture formats and cross-application adapters. Document any retired tooling.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef. Reference format checks include 66 books, 3,000 generated round trips, 9,895 Rust reference cases, 256 byte cases and four mutations. Graph, service and client adapters still require executable comparisons."
+    "evidence": "Private Atlas c173fa2ef. Reference format checks include 66 books, 3,000 generated round trips, 9,895 Rust reference cases, 256 byte cases and four mutations. Graph, service and client adapters still require executable comparisons. Atlas 81cffea56. Eleven quantified compile-planning laws ran. The Wavelet planner matched Rust for 266 worker command probes and 20,178 decisions. The worker commands were compared as data, without launching a worker."
   },
   {
     "group": "Atlas",
@@ -1066,7 +1071,7 @@
   {
     "group": "Atlas",
     "key": "graph",
-    "title": "Graph · 239 open",
+    "title": "Graph · 237 open",
     "needs": [
       "contracts",
       "ingestion",
@@ -1120,13 +1125,14 @@
   {
     "group": "Atlas",
     "key": "graph-laws",
-    "title": "Graph laws · 360 open",
+    "title": "Graph laws · 356 open",
     "needs": [
       "law-tools",
       "graph"
     ],
     "note": "Run contract and graph laws with Wavelet bindings on production functions.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas a7a350f54. Canonical JSON ran 59 pinned laws with three broken implementations detected. Other graph adapters remain open."
   },
   {
     "group": "Atlas",
@@ -1515,11 +1521,12 @@
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "inventory/check.sh --all exercises all 281 indexed library signatures (175 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release.",
+    "evidence": "inventory/check.sh --all exercises all 281 indexed library signatures (175 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Raw imports and exceptional page teardown remain separate.",
     "stage": 0,
     "start": [
       "tests/resources/inventory/check.sh",
-      "tests/resources/rows/check.sh"
+      "tests/resources/rows/check.sh",
+      "tests/resources/packed/check.sh"
     ]
   },
   {

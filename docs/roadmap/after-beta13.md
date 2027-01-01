@@ -71,7 +71,7 @@ programs failed compilation. Raw SQL handles still need manual release.
 
 The original work graph had two starting streams and twenty downstream
 streams. Mapperino depended on the map, making 21 downstream checks.
-The private branch at `fb7d59e66` also includes separate checks for
+The private branch at `81cffea56` also includes separate checks for
 geographic closure and mention lookup. The 25 entry checks passed in
 batches. To reproduce them, run these commands from the Atlas checkout.
 
@@ -83,7 +83,7 @@ python3 -B wavelet/parity/audit/ledger.py --require-complete
 ```
 
 The final command still fails. Of 1,766 pinned Rust and F# paths,
-25 have complete evidence, 80 are partial and 1,661 are pending.
+27 have complete evidence, 80 are partial and 1,659 are pending.
 Keep the full acceptance dependencies in the graph. Browser checks use
 a private snapshot. The service test uses five disposable sections.
 The shared locks, authoritative graph, deployment and reference fixtures
@@ -96,20 +96,48 @@ source records and all 105 merge pairs. The schema 53 comparison used
 31,102 KJV texts and 35,841 incoming links. The 41,377 ordered rows
 matched the reference before review. Five rendered probes passed on both
 HTTP routes. A separate text rebuild changed the case of Aristarchus
-in Acts 20:4 and produced a location discrepancy. This result depends
-on the supplied text index and does not certify a fresh graph rebuild.
+in Acts 20:4 and produced a location discrepancy. Donovan owns the
+source-text decision. It is outside the Wavelet port's acceptance work.
+The comparison uses the supplied text index. It does not certify a
+fresh graph rebuild.
 
 The private types suite ran 85 selected laws and 34 Rust tests. It
 compared all 65,536 waypoint ordinals, 3,502 wire inputs and 143 ordered
 objects. The separate canonical JSON suite matched Rust on 453 accepted
 inputs and 2,886 exact refusals. It caught a duplicate-key mutation.
-Nine original Rust tests and 26 projected laws ran. Another 33 laws
-still need bindings.
+Nine original Rust tests and all 59 original laws ran with 60 Wavelet
+bindings. Both byte readers matched all 3,339 Rust cases. Constructors
+and typed field readers matched another 6,192 observations. Changing
+object construction to keep the first duplicate and allowing 256 in
+an unsigned byte both failed the laws.
 
 Reference parsing was compared on 9,895 inputs, including long invalid
 strings that previously overflowed the stack. All eight CLI error laws
 ran. The original Rust implementation matched 32 observations. The saved-exploration example
 matched both lines of an archived compatibility run.
+
+The compile planner passed eleven quantified laws. It matched 266 Rust
+command probes and 20,178 planning decisions. The test compares worker
+commands as data and never launches them. Substituting the first worker
+phase for the second failed the command law.
+
+## Further checks on the open frontier
+
+* [Sequential workflows](../lawspec.md#executable-sequential-workflows)
+  run typed order validation and pricing steps and preserve the first
+  failure. The [wrapped order example](../../examples/lawspec/ordering/)
+  runs the original four quantified laws and seven examples. The same
+  forged quantity fails in all eight views.
+* [Local Boolean helpers](../finite-proofs.md#local-boolean-helpers)
+  are independently rechecked against the source. The proof binds the
+  actual helper bodies and argument order.
+* [Owned browser buffers](../../stdlib/browser/owned_packed.rs.wvl)
+  distinguish writable and sealed owners. The live browser checks cover
+  stale handles, cancellation, failed edits, nested reads and release.
+  Four omitted releases and twelve invalid programs failed as expected.
+* [Closed kernel declarations](../kernelcheck.md) can be checked from JSON
+  and replayed against saved receipts. Both inference and normalization
+  matched the independent Python kernel on seven archived inputs.
 
 ## Compiler and host checks
 
