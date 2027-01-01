@@ -1,0 +1,25 @@
+module ChildFailure
+grants
+
+export
+    main
+
+fn main() -> Int needs { Streams, Process }
+{
+    let program = tool("partial");
+    let result = launch(program, arguments(), utf8(""));
+    let stop = revoke_tool(program);
+    let out = writer("partial");
+    let wrote = write_some(out, child_stdout(result));
+    let ended = revoke_writer(out);
+    if child_signal(result) == ""
+        && decode_utf8(child_stderr(result)) == "refusal"
+        && child_status(result) == 7 && wrote == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

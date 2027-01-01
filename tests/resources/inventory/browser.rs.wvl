@@ -1,0 +1,214 @@
+module BrowserAuthority
+
+import Browser (
+    Float64,
+    f,
+    lt,
+    f64New
+)
+import DOMHost (
+    domFind,
+    domBody,
+    domExists,
+    domCreate,
+    domAppend,
+    domRemove,
+    domSetText,
+    domText,
+    domValue,
+    domSetValue,
+    domAttr,
+    domSetAttr,
+    domDropAttr,
+    domWidth,
+    domHeight,
+    domRatio,
+    domFrame,
+    domOff,
+    domContext,
+    domTranslate,
+    domScale,
+    domRotate,
+    domBegin,
+    domClose,
+    domMove,
+    domLine,
+    domArc,
+    domRect,
+    domStroke,
+    domFill,
+    domFillText,
+    domMeasure,
+    domCapture,
+    domCaptured,
+    domEventInt,
+    domEventReal,
+    domEventFlag,
+    domEventText,
+    domPrevent,
+    domStop,
+    domHasQuery,
+    domReplaceQuery,
+    domReduced,
+    domPath,
+    domDropPath,
+    domPathMove,
+    domPathLine,
+    domPathCurve,
+    domPathQuad,
+    domPathArc,
+    domPathClose
+)
+import WebGL2 (
+    context,
+    ready,
+    dispose,
+    pipeline,
+    activate,
+    float1,
+    float2,
+    float3,
+    matrix4,
+    releaseProgram
+)
+import AssetHost (
+    assetCached,
+    assetPixels,
+    assetWidth,
+    assetHeight,
+    assetDraw,
+    assetRows,
+    assetCellText,
+    assetCellInt,
+    assetFindRow
+)
+
+export
+    main,
+    event
+
+fn paint(root: Int) -> Bool
+{
+    let c = domCreate("canvas");
+    let x = f(2);
+    domAppend(root, c) && domContext(c) == c && lt(f(0), domWidth(c))
+        && lt(f(0), domHeight(c)) && lt(f(0), domRatio())
+        && domTranslate(c, x, x) && domScale(c, x, x) && domRotate(c, x)
+        && domBegin(c) && domMove(c, x, x) && domLine(c, x, f(3))
+        && domArc(c, x, x, x, f(0), x, false) && domRect(c, x, x, x, x)
+        && domClose(c) && domFill(c, "red") && domStroke(c, "blue", x)
+        && domFillText(c, "label", x, x, "12px serif", "black")
+        && lt(f(0), domMeasure(c, "label", "12px serif")) && domRemove(c)
+        && !domRemove(c) && !domBegin(c)
+}
+
+fn path() -> Bool
+{
+    let p = domPath();
+    let x = f(1);
+    domPathMove(p, x, x) && domPathLine(p, x, x)
+        && domPathCurve(p, x, x, x, x, x, x) && domPathQuad(p, x, x, x, x)
+        && domPathArc(p, x, x, x, x, x, false) && domPathClose(p)
+        && domDropPath(p) && !domPathMove(p, x, x)
+}
+
+fn events(root: Int) -> Bool
+{
+    let ticket = domFrame("tick");
+    let preference = domReduced();
+    domExists(domBody()) && ticket > 0 && domOff(ticket) && !domOff(ticket)
+        && !domCapture(root, -1, true) && !domCaptured(root, 0) && !domPrevent()
+        && !domStop() && domEventInt("button") == 0 && domEventText("key") == ""
+        && !domEventFlag("shiftKey") && !lt(f(0), domEventReal("clientX"))
+        && domReplaceQuery("slot", "1", false) && domHasQuery("slot")
+        && domReplaceQuery("slot", "", true) && !domHasQuery("slot")
+}
+
+fn field(root: Int) -> Bool
+{
+    let e = domCreate("input");
+    domAppend(root, e) && domSetValue(e, "abc") && domValue(e) == "abc"
+        && domSetAttr(e, "data-owner", "x") && domAttr(e, "data-owner") == "x"
+        && domDropAttr(e, "data-owner") && domAttr(e, "data-owner") == ""
+        && domRemove(e) && !domSetValue(e, "stale")
+}
+
+fn missing() -> Bool
+{
+    let x = f(1);
+    !assetCached("none", 0) && byte_len(assetPixels("none", 0)) == 0
+        && assetWidth("none", 0) == 0 && assetHeight("none", 0) == 0
+        && !assetDraw("none", 0, "app", x, x, x, x, x, x, x, x)
+        && assetRows("none", 0) == -1
+        && assetCellText("none", 0, 0, 0, "absent") == "absent"
+        && assetCellInt("none", 0, 0, 0, -2) == -2
+        && assetFindRow("none", 0, 0, 1, "x") == -1
+}
+
+fn uniforms(root: Int) -> Bool
+{
+    let page = domCreate("canvas");
+    let mounted = domSetAttr(page, "id", "probe") && domAppend(root, page);
+    let c = context("probe", false, false);
+    let vs =
+        "#version 300 es\nuniform mat4 mat;uniform float k;uniform vec3\
+| t;uniform vec2 p;void main(){gl_Position=mat*vec4(t.xy+p,t.z,k);}";
+    let fs =
+        "#version 300 es\nprecision highp float;out vec4 pixel;void\
+| main(){pixel=vec4(1.0);}";
+    let p = pipeline(c, vs, fs);
+    let x = f(1);
+    let ok = mounted && ready(c) && activate(p) && float1(p, "k", x)
+        && float2(p, "p", x, x) && float3(p, "t", x, x, x)
+        && matrix4(p, "mat", f64New(16));
+    let released = releaseProgram(p);
+    let disposed = dispose(c);
+    ok && released && disposed && !ready(c) && domRemove(page)
+}
+
+fn main() -> Bool
+{
+    let root = domFind("app");
+    let message = if !paint(root)
+    {
+        "paint"
+    }
+    else
+    {
+        if !path()
+        {
+            "path"
+        }
+        else
+        {
+            if !events(root)
+            {
+                "events"
+            }
+            else
+            {
+                if !field(root)
+                {
+                    "field"
+                }
+                else
+                {
+                    if !missing() || !uniforms(root)
+                    {
+                        "missing"
+                    }
+                    else
+                    {
+                        "Absent and retired handles passed"
+                    }
+                }
+            }
+        }
+    };
+    domSetText(root, message) && domText(root) == message
+}
+
+fn event(kind: Text, id: Text, x: Float64, y: Float64, value: Text) -> Bool
+{
+    domSetText(domFind("app"), "cancelled frame ran")
+}

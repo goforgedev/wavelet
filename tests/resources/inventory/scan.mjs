@@ -10,6 +10,7 @@ const file = p => readFileSync(p, 'utf8').replace(/\\\r?\n\|/g, '')
 const source = file(realpathSync(process.argv[2]))
 const seed = JSON.parse(source.match(/^const SEED=(\{.*\});$/m)[1])
 const rows = []
+const declarations = new Set()
 function add(...fields) {
   rows.push(fields.join('\t'))
 }
@@ -74,8 +75,12 @@ for (const name of readdirSync(library, {recursive: true})) {
     const items = [...body.matchAll(/\bfn\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+)/g)]
     if (!items.length || items.length !== [...body.matchAll(/\bfn\b/g)].length)
       throw Error('Unclassified signatures in ' + mod)
-    for (const [, member, args, ret] of items)
-      add(provider, group, mod + '.' + member, '(' + args.replace(/\s/g, '') + ') -> ' + ret)
+    for (const [, member, args, ret] of items) {
+      const identity = mod + '.' + member
+      if (declarations.has(identity)) throw Error('Duplicate foreign member ' + identity)
+      declarations.add(identity)
+      add(provider, group, identity, '(' + args.replace(/\s/g, '') + ') -> ' + ret)
+    }
   }
 }
 const browser = file(root + '/compiler/browser/profile.rs.wvl')

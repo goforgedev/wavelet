@@ -1,0 +1,90 @@
+module InventoryRequests
+
+import FileHost (
+    resource
+)
+import HttpHost (
+    replyStatus,
+    replyAllow,
+    rawPath,
+    acceptHeader,
+    hasQuery,
+    queryValue
+)
+import SqlHost (
+    selectRows,
+    rowCount,
+    cell,
+    releaseRows
+)
+
+export
+    serve
+
+fn reserve(n: Int) -> Bool
+{
+    if n == 0
+    {
+        selectRows("SELECT 1", "", "") == 0
+    }
+    else
+    {
+        selectRows("SELECT 1", "", "") > 0 && reserve(n - 1)
+    }
+}
+
+fn read(q: Text) -> Bool
+{
+    let h = selectRows(
+        "SELECT value FROM demo.entries WHERE name=?1",
+        queryValue(q, "name"),
+        ""
+    );
+    let value = resource("expected");
+    value != "" && resource("absent") == "" && rawPath() == "/%72ead"
+        && acceptHeader("none") == "application/json" && hasQuery(q, "name")
+        && rowCount(h) == 1 && cell(h, 0, 0) == value && cell(h, 0, 1) == ""
+        && reserve(63) && releaseRows(h) && !releaseRows(h) && rowCount(h) == -1
+        && cell(h, 0, 0) == "" && selectRows("SELECT 2", "", "") > h
+        && replyStatus(201) && replyAllow("GET")
+}
+
+fn after() -> Bool
+{
+    let n = selectRows("SELECT 1", "", "");
+    n > 1 && rowCount(1) == -1 && !releaseRows(1) && cell(1, 0, 0) == ""
+        && rowCount(n) == 1 && !replyStatus(999) && !replyAllow("")
+        && selectRows(
+        "UPDATE demo.entries SET value=?1 RETURNING value",
+        "no",
+        ""
+    ) == 0 && selectRows("SELECT * FROM absent.entries", "", "") == 0
+        && reserve(63)
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    if path == "/read" && read(query)
+    {
+        "true"
+    }
+    else
+    {
+        if path == "/after" && after()
+        {
+            "true"
+        }
+        else
+        {
+            if path == "/broken" && reserve(64) && replyAllow("POST")
+                && replyStatus(202)
+            {
+                "not-json"
+            }
+            else
+            {
+                "false"
+            }
+        }
+    }
+}
