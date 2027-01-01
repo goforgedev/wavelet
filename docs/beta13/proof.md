@@ -635,15 +635,42 @@ a literal between 0 and 64 to prevent signed overflow in the result
 length. The receipt records this bound, so a stricter precondition
 requires fresh evidence.
 
-For the ten-byte caller, progress and the two bounds imply a length
-between 1 and 10. Padding yields between 2 and 11 scalars, making
-index 1 safe. These are separate helper proofs. Their composition at
-the call site is exercised by tests. Kernel evidence assumes the
-source-to-decision mapping and primitive operations on slices,
-octets, characters and text. It does not verify host UTF-8 decoding,
-the original caller's guard satisfaction or later escape processing.
-The shipped bootstrap sources use the same helper bodies without the
-proof clauses. The tests supply those clauses in closed modules so
+### Discharging the decoder's two helper guards
+
+The [preparation test](../../tests/verify/prepared.sh) takes the nested
+call directly from `escaped` and checks the expression in a closed
+module with both helpers and the scanner. The call site has a new
+proof obligation.
+
+```rust
+fn prepared(src: Bytes, i: Int) -> Text
+    requires {
+        0 <= i && i < byte_len(src) && i <= 9223372036854775807 - 10
+            && byte_at(src, i) == 92
+    }
+    proves { 2 <= text_len(result) }
+{
+    paddedOctets(escapeWindow(src, i), 0)
+}
+```
+
+Both checks resolve the exact local declarations and recheck the
+bodies. The caller's byte premise and reserve must match the window.
+The input and cursor must be unchanged, and the padding call must
+start at zero. The window guarantees between one and ten octets, so
+its maximum must fit the capacity in the actual padding declaration.
+A larger capacity works, but changes the receipt.
+
+Replay keeps the strict scan evidence and specializes the padding
+proof to vectors of length `n + 1` for arbitrary `n`. The result
+index is `n + 2`, so scalar 1 exists. The source checks connect the
+two derivations using the byte, width and receiver constraints. The
+kernel checks the reconstructed terms. This assumes the mapping of
+source tests to decisions and primitive operations on slices, octets,
+characters and text. It does not verify host UTF-8 decoding, establish
+the outer decoder's precondition on every parser path, or cover later
+escape processing. The shipped bootstrap sources use the same helper
+bodies without proof clauses. Tests add clauses in closed modules so
 beta.12 can still rebuild the compiler.
 
 ### Classifying signed byte reads
@@ -1229,6 +1256,15 @@ overlong inputs, a missing sentinel and a stale length limit have
 separate controls. Thirteen mutations must fail both checks. The
 normalized proof must map an empty prefix to a space, and a single
 backslash to that same byte followed by a space.
+
+The composed check rejects ten mutations, including a call to a
+second valid helper whose capacity is nine. The original ten-byte
+helper remains in the module. Removing the composed claim lets the
+call reach the failing precondition on a full prefix. A nonzero
+starting cursor instead returns only the sentinel on a lone
+backslash. Across seven views the replay test rejects mismatched
+literals and insufficient capacity. It detects stale evidence when
+both byte premises change together or the capacity increases.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12

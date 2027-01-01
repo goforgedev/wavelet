@@ -13,6 +13,7 @@ grep -Fq 'let text = paddedOctets(escapeWindow(src, i), 0);' "$src"
     echo 'export paddedOctets'
     awk -f tests/verify/padded.awk "$src"
 } > "$tmp/padded.rs.wvl"
+bash tests/verify/prepared.sh > "$tmp/prepared.rs.wvl"
 {
     awk -f tests/verify/ascii.awk "$src" |
         sed 's/^export asciiEnd$/export asciiEnd, escapeWindow/'
@@ -137,6 +138,37 @@ reject padextent 's/i <= byte_len(src)/i <= byte_len(src) + 1/' padded J
 sed 's/src/char_of/g' padded.rs.wvl > padbinder.rs.wvl
 refuse padbinder.rs.wvl 'expected function'
 kernel padbinder.rs.wvl 1 J
+# Both helpers may check by themselves while violating the call contract.
+"$wvl" web InterfaceLiterals prepared.rs.wvl -o prepared.mjs
+kernel prepared.rs.wvl 42 K
+reject premise '/^fn escapeWindow(/,/^}/s/== 92/== 91/' prepared K
+reject changedword '/^fn prepared(/,/^}/s/== 92/== 91/' prepared K
+reject short '/^fn paddedOctets(/,/^}/s/<= 10/<= 9/' prepared K
+reject weaker '/^fn prepared(/,/^}/s/ - 10/ - 9/' prepared K
+reject offset '/^fn prepared(/,/^}/s/, 0)/, 1)/' prepared K
+reject caller '/^fn prepared(/,/^}/s/src, i)/src, i + 1)/' prepared K
+reject triple 's/2 <= text_len(result)/3 <= text_len(result)/' prepared K
+reject badcut 's/> 127/> 91/' prepared K
+reject misspad '/^fn paddedOctets(/,/^}/ {
+    /^    proves$/,/^    }$/d
+}' prepared K
+# Preserve the valid original and append a second valid helper that
+# only accepts up to 9 bytes. Route the exact same call to that helper.
+{
+    sed '/^fn prepared(/,/^}/s/paddedOctets/narrow/' prepared.rs.wvl
+    sed -n '/^fn paddedOctets(/,/^}/p' short.rs.wvl | sed 's/paddedOctets/narrow/g'
+} > alternate.rs.wvl
+refuse alternate.rs.wvl
+kernel alternate.rs.wvl 1 K
+for change in short alternate premise offset; do
+    sed '/^fn prepared(/,/^}/ {
+        /^    proves$/,/^    }$/d
+    }' "$change.rs.wvl" > "without$change.rs.wvl"
+    "$wvl" web InterfaceLiterals "without$change.rs.wvl" -o "$change.mjs"
+done
+sed '/^fn paddedOctets(/,/^}/s/<= 10/<= 11/' prepared.rs.wvl > room.rs.wvl
+"$wvl" web InterfaceLiterals room.rs.wvl -o room.mjs
+kernel room.rs.wvl 42 K
 # Isolate the signed endpoint expression to reach the integer boundary
 # without creating a fictitious oversized buffer.
 guard=$(sed -n 's/^.*\&\& \(i <= 9223372036854775807 - 10\)$/\1/p' window.rs.wvl)
@@ -151,7 +183,7 @@ test -n "$guard" && test -n "$expr"
 "$wvl" web Cursor cursor.rs.wvl -o cursor.mjs
 mkdir src
 cp window.rs.wvl missing.rs.wvl noscan.rs.wvl progress.rs.wvl stopped.rs.wvl src/
-cp padded.rs.wvl unpadded.rs.wvl src/
+cp padded.rs.wvl unpadded.rs.wvl prepared.rs.wvl short.rs.wvl premise.rs.wvl src/
 for view in rs py ml ex logo lisp law; do
     "$wvl" convert src --to "$view" -o "$view" >log
     "$wvl" web InterfaceLiterals "$view/window.$view.wvl" -o "$view.mjs"
@@ -162,6 +194,10 @@ for view in rs py ml ex logo lisp law; do
     "$wvl" web InterfaceLiterals "$view/padded.$view.wvl" -o "j$view.mjs"
     cmp padded.mjs "j$view.mjs"
     refuse "$view/unpadded.$view.wvl"
+    "$wvl" web InterfaceLiterals "$view/prepared.$view.wvl" -o "k$view.mjs"
+    cmp prepared.mjs "k$view.mjs"
+    refuse "$view/short.$view.wvl"
+    refuse "$view/premise.$view.wvl"
     refuse "$view/missing.$view.wvl"
     refuse "$view/noscan.$view.wvl"
 done
@@ -180,6 +216,17 @@ import { probe as zero } from './rawzero.mjs'
 import { paddedOctets } from './padded.mjs'
 for(const [len,i] of [[0,-1n],[1,2n],[11,0n]]){
     assert.throws(()=>paddedOctets(new Uint8Array(len),i),/requires failed/)
+}
+import { prepared } from './prepared.mjs'
+import { prepared as smaller } from './short.mjs'
+import { prepared as swapped } from './alternate.mjs'
+import { prepared as wrongFirst } from './premise.mjs'
+import { prepared as advanced } from './offset.mjs'
+const full=Uint8Array.of(92,65,66,67,68,69,70,71,72,73)
+assert.equal(prepared(full,0n).length,11)
+assert.equal(advanced(full.slice(0,1),0n).length,1)
+for(const fn of [smaller,swapped,wrongFirst]){
+    assert.throws(()=>fn(full,0n),/requires failed/)
 }
 let checkedPrefixes=0
 const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
@@ -200,11 +247,15 @@ for(let i=0;i<4;i++) for(let next=-1;next<256;next++){
     assert.equal(window.length,next<0 || next>127 ? 1 : 3)
     assert.equal(window[0],92)
     assert.ok(window.every(x=>x<=127))
+    const text=prepared(src,BigInt(i))
+    assert.equal(text,decoder.decode(window)+' ')
+    assert.ok(text.length>=2)
     assert.equal(probe(src,BigInt(i)),BigInt(next<0 || next>127 ? 32 : next))
     lookups++
 }
 for(const [src,i] of [[[],0n],[[92],1n],[[128],0n],[[91],0n],[[92],-1n]]){
     assert.throws(()=>probe(Uint8Array.from(src),i),/requires failed/)
+    assert.throws(()=>prepared(Uint8Array.from(src),i),/requires failed/)
 }
 for(const bytes of [[],[128]]){
     assert.throws(()=>unguarded(Uint8Array.from(bytes),0n),/index/)

@@ -118,7 +118,7 @@ fn octet(x: Int, n: Int) -> Term
     }
 }
 
-fn padExamples(proof: Term) -> Bool needs { State }
+fn padExamples(proof: Term, composed: Bool) -> Bool needs { State }
 {
     let a = two("Vec", atom("Bool"), number(8));
     let nil = one("nil", a);
@@ -128,8 +128,18 @@ fn padExamples(proof: Term) -> Bool needs { State }
     let zero = two("Vec", a, number(0));
     let oneByte = two("Vec", a, number(1));
     let pair = two("Vec", a, number(2));
-    observe(ap(ap(proof, number(0)), nil), end, oneByte, zero)
-        && observe(ap(ap(proof, number(1)), input), out, pair, oneByte)
+    let positive = ap(ap(proof, atom("false")), number(0));
+    if composed
+    {
+        progresses(ap(proof, atom("true")))
+            && observe(ap(positive, input), out, pair, oneByte)
+            && Answer_error(check(ap(positive, nil), pair, 500000)) != ""
+    }
+    else
+    {
+        observe(ap(ap(proof, number(0)), nil), end, oneByte, zero)
+            && observe(ap(ap(proof, number(1)), input), out, pair, oneByte)
+    }
 }
 
 fn main() -> Int needs { Input, State }
@@ -143,7 +153,14 @@ fn main() -> Int needs { Input, State }
     }
     else
     {
-        "escapeWindow"
+        if byte_at(raw, 0) == 75
+        {
+            "prepared"
+        }
+        else
+        {
+            "escapeWindow"
+        }
     };
     let r = certify(src, owner, name, "Bytes");
     let ok = recheck(r, src, owner, name, "Bytes", 500000);
@@ -155,7 +172,8 @@ fn main() -> Int needs { Input, State }
     {
         if ok && (byte_at(raw, 0) != 84 || examples(Receipt_proof(r)))
             && (byte_at(raw, 0) != 80 || progresses(Receipt_proof(r)))
-            && (byte_at(raw, 0) != 74 || padExamples(Receipt_proof(r)))
+            && (byte_at(raw, 0) != 74 || padExamples(Receipt_proof(r), false))
+            && (byte_at(raw, 0) != 75 || padExamples(Receipt_proof(r), true))
             && !recheck(r, src, owner, name, "Bytes", 1)
             && !recheck(r, src, owner, "asciiEnd", "Bytes", 500000)
             && !recheck(

@@ -50,6 +50,12 @@ awk -f tests/verify/ascii.awk compiler/interfaces/literals.rs.wvl >"$tmp/src/asc
 "$wvl" format "$tmp/src/padded.rs.wvl"
 sed 's/" "/""/' "$tmp/src/padded.rs.wvl" > "$tmp/src/unpadded.rs.wvl"
 sed 's/<= 10/<= 9/' "$tmp/src/padded.rs.wvl" > "$tmp/src/shortpad.rs.wvl"
+bash tests/verify/prepared.sh >"$tmp/src/prepared.rs.wvl"
+"$wvl" format "$tmp/src/prepared.rs.wvl"
+sed '/^fn escapeWindow(/,/^}/s/== 92/== 91/' "$tmp/src/prepared.rs.wvl" > "$tmp/src/premise.rs.wvl"
+sed '/^fn paddedOctets(/,/^}/s/<= 10/<= 9/' "$tmp/src/prepared.rs.wvl" > "$tmp/src/narrower.rs.wvl"
+sed 's/== 92/== 91/' "$tmp/src/prepared.rs.wvl" > "$tmp/src/newstart.rs.wvl"
+sed '/^fn paddedOctets(/,/^}/s/<= 10/<= 11/' "$tmp/src/prepared.rs.wvl" > "$tmp/src/room.rs.wvl"
 sed 's/> 127/> 91/' "$tmp/src/progress.rs.wvl" > "$tmp/src/stopped.rs.wvl"
 sed 's/== 92/== 91/' "$tmp/src/progress.rs.wvl" > "$tmp/src/newfirst.rs.wvl"
 sed 's/9223372036854775807 - 10/9223372036854775807 - 9/' "$tmp/src/window.rs.wvl" > "$tmp/src/overflow.rs.wvl"
@@ -168,6 +174,7 @@ check() {
     if [[ $1 == S ]]; then base=${5:-payload}; fi
     if [[ $1 == E ]]; then base=${5:-window}; fi
     if [[ $1 == J ]]; then base=padded; fi
+    if [[ $1 == K ]]; then base=prepared; fi
     if [[ $1 == A ]]; then base=ascii; fi
     if [[ $1 == W ]]; then base=first; fi
     if [[ $1 == O ]]; then base=octet; fi
@@ -208,6 +215,11 @@ for view in rs py ml ex lisp law logo; do
     check J "$view" "$view/padded.$view.wvl" 42
     check J "$view" "$view/unpadded.$view.wvl" 1
     check J "$view" "$view/shortpad.$view.wvl" 2
+    check K "$view" "$view/prepared.$view.wvl" 42
+    check K "$view" "$view/premise.$view.wvl" 1
+    check K "$view" "$view/narrower.$view.wvl" 1
+    check K "$view" "$view/newstart.$view.wvl" 2
+    check K "$view" "$view/room.$view.wvl" 2
     check A "$view" "$view/ascii.$view.wvl" 42
     check A "$view" "$view/unclipped.$view.wvl" 1
     check A "$view" "$view/newcut.$view.wvl" 2
