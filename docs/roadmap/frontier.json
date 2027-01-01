@@ -486,7 +486,8 @@
       "queueEvent",
       "slotSearch",
       "poolAdmission",
-      "poolShutdown"
+      "poolShutdown",
+      "receiptCompletion"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -892,7 +893,8 @@
       "digitReplay",
       "byteRadix",
       "byteDecode",
-      "signedAffine"
+      "signedAffine",
+      "affineEvidence"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -1463,7 +1465,9 @@
       "urlRoutes",
       "durationText",
       "goRunes",
-      "grantLog"
+      "grantLog",
+      "zlibWindow",
+      "pngSamples"
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
@@ -2469,5 +2473,49 @@
     "done": true,
     "note": "Use literals, bindings and nested calls to select an instance, then check every argument. Reject missing evidence, wrong types and lost effects.",
     "evidence": "tests/targets/scalars.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "affineEvidence",
+    "title": "Recheck interval coverage and signed results in the kernel",
+    "needs": [
+      "signedAffine"
+    ],
+    "done": true,
+    "note": "Include excluded regions, guard choices, carry bits, intermediate limits and mutations. Recheck against an integer oracle.",
+    "evidence": "tests/verify/affine.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "receiptCompletion",
+    "title": "Forward one-use receipts through deadlines and completion",
+    "needs": [
+      "poolShutdown"
+    ],
+    "done": true,
+    "note": "Exercise lease handoff, deadline, retirement and duplicate completion in bounded portable consumers.",
+    "evidence": "tests/resources/portable/completion.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "zlibWindow",
+    "title": "Validate bounded DEFLATE histories and Adler checks",
+    "needs": [
+      "archiveWire"
+    ],
+    "done": true,
+    "note": "Compare stored outputs and all eight legal history windows to Go, including damaged input and allocation limits.",
+    "evidence": "tests/library/compress/zlib/check.go"
+  },
+  {
+    "group": "Wavelet",
+    "key": "pngSamples",
+    "title": "Check PNG samples against the Go reader",
+    "needs": [
+      "zlibWindow"
+    ],
+    "done": true,
+    "note": "Round trip four supported eight-bit channel layouts with explicit budgets and CRC checks.",
+    "evidence": "tests/library/image/png/check.go"
   }
 ]

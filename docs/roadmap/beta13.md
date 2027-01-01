@@ -96,7 +96,20 @@ leave recorded project values and linked references open.
   [byte order](../../tests/verify/words.sh) and [UTF-8 assembly](../../tests/verify/utf8.sh). The Idris 2 and
   Lean 4 comparison concerns specific proof rules, with arbitrary dependent
   families still open. [Signed affine claims](../../tests/verify/affine.sh)
-  cover hexadecimal sizing and restoring the sign of a decoded word.
+  cover hexadecimal sizing, restoring the sign of a decoded word and
+  the ordering key for a [shapefile coordinate](../../stdlib/encoding/shapefile.rs.wvl).
+  The kernel checks interval coverage, guard decisions and signed carry
+  evidence. The source translation and endpoint argument still need trust.
+* Go and Erlang/OTP informed the [compression tests](../../tests/library/compress/zlib/check.go).
+  Wavelet checks the stream's advertised history window before copying.
+  The optional [Go PNG corpus](../../tests/library/image/png/check.go)
+  compared 800,784 sample bytes from 11 images. Four malformed inputs
+  and five outside the supported profile were refused.
+* BloodLang, Idris 2 and Erlang/OTP informed the
+  [completion tests](../../tests/resources/portable/completion.sh).
+  A ticket or one-use task must reach the selected queue transition.
+  The tests include retirement, expiration and duplicate-use controls.
+  These are focused programs under a finite code budget.
 * Go, Erlang/OTP and BloodLang informed the [log delivery checks](../../tests/library/log/grant/check.sh).
   One cooperative caller writes bounded records through a named writer,
   checks cancellation and reports how many bytes were written. Durability
@@ -141,7 +154,10 @@ outbox recovery. Both tests now distinguish nonblocking admission from
 the waiting time allowed for a commit. The forced reader barrier and
 four concurrent restart runs passed. Three concurrent runs of the
 outbox fixture passed, including rollback under a sustained reader.
-The failures remain part of the record until full integration passes.
+The archive at `49ef459` passed all 20 groups after these corrections
+and the inventory update for 90 Go bindings and two HTTP effects. It also
+covers signed minimum literals, typed CLI arguments and nonblocking
+reply collection.
 Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
