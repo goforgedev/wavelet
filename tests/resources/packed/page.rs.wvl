@@ -1,0 +1,183 @@
+module PackedScope
+
+import DOM (
+    find,
+    setText
+)
+import Browser (
+    f
+)
+import Packed (
+    Kind,
+    IntegerReading
+)
+import PackedHost (
+    packOpen,
+    packClose,
+    packSize,
+    packSeal,
+    packFill
+)
+import OwnedPacked (
+    WriterOwner,
+    BufferOwner,
+    WriteView,
+    ReadView,
+    withWriter,
+    cancelWriter,
+    sealWriter,
+    discardBuffer,
+    finishBuffer,
+    writeSize,
+    putInt,
+    fillRange,
+    bufferSize,
+    getInt,
+    snapshot
+)
+
+export
+    main
+
+fn paint(v: WriteView) -> Bool needs { State }
+{
+    writeSize(v) == 4 && fillRange(v, 0, 4, f(7)) && putInt(v, 1, 65535)
+        && !putInt(v, 4, 1) && !putInt(v, 1, 65536)
+}
+
+fn invalid(v: WriteView) -> Bool needs { State }
+{
+    putInt(v, 0, 256)
+}
+
+fn check(v: ReadView) -> Bool needs { State }
+{
+    bufferSize(v) == 4 && byte_len(snapshot(v)) == 8
+        && cases(getInt(v, 0), IntegerValue(n), n == 7, _, false)
+        && cases(getInt(v, 1), IntegerValue(m), m == 65535, _, false)
+        && cases(getInt(v, 4), MissingInteger(), true, _, false)
+}
+
+fn refuse(v: ReadView) -> Bool needs { State }
+{
+    !check(v)
+}
+
+fn inspect(b: BufferOwner) -> Bool needs { State }
+{
+    finishBuffer(b, check)
+}
+
+fn decline(b: BufferOwner) -> Bool needs { State }
+{
+    finishBuffer(b, refuse)
+}
+
+fn transfer(mode: Int, w: WriterOwner) -> Bool needs { State }
+{
+    if mode == 0
+    {
+        cancelWriter(w)
+    }
+    else
+    {
+        if mode == 1
+        {
+            sealWriter(w, invalid, discardBuffer)
+        }
+        else
+        {
+            if mode == 2
+            {
+                sealWriter(w, paint, discardBuffer)
+            }
+            else
+            {
+                if mode == 3
+                {
+                    sealWriter(w, paint, decline)
+                }
+                else
+                {
+                    sealWriter(w, paint, inspect)
+                }
+            }
+        }
+    }
+}
+
+// Probe the actual host before page disposal. This test counts the monotone
+// writer and immutable handles assigned between two raw allocations.
+fn retired(key: Int) -> Bool
+{
+    packSize(key, true) == -1 && packSize(key, false) == -1
+        && !packFill(key, 0, 1, f(1)) && packSeal(key) == 0
+        && !packClose(key, true) && !packClose(key, false)
+}
+
+fn test(mode: Int) -> Bool needs { State }
+{
+    let before = packOpen(0, 0);
+    let closed = packClose(before, true);
+    let ok = if mode == 1
+    {
+        withWriter(U8(), 4, bind(transfer, mode))
+    }
+    else
+    {
+        withWriter(U16(), 4, bind(transfer, mode))
+    };
+    let after = packOpen(0, 0);
+    let done = packClose(after, true);
+    let sealed = mode >= 2;
+    closed && done && (ok == (mode != 1 && mode != 3))
+        && after - before == (
+        if sealed
+        {
+            3
+        }
+        else
+        {
+            2
+        }
+    ) && retired(before + 1) && (!sealed || retired(before + 2))
+}
+
+// The read view remains valid while a second result is opened and closed.
+fn nested(v: ReadView) -> Bool needs { State }
+{
+    check(v) && test(4) && check(v)
+}
+
+fn inspectOuter(b: BufferOwner) -> Bool needs { State }
+{
+    finishBuffer(b, nested)
+}
+
+fn outer(w: WriterOwner) -> Bool needs { State }
+{
+    sealWriter(w, paint, inspectOuter)
+}
+
+fn run() -> Bool needs { State }
+{
+    !withWriter(F64(), 8388609, cancelWriter)
+        && !withWriter(I16(), -1, cancelWriter)
+        && withWriter(U8(), 0, cancelWriter) && test(0) && test(1) && test(2)
+        && test(3) && test(4) && withWriter(U16(), 4, outer)
+}
+
+fn main() -> Bool needs { State }
+{
+    setText(
+        find("app"),
+        if run()
+        {
+            "Packed ownership passed."
+        }
+        else
+        {
+            "Packed ownership failed."
+        }
+    )
+}

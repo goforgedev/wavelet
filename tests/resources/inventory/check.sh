@@ -95,5 +95,6 @@ if test "${2:-}" = --all; then
     bash tests/resources/workers/check.sh "$compiler"
     bash tests/live/worker/check.sh "$compiler"
     node "$base/browser.mjs" "$compiler" "$work"
+    bash tests/resources/packed/check.sh "$compiler"
 fi
 echo 'Resource inventory, grant boundaries and host audit passed'

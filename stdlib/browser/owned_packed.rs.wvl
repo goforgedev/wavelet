@@ -1,0 +1,197 @@
+module OwnedPacked
+
+import Browser (
+    Float64
+)
+import Packed (
+    Kind,
+    Writer,
+    PackedBuffer,
+    IntegerReading,
+    writer,
+    capacity,
+    writeInt,
+    write,
+    fill,
+    seal,
+    discard,
+    length,
+    valid,
+    release,
+    readInt,
+    toBytes
+)
+
+export
+    WriterOwner,
+    BufferOwner,
+    WriteView,
+    ReadView,
+    WriterHandler,
+    BufferHandler,
+    Editor,
+    Inspector,
+    withWriter,
+    cancelWriter,
+    sealWriter,
+    discardBuffer,
+    finishBuffer,
+    writeSize,
+    put,
+    putInt,
+    fillRange,
+    bufferSize,
+    getInt,
+    snapshot
+
+// Only this module can supply these keys. The callbacks receive either
+// a one-use owner or a borrowed view, never the raw Packed handle.
+enum WriterAccess
+{
+    OpenWriter
+}
+
+enum BufferAccess
+{
+    OpenBuffer
+}
+
+struct Editing
+{
+    target: Writer
+}
+
+struct Reading
+{
+    source: PackedBuffer
+}
+
+type LiveWriter = linear Writer
+type LiveBuffer = linear PackedBuffer
+type WriterOwner = once fn(WriterAccess) -> Writer
+
+type BufferOwner = once fn(BufferAccess) -> PackedBuffer
+
+type WriteView = borrow Editing
+type ReadView = borrow Reading
+type WriterHandler = fn(WriterOwner) -> Bool needs State
+
+type BufferHandler = fn(BufferOwner) -> Bool needs State
+
+type Editor = fn(WriteView) -> Bool needs State
+
+type Inspector = fn(ReadView) -> Bool needs State
+
+fn unlockWriter(w: LiveWriter, k: WriterAccess) -> Writer
+{
+    consume(w)
+}
+
+fn unlockBuffer(b: LiveBuffer, k: BufferAccess) -> PackedBuffer
+{
+    consume(b)
+}
+
+fn withWriter(k: Kind, n: Int, next: WriterHandler) -> Bool needs { State }
+{
+    let w = writer(k, n);
+    if capacity(w) < 0
+    {
+        false
+    }
+    else
+    {
+        next(bind(unlockWriter, linear(w)))
+    }
+}
+
+fn writeSize(v: WriteView) -> Int
+{
+    capacity(Editing_target(read(v)))
+}
+
+fn put(v: WriteView, i: Int, x: Float64) -> Bool needs { State }
+{
+    write(Editing_target(read(v)), i, x)
+}
+
+fn putInt(v: WriteView, i: Int, x: Int) -> Bool needs { State }
+{
+    writeInt(Editing_target(read(v)), i, x)
+}
+
+fn fillRange(v: WriteView, start: Int, stop: Int, x: Float64) -> Bool needs {
+    State }
+{
+    fill(Editing_target(read(v)), start, stop, x)
+}
+
+fn cancelWriter(w: WriterOwner) -> Bool needs { State }
+{
+    discard(invoke(w, OpenWriter()))
+}
+
+fn publish(target: Writer, next: BufferHandler) -> Bool needs { State }
+{
+    let result = seal(target);
+    if valid(result)
+    {
+        next(bind(unlockBuffer, linear(result)))
+    }
+    else
+    {
+        false
+    }
+}
+
+fn cancelEdit(target: Writer) -> Bool needs { State }
+{
+    let cancelled = discard(target);
+    false
+}
+
+// A declined edit skips the reader. Sealing retires the writable host
+// key and installs a separate immutable key in the same page.
+fn sealWriter(w: WriterOwner, edit: Editor, next: BufferHandler) -> Bool needs {
+    State }
+{
+    let target = invoke(w, OpenWriter());
+    let view = Editing(target);
+    if edit(borrow(view))
+    {
+        publish(target, next)
+    }
+    else
+    {
+        cancelEdit(target)
+    }
+}
+
+fn bufferSize(v: ReadView) -> Int
+{
+    length(Reading_source(read(v)))
+}
+
+fn getInt(v: ReadView, i: Int) -> IntegerReading
+{
+    readInt(Reading_source(read(v)), i)
+}
+
+// Little-endian byte snapshot, independent of the page-owned buffer.
+fn snapshot(v: ReadView) -> Bytes
+{
+    toBytes(Reading_source(read(v)))
+}
+
+fn discardBuffer(b: BufferOwner) -> Bool needs { State }
+{
+    release(invoke(b, OpenBuffer()))
+}
+
+fn finishBuffer(b: BufferOwner, inspect: Inspector) -> Bool needs { State }
+{
+    let source = invoke(b, OpenBuffer());
+    let view = Reading(source);
+    let ok = inspect(borrow(view));
+    release(source) && ok
+}

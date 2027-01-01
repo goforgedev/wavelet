@@ -72,6 +72,31 @@ The foreign count also excludes the 44 browser core registrations, plain
 primitives, optional Wasm host imports and grant-policy fields. A completed
 call does not prove leak freedom or cancellation on every exit.
 
+## Scoped packed buffers in a browser
+
+Use [OwnedPacked](../stdlib/browser/owned_packed.rs.wvl) with `wvl page`.
+The [example](../tests/resources/packed/page.rs.wvl) opens a second buffer
+while reading the first. Each call to `withWriter(kind, size, handler)`
+returns false on allocation failure, including requests over 64 MiB per
+store. A zero-length allocation is valid.
+
+1. Transfer the one-use `WriterOwner` to `cancelWriter` or `sealWriter`.
+   The latter runs the editor with a borrowed `WriteView`. Returning false
+   discards the writer. Success retires the writer and transfers a fresh
+   `BufferOwner` to the next handler.
+2. Transfer that owner to `discardBuffer` or `finishBuffer`. The latter runs
+   the inspector with a borrowed `ReadView`, then releases the sealed buffer
+   even if the inspector returned false. Use `snapshot` in the inspector
+   for an independent little-endian byte copy.
+
+Run `bash tests/resources/packed/check.sh /path/to/wvl` with Chrome.
+The test probes stale host handles before page teardown, omits each cleanup
+in a private copy of the library, and checks compiler rejection of owner
+reuse, dropped owners, wrong phases and escaping views. The library uses
+`State` and the existing Packed host. The underlying raw API still allows
+manual lifetime management. A thrown callback can leave storage live until
+page disposal. The host does not impose an aggregate page memory quota.
+
 ## Programs and grants
 
 A function's `needs` declaration tracks effects. A module's `grants` marker
