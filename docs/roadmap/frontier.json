@@ -1325,10 +1325,10 @@
       "nativeUnary",
       "pairBuild"
     ],
-    "note": "GitHub tag and all five assets verified. Publish Wavelet, check public metadata and compare its archive before publishing LawSpec. Run tools/npm/verify-public.sh for both tools before marking this task complete.",
-    "done": false,
+    "note": "Public npm metadata and both tarballs matched the release. A fresh installation ran the two commands, round-tripped the example directory and passed the Atlas and compiler rule suites.",
+    "done": true,
     "evidence": "docs/roadmap/beta12.md",
-    "stage": 0
+    "stage": 4
   },
   {
     "group": "Wavelet",

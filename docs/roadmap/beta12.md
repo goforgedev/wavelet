@@ -5,11 +5,28 @@ at `3f75dcd9931f411c7c0e49bac0eeb168ec85161f` produced
 [these five release files](https://github.com/goforgedev/wavelet/releases/tag/v0.25.0-beta.12).
 The downloaded files matched the local build byte for byte.
 
-## Use the GitHub archives in an empty project
+## Install in an empty project
 
 Use Node 26. The GoForge LawSpec command depends on the matching Wavelet
 package. The standalone reference has a different implementation and may
 occupy the same command name on your PATH.
+
+```sh
+npm install --prefix "$PWD" --save-exact @goforgedev/wavelet@0.25.0-beta.12 \
+    @goforgedev/lawspec@0.25.0-beta.12
+./node_modules/.bin/wvl --version
+./node_modules/.bin/lawspec --version
+```
+
+Both packages resolved as latest during verification. Both repository
+URLs pointed to goforgedev/wavelet. The public tarballs matched the
+[manifest](https://github.com/goforgedev/wavelet/releases/download/v0.25.0-beta.12/manifest.json).
+The [public install check](../../tools/npm/verify-public.sh) used a fresh
+cache without account credentials. It compared the installed CLI versions,
+converted all 14 canonical examples to Python and back, compared both
+directories byte for byte and ran the Atlas calendar and compiler rules.
+
+## Use the GitHub archives in an empty project
 
 ```sh
 v=0.25.0-beta.12
@@ -23,15 +40,16 @@ npm install --prefix "$PWD" --offline --ignore-scripts --no-audit --no-fund \
 
 Both locally installed commands printed 0.25.0-beta.12. The compiler
 rules and counter example passed at 512 trials. The installed tools
-also passed all 64 specification pairs. The separate
-[public install check](../../tools/npm/verify-public.sh) must pass before
-recording the npm release as verified.
+also passed all 64 specification pairs.
 
 ## Source checks
 
 The beta.11 [bootstrap](../../tools/convert/from-beta11.sh) produced the
 same compiler as the self-hosted release build. Its SHA-256 was
 `b6c750c0d2baf0e9c8653342a84f7da1e7ca7cff7f1ac099f6c605144cda331e`.
+
+The [Linux workflow](https://github.com/goforgedev/wavelet/actions/runs/53077276438)
+passed both bootstrap and conversion checks.
 
 The [acceptance suite](../../tests/conformance/accept.sh) ran in 17
 parallel groups with separate source trees on macOS Arm64. Linux x86-64
