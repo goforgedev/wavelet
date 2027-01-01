@@ -450,9 +450,10 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-With record map updates, Wasm accepts 21 of 61 slices. The unchanged
-module first fails at `ResourcePool.manual` with an unsupported signature.
-That helper checks the queue limit and returns the same local state.
+Wasm now accepts at least 23 of the 61 slices. The unchanged module
+first fails at `ResourcePool.checkout` with an unsupported signature.
+This operation inspects the current state, branches on the checkout
+decision and returns one of two updated owners.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,10 +463,22 @@ That helper checks the queue limit and returns the same local state.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
+| Mode checks | `manual`, `queued` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Guarding a pool mode
+
+[ModeTrace](../../tests/resources/portable/mode.rs.wvl) calls both original
+mode checks. A guarded identity takes the local record as its only
+argument, checks its scalar precondition and returns the same binding.
+The check runs before any result is available. It preserves the old
+slot history and live identity. Passing a manual pool to `queued` or a
+queue to `manual` must trap before subsequent output, even at queue limit
+zero. The restricted profiles reject replacing the record inside this
+helper or testing its map history from another frame.
 
 ## Updating a projected integer map
 

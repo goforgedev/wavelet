@@ -4401,6 +4401,35 @@ fn snapshotInputs(r: Records, args: Args, i: Int) -> Bool
     )
 }
 
+// An identity guarded by a scalar condition is a strict local check.
+// Its argument is evaluated once, and the original snapshot links
+// belong to that argument's lexical frame on success.
+fn checkedIdentity(env: Plan, n: Node, fields: Names) -> Block
+{
+    let initial = State(Ops_empty(), 0, Roots_empty());
+    let checked = phase(env, n, "requires", 0, initial);
+    let body = operand_at(operand_at(n, 3), 0);
+    expressionMaker(env, n, checked, body, fields)
+}
+
+fn snapshotIdentity(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    if Ty_kind(result_type(sig)) == "name" && Names_len(Ty_needs(sig)) == 0
+        && arity(n) == 4 && Args_len(Ty_args(sig)) == 1
+        && Node_tag(operand_at(n, 1)) == "result"
+        && Node_tag(operand_at(n, 2)) == "requires"
+        && Node_tag(operand_at(n, 3)) == "body"
+        && sameLocal(operand_at(operand_at(n, 3), 0), operand_at(n, 0))
+        && safeWritePart(env, operand_at(operand_at(n, 2), 0))
+    {
+        checkedIdentity(env, n, fields)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
 fn updateSnapshot(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     let count = Args_len(Ty_args(sig));
@@ -4415,7 +4444,7 @@ fn updateSnapshot(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
     else
     {
-        Block("", Names_empty(), Ops_empty(), Roots_empty())
+        snapshotIdentity(env, n, sig, fields)
     }
 }
 

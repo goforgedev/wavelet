@@ -1,0 +1,64 @@
+module ModeTrace
+
+import ResourcePool (
+    Owner,
+    Access,
+    State,
+    Queue,
+    Key,
+    Stamps,
+    openQueue,
+    openPool,
+    samePool,
+    stamp,
+    manual,
+    queued
+)
+
+export
+    main,
+    queueAsManual,
+    manualAsQueue
+
+fn main() -> Int needs { State }
+{
+    let owner = openPool(7, 2);
+    let initial = invoke(owner, Resume());
+    let xs = State_stamps(initial);
+    let stored = Stamps_put(xs, 1, 40);
+    let current = with_State_stamps(initial, stored);
+    let checked = manual(current);
+    let value = stamp(checked, 1);
+    let other = openQueue(7, 2, 3);
+    let raw = invoke(other, Resume());
+    let also = queued(raw);
+    if Queue_limit(State_queue(checked)) == -1
+        && Queue_limit(State_queue(also)) == 3
+        && samePool(State_id(current), State_id(checked))
+        && !samePool(State_id(checked), State_id(also))
+    {
+        value + State_capacity(also)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn queueAsManual() -> Int needs { State, Console }
+{
+    let queue = openQueue(7, 1, 0);
+    let raw = invoke(queue, Resume());
+    let invalid = manual(raw);
+    let ignored = print(66);
+    State_capacity(invalid)
+}
+
+fn manualAsQueue() -> Int needs { State, Console }
+{
+    let pool = openPool(7, 1);
+    let raw = invoke(pool, Resume());
+    let invalid = queued(raw);
+    let ignored = print(66);
+    State_capacity(invalid)
+}
