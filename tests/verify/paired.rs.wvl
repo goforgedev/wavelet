@@ -1,0 +1,149 @@
+module PairedEvidence
+
+import Octets (
+    read_source
+)
+import FormatTokens (
+    logicalText
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certifyImported,
+    recheckImported
+)
+import KernelTerm (
+    Term,
+    same,
+    get_arg,
+    variable,
+    atom,
+    one,
+    two,
+    four,
+    ap
+)
+import Kernel (
+    Answer,
+    check,
+    infer,
+    normalize
+)
+
+export
+    main
+
+fn scan(b: Bytes, i: Int, limit: Int) -> Int
+{
+    if i == limit || i >= byte_len(b) || byte_at(b, i) == 0
+    {
+        i
+    }
+    else
+    {
+        scan(b, i + 1, limit)
+    }
+}
+
+fn stop(b: Bytes, i: Int) -> Int
+{
+    let end = scan(b, i, i + 128);
+    if end == i + 128
+    {
+        stop(b, end)
+    }
+    else
+    {
+        end
+    }
+}
+
+fn answer(a: Answer, want: Term) -> Bool needs { State }
+{
+    Answer_error(a) == ""
+        && same(Answer_value(a), want, stack_push(stack_new(), 500000))
+}
+
+// Specialize the actual 'same length' evidence at Bool. Keep the
+// original binders and extract the fold in its final case split.
+fn algorithm(t: Term) -> Term
+{
+    if Term_tag(t) == "lam"
+    {
+        two("lam", get_arg(t, 0), algorithm(get_arg(t, 1)))
+    }
+    else
+    {
+        get_arg(t, 3)
+    }
+}
+
+fn evaluates(f: Term, n: Term, x: Term, y: Term, want: Term) -> Bool needs {
+    State }
+{
+    let call = ap(ap(ap(f, n), x), y);
+    answer(infer(call, 500000), atom("Bool"))
+        && answer(normalize(call, 500000), want)
+}
+
+fn example(proof: Term) -> Bool needs { State }
+{
+    let a = atom("Bool");
+    let z = atom("zero");
+    let n = one("succ", z);
+    let m = one("succ", n);
+    let empty = one("nil", a);
+    let off = atom("false");
+    let on = atom("true");
+    let last = four("cons", a, z, on, empty);
+    let xs = four("cons", a, n, off, last);
+    let ys = four("cons", a, n, on, last);
+    let zs = four("cons", a, n, off, four("cons", a, z, off, empty));
+    let walk = ap(algorithm(get_arg(get_arg(proof, 1), 2)), a);
+    let flip = four("boolElim", two("lam", a, a), on, off, variable(0));
+    let eq = four("boolElim", two("lam", a, a), flip, variable(0), variable(1));
+    let test = ap(walk, two("lam", a, two("lam", a, eq)));
+    let first = ap(walk, two("lam", a, two("lam", a, variable(1))));
+    evaluates(test, z, empty, empty, on) && evaluates(test, m, xs, xs, on)
+        && evaluates(test, m, xs, ys, off) && evaluates(test, m, xs, zs, off)
+        && evaluates(first, m, ys, xs, on) && evaluates(first, m, xs, ys, off)
+        && Answer_error(check(ap(ap(ap(test, m), xs), last), a, 500000)) != ""
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let b = read_source(buffer_new());
+    let i = stop(b, 0);
+    let src = utf8(logicalText(decode_utf8(byte_slice(b, 0, i))));
+    let dep = utf8(logicalText(decode_utf8(byte_slice(b, i + 1, byte_len(b)))));
+    let alias = "List_Pair_6_UInt16_UInt64";
+    let entry = "lawEqual_List_Pair_6_UInt16_UInt64";
+    let r = certifyImported(src, dep, "LawModel", entry, alias);
+    let ok = recheckImported(r, src, dep, "LawModel", entry, alias, 500000);
+    if !ok && Receipt_trust(r) == "rejected"
+    {
+        1
+    }
+    else
+    {
+        if ok && Receipt_trust(r) == "kernel-checked"
+            && !recheckImported(r, src, dep, "LawModel", entry, alias, 2)
+            && !recheckImported(
+            with_Receipt_proof(r, atom("true")),
+            src,
+            dep,
+            "LawModel",
+            entry,
+            alias,
+            500000
+        ) && example(Receipt_proof(r))
+        {
+            42
+        }
+        else
+        {
+            0
+        }
+    }
+}

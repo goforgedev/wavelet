@@ -2660,6 +2660,142 @@ fn opaqueCopy(c: Context, base: Vector, n: Node, ns: Children, guard: Bool) ->
     )
 }
 
+// A guard at the entry establishes equal lengths and i=0. The loop
+// returns at i=len(x). Otherwise i<len(x)=len(y), so both reads and
+// the signed increment are safe. A false comparison stops the walk.
+// Treat every comparison as arbitrary, without reasoning about its
+// implementation. The claim applies only to the guarded entry.
+fn sameSizes(v: Vector, n: Node) -> Bool
+{
+    pairOp(n, "==") && lengthOfName(v, operand(n, 0), Vector_origin(v))
+        && lengthOfName(v, operand(n, 1), Vector_other(v))
+}
+
+fn walkArgs(v: Vector, n: Node) -> Bool
+{
+    let name = Node_value(n);
+    Node_tag(n) == "call" && size(n) == 3 && name != Vector_origin(v)
+        && name != Vector_other(v) && name != Vector_point(v)
+        && variableIs(operand(n, 0), Vector_origin(v))
+        && variableIs(operand(n, 1), Vector_other(v))
+}
+
+fn comparerFields(v: Vector, n: Node, owner: Text, t: Text) -> Bool
+{
+    let target = Vector_payload(v);
+    (target == t || target == text_concat(text_concat(owner, "."), t))
+        && appendField(operand(n, 0), t) && appendField(operand(n, 1), t)
+        && Node_value(operand(n, 0)) != Node_value(operand(n, 1))
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Bool"
+        && unaryClause(operand(n, 3), "body")
+}
+
+fn pairedComparison(v: Vector, ns: Children, n: Node) -> Bool
+{
+    let name = Node_value(n);
+    let p = byteLocal(ns, name, 1, 0);
+    let f = Children_get(ns, p);
+    Node_tag(n) == "call" && size(n) == 2 && name != Vector_origin(v)
+        && name != Vector_other(v) && name != Vector_point(v)
+        && guardedRead(v, operand(n, 0), Vector_origin(v))
+        && guardedRead(v, operand(n, 1), Vector_other(v)) && p > 0
+        && size(f) == 4 && size(operand(f, 0)) == 1
+        && comparerFields(
+        v,
+        f,
+        Node_value(Children_get(ns, 0)),
+        Node_value(operand(operand(f, 0), 0))
+    )
+}
+
+fn pairedStep(v: Vector, ns: Children, name: Text, n: Node) -> Bool
+{
+    let next = operand(n, 1);
+    pairedComparison(v, ns, operand(n, 0)) && Node_value(next) == name
+        && walkArgs(v, next) && pairOp(operand(next, 2), "+")
+        && variableIs(operand(operand(next, 2), 0), Vector_point(v))
+        && constantIs(operand(operand(next, 2), 1), "1")
+}
+
+fn pairedLoop(v: Vector, ns: Children, name: Text, body: Node) -> Bool
+{
+    let x = Vector_origin(v);
+    let y = Vector_other(v);
+    let i = Vector_point(v);
+    let len = text_concat(Vector_name(v), "_len");
+    let get = text_concat(Vector_name(v), "_get");
+    i != x && i != y && x != y && i != len && x != len && y != len && i != get
+        && x != get && y != get && pairOp(body, "or")
+        && pairOp(operand(body, 0), "==")
+        && variableIs(operand(operand(body, 0), 0), i)
+        && lengthOfName(v, operand(operand(body, 0), 1), x)
+        && pairOp(operand(body, 1), "and")
+        && pairedStep(v, ns, name, operand(body, 1))
+}
+
+fn walkEntry(v: Vector, ns: Children, call: Node) -> Bool
+{
+    let name = Node_value(call);
+    let p = byteLocal(ns, name, 1, 0);
+    let n = Children_get(ns, p);
+    walkArgs(v, call) && constantIs(operand(call, 2), "0") && p > 0
+        && size(n) == 5 && appendField(operand(n, 0), Vector_name(v))
+        && appendField(operand(n, 1), Vector_name(v))
+        && appendField(operand(n, 2), "Int")
+        && Node_tag(operand(n, 3)) == "result"
+        && Node_value(operand(n, 3)) == "Bool"
+        && unaryClause(operand(n, 4), "body")
+        && pairedLoop(
+        Vector(
+            Vector_name(v),
+            Indices_empty(),
+            Vector_payload(v),
+            NamesByOp_empty(),
+            Node_value(operand(n, 0)),
+            Node_value(operand(n, 2)),
+            Node_value(operand(n, 1))
+        ),
+        ns,
+        name,
+        operand(operand(n, 4), 0)
+    )
+}
+
+fn pairedClaim(c: Context, n: Node, ns: Children, alias: Text) -> Bool
+{
+    let t = elementOf(World_globals(Context_world(c)), alias);
+    let v = Vector(
+        alias,
+        Indices_empty(),
+        t,
+        NamesByOp_empty(),
+        Node_value(operand(n, 0)),
+        "",
+        Node_value(operand(n, 1))
+    );
+    let post = operand(operand(n, 3), 0);
+    let body = operand(operand(n, 4), 0);
+    t != ""
+        && (elementType(t) || Layouts_has(World_layouts(Context_world(c)), t))
+        && !shadowed(c, alias) && Vector_origin(v) != Vector_other(v)
+        && appendField(operand(n, 1), alias) && pairOp(post, "or")
+        && unaryClause(operand(post, 0), "not")
+        && variableIs(operand(operand(post, 0), 0), "result")
+        && sameSizes(v, operand(post, 1)) && pairOp(body, "and")
+        && sameSizes(v, operand(body, 0)) && walkEntry(v, ns, operand(body, 1))
+}
+
+fn pairedProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 5 && Children_len(ns) > 0 && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Bool"
+        && unaryClause(operand(n, 3), "proves")
+        && unaryClause(operand(n, 4), "body") && size(operand(n, 0)) == 1
+        && appendField(operand(n, 0), Node_value(operand(operand(n, 0), 0)))
+        && pairedClaim(c, n, ns, Node_value(operand(operand(n, 0), 0)))
+}
+
 fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     let globals = World_globals(Context_world(c));
@@ -4063,7 +4199,7 @@ fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
             else
             {
                 if byteProof(c, n, ns) || trimProof(c, n, ns)
-                    || rangeProof(n, ns)
+                    || rangeProof(n, ns) || pairedProof(c, n, ns)
                 {
                     c
                 }

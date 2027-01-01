@@ -22,6 +22,7 @@ for unit in applications collections; do
         -o "$tmp/$unit.rs.wvl"
 done
 bash tests/verify/rejoin.sh "$wvl" "$tmp/collections.rs.wvl"
+bash tests/verify/paired.sh "$wvl" "$tmp/collections.rs.wvl"
 # A handle is supplied by the binding author. Reuse the signed law
 # with an opaque Counter payload and check the unannotated fallback.
 {

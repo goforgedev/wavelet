@@ -379,6 +379,56 @@ checks that counterexample with a runtime assertion.
 bash tests/verify/rejoin.sh wvl
 ```
 
+### Paired reads under a shared length guard
+
+The [paired-read gate](../../tests/verify/paired.sh) adds one scratch
+annotation to the generated `lawEqual_List_Pair_6_UInt16_UInt64`.
+Stripping it must recover the entire generated file byte for byte.
+With shortened names, the claim and the two unchanged bodies read
+
+```rust
+fn equal(x: Items, y: Items) -> Bool
+    proves { !result || Items_len(x) == Items_len(y) }
+{
+    Items_len(x) == Items_len(y) && walk(x, y, 0)
+}
+
+fn walk(x: Items, y: Items, i: Int) -> Bool
+{
+    i == Items_len(x) ||
+        (testPair(Items_get(x, i), Items_get(y, i)) && walk(x, y, i + 1))
+}
+```
+
+An unequal length skips the walk. In the other branch, both lengths
+are `n` and the initial cursor is zero. At `i == n` the walk returns
+true without reading. Otherwise `0 <= i < n`, both reads are valid,
+and `i + 1 <= n` fits a signed index. A false comparison stops the
+walk. A true one recurses with exactly this increment.
+
+Independent replay checks both branches of the entry guard. With the
+guard true it folds over the left vector in processing order. The
+motive for a left suffix of length `k` is `Vec A k -> Bool`. Thus a
+nonempty left step receives a nonempty right vector, and the recursive
+call takes its tail at the predecessor length. The comparison ranges
+over all functions `A -> A -> Bool`.
+The [receipt test](../../tests/verify/paired.rs.wvl)
+reduces the actual fold at Bool and checks that unequal indexes cannot
+typecheck. The runtime test compares lists of up to 32 pairs, changing
+each field at every position and trying shorter lists on each side.
+
+This establishes that success requires equal lengths and checks the
+walk's reads from this guarded entry. The source match supplies the
+link between signed cursor arithmetic, short circuiting and vector
+tails. The proof gives no guarantee about other callers of `walk`,
+the comparator's implementation or termination, element equality,
+or the converse implication. No proof annotation is emitted into
+ordinary generated files by this test.
+
+```sh
+bash tests/verify/paired.sh wvl
+```
+
 ## A return length equal to a bounded argument
 
 [Lexer.trim](../../compiler/scanner/lex.rs.wvl) reduces the indentation

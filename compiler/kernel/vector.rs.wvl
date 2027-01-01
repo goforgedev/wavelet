@@ -2728,7 +2728,212 @@ fn joinedModule(ns: Children, s: Scope, claim: Node, body: Node) -> Derivation
     }
 }
 
+// Interpret both inputs in traversal order. The step receives an
+// indexed nonempty right vector: its head case cannot select the nil
+// fallback, and its tail has exactly the recursive argument's length.
+// Under A, compare, n, left, right, k, head, tail, ih, ys.
+fn matchedStep() -> Term
+{
+    let a = variable(9);
+    let countY = successor(variable(4));
+    let y = projection(a, variable(3), variable(0), countY, 1);
+    let test = ap(ap(variable(8), variable(3)), y);
+    let more = ap(variable(1), tailOf(a, variable(0), countY));
+    four("boolElim", lam(bit(), bit()), atom("false"), more, test)
+}
+
+// The motive on a left vector of length n is Vec A n -> Bool.
+// Consequently neither half can advance without the other.
+fn matchedWalk() -> Term
+{
+    let nat = atom("Nat");
+    let a = variable(4);
+    let motive = lam(
+        nat,
+        lam(
+            family(variable(5), variable(0)),
+            pi_ty(family(variable(6), variable(1)), bit())
+        )
+    );
+    let base = lam(family(a, atom("zero")), atom("true"));
+    let step = lam(
+        nat,
+        lam(
+            variable(5),
+            lam(
+                family(variable(6), variable(1)),
+                lam(
+                    pi_ty(family(variable(7), variable(2)), bit()),
+                    lam(
+                        family(variable(8), successor(variable(3))),
+                        matchedStep()
+                    )
+                )
+            )
+        )
+    );
+    ap(
+        six("vecElim", a, motive, base, step, variable(2), variable(1)),
+        variable(0)
+    )
+}
+
+fn successClaim(sameSize: Term, resultValue: Term) -> Term
+{
+    let implies = four(
+        "boolElim",
+        lam(bit(), bit()),
+        atom("true"),
+        sameSize,
+        resultValue
+    );
+    three("Eq", bit(), implies, atom("true"))
+}
+
+fn pairedWitness(kind: Text) -> Derivation
+{
+    let nat = atom("Nat");
+    let yes = atom("true");
+    let no = atom("false");
+    let refl = two("refl", bit(), yes);
+    let walk = matchedWalk();
+    let p = four(
+        "boolElim",
+        lam(bit(), successClaim(yes, variable(0))),
+        refl,
+        refl,
+        walk
+    );
+    let goal = derived(p, successClaim(yes, walk));
+    let inputs = quantify(
+        nat,
+        quantify(
+            family(variable(2), variable(0)),
+            quantify(family(variable(3), variable(1)), goal)
+        )
+    );
+    let cmp = pi_ty(variable(0), pi_ty(variable(1), bit()));
+    let accepted = quantify(universe(0), quantify(cmp, inputs));
+    // A failed guard always returns false, even if either input
+    // is empty. This proof needs no inequality assumption at all.
+    let skip = derived(refl, successClaim(no, no));
+    let right = quantify(nat, quantify(family(variable(3), variable(0)), skip));
+    let left = quantify(nat, quantify(family(variable(1), variable(0)), right));
+    let proof = regionCase(1, accepted, quantify(universe(0), left));
+    with_Derivation_payload(proof, text_concat(kind, "/paired"))
+}
+
+fn plainBoolean(n: Node, i: Int) -> Bool
+{
+    count(n) == i + 2 && Node_tag(arg(n, i)) == "result"
+        && Node_value(arg(n, i)) == "Bool" && Node_tag(arg(n, i + 1)) == "body"
+        && count(arg(n, i + 1)) == 1
+}
+
+fn pairedTest(ns: Children, s: Scope, test: Node, x: Text, y: Text) -> Bool
+{
+    let key = Node_value(test);
+    let pos = sliceLocal(ns, key, 1, 0);
+    let f = Children_get(ns, pos);
+    pos > 0 && fresh(s, key) && key != x && key != y && key != Scope_point(s)
+        && Node_tag(test) == "call" && count(test) == 2
+        && reads(s, arg(test, 0), x) && reads(s, arg(test, 1), y)
+        && plainBoolean(f, 2) && hasType(arg(f, 0), Scope_payload(s))
+        && hasType(arg(f, 1), Scope_payload(s))
+        && Node_value(arg(f, 0)) != Node_value(arg(f, 1))
+        && Node_value(arg(f, 0)) != "result"
+        && Node_value(arg(f, 1)) != "result"
+}
+
+fn pairCall(n: Node, name: Text, x: Text, y: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && count(n) == 3 && name != x
+        && name != y && sameVar(arg(n, 0), x) && sameVar(arg(n, 1), y)
+}
+
+fn bothHeads(ns: Children, s: Scope, n: Node, name: Text, x: Text, y: Text) ->
+    Bool
+{
+    let cursor = Scope_point(s);
+    let halt = arg(n, 0);
+    let advance = arg(n, 1);
+    fresh(s, cursor) && cursor != name && cursor != x && cursor != y
+        && fresh(s, x) && fresh(s, y) && x != y && equals(halt)
+        && sameVar(arg(halt, 0), cursor) && lengthIs(s, arg(halt, 1), x)
+        && Node_tag(advance) == "and" && count(advance) == 2
+        && pairedTest(ns, s, arg(advance, 0), x, y)
+        && pairCall(arg(advance, 1), name, x, y)
+        && nextCursor(s, arg(arg(advance, 1), 2))
+}
+
+fn nextCursor(s: Scope, n: Node) -> Bool
+{
+    Node_tag(n) == "+" && count(n) == 2 && sameVar(arg(n, 0), Scope_point(s))
+        && Node_tag(arg(n, 1)) == "literal" && Node_value(arg(n, 1)) == "1"
+}
+
+fn bothWalk(ns: Children, s: Scope, start: Node) -> Bool
+{
+    let name = Node_value(start);
+    let pos = sliceLocal(ns, name, 1, 0);
+    let f = Children_get(ns, pos);
+    fresh(s, name) && pos > 0 && plainBoolean(f, 3)
+        && hasType(arg(f, 0), Scope_alias(s))
+        && hasType(arg(f, 1), Scope_alias(s)) && hasType(arg(f, 2), "Int")
+        && Node_tag(arg(arg(f, 4), 0)) == "or" && count(arg(arg(f, 4), 0)) == 2
+        && bothHeads(
+        ns,
+        with_Scope_point(s, Node_value(arg(f, 2))),
+        arg(arg(f, 4), 0),
+        name,
+        Node_value(arg(f, 0)),
+        Node_value(arg(f, 1))
+    )
+}
+
+fn lengthPair(s: Scope, n: Node, x: Text, y: Text) -> Bool
+{
+    equals(n) && lengthIs(s, arg(n, 0), x) && lengthIs(s, arg(n, 1), y)
+}
+
+fn pairedModule(ns: Children, s: Scope, n: Node) -> Derivation
+{
+    let x = Node_value(arg(n, 0));
+    let y = Node_value(arg(n, 1));
+    let claim = arg(arg(n, 3), 0);
+    let actual = arg(arg(n, 4), 0);
+    if x != y && fresh(s, x) && fresh(s, y) && Node_tag(claim) == "or"
+        && count(claim) == 2 && Node_tag(arg(claim, 0)) == "not"
+        && count(arg(claim, 0)) == 1 && sameVar(arg(arg(claim, 0), 0), "result")
+        && lengthPair(s, arg(claim, 1), x, y) && Node_tag(actual) == "and"
+        && count(actual) == 2 && lengthPair(s, arg(actual, 0), x, y)
+        && pairCall(arg(actual, 1), Node_value(arg(actual, 1)), x, y)
+        && exactZero(arg(arg(actual, 1), 2)) && bothWalk(ns, s, arg(actual, 1))
+    {
+        pairedWitness(Scope_payload(s))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
+{
+    if count(n) == 5 && hasType(arg(n, 0), alias) && hasType(arg(n, 1), alias)
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Bool"
+        && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
+    {
+        pairedModule(ns, Scope(alias, "", "", kind, Slots_empty(), 0), n)
+    }
+    else
+    {
+        vectorModule(ns, alias, kind, n)
+    }
+}
+
+fn vectorModule(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
 {
     if count(n) == 5 && hasType(arg(n, 0), "Int") && hasType(arg(n, 1), alias)
         && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == alias
