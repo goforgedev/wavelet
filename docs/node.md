@@ -54,6 +54,22 @@ the view. The callback cannot return or store its borrowed view. A failed
 query returns the fallback. The raw API below remains available for
 lower-level integrations. See [the nested query test](../tests/resources/sql.rs.wvl).
 
+In a compiler built after beta.13, use `withOwner` to choose between
+reading a result and dropping it unread. Its callback takes a one-use
+`RowOwner` and needs `State`. Every normal path must transfer the owner
+or consume it once. `finishRows(owner, read, fallback)` calls the reader
+with a scoped `RowView` and releases the result. `discardRows(owner)`
+releases it without reading. A failed query returns the supplied fallback.
+A callback trap ends the request and the host clears the result table.
+
+The [live SQLite test](../tests/resources/rows/service.rs.wvl) exercises
+both branches, reaches the limit of 64 outstanding results, frees them,
+and verifies recovery on the next request. The
+[negative tests](../tests/resources/rows/check.sh) remove each release
+and require the live probe to fail. The compiler rejects duplicate use,
+a dropped owner, inconsistent branches and escaped borrows. A caller of
+the raw integer API must still release its results explicitly.
+
 ## Write a service
 
 Export `serve(method: Text, path: Text, query: Text) -> Text` from the module selected by `wvl web`. Return JSON text. The path is decoded once. The query is the original search string, including its leading question mark when present. HTTP status defaults to 200 on each request. An invalid JSON response or a thrown handler error returns a generic 500. The one-shot CLI prints the response body and exits unsuccessfully on HTTP errors.
