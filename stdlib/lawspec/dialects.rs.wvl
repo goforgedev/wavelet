@@ -2614,7 +2614,7 @@ fn tripleEnds(b: Bytes, i: Int, end: Int) -> Bool
         if byte_at(b, i) == 34 && byte_at(b, i + 1) == 34
             && byte_at(b, i + 2) == 34
         {
-            true
+            !tripleEnds(b, i + 3, end)
         }
         else
         {

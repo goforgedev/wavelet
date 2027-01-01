@@ -2207,7 +2207,15 @@ fn ordinarySingle(d: Draft, t: Tokens, i: Int) -> Draft
     let x = raw(t, i);
     if i <= Draft_through(d)
     {
-        written(d, x, margin(d))
+        if x == "all" && raw(t, i - 1) == "for" && raw(t, i - 2) == "end"
+            && (raw(t, i + 1) == "and" || raw(t, i + 1) == "or")
+        {
+            breakBefore(written(d, x, margin(d)), 1)
+        }
+        else
+        {
+            written(d, x, margin(d))
+        }
     }
     else
     {

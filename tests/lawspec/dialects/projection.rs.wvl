@@ -134,14 +134,26 @@ fn boundRecord() -> Bool
     allTitles(src)
 }
 
+fn adjacent() -> Bool
+{
+    let combined =
+        "unit combined\nlaw \"|compare| is\ndefinition:\nfor all (x of type\
+| Bool) => x = x end for all and true\nend definition\nend law\nend unit\n";
+    let literal =
+        "unit query\nquery of type () -> Text\nlaw \"|literal|\
+| is\ndefinition:\nquery () = \"\"\"one\n  true = false\n\"\"\" and query () =\
+| \"\"\"two\n  true = false\n\"\"\"\nend definition\nend law\nend unit\n";
+    allTitles(combined) && allTitles(literal)
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n";
-    if boundRecord() && branchBindings() && separated() && declarations()
-        && sequences() && malformed() && comments()
+    if adjacent() && boundRecord() && branchBindings() && separated()
+        && declarations() && sequences() && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
