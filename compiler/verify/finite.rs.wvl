@@ -48,6 +48,15 @@ struct Vector
     other: Text
 }
 
+struct Fact
+{
+    kind: Text,
+    x: Text,
+    y: Text
+}
+
+type Facts = Vec<Fact>
+
 struct Interval
 {
     lo: Int,
@@ -1017,76 +1026,225 @@ fn prefixProof(v: Vector, left: Node, right: Node) -> Verdict
     }
 }
 
-fn nonnegative(a: Node) -> Bool
+// Normalize only comparisons that preserve the interpretation of a
+// finite index. Every conjunct must belong to this language. Do not
+// silently drop an unsupported or contradictory side condition.
+fn absentFact() -> Fact
 {
-    Node_tag(a) == ">=" && size(a) == 2 && Node_tag(operand(a, 0)) == "var"
-        && Node_tag(operand(a, 1)) == "literal"
-        && Node_value(operand(a, 1)) == "0"
+    Fact("", "", "")
 }
 
-fn strictLimit(v: Vector, b: Node, x: Text) -> Bool
+fn orderedFact(v: Vector, a: Node, b: Node, strict: Bool) -> Fact
 {
-    Node_tag(b) == "<" && size(b) == 2 && variableIs(operand(b, 0), x)
-        && generatedOp(v, operand(b, 1), "_len", 1)
-        && Node_tag(operand(operand(b, 1), 0)) == "var"
-}
-
-// The sole two-position premise is i >= 0 && i < j && j < len(xs).
-// The parameters must be different so a length-two input is a witness.
-fn ordered(v: Vector, a: Node, mid: Node, b: Node) -> Vector
-{
-    if nonnegative(a) && Node_tag(mid) == "<" && size(mid) == 2
-        && variableIs(operand(mid, 0), Node_value(operand(a, 0)))
-        && Node_tag(operand(mid, 1)) == "var"
-        && Node_value(operand(mid, 1)) != Node_value(operand(a, 0))
-        && strictLimit(v, b, Node_value(operand(mid, 1)))
+    if strict && Node_tag(a) == "var" && generatedOp(v, b, "_len", 1)
+        && Node_tag(operand(b, 0)) == "var"
     {
-        with_Vector_other(
-            with_Vector_origin(
-                with_Vector_point(v, Node_value(operand(a, 0))),
-                Node_value(operand(operand(b, 1), 0))
-            ),
-            Node_value(operand(mid, 1))
-        )
+        Fact("upper", Node_value(a), Node_value(operand(b, 0)))
+    }
+    else
+    {
+        if strict && Node_tag(a) == "var" && Node_tag(b) == "var"
+        {
+            Fact("before", Node_value(a), Node_value(b))
+        }
+        else
+        {
+            if !strict && Node_tag(a) == "literal" && Node_value(a) == "0"
+                && Node_tag(b) == "var"
+            {
+                Fact("lower", Node_value(b), "")
+            }
+            else
+            {
+                absentFact()
+            }
+        }
+    }
+}
+
+fn apart(n: Node) -> Fact
+{
+    if size(n) == 2 && Node_tag(operand(n, 0)) == "var"
+        && Node_tag(operand(n, 1)) == "var"
+    {
+        Fact("apart", Node_value(operand(n, 0)), Node_value(operand(n, 1)))
+    }
+    else
+    {
+        absentFact()
+    }
+}
+
+fn comparison(v: Vector, n: Node) -> Fact
+{
+    let op = Node_tag(n);
+    if op == "not" && size(n) == 1 && Node_tag(operand(n, 0)) == "=="
+    {
+        apart(operand(n, 0))
+    }
+    else
+    {
+        if size(n) == 2 && (op == "<" || op == "<=")
+        {
+            orderedFact(v, operand(n, 0), operand(n, 1), op == "<")
+        }
+        else
+        {
+            if size(n) == 2 && (op == ">" || op == ">=")
+            {
+                orderedFact(v, operand(n, 1), operand(n, 0), op == ">")
+            }
+            else
+            {
+                if op == "!="
+                {
+                    apart(n)
+                }
+                else
+                {
+                    absentFact()
+                }
+            }
+        }
+    }
+}
+
+fn conjuncts(v: Vector, n: Node, fs: Facts) -> Facts
+{
+    if Node_tag(n) == "and" && size(n) == 2
+    {
+        conjuncts(v, operand(n, 1), conjuncts(v, operand(n, 0), fs))
+    }
+    else
+    {
+        Facts_push(fs, comparison(v, n))
+    }
+}
+
+fn firstFact(fs: Facts, i: Int, kind: Text) -> Fact
+{
+    if i == Facts_len(fs)
+    {
+        absentFact()
+    }
+    else
+    {
+        if Fact_kind(Facts_get(fs, i)) == kind
+        {
+            Facts_get(fs, i)
+        }
+        else
+        {
+            firstFact(fs, i + 1, kind)
+        }
+    }
+}
+
+fn hasFact(fs: Facts, i: Int, k: Text, x: Text) -> Bool
+{
+    if i == Facts_len(fs)
+    {
+        false
+    }
+    else
+    {
+        if Fact_kind(Facts_get(fs, i)) == k && Fact_x(Facts_get(fs, i)) == x
+        {
+            true
+        }
+        else
+        {
+            hasFact(fs, i + 1, k, x)
+        }
+    }
+}
+
+// A single position uses both bounds. An order i < j propagates
+// the lower bound of i to j and the upper bound of j to i. With
+// disequality alone neither bound propagates.
+fn fits(f: Fact, a: Text, b: Text, src: Text) -> Bool
+{
+    let name = Fact_kind(f);
+    let x = Fact_x(f);
+    let y = Fact_y(f);
+    if name == "upper" || name == "lower"
+    {
+        (x == a || x == b) && (name == "lower" || y == src)
+    }
+    else
+    {
+        (name == "before" && x == a && y == b)
+            || (name == "apart" && ((x == a && y == b) || (x == b && y == a)))
+    }
+}
+
+fn coherent(fs: Facts, i: Int, a: Text, b: Text, src: Text) -> Bool
+{
+    if i == Facts_len(fs)
+    {
+        true
+    }
+    else
+    {
+        if fits(Facts_get(fs, i), a, b, src)
+        {
+            coherent(fs, i + 1, a, b, src)
+        }
+        else
+        {
+            false
+        }
+    }
+}
+
+fn boundedIndices(v: Vector, fs: Facts, pair: Fact, src: Text) -> Vector
+{
+    let single = Fact_kind(pair) == "";
+    let a = if single
+    {
+        Fact_x(firstFact(fs, 0, "lower"))
+    }
+    else
+    {
+        Fact_x(pair)
+    };
+    let b = Fact_y(pair);
+    let last = if single
+    {
+        a
+    }
+    else
+    {
+        b
+    };
+    if src != "" && a != "" && a != b && coherent(fs, 0, a, b, src)
+        && hasFact(fs, 0, "lower", a) && hasFact(fs, 0, "upper", last)
+        && (
+        single || Fact_kind(pair) == "before"
+            || (hasFact(fs, 0, "lower", b) && hasFact(fs, 0, "upper", a))
+    )
+    {
+        with_Vector_other(with_Vector_origin(with_Vector_point(v, a), src), b)
     }
     else
     {
         v
-    }
-}
-
-fn intervalGuard(v: Vector, a: Node, b: Node) -> Vector
-{
-    if nonnegative(a) && strictLimit(v, b, Node_value(operand(a, 0)))
-    {
-        with_Vector_origin(
-            with_Vector_point(v, Node_value(operand(a, 0))),
-            Node_value(operand(operand(b, 1), 0))
-        )
-    }
-    else
-    {
-        if Node_tag(a) == "and" && size(a) == 2
-        {
-            ordered(v, operand(a, 0), operand(a, 1), b)
-        }
-        else
-        {
-            v
-        }
     }
 }
 
 fn guarded(v: Vector, g: Node) -> Vector
 {
-    if Node_tag(g) == "and" && size(g) == 2
+    let fs = conjuncts(v, g, Facts_empty());
+    let relation = firstFact(fs, 0, "before");
+    let pair = if Fact_kind(relation) != ""
     {
-        intervalGuard(v, operand(g, 0), operand(g, 1))
+        relation
     }
     else
     {
-        v
-    }
+        firstFact(fs, 0, "apart")
+    };
+    boundedIndices(v, fs, pair, Fact_y(firstFact(fs, 0, "upper")))
 }
 
 fn otherRead(v: Vector, claim: Node, write: Node, target: Text, kept: Text) ->

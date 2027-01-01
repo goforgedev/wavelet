@@ -37,7 +37,7 @@ seven Wavelet source views.
 * Use a vector of `Bool`, `Text`, `Char`, `Int` or `UInt`. Parameters
   can have the vector type, its element type or `Bool`. Use a single
   `proves` clause. Each vector parameter introduces an independent
-  symbolic length. The guarded form below adds an integer parameter.
+  symbolic length. Guarded forms use one or two integer parameters.
 * Use parameters, `empty`, `push`, vector-valued local bindings and
   conditionals. Push an element parameter or, for Booleans, a literal.
   Conditions are Boolean parameters or literals. Both branches must
@@ -79,10 +79,11 @@ fn preserve(xs: Items, i: Int, x: Text, y: Text) -> Items
 }
 ```
 
-The ordinary checker requires this precise interval guard, one integer
-parameter for the index and the same index in both lookups. The guard
-has a witness at zero on a singleton input. Extra filters and weakened
-bounds fail. The index is reserved for the guard and reads. Every valid
+The ordinary checker requires both interval bounds, one integer
+parameter for the index and the same index in both lookups. It also
+accepts the equivalent guard `Items_len(xs) > i && 0 <= i`.
+The guard has a witness at zero on a singleton input. Unsupported
+filters and weakened bounds fail. The index is reserved for the guard and reads. Every valid
 result path must retain the guarded source as its original prefix.
 Using a different vector with the same runtime length is insufficient.
 
@@ -132,9 +133,26 @@ The guard puts both positions in bounds and separates the read from
 the write. It has a witness for every element type supported here.
 Take a vector of length two, `i = 0` and `j = 1`. The reverse case
 writes at `i` and preserves the read at `j`. Parameter order is free.
-The guard must have exactly the displayed form. Both index variables
-must be distinct integer parameters. There is no inference from
-arbitrary equations, extra filters or rearranged inequalities.
+Both index variables must be distinct integer parameters. When their
+relative order is unknown, bound both positions and require that they
+differ. For example, use the following guard with the same body and
+postcondition as `before`. This also covers the case where `i > j`.
+
+```rust
+requires {
+    0 <= i && Items_len(xs) > i
+        && j >= 0 && j < Items_len(xs)
+        && i != j
+}
+```
+
+The checker accepts reordered and regrouped conjunctions, either
+direction of the comparisons and `!(j == i)` as a disequality. A
+strict order propagates a lower bound to the larger index and an
+upper bound to the smaller one. Disequality does neither. Each bound
+must refer to the same vector. Contradictory orders, extra variables,
+unsupported arithmetic and unknown filters fail.
+
 The independent pass also checks the guard, the exact source being
 updated, the two read operands and the single direct update.
 Both indices are reserved for their index roles, including for
@@ -242,6 +260,23 @@ index. The elaborator is trusted to infer from the guard that the
 read falls in the selected vector. The executable tests separately
 check array behavior at the first, middle and final positions.
 
+With an unordered pair the kernel checks preservation of both pieces
+at once. It quantifies over an arbitrary type `C : U0` and observer
+`f : Vec A p → Vec A q → C`. Applying `f` to the two untouched pieces
+gives the same result before and after the update. Either projection
+is an instance. A receipt proving one order cannot cover this case.
+
+The replay pass independently checks the guard. Its comparison fragment
+observes only membership below zero, inside the vector or at or above
+the length, plus relative order and equality between the two indices.
+A vector of length two with indices from −2 through 3 represents every
+possibility. In each of the three regions, two representatives suffice
+to preserve the order of any two positions, including equality.
+All 36 pairs are realizable. Checking every pair decides safety,
+nonemptiness and the possible orders for this grammar. This argument
+would no longer suffice with arbitrary constants or arithmetic. The
+grammar check and this reduction belong to the trusted elaborator.
+
 `certify` allows 500,000 kernel steps. `recheck` takes a fresh source
 buffer and a budget for structural comparison and kernel checking.
 Parsing and elaboration are outside the meter. Use trusted input with
@@ -296,7 +331,7 @@ informed the design. The examples above are written in Wavelet.
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix or a guarded prefix read. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
 | Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. |
-| Lookup elsewhere after update | [Idris 2 replaceAtDiffIndexPreserves][iddistinct], [Lean 4 getElem_set_ne][leanset] | The two orders are covered separately. Arbitrary proof arguments for inequality and general source `Fin` types remain open. |
+| Lookup elsewhere after update | [Idris 2 replaceAtDiffIndexPreserves][iddistinct], [Lean 4 getElem_set_ne][leanset] | The checker supports strict order and two bounded unequal positions. Arbitrary proof arguments for inequality and general source `Fin` types remain open. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
 | Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |
@@ -324,6 +359,7 @@ bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
 bash tests/verify/kernel_views.sh "$out/wvl"
 bash tests/verify/vector_distinct.sh "$out/wvl"
+bash tests/verify/index_bounds.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -345,12 +381,15 @@ The next two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It rejects false declarations
 and checks that independently valid changes invalidate old receipts.
-The last gate checks both orders on all five element types. It includes
+The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls for bounds, empty guards, index identity,
 unrelated vectors, unsupported payloads and length changes. It compares
 the emitted JavaScript for all seven views and executes every ordered
 pair for a nine-element input and selected pairs at length 4,096.
-Syntax coverage does not imply runtime vector support on every backend.
+The index bounds gate checks equivalent and changed guard receipts,
+malformed scopes and all positions from −1 through the vector length
+on inputs of length zero through five. Syntax coverage does not imply
+runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
 configure `WVL_AMD64_IMAGE` for emulated Linux if needed. Use one of

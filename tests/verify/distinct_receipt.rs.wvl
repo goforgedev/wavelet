@@ -43,8 +43,71 @@ fn status(src: Bytes, name: Text) -> Int needs { State }
     }
 }
 
+// If the caller includes a second source after a NUL, also test
+// whether the exact proofs replay in both directions.
+fn separator(b: Bytes, i: Int) -> Int
+{
+    if i >= byte_len(b) || byte_at(b, i) == 0
+    {
+        i
+    }
+    else
+    {
+        separator(b, i + 1)
+    }
+}
+
+fn cross(a: Bytes, b: Bytes, name: Text) -> Bool needs { State }
+{
+    recheck(
+        certify(a, "Distinct", name, "Items"),
+        b,
+        "Distinct",
+        name,
+        "Items",
+        500000
+    )
+}
+
+fn comparison(a: Bytes, b: Bytes, name: Text) -> Int needs { State }
+{
+    let x = cross(a, b, name);
+    let y = cross(b, a, name);
+    if x != y || status(a, name) != 2 || status(b, name) != 2
+    {
+        0
+    }
+    else
+    {
+        if x
+        {
+            4
+        }
+        else
+        {
+            3
+        }
+    }
+}
+
+fn comparePair(a: Bytes, b: Bytes) -> Int needs { State }
+{
+    comparison(a, b, "before") * 10 + comparison(a, b, "after")
+}
+
 fn main() -> Int needs { State, Input }
 {
     let src = read_source(buffer_new());
-    status(src, "before") * 10 + status(src, "after")
+    let end = separator(src, 0);
+    if end == byte_len(src)
+    {
+        status(src, "before") * 10 + status(src, "after")
+    }
+    else
+    {
+        comparePair(
+            byte_slice(src, 0, end),
+            byte_slice(src, end + 1, byte_len(src))
+        )
+    }
 }
