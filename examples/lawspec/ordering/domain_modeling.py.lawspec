@@ -1,0 +1,115 @@
+spec example.ordering:
+  # Constrained primitives. Each wrapper is a distinct type whose constructor
+  # checks the value, so an out-of-range quantity cannot be constructed,
+  # generated or decoded from native code. valueOf<Name> unwraps a value.
+
+  wrapper UnitQuantity:
+    Int32 where value >= 1 && value <= 1000
+
+  wrapper OrderId:
+    Text where prelude.length value > 0
+
+  wrapper NonEmptyList (a :: Type):
+    List a where prelude.length value > 0
+  # Each workflow state is its own type. A ValidatedOrder can only hold checked
+  # values, so no later step needs to validate again.
+
+  type UnvalidatedOrder:
+    a record {
+      id :: Text
+      quantity :: Int32
+    }
+
+  type ValidatedOrder:
+    a record {
+      id :: OrderId
+      quantity :: UnitQuantity
+    }
+
+  type PricedOrder:
+    a record {
+      id :: OrderId
+      quantity :: UnitQuantity
+      total :: Int64
+    }
+
+  type OrderError:
+    one of | InvalidOrderId | InvalidQuantity | PriceTooHigh
+  # The compiler checks that each step accepts the previous step's state and
+  # generates placeOrder on every target: the steps run in order and the first
+  # Left is the workflow's result. Only the steps are written by hand. The steps
+  # share OrderError, so it is the workflow's error type; laws say the workflow
+  # succeeds when every step does and stops at the first failing step.
+
+  workflow placeOrder :: UnvalidatedOrder -> Either OrderError PricedOrder:
+    validateOrder :: UnvalidatedOrder -> Either OrderError ValidatedOrder
+    priceOrder :: ValidatedOrder -> Either OrderError PricedOrder
+  firstLine :: NonEmptyList Int32 -> Int32
+  # An order is placed when it is valid and its total is at most 20000.
+
+  property "placing an order prices it":
+    check:
+      forall (input :: UnvalidatedOrder):
+        prelude.isRight (placeOrder input) == (first matching case of input:
+          when UnvalidatedOrder record {
+          id == id, quantity == quantity
+        } then prelude.length id > 0 && quantity >= 1 && quantity <= 800
+        end case)
+    example "a hundred units":
+      input = UnvalidatedOrder record {
+        id = "A-1", quantity = 100
+      }
+      expect prelude.isRight (placeOrder input) == True
+    example "the last quantity within the price limit":
+      input = UnvalidatedOrder record {
+        id = "A-2", quantity = 800
+      }
+      expect prelude.isRight (placeOrder input) == True
+    example "the first quantity over the price limit":
+      input = UnvalidatedOrder record {
+        id = "A-3", quantity = 801
+      }
+      expect prelude.isRight (placeOrder input) == False
+
+  property "validation accepts exactly the valid orders":
+    check:
+      forall (input :: UnvalidatedOrder):
+        (first matching case of validateOrder input:
+          when Left e then False
+          when Right v then True
+        end case) == (first matching case of input:
+          when UnvalidatedOrder record {
+          id == id, quantity == quantity
+        } then prelude.length id > 0 && quantity >= 1 && quantity <= 1000
+        end case)
+    example "the largest valid quantity is accepted":
+      input = UnvalidatedOrder record {
+        id = "A-4", quantity = 1000
+      }
+      expect prelude.isRight (validateOrder input) == True
+    example "a quantity above the declared range is rejected":
+      input = UnvalidatedOrder record {
+        id = "A-5", quantity = 1001
+      }
+      expect prelude.isRight (validateOrder input) == False
+    example "zero is not a unit quantity":
+      input = UnvalidatedOrder record {
+        id = "A-6", quantity = 0
+      }
+      expect prelude.isRight (validateOrder input) == False
+
+  property "quantities are always in range":
+    check:
+      forall (q :: UnitQuantity):
+        valueOfUnitQuantity q >= 1 && valueOfUnitQuantity q <= 1000
+    example "largest quantity":
+      q = UnitQuantity 1000
+      expect valueOfUnitQuantity q == 1000
+
+  property "a non-empty list has a first element":
+    check:
+      forall (xs :: NonEmptyList Int32):
+        (first matching case of valueOfNonEmptyList xs:
+          when Nil then False
+          when Cons head tail then firstLine xs == head
+        end case) == True

@@ -447,3 +447,59 @@ types, 1–16 stateless handlers and up to 32 laws. Every declared handler
 must be selected. Clause bodies are limited to 512 tokens and the
 expanded model to 262,144 characters. Imports, mutable handlers,
 separate harnesses and workflow scheduling remain open.
+
+## Executable sequential workflows
+
+Use a compiler rebuilt after beta.13. A workflow composes unary
+steps. Each adapter accepts the success type of its predecessor.
+A step that returns `Left` stops execution immediately and preserves
+its error. Fallible steps share the workflow's declared error type.
+A final plain result becomes a `Right` in a fallible workflow.
+
+```text
+workflow settle :: Int32 -> Either Text Int32 is
+  initial :: Int32 -> Either Text Int32
+  then finish :: Int32 -> Int32
+end workflow
+```
+
+Bind the steps. The compiler generates the workflow itself.
+[Order validation](../tests/lawspec/workflows/order.lawspec) uses
+two external steps and [real bindings](../tests/lawspec/workflows/order.rs.wvl).
+It uses concrete fields in place of the reference's constrained wrappers.
+Run the example and the negative controls with a rebuilt CLI.
+
+```sh
+wvl spec test tests/lawspec/workflows/order.lawspec --engine standalone \
+  --bindings tests/lawspec/workflows/order.rs.wvl --count 512
+python3 -B tests/lawspec/workflows/check.py "$(command -v wvl)" --browser
+```
+
+The suite detects pricing after a validation failure, substitution of
+a different error and an incorrect price limit. The checker rejects
+incompatible steps, duplicate names, retries and parallel policies.
+Workflow execution is unavailable inside a total model function.
+
+### Wrappers at the adapter boundary
+
+The [full ordering example](../examples/lawspec/ordering/) includes
+a nonempty order ID, a quantity in the interval 1 to 1,000, and a
+nonempty list. The generated code checks constructors and the values
+crossing each bound function, including a successful record returned
+inside `Right`. A validation adapter that fabricates a quantity of 1,001
+fails before pricing. The compiler supports wrappers over primitives
+and one concrete specialization per parameterized list wrapper in a
+unit. Mixed element types are rejected.
+
+[The eight-view test](../tests/lawspec/workflows/views.py) runs the same
+11 cases in each syntax. To repeat the independent check against a
+trusted standalone LawSpec checkout containing revision `7f8df8192dd8`,
+run the following from the Wavelet root with a rebuilt compiler.
+
+```sh
+dir=$(mktemp -d)
+git -C "$REFERENCE" show 7f8df8192dd8:examples/specs/domain_modeling.lawspec \
+  > "$dir/domain_modeling.lawspec"
+python3 -B tests/lawspec/workflows/domain.py "$(command -v wvl)" \
+  "$dir/domain_modeling.lawspec" --browser
+```

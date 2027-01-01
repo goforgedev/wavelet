@@ -25,3 +25,12 @@ jobs:
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
           python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"
+      - name: Check dependent proofs, replay and LawSpec workflows
+        run: |
+          export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          bash tests/host/bootstrap.sh "$RUNNER_TEMP/wvl"
+          bash tests/host/kernelcheck.sh "$RUNNER_TEMP/wvl"
+          bash tests/verify/finite_calls.sh "$RUNNER_TEMP/wvl"
+          bash tests/verify/calls.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/lawspec/workflows/check.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/lawspec/workflows/views.py "$RUNNER_TEMP/wvl"

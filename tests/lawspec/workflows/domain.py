@@ -9,7 +9,7 @@ import tempfile
 
 def main():
     wvl = Path(shutil.which(sys.argv[1])).absolute()
-    fixture = Path(__file__).resolve().parent
+    fixture = Path(__file__).resolve().parents[3] / 'examples/lawspec/ordering'
     original = Path(sys.argv[2]).read_bytes()
     # examples/specs/domain_modeling.lawspec at 7f8df8192dd8368255819eddd1c7530644c8160b
     assert hashlib.sha256(original).hexdigest() == '04310f5fa6fe3e1de6a407426ae171589aa0bf7319caa903382c7bf3f4750ed7'
