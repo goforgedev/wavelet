@@ -1,0 +1,64 @@
+module Decision
+
+export
+    main,
+    decision,
+    denied
+
+fn decision(left: Bool, right: Bool) -> Bool
+    requires
+    {
+        left || right
+    }
+    proves
+    {
+        result == (left != right)
+    }
+{
+    let both = left && right;
+    let either = left || right;
+    either && !both
+}
+
+// Preserve the three eligible positions so exchanging two distinct
+// outputs changes the trace. The fourth assignment has its own probe.
+fn main() -> Int
+{
+    let a = if decision(false, true)
+    {
+        2
+    }
+    else
+    {
+        0
+    };
+    let b = if decision(true, false)
+    {
+        4
+    }
+    else
+    {
+        0
+    };
+    let c = if decision(true, true)
+    {
+        8
+    }
+    else
+    {
+        0
+    };
+    a + b + c
+}
+
+fn denied() -> Int
+{
+    if decision(false, false)
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}

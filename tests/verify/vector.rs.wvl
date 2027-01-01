@@ -5,7 +5,8 @@ export
     extend,
     checkedPush,
     pair,
-    keepFirst
+    keepFirst,
+    observed
 
 type Bits = Vec<Bool>
 
@@ -77,5 +78,50 @@ fn main() -> Int
     else
     {
         0
+    }
+}
+
+fn observed() -> Int
+{
+    let bits = pair(extend(extend(fresh(), true), false), true);
+    let a = if Bits_get(bits, 0)
+    {
+        8
+    }
+    else
+    {
+        0
+    };
+    let b = if Bits_get(bits, 1)
+    {
+        4
+    }
+    else
+    {
+        0
+    };
+    let c = if Bits_get(bits, 2)
+    {
+        2
+    }
+    else
+    {
+        0
+    };
+    let d = if Bits_get(bits, 3)
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    if Bits_len(bits) == 4
+    {
+        16 + a + b + c + d
+    }
+    else
+    {
+        -1
     }
 }

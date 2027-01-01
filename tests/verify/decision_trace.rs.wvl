@@ -1,0 +1,170 @@
+module DecisionTrace
+
+import Octets (
+    read_source
+)
+import KernelTerm (
+    Term,
+    atom,
+    get_arg,
+    bad,
+    two,
+    ap
+)
+import Kernel (
+    Answer,
+    normalize
+)
+import KernelReplay (
+    Receipt
+)
+import BooleanEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+// Only inspect freshly checked receipts for the two-Bool declaration.
+// Each source let and the final result are applied lambdas. Remove the
+// final postcondition lambda, preserving the actual computed argument.
+fn expression(t: Term) -> Term
+{
+    if Term_tag(t) == "app" && Term_tag(get_arg(t, 0)) == "lam"
+    {
+        bindings(get_arg(get_arg(t, 0), 1), get_arg(t, 1))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn abstract(body: Term) -> Term
+{
+    two("lam", atom("Bool"), body)
+}
+
+fn bindings(rest: Term, x: Term) -> Term
+{
+    if Term_tag(rest) == "app"
+    {
+        ap(abstract(expression(rest)), x)
+    }
+    else
+    {
+        x
+    }
+}
+
+fn flag(b: Bool) -> Term
+{
+    atom(
+        if b
+        {
+            "true"
+        }
+        else
+        {
+            "false"
+        }
+    )
+}
+
+fn evaluate(t: Term, x: Bool, y: Bool) -> Int needs { State }
+{
+    let applied = ap(ap(abstract(abstract(t)), flag(x)), flag(y));
+    let answer = normalize(applied, 500000);
+    let k = Term_tag(Answer_value(answer));
+    if Answer_error(answer) != ""
+    {
+        -1
+    }
+    else
+    {
+        if k == "true"
+        {
+            1
+        }
+        else
+        {
+            if k == "false"
+            {
+                0
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn entry(impl: Term, x: Bool, y: Bool) -> Int needs { State }
+{
+    let guard = evaluate(get_arg(impl, 3), x, y);
+    if guard == 1
+    {
+        evaluate(expression(get_arg(impl, 2)), x, y)
+    }
+    else
+    {
+        if guard == 0
+        {
+            -2
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn mask(impl: Term) -> Int needs { State }
+{
+    let blocked = entry(impl, false, false);
+    let a = entry(impl, false, true);
+    let b = entry(impl, true, false);
+    let c = entry(impl, true, true);
+    if blocked == -2 && a >= 0 && b >= 0 && c >= 0
+    {
+        a * 2 + b * 4 + c * 8
+    }
+    else
+    {
+        -1
+    }
+}
+
+// The checked theorem has shape Pi x. Pi y. Eq Bool
+// (and nonempty (if guard then post else true)) true.
+fn trace(saved: Receipt, src: Bytes) -> Int needs { State }
+{
+    let claim = Receipt_claim(saved);
+    if recheck(saved, src, "Decision", "decision", 500000)
+        && Term_tag(claim) == "pi" && Term_tag(get_arg(claim, 1)) == "pi"
+    {
+        mask(get_arg(get_arg(get_arg(get_arg(claim, 1), 1), 1), 2))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = read_source(buffer_new());
+    let r = certify(src, "Decision", "decision");
+    if trace(with_Receipt_trust(r, "sampled"), src) == -1
+        && trace(with_Receipt_proof(r, atom("false")), src) == -1
+        && trace(with_Receipt_claim(r, atom("Bool")), src) == -1
+    {
+        trace(r, src)
+    }
+    else
+    {
+        -3
+    }
+}

@@ -160,6 +160,38 @@ other declarations need not affect the elaborated terms. The
 connection from source to those terms still relies on the parser and
 the elaborator. No source hash, code generator or runtime is certified.
 
+## Compare replay with target execution
+
+The [target gate](../../tests/verify/proof_targets.sh) builds a
+[Boolean observation](../../tests/verify/decision_trace.rs.wvl)
+from a rechecked two-argument theorem. It keeps the elaborated lets
+and evaluates the guard and result terms by kernel normalization. The
+trace encodes each eligible Boolean result in a separate bit. The fourth
+input violates the guard and must trap. A changed but still valid law and
+implementation must produce the new mask. A false law must fail before
+artifact emission.
+
+The [vector observation](../../tests/verify/vector_trace.rs.wvl) applies
+rechecked witnesses for `fresh`, `extend` and `pair` in sequence, then
+normalizes the four cells and encodes them in source order. A different
+valid implementation preserves length and changes the trace. Both
+runners reject malformed receipts before observing terms.
+
+| Checked target execution | Boolean masks | Guard failure | Vector traces |
+| --- | --- | --- | --- |
+| JS | 6 and 12 | `requires failed` | 26 and 18 |
+| TS, Go, JVM, CLR | 6 and 12 | Wavelet trap | Unsupported signature |
+| BEAM | 6 and 12 | `wavelet_trap` | Unsupported signature |
+| Wasm | 6 and 12 | `unreachable` | Unsupported signature |
+| arm64-macos, x86_64-linux | 6 and 12 | Wavelet trap 1 | Unsupported signature |
+
+On this Mac the Linux executable ran through amd64 emulation in Podman.
+The unsupported vector builds must leave no artifact. A future port
+that begins accepting vectors needs a positive trace comparison in
+place of the negative probe. The checks compare individual executions.
+They neither prove preservation by code generation nor package the
+in-memory kernel checker into the target executable.
+
 ## Comparison with Idris 2 and Lean 4
 
 These links identify specific language and library features that
@@ -213,6 +245,16 @@ multiple postconditions. It also checks that rejection emits no file.
 The last two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). Syntax coverage does not imply runtime
 vector support on every backend.
+
+For the target gate, install the [platform tools](../targets.md) and
+configure `WVL_AMD64_IMAGE` for emulated Linux if needed. Use one of
+these commands in the same shell. The second limits the run to JS and
+Wasm.
+
+```sh
+bash tests/verify/proof_targets.sh "$out/wvl"
+bash tests/verify/proof_targets.sh "$out/wvl" js wasm
+```
 
 [finite]: ../../compiler/verify/finite.rs.wvl
 [evidence]: ../../compiler/kernel/vector.rs.wvl

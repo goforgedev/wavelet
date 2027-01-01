@@ -1,0 +1,130 @@
+module VectorTrace
+
+import Octets (
+    read_source
+)
+import KernelTerm (
+    Term,
+    atom,
+    get_arg,
+    bad,
+    one,
+    ap
+)
+import Kernel (
+    Answer,
+    normalize
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn checked(src: Bytes, name: Text) -> Term needs { State }
+{
+    let r = certify(src, "CheckedVector", name, "Bits");
+    let fake = with_Receipt_claim(r, atom("true"));
+    if recheck(r, src, "CheckedVector", name, "Bits", 500000)
+        && !recheck(fake, src, "CheckedVector", name, "Bits", 500000)
+    {
+        Receipt_proof(r)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn applyBit(f: Term, k: Term, xs: Term, b: Bool) -> Term
+{
+    ap(
+        ap(ap(f, k), xs),
+        atom(
+            if b
+            {
+                "true"
+            }
+            else
+            {
+                "false"
+            }
+        )
+    )
+}
+
+// Encode four Boolean positions, prefixed with one to preserve length.
+// The kernel representation keeps the most recently pushed bit first.
+fn score(xs: Term, left: Int) -> Int
+{
+    if Term_tag(xs) == "nil" && left == 0
+    {
+        1
+    }
+    else
+    {
+        if Term_tag(xs) == "cons" && left > 0
+        {
+            more(score(get_arg(xs, 3), left - 1), Term_tag(get_arg(xs, 2)))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn more(n: Int, b: Text) -> Int
+{
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        if b == "true"
+        {
+            2 * n + 1
+        }
+        else
+        {
+            if b == "false"
+            {
+                2 * n
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = read_source(buffer_new());
+    let fresh = checked(src, "fresh");
+    let extend = checked(src, "extend");
+    let pair = checked(src, "pair");
+    let zero = atom("zero");
+    let unit = one("succ", zero);
+    let first = applyBit(extend, zero, fresh, true);
+    let second = applyBit(extend, unit, first, false);
+    let result = normalize(
+        applyBit(pair, one("succ", unit), second, true),
+        500000
+    );
+    if Answer_error(result) == ""
+    {
+        score(Answer_value(result), 4)
+    }
+    else
+    {
+        -1
+    }
+}
