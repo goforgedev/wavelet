@@ -265,11 +265,34 @@ pairs, compiler projects, two volume proofs, the Atlas law example and
 the Hegel list tests, including counterexample replay. There were 1,833
 identical files shared by the Wavelet npm and ZIP archives.
 
+### Install from npm
+
+The public registry served
+[Wavelet](https://www.npmjs.com/package/@goforgedev/wavelet/v/0.25.0-beta.13)
+and [LawSpec](https://www.npmjs.com/package/@goforgedev/lawspec/v/0.25.0-beta.13)
+as `latest` during verification. Both packages pointed to
+`goforgedev/wavelet`. LawSpec depends on this exact Wavelet version.
+Both public tarballs matched the GitHub release byte for byte.
+
+The [public installation test](../../tools/npm/verify-public.sh)
+installed both packages with an empty cache and no account credentials.
+It checked command resolution and versions, ran `wvl doctor --check`,
+converted the canonical examples to Python and back, compared both
+trees and ran the Atlas example and compiler rules.
+
+```sh
+npm install --save-dev --save-exact @goforgedev/wavelet@0.25.0-beta.13 \
+  @goforgedev/lawspec@0.25.0-beta.13
+npx wvl --version
+npx lawspec --version
+npx wvl doctor --check
+npx lawspec project rules
+```
+
 ### Install from the GitHub release
 
 Use Node 26 and npm in an empty directory. The following commands use
-the GitHub CLI to obtain the two matched archives. Public registry
-installation remains unverified in this record.
+the GitHub CLI to obtain the two matched archives.
 
 ```sh
 v=0.25.0-beta.13

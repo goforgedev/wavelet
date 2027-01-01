@@ -3298,8 +3298,8 @@
     "needs": [
       "beta13"
     ],
-    "done": false,
+    "done": true,
     "note": "Verify public versions, metadata, tarball identity and fresh installation with tools/npm/verify-public.sh after browser approval.",
-    "evidence": "The GitHub release was verified separately. The public registry requires its own receipt."
+    "evidence": "tools/npm/verify-public.sh verified public beta.13 versions and repository URLs, exact tarballs, the pinned dependency, fresh CLI resolution, paired syntax conversion, Atlas and compiler rules. See docs/roadmap/beta13.md."
   }
 ]
