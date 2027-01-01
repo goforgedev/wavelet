@@ -14,6 +14,17 @@ These are specification files. They share LawSpec expressions, refinements,
 case analysis, generator semantics and application syntax. The dialects
 choose the spelling of blocks, parameters, operators and comments.
 
+[Parcel labels](py/parcels.py.lawspec) shows the two surrounding laws
+and three examples inside their descriptions. An `example` fence runs
+as its own case. Fences use the same LawSpec input and `expect` expressions
+in every view. Escape quotation marks in a description as `\"`. The
+[Hegel test](../../../tests/property/descriptions.sh) changes a quoted
+expectation, captures the failing case and replays it independently.
+This subset handles physical lines, escaped line breaks, tabs, carriage
+returns, backslashes and double quotes. Unsupported escapes and malformed
+examples stop checking. A symbolic template checks its examples during
+declaration without registering additional standalone cases.
+
 [Reusable laws](py/short.py.lawspec) give a law and function the same
 short name. An ordinary call selects the function. `apply law` selects
 the local law. Try lowering the upper bound in `inside` to break the

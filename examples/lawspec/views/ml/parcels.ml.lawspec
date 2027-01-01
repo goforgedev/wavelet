@@ -1,0 +1,43 @@
+module catalog.shipping = struct
+
+  let label (parcel of type Bool) -> Text = begin
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  end
+
+  law tracking = begin
+    check = begin
+      forall (parcel of type Bool) = begin
+        label parcel != ""
+      end
+    end
+    description = begin
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    end
+  end
+
+  law total = begin
+    description = begin
+      "```example
+    expect true
+    ```"
+    end
+    check = begin
+      true
+    end
+  end
+
+end

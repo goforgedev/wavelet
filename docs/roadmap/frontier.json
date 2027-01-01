@@ -1384,7 +1384,9 @@
       "functionNotes",
       "phraseCalls",
       "finiteWitness",
-      "documentaryFields"
+      "documentaryFields",
+      "localTemplates",
+      "fencedCases"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
@@ -2052,5 +2054,27 @@
     ],
     "done": true,
     "evidence": "tests/lawspec/dialects/check.py runs review and negative/label in eight views and rejects duplicate, misplaced or unsupported fields. Structured linked references remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "localTemplates",
+    "title": "Named and quantified local templates",
+    "note": "Keep callable laws distinct from same-named value bindings. Check arity, recursive use, guards and example names.",
+    "needs": [
+      "documentaryFields"
+    ],
+    "done": true,
+    "evidence": "tests/lawspec/dialects/check.py runs short in all eight views and rejects boundary mutations, wrong arity, types and recursion."
+  },
+  {
+    "group": "Wavelet",
+    "key": "fencedCases",
+    "title": "Examples embedded in descriptions",
+    "note": "Check fenced expectations as independent cases with their own typed inputs. Isolate the enclosing unit and related templates.",
+    "needs": [
+      "documentaryFields"
+    ],
+    "done": true,
+    "evidence": "tests/property/descriptions.sh executes five cases with Hegel then replays the failed documented expectation. tests/lawspec/dialects/check.py exercises parcels and malformed fences."
   }
 ]

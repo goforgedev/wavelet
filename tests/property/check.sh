@@ -31,6 +31,8 @@ test -s passing/java/LawCheck.java
 test -s passing/python/runner.py
 cp passing/package.json .
 npm install --ignore-scripts --no-audit --no-fund
+bash "$base/tests/property/descriptions.sh" "$wvl" \
+    "$base/examples/lawspec/views/canonical/parcels.lawspec"
 bash "$base/tests/property/guards.sh" "$wvl" "$work"
 node passing/test.mjs > report
 test "$(grep -c '^Hegel passed' report)" = 9

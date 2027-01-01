@@ -1,0 +1,43 @@
+(unit catalog.shipping
+
+  (defun label (parcel of type Bool) -> Text
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  )
+
+  (deflaw tracking
+    (check
+      (forall (parcel of type Bool)
+        label parcel != ""
+      )
+    )
+    (description
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    )
+  )
+
+  (deflaw total
+    (description
+      "```example
+    expect true
+    ```"
+    )
+    (check
+      true
+    )
+  )
+
+)

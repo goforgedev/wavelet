@@ -1,0 +1,43 @@
+defmodule catalog.shipping do
+
+  def label(parcel: Bool) -> Text do
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  end
+
+  property tracking do
+    check do
+      forall (parcel: Bool) do
+        label parcel != ""
+      end
+    end
+    description do
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    end
+  end
+
+  property total do
+    description do
+      "```example
+    expect true
+    ```"
+    end
+    check do
+      true
+    end
+  end
+
+end

@@ -1,0 +1,43 @@
+mod catalog.shipping {
+
+  fn label(parcel: Bool) -> Text {
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  }
+
+  property tracking {
+    check {
+      forall (parcel: Bool) {
+        label parcel != ""
+      }
+    }
+    description {
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    }
+  }
+
+  property total {
+    description {
+      "```example
+    expect true
+    ```"
+    }
+    check {
+      true
+    }
+  }
+
+}

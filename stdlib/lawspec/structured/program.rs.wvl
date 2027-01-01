@@ -217,6 +217,20 @@ struct TablePlan
     prefix: Text
 }
 
+struct DocText
+{
+    value: Text,
+    invalid: Bool
+}
+
+struct Fence
+{
+    parent: Text,
+    inputs: Fields,
+    claim: Claim,
+    body: Bytes
+}
+
 struct RowData
 {
     rest: Cursor,
@@ -1565,7 +1579,10 @@ fn templateExamples(
         MoreDeclarations(c, _), MoreDeclarations(
             if ok(c)
             {
-                with_Cursor_index(end, Cursor_index(c))
+                with_Cursor_documentation(
+                    with_Cursor_index(end, Cursor_index(c)),
+                    ""
+                )
             }
             else
             {
@@ -1744,7 +1761,15 @@ fn documentaryEnd(text: Cursor, k: Text) -> Cursor
             fail(text, "expected text")
         }
     };
-    want(want(rest, "end"), k)
+    let end = want(want(rest, "end"), k);
+    if k == "description" && ok(end)
+    {
+        with_Cursor_documentation(end, next(text))
+    }
+    else
+    {
+        end
+    }
 }
 
 fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
@@ -2314,8 +2339,330 @@ fn afterCase(start: Cursor, s: State, parent: Text, fs: Fields, q: Claim) ->
         }
         else
         {
-            MoreDeclarations(want(want(c, "end"), "law"), s)
+            documented(want(want(c, "end"), "law"), s, parent, fs, q)
         }
+    }
+}
+
+// LawSpec descriptions can contain executable examples. Read the contents
+// of a fence in isolation, so a closing token cannot escape into the law.
+fn docBreak(b: Bytes, i: Int, end: Int, ch: Int) -> Int
+{
+    if end - i <= 1
+    {
+        if i < end && byte_at(b, i) == ch
+        {
+            i
+        }
+        else
+        {
+            end
+        }
+    }
+    else
+    {
+        docHalf(b, i, i + (end - i) / 2, end, ch)
+    }
+}
+
+fn docHalf(b: Bytes, i: Int, mid: Int, end: Int, ch: Int) -> Int
+{
+    let pos = docBreak(b, i, mid, ch);
+    if pos < mid
+    {
+        pos
+    }
+    else
+    {
+        docBreak(b, mid, end, ch)
+    }
+}
+
+fn docEscape(ch: Int) -> Text
+{
+    if ch == 92 || ch == 34
+    {
+        if ch == 92
+        {
+            "\\"
+        }
+        else
+        {
+            "\""
+        }
+    }
+    else
+    {
+        if ch == 110
+        {
+            "\n"
+        }
+        else
+        {
+            if ch == 114
+            {
+                "\r"
+            }
+            else
+            {
+                if ch == 116
+                {
+                    "\t"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+    }
+}
+
+fn readDoc(b: Bytes, i: Int, end: Int, out: Text) -> DocText
+{
+    let split = docBreak(b, i, end, 92);
+    let x = cat(out, decode_utf8(byte_slice(b, i, split)));
+    let ch = if split + 1 < end
+    {
+        docEscape(byte_at(b, split + 1))
+    }
+    else
+    {
+        ""
+    };
+    if split >= end
+    {
+        DocText(x, false)
+    }
+    else
+    {
+        if ch == ""
+        {
+            DocText("", true)
+        }
+        else
+        {
+            readDoc(b, split + 2, end, cat(x, ch))
+        }
+    }
+}
+
+fn docLeft(b: Bytes, i: Int, end: Int) -> Int
+{
+    if i < end && byte_at(b, i) == 32
+    {
+        docLeft(b, i + 1, end)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn docRight(b: Bytes, i: Int, end: Int) -> Int
+{
+    if end > i && (byte_at(b, end - 1) == 32 || byte_at(b, end - 1) == 13)
+    {
+        docRight(b, i, end - 1)
+    }
+    else
+    {
+        end
+    }
+}
+
+fn docTitle(line: Text, n: Int) -> Text
+{
+    let b = utf8(line);
+    let stop = byte_len(b);
+    let i = docLeft(b, 10, stop);
+    if i == stop
+    {
+        cat("description example ", decimal(n))
+    }
+    else
+    {
+        if i + 2 < stop && byte_at(b, i) == 96
+            && docBreak(b, i + 1, stop, 96) == stop - 1
+        {
+            cat("description: ", decode_utf8(byte_slice(b, i + 1, stop - 1)))
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn documented(c: Cursor, s: State, parent: Text, fs: Fields, q: Claim) ->
+    Progress
+{
+    let doc = Cursor_documentation(c);
+    if !ok(c) || doc == ""
+    {
+        MoreDeclarations(c, s)
+    }
+    else
+    {
+        openDoc(c, s, parent, fs, q, utf8(doc))
+    }
+}
+
+fn openDoc(c: Cursor, s: State, parent: Text, fs: Fields, q: Claim, b: Bytes) ->
+    Progress
+{
+    let x = readDoc(b, 1, byte_len(b) - 1, "");
+    let f = Fence(parent, fs, q, utf8(DocText_value(x)));
+    if DocText_invalid(x)
+    {
+        error(c, "unsupported escape in law description")
+    }
+    else
+    {
+        docLine(f, with_Cursor_documentation(c, ""), s, 0, 0, "", 1)
+    }
+}
+
+fn docLine(
+    f: Fence,
+    c: Cursor,
+    s: State,
+    i: Int,
+    begin: Int,
+    title: Text,
+    n: Int
+) -> Progress
+{
+    let b = Fence_body(f);
+    let stop = docBreak(b, i, byte_len(b), 10);
+    let a = docLeft(b, i, stop);
+    let line = if i < byte_len(b)
+    {
+        decode_utf8(byte_slice(b, a, docRight(b, a, stop)))
+    }
+    else
+    {
+        ""
+    };
+    if i >= byte_len(b)
+    {
+        if title == ""
+        {
+            MoreDeclarations(c, s)
+        }
+        else
+        {
+            error(c, "unclosed description example")
+        }
+    }
+    else
+    {
+        if title != "" && line == "```"
+        {
+            resumeDoc(
+                f,
+                stop + 1,
+                n,
+                docExample(f, c, s, decode_utf8(byte_slice(b, begin, i)), title)
+            )
+        }
+        else
+        {
+            if title == ""
+                && (line == "```example" || prefix(line, "```example "))
+            {
+                beginDoc(f, c, s, stop + 1, n, docTitle(line, n))
+            }
+            else
+            {
+                docLine(f, c, s, stop + 1, begin, title, n)
+            }
+        }
+    }
+}
+
+fn beginDoc(f: Fence, c: Cursor, s: State, i: Int, n: Int, label: Text) ->
+    Progress
+{
+    if label == ""
+    {
+        error(c, "invalid description example title")
+    }
+    else
+    {
+        docLine(f, c, s, i, i, label, n)
+    }
+}
+
+fn resumeDoc(f: Fence, i: Int, n: Int, step: Progress) -> Progress
+{
+    cases(
+        step,
+        MoreDeclarations(c, s), docLine(f, c, s, i, 0, "", n + 1),
+        Completed(_), step
+    )
+}
+
+fn docExample(f: Fence, c: Cursor, s: State, code: Text, name: Text) -> Progress
+{
+    let label = join(Fence_parent(f), " / ", name);
+    let body = start(cat(code, "\nend example"));
+    let ts = Cursor_stream(body);
+    // Every fence starts at offset zero. Give its generated expression
+    // helpers a distinct identity even if two fences have the same shape.
+    let suffix = cat("_doc", decimal(Names_len(State_laws(s))));
+    let isolated = with_Cursor_instance(c, cat(Cursor_instance(c), suffix));
+    let pos = with_Cursor_stream(with_Cursor_index(isolated, 0), ts);
+    let fs = Fence_inputs(f);
+    let inputs = exampleInputs(State_scope(s), fs, pos, Names_empty(), "");
+    let check = Term_rest(inputs);
+    if contains(State_laws(s), label, 0) || !ok(check)
+        || next(check) != "expect"
+    {
+        error(c, cat("invalid or duplicate ", label))
+    }
+    else
+    {
+        docCheck(
+            f,
+            c,
+            s,
+            label,
+            Term_code(inputs),
+            Tokens_size(ts),
+            expectations(exampleContext(s, fs), check, "true")
+        )
+    }
+}
+
+fn docCheck(
+    f: Fence,
+    c: Cursor,
+    s: State,
+    label: Text,
+    setup: Text,
+    count: Int,
+    test: Term
+) -> Progress
+{
+    let end = Term_rest(test);
+    let rest = with_Cursor_index(
+        with_Cursor_stream(end, Cursor_stream(c)),
+        Cursor_index(c)
+    );
+    if !ok(end) || Cursor_index(end) != count
+    {
+        error(c, cat("invalid expectations in ", label))
+    }
+    else
+    {
+        appendExample(
+            s,
+            Fence_claim(f),
+            label,
+            setup,
+            with_Term_rest(test, with_Cursor_instance(rest, Cursor_instance(c)))
+        )
     }
 }
 

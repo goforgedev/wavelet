@@ -1,0 +1,43 @@
+specification catalog.shipping is
+
+  function label (parcel of type Bool) -> Text is
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  end function
+
+  law tracking is
+    definition:
+      forall (parcel of type Bool):
+        label parcel != ""
+      end for all
+    end definition
+    description:
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    end description
+  end law
+
+  law total is
+    description:
+      "```example
+    expect true
+    ```"
+    end description
+    definition:
+      true
+    end definition
+  end law
+
+end unit

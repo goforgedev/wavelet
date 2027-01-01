@@ -1,0 +1,43 @@
+program catalog.shipping
+
+  to label (parcel of type Bool) -> Text
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  end
+
+  law tracking
+    check
+      forall (parcel of type Bool)
+        label parcel != ""
+      end
+    end
+    description
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    end
+  end
+
+  law total
+    description
+      "```example
+    expect true
+    ```"
+    end
+    check
+      true
+    end
+  end
+
+end

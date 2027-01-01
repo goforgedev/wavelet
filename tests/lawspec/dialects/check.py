@@ -73,6 +73,13 @@ def matrix(src):
          '--engine', 'standalone')
     call('test', unit('project/application'), '--units', base / 'project',
          '--engine', 'standalone')
+    report = call('test', unit('parcels'), '--engine', 'standalone')
+    assert '5 laws, 1 quantified' in report, report
+    source = unit('parcels').read_text()
+    changed = tmp / (src + '-parcels' + ext)
+    changed.write_text(source.replace(r'\"ready\"', r'\"missing\"'))
+    assert 'failed law tracking / description: ready for collection' in call(
+        'test', changed, '--engine', 'standalone', bad=True)
     call('test', unit('short'), '--count', '128', '--engine', 'standalone')
     source = unit('short').read_text()
     changed = tmp / (src + '-short' + ext)
@@ -92,6 +99,41 @@ def matrix(src):
         root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
     assert snapshot(base) == before
     print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+
+
+def documentation():
+    source = (gold / 'canonical/parcels.lawspec').read_text()
+    path = tmp / 'bad-parcels.lawspec'
+    for old, new in [
+            ('parcel = true', 'missing = true'),
+            ('parcel = true', 'parcel = 7'),
+            ('parcel = true', 'parcel = true parcel = true'),
+            ('parcel = true', ''),
+            ('```example `ready for collection`', '```example missing'),
+            ('```"', '"'),
+            ('expect true', 'expect 42'),
+            ('expect true', 'expect true end example'),
+            ('expect true', 'expect true end example end law end unit'),
+            ('expect true', '')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        call('check', path, bad=True)
+    path.write_text(source.replace('expect true', 'expect false'))
+    assert 'failed law total / description example 1' in call(
+        'test', path, '--engine', 'standalone', bad=True)
+    # A symbolic template checks its examples while reading the declaration.
+    # Its documentation must not become a case of the next unrelated law.
+    source = (gold / 'canonical/short.lawspec').read_text()
+    end = source.index('end law', source.index('law inside'))
+    path.write_text(source[:end] + '''  description:
+    "```example
+    size = 0
+    expect size = 0
+    ```"
+  end description
+''' + source[end:])
+    assert '3 laws, 1 quantified' in call('test', path, '--engine', 'standalone')
+    print('Validated description inputs, expectations and fence boundaries')
 
 
 def templates():
@@ -200,6 +242,7 @@ with tempfile.TemporaryDirectory() as work:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
     tree()
+    documentation()
     templates()
     metadata()
     witnesses()

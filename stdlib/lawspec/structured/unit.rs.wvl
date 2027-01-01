@@ -106,7 +106,8 @@ struct Cursor
     problem: Text,
     helpers: Names,
     code: Text,
-    instance: Text
+    instance: Text,
+    documentation: Text
 }
 
 struct Field
@@ -211,6 +212,7 @@ fn start(source: Text) -> Cursor
         0,
         "",
         Names_empty(),
+        "",
         "",
         ""
     )

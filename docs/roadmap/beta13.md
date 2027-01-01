@@ -51,8 +51,15 @@ also runs in Chrome. Its deliberately false companion fails in all eight views.
 python3 tools/parity/lawspec.py /path/to/standalone-lawspec /path/to/wvl > results.tsv
 ```
 
-This measures structural conversion
-only. Execution requires separate checks.
+This measures structural conversion only. Execution requires separate
+checks. [Local law templates](../../examples/lawspec/views/py/short.py.lawspec)
+and same-named functions resolve independently.
+[Documented examples](../../examples/lawspec/views/py/parcels.py.lawspec)
+exposed a false pass. A wrong parcel label originally passed with two
+reported laws. Three fenced examples now add three separate cases.
+The [Hegel regression](../../tests/property/descriptions.sh) changes the
+label and replays the named failure. The template and fence checks
+leave recorded project values and linked references open.
 
 ## Converted application evidence
 
@@ -79,7 +86,9 @@ the first rehearsal. The second archive at `ab49db5` passed all 20 groups,
 including direct Python and Rust Hegel on lists and flat products.
 Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet and 64 LawSpec conversion pairs. Archive `1f35cd6` passed all
 20 groups including exact Hegel UInt64 draws and process isolation.
-Subsequent changes need their own evidence. Linux
+Archive `53d41b6` passed all 20 groups including the project view
+resolver, host audit and typed browser imports. Subsequent changes
+need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication
