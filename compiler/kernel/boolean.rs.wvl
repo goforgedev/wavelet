@@ -1507,7 +1507,17 @@ fn witness(t: Term, meter: Stack) -> Term needs { State }
 {
     if Term_tag(t) == "Eq"
     {
-        two("refl", get_arg(t, 0), get_arg(t, 1))
+        // For a closed Boolean claim the smaller right side is enough.
+        // Conversion still checks every retained comparison in the claim.
+        if Term_tag(get_arg(t, 0)) == "Bool"
+            && Term_tag(get_arg(t, 2)) == "true"
+        {
+            two("refl", bit(), yes())
+        }
+        else
+        {
+            two("refl", get_arg(t, 0), get_arg(t, 1))
+        }
     }
     else
     {

@@ -14,7 +14,10 @@ import AffineEvidence (
     Cells,
     Thresholds,
     build,
-    adjacent
+    adjacent,
+    addSafe,
+    multiplySafe,
+    fromWord
 )
 import KernelTerm (
     Term,
@@ -62,6 +65,47 @@ fn scenario(f: Node, xs: Cells, ok: Bool) -> Bool needs { State }
     accepted(build(f, g), ok)
 }
 
+// Ask the kernel directly, including cases that the limb evaluator
+// rejects early. A type mismatch has to come from the generated check.
+fn verdict(t: Term, ok: Bool) -> Bool needs { State }
+{
+    accepted(three("Eq", atom("Bool"), t, atom("true")), ok)
+}
+
+fn sumChecks(lo: Int, hi: Int) -> Bool needs { State }
+{
+    let half = 4611686018427387904;
+    verdict(addSafe(lo, hi, false), true)
+        && verdict(addSafe(hi, 0, false), true)
+        && verdict(addSafe(hi, 1, false), false)
+        && verdict(addSafe(lo, -1, false), false)
+        && verdict(addSafe(-1, lo, true), true)
+        && verdict(addSafe(0, lo, true), false)
+        && verdict(addSafe(lo, 1, true), false)
+        && verdict(addSafe(hi, -1, true), false)
+        && verdict(addSafe(-half, -half, false), true)
+        && verdict(addSafe(-half, -half - 1, false), false)
+        && verdict(addSafe(half, half - 1, false), true)
+        && verdict(addSafe(half, half, false), false)
+}
+
+fn productCase(x: Int, k: Int, offered: Int, ok: Bool) -> Bool needs { State }
+{
+    verdict(multiplySafe(fromWord(x), fromWord(k), fromWord(offered)), ok)
+}
+
+fn products(lo: Int, hi: Int) -> Bool needs { State }
+{
+    let half = 4611686018427387904;
+    productCase(hi, 1, hi, true) && productCase(lo, 0, 0, true)
+        && productCase(1, lo, lo, true) && productCase(lo, -1, lo, false)
+        && productCase(half, 2, lo, false) && productCase(half, -2, lo, true)
+        && productCase(-half - 1, 2, 0, false)
+        && productCase(hi / 3, 3, hi - 1, true)
+        && productCase(hi / 3 + 1, 3, 0, false) && productCase(3, -5, -15, true)
+        && productCase(3, -5, -14, false) && productCase(-3, -5, 15, true)
+}
+
 fn main() -> Int needs { State }
 {
     let src = utf8(
@@ -75,7 +119,8 @@ fn main() -> Int needs { State }
     let c = Span(1, hi);
     let missed = Cells_push(Cells_push(Cells_empty(), a), Span(0, hi));
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
-    if scenario(f, triples(a, b, c), true)
+    if sumChecks(lo, hi) && products(lo, hi)
+        && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)
         && scenario(f, triples(Span(lo, -2), b, c), false)

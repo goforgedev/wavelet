@@ -107,9 +107,9 @@ JS
 echo 'Signed affine bounds, both shipped functions, 15 refused declarations and stale replay passed'
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
-sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent/' \
+sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, multiplySafe, fromWord/' \
     compiler/kernel/affine.rs.wvl > "$tmp/partition.rs.wvl"
 test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
-echo 'Kernel rejected eight broken partitions and checked successor edges'
+echo 'Kernel rejected eight broken partitions and checked successor edges and 24 signed arithmetic cases'

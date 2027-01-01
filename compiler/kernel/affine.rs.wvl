@@ -27,6 +27,12 @@ struct Num
     l: Int
 }
 
+struct Product
+{
+    value: Num,
+    safe: Term
+}
+
 struct Span
 {
     left: Int,
@@ -679,6 +685,191 @@ fn statement(k: Text, a: Num, b: Num) -> Term
     }
 }
 
+// In signed order, write d(x) = x for nonnegative x and -1-x
+// otherwise. Equal effective signs leave 63 magnitude bits. Compare
+// d(a) with the low-bit complement of d(b) to avoid adding the two
+// magnitudes in the source translator. Subtraction contributes one
+// extra carry because a-b is a+(~b)+1.
+fn room(i: Int, a: Int, b: Int, t: Term) -> Term
+{
+    if i == 63
+    {
+        t
+    }
+    else
+    {
+        room(i + 1, a / 2, b / 2, column(a % 2 == 1, b % 2 == 0, false, t))
+    }
+}
+
+fn sameSigns(a: Int, b: Int, strict: Bool) -> Term
+{
+    let highA = a / 4611686018427387904 != 0;
+    let highB = b / 4611686018427387904 != 0;
+    if highA == highB
+    {
+        // If both high bits are clear the sum is at most MAX-1.
+        // Two set bits already exceed MAX.
+        choose(bit(highA), bit(false), bit(!highB))
+    }
+    else
+    {
+        room(0, a, b, bit(!strict))
+    }
+}
+
+fn addSafe(a: Int, b: Int, sub: Bool) -> Term
+{
+    let neg = a < 0;
+    let other = (b < 0) != sub;
+    let unlike = choose(bit(neg), bit(!other), bit(other));
+    if neg != other
+    {
+        unlike
+    }
+    else
+    {
+        choose(
+            unlike,
+            bit(false),
+            sameSigns(magnitude(a), magnitude(b), neg != sub)
+        )
+    }
+}
+
+// Every shift by one is safe exactly when the top two signed bits
+// agree. Reconstruct multiplication by high-to-low shift and add,
+// independently of the limb product used to obtain the value.
+fn doubleSafe(x: Int) -> Term
+{
+    let top = (magnitude(x) / 4611686018427387904 != 0) != (x < 0);
+    choose(bit(x < 0), bit(top), bit(!top))
+}
+
+fn stepProduct(prev: Product, x: Num, add: Bool) -> Product
+{
+    let p = Product_value(prev);
+    let twice = merge(p, p, 1);
+    let proof = conjunction(Product_safe(prev), doubleSafe(word(p)));
+    if !add || Num_sign(twice) == 0
+    {
+        Product(twice, proof)
+    }
+    else
+    {
+        Product(
+            merge(twice, x, 1),
+            conjunction(proof, addSafe(word(twice), word(x), false))
+        )
+    }
+}
+
+fn product(x: Num, h: Int, l: Int) -> Product
+{
+    if h == 0 && l == 0
+    {
+        Product(fromWord(0), bit(true))
+    }
+    else
+    {
+        stepProduct(
+            product(x, h / 2, l / 2 + (h % 2) * (base() / 2)),
+            x,
+            l % 2 == 1
+        )
+    }
+}
+
+fn magnitudeProduct(x: Num, y: Num, v: Num) -> Term
+{
+    let p = product(x, Num_h(y), Num_l(y));
+    if Num_sign(Product_value(p)) == 0
+    {
+        Product_safe(p)
+    }
+    else
+    {
+        conjunction(
+            Product_safe(p),
+            orderBits(word(Product_value(p)), word(v), true, false)
+        )
+    }
+}
+
+fn multiplySafe(a: Num, b: Num, v: Num) -> Term
+{
+    if Num_sign(b) < 0
+    {
+        conjunction(
+            addSafe(0, word(a), true),
+            magnitudeProduct(scale(a, fromWord(-1)), b, v)
+        )
+    }
+    else
+    {
+        magnitudeProduct(a, b, v)
+    }
+}
+
+fn operation(n: Node, a: Num, b: Num, v: Num) -> Term
+{
+    if Num_sign(a) == 0 || Num_sign(b) == 0
+    {
+        bad()
+    }
+    else
+    {
+        if Node_tag(n) == "*"
+        {
+            if coeff(part(n, 0))
+            {
+                multiplySafe(b, a, v)
+            }
+            else
+            {
+                multiplySafe(a, b, v)
+            }
+        }
+        else
+        {
+            addSafe(word(a), word(b), Node_tag(n) == "-")
+        }
+    }
+}
+
+// A negative literal is already restricted by the literal reader.
+// Each selected nontrivial expression needs its own certificate,
+// even if an enclosing expression cancels its result.
+fn safe(t: Trial, n: Node) -> Term
+{
+    if len(n) == 0 || coeff(n)
+    {
+        bit(true)
+    }
+    else
+    {
+        if shape(n, "neg", 1)
+        {
+            conjunction(
+                safe(t, part(n, 0)),
+                addSafe(0, word(compute(t, part(n, 0))), true)
+            )
+        }
+        else
+        {
+            conjunction(
+                conjunction(safe(t, part(n, 0)), safe(t, part(n, 1))),
+                operation(
+                    n,
+                    compute(t, part(n, 0)),
+                    compute(t, part(n, 1)),
+                    compute(t, n)
+                )
+            )
+        }
+    }
+}
+
 fn assertions(t: Trial, n: Node) -> Term
 {
     if Node_tag(n) == "and"
@@ -687,12 +878,20 @@ fn assertions(t: Trial, n: Node) -> Term
     }
     else
     {
-        statement(Node_tag(n), compute(t, part(n, 0)), compute(t, part(n, 1)))
+        conjunction(
+            conjunction(safe(t, part(n, 0)), safe(t, part(n, 1))),
+            statement(
+                Node_tag(n),
+                compute(t, part(n, 0)),
+                compute(t, part(n, 1))
+            )
+        )
     }
 }
 
-fn valueEvidence(t: Trial, post: Node, v: Num) -> Evidence
+fn valueEvidence(t: Trial, post: Node, body: Node) -> Evidence
 {
+    let v = compute(t, body);
     if Num_sign(v) == 0
     {
         Evidence(true, bad())
@@ -702,7 +901,10 @@ fn valueEvidence(t: Trial, post: Node, v: Num) -> Evidence
         Evidence(
             true,
             conjunction(
-                orderBits(word(v), 9223372036854775807, false, false),
+                conjunction(
+                    safe(t, body),
+                    orderBits(word(v), 9223372036854775807, false, false)
+                ),
                 assertions(with_Trial_output(t, v), post)
             )
         )
@@ -720,7 +922,7 @@ fn point(n: Node, t: Trial) -> Evidence
     }
     else
     {
-        valueEvidence(t, take(t, post), compute(t, take(t, body)))
+        valueEvidence(t, take(t, post), take(t, body))
     }
 }
 

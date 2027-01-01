@@ -962,9 +962,30 @@ eight broken interval lists before building the proposition. They
 require a kernel type error for gaps, overlaps, a missing singleton
 and a reversed interval. An exhausted budget would fail the test.
 
+**Intermediate arithmetic.** For a nonnegative input let its distance
+from zero be the input itself. For a negative input use `-1 - input`.
+An addition with like signs checks the first distance against the
+complement of the second distance. The comparison is strict for
+negative addends. Subtraction reverses the effective second sign and
+the strictness because it contributes an extra carry. Two high
+distance bits that agree settle the check immediately. When they
+differ, the kernel compares all 63 distance bits.
+
+A second calculation of each product processes the literal
+coefficient from high to low, checking each doubling and addition.
+A doubling must preserve the sign bit, so the two highest signed bits
+before the shift must agree. The kernel also checks that the final
+word agrees with the independently calculated limb product. The
+[direct controls](../../tests/verify/partition.rs.wvl) include
+unsafe operations normally refused before replay and a false
+proposed product. They require actual type rejection. A closed
+Boolean claim uses reflexivity on true to avoid copying the large
+term into the proof. Conversion still checks the complete claim.
+
 The trusted source translation still includes recognizing the affine
-fragment, extracting the guard literals, selecting branches, deriving
-whole-interval facts from endpoints and evaluating arithmetic. The kernel checks the resulting concrete
+fragment, extracting guard literals, selecting branches, deriving
+whole-interval facts from endpoints, computing limb values and
+translating those values into bits. The kernel checks the resulting concrete
 proposition. It does not independently prove the endpoint theorem
 or the backend's integer implementation. Unsupported declarations
 may use an existing proof fragment or fail. Exhausting replay fuel
