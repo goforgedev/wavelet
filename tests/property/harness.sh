@@ -21,7 +21,7 @@ reject() {
 }
 files=(--bindings sample/bindings.rs.wvl --bindings link.rs.wvl --count 128)
 unit=sample/capacity.lawspec
-for view in canonical py rs ml ex logo law lisp; do
+for view in canonical py rs ml ex logo law lisp java; do
     spec convert sample --to "$view" -o "$view" > convert.log
     suffix=".$view.lawspec"
     if [[ $view == canonical ]]; then suffix=.lawspec;fi
@@ -38,7 +38,7 @@ for view in canonical py rs ml ex logo law lisp; do
         cmp "back-$view/$file.lawspec" "sample/$file.lawspec"
     done
 done
-echo 'Standalone harness inputs and canonical round trips passed in eight views'
+echo 'Standalone harness inputs and canonical round trips passed in nine views'
 
 # Expanding the law to include unsupported pool sizes must expose the
 # first failing capacity (9). A narrower harness intentionally misses it.

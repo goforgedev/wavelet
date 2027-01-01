@@ -10,7 +10,7 @@ def exercise(compiler, original, implementation, count, summary,
              break_adapter, expected_error):
     source = original.read_bytes()
     bindings = implementation.read_bytes()
-    for view in 'canonical py rs ml ex lisp logo law'.split():
+    for view in 'canonical py rs ml ex lisp logo law java'.split():
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             adapter = root / implementation.name

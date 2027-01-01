@@ -36,7 +36,7 @@ def check_units(wvl, root, entries, results):
 
 
 def roundtrip(wvl, root, entries, results, jobs):
-    views = 'canonical py rs ml ex lisp logo law'.split()
+    views = 'canonical py rs ml ex lisp logo law java'.split()
     with TemporaryDirectory() as folder:
         work = Path(folder)
         src = work / 'src'
@@ -87,7 +87,7 @@ def main():
     parser.add_argument("--require-units", action="store_true",
                         help="require every unit and reject the generator directive")
     parser.add_argument("--roundtrip", action="store_true",
-                        help="compare all eight projections of accepted inputs")
+                        help="compare all nine projections of accepted inputs")
     args = parser.parse_args()
     tool = shutil.which(args.compiler)
     if not tool:
