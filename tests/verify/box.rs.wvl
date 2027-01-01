@@ -1,0 +1,27 @@
+module Limits
+
+export
+    combine,
+    main
+
+fn combine(a: Int, b: Int) -> Int
+    requires
+    {
+        a >= -3 && a <= 10
+    }
+    requires
+    {
+        b >= -2 && b <= 15
+    }
+    proves
+    {
+        result >= -9 && result <= 55
+    }
+{
+    a + 3 * b
+}
+
+fn main() -> Int
+{
+    combine(-3, 15)
+}

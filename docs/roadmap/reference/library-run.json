@@ -1,0 +1,535 @@
+{
+  "compiler": "d164f9ddcd200f07bcdd4be877b394dfa0ede5a36190ddb7f539dd8e1fb1a7a5",
+  "modules": {
+    "Archive": {
+      "comparisons": 3369,
+      "programs": [
+        "js"
+      ]
+    },
+    "Base64": {
+      "comparisons": 6164,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "BinaryBase64": {
+      "comparisons": 27400,
+      "programs": [
+        "js"
+      ]
+    },
+    "BinaryFixed": {
+      "comparisons": 16682,
+      "programs": [
+        "js"
+      ]
+    },
+    "BinaryHex": {
+      "comparisons": 4869,
+      "programs": [
+        "js"
+      ]
+    },
+    "BinaryVarint": {
+      "comparisons": 32798,
+      "programs": [
+        "js"
+      ]
+    },
+    "Bufio": {
+      "comparisons": 8288,
+      "programs": [
+        "js"
+      ]
+    },
+    "ByteView": {
+      "comparisons": 19373,
+      "programs": [
+        "js"
+      ]
+    },
+    "Calendar": {
+      "comparisons": 6662,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "ContentType": {
+      "comparisons": 2674,
+      "programs": [
+        "js"
+      ]
+    },
+    "CopyPlan": {
+      "comparisons": 5027,
+      "programs": [
+        "js"
+      ]
+    },
+    "Csv": {
+      "comparisons": 66776,
+      "programs": [
+        "js"
+      ]
+    },
+    "Duration": {
+      "comparisons": 9604,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "DurationText": {
+      "comparisons": 5543,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "EscapedText": {
+      "comparisons": 9053,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "FileGlob": {
+      "comparisons": 7710,
+      "programs": [
+        "js"
+      ]
+    },
+    "FloatParse": {
+      "comparisons": 8467,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "GzipWriter": {
+      "comparisons": 191,
+      "programs": [
+        "js"
+      ]
+    },
+    "HttpProblem": {
+      "comparisons": 1859,
+      "programs": [
+        "js"
+      ]
+    },
+    "HttpRoutes": {
+      "comparisons": 2520,
+      "programs": [
+        "js"
+      ]
+    },
+    "IntOrder": {
+      "comparisons": 11393,
+      "programs": [
+        "js"
+      ]
+    },
+    "IntRange": {
+      "comparisons": 25556,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "JsonDecoder": {
+      "comparisons": 8797,
+      "programs": [
+        "js"
+      ]
+    },
+    "JsonFormat": {
+      "comparisons": 2241,
+      "programs": [
+        "js"
+      ]
+    },
+    "JsonMarshal": {
+      "comparisons": 1949,
+      "programs": [
+        "js"
+      ]
+    },
+    "JsonObject": {
+      "comparisons": 2898,
+      "programs": [
+        "js"
+      ]
+    },
+    "LocalRoute": {
+      "comparisons": 2307,
+      "programs": [
+        "js"
+      ]
+    },
+    "MediaType": {
+      "comparisons": 7171,
+      "programs": [
+        "js"
+      ]
+    },
+    "Pcg": {
+      "comparisons": 11386,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "PcgBinary": {
+      "comparisons": 7434,
+      "programs": [
+        "js"
+      ]
+    },
+    "Png": {
+      "comparisons": 335,
+      "programs": [
+        "js"
+      ]
+    },
+    "PortableBits": {
+      "comparisons": 20844,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "ProblemRead": {
+      "comparisons": 2107,
+      "programs": [
+        "js"
+      ]
+    },
+    "RangeCursor": {
+      "comparisons": 2922,
+      "programs": [
+        "js"
+      ]
+    },
+    "ReadBlock": {
+      "comparisons": 12816,
+      "programs": [
+        "js"
+      ]
+    },
+    "Rfc3339": {
+      "comparisons": 20685,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "SectionReader": {
+      "comparisons": 10269,
+      "programs": [
+        "js"
+      ]
+    },
+    "SlashMatch": {
+      "comparisons": 7995,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "SlashPath": {
+      "comparisons": 7865,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "SqlScan": {
+      "comparisons": 1584,
+      "programs": [
+        "js"
+      ]
+    },
+    "Strconv": {
+      "comparisons": 89692,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "StructuredLog": {
+      "comparisons": 1562,
+      "programs": [
+        "js"
+      ]
+    },
+    "Tar": {
+      "comparisons": 201,
+      "programs": [
+        "js"
+      ]
+    },
+    "TarWriter": {
+      "comparisons": 253,
+      "programs": [
+        "js"
+      ]
+    },
+    "TextCase": {
+      "comparisons": 24530,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "TextList": {
+      "comparisons": 4430,
+      "programs": [
+        "js"
+      ]
+    },
+    "TextListCase": {
+      "comparisons": 648,
+      "programs": [
+        "js"
+      ]
+    },
+    "TextOrder": {
+      "comparisons": 15685,
+      "programs": [
+        "js"
+      ]
+    },
+    "TextParts": {
+      "comparisons": 7001,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "TextQuote": {
+      "comparisons": 10805,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "TextReplace": {
+      "comparisons": 10719,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "TextSearch": {
+      "comparisons": 35943,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "TextSlice": {
+      "comparisons": 1939,
+      "programs": [
+        "js"
+      ]
+    },
+    "TextUnquote": {
+      "comparisons": 5268,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam"
+      ]
+    },
+    "UrlQuery": {
+      "comparisons": 4511,
+      "programs": [
+        "js"
+      ]
+    },
+    "VarintWord": {
+      "comparisons": 10832,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "WideArithmetic": {
+      "comparisons": 17486,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "WordArithmetic": {
+      "comparisons": 10176,
+      "programs": [
+        "js",
+        "ts",
+        "go",
+        "jvm",
+        "clr",
+        "beam",
+        "wasm",
+        "arm64-macos",
+        "x86_64-linux"
+      ]
+    },
+    "Zlib": {
+      "comparisons": 2757,
+      "programs": [
+        "js"
+      ]
+    }
+  },
+  "pins": {
+    "blood": [
+      "anomalyco/blood",
+      "6cf9b95ccea5392d61a1a9df3d43ad2382a6389b"
+    ],
+    "elixir": [
+      "elixir-lang/elixir",
+      "b884ab34b9d188fd3b7dbe20d6d935fc1097c083"
+    ],
+    "erlang": [
+      "erlang/otp",
+      "550d7b7898706c7822362c42e7b93120c1d1f29a"
+    ],
+    "go": [
+      "golang/go",
+      "c19862e5f8415b4f24b189d065ed739517c548ba"
+    ],
+    "idris": [
+      "idris-lang/Idris2",
+      "8a3ddca5853fd8b7dadbb504eec6d277fef1dc31"
+    ],
+    "lean": [
+      "leanprover/lean4",
+      "0360e8e4725ef0b44c469bdcc0ae0703706a0927"
+    ],
+    "rattle": [
+      "anthropics/rattle",
+      "3237c1496bb7566637d2bacf51c67d8c984d4e56"
+    ],
+    "unison": [
+      "unisonweb/unison",
+      "eb79dddcaf5c3902c6ab872d43323fe4c5213876"
+    ],
+    "wing": [
+      "winglang/wing",
+      "bedcb175ec26bff18ce80ce3f11221bd6f6da43f"
+    ],
+    "xgo": [
+      "goplus/xgo",
+      "80e3d6a1446e7d7715b4aa66e08684463747df8b"
+    ]
+  }
+}

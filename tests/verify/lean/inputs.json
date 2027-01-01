@@ -1,0 +1,9 @@
+{
+  "examples/kernel/append.json": "8b3dfe17364647eebd6552a8aedfee1ee3763fd19f50969230359545f698b117",
+  "examples/kernel/involution.json": "d5e65855f4f63ff3cbacd2d0bd14908a060c7f329fc374add52c4367fb2066fd",
+  "tests/verify/lean/transport.json": "6562cdf704ca7ea74012be6b4bf33a1e34b2c6329c067fe734f08d6a1a09d574",
+  "tests/verify/lean/universe.json": "7cb82002eb053c61fd98ec6719edd6fe9295dca57db6e6078eab36c7d4eb7140",
+  "Indexed.lean": "c6c32be9dd782caa831d50c72108449252aece20e9af9e3a745fdb289a4878ae",
+  "Uses.lean": "6c279c70c1f60f19ac4c500ebf28adcd07706880a3cdc718ba885b55db9dab24",
+  "Issued.lean": "4bf99234f07b238ccf1fde7cf49fb208d4338435bcec0e3f4676d071b0b2c220"
+}

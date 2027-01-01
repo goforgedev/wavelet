@@ -2293,6 +2293,29 @@ fn row(v: Vector, x: Text, l: Index) -> Vector
     with_Vector_lengths(v, Indices_put(Vector_lengths(v), x, l))
 }
 
+// Match conditions structurally, before reasoning about either branch.
+// Only Boolean parameters may be leaves. In particular, a literal or an
+// effectful helper must not turn an indexed choice into an assumption.
+fn sameSelector(v: Vector, body: Node, index: Node) -> Bool
+{
+    let k = Node_tag(index);
+    if k == "var"
+    {
+        atomValue(v, index, "Bool") && variableIs(body, Node_value(index))
+    }
+    else
+    {
+        k == Node_tag(body) && size(body) == size(index)
+            && (
+            (k == "not" && size(index) == 1)
+                || ((k == "and" || k == "or") && size(index) == 2)
+        ) && sameSelector(v, operand(body, 0), operand(index, 0))
+            && (
+            k == "not" || sameSelector(v, operand(body, 1), operand(index, 1))
+        )
+    }
+}
+
 // When the result index branches, preserve that dependency instead
 // of merging the two candidate lengths. Check both branches against
 // the corresponding index. A constant or unrelated selector cannot
@@ -2302,9 +2325,7 @@ fn branchLength(v: Vector, actual: Node, wanted: Node) -> Verdict
     if Node_tag(wanted) == "if"
     {
         if size(wanted) == 3 && Node_tag(actual) == "if" && size(actual) == 3
-            && Node_tag(operand(wanted, 0)) == "var"
-            && atomValue(v, operand(wanted, 0), "Bool")
-            && variableIs(operand(actual, 0), Node_value(operand(wanted, 0)))
+            && sameSelector(v, operand(actual, 0), operand(wanted, 0))
         {
             conjunction(
                 branchLength(v, operand(actual, 1), operand(wanted, 1)),

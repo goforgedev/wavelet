@@ -1,0 +1,73 @@
+module OwnedSelection
+
+import PickLength (
+    Rows,
+    insert,
+    selectRows,
+    nested
+)
+
+export
+    score
+
+struct Pending
+{
+    amount: Int
+}
+
+struct Total
+{
+    amount: Int
+}
+
+enum Action
+{
+    Award,
+    Reverse
+}
+
+type Open = linear Pending
+type Paid = linear Total
+type View = borrow Rows
+type Measure = fn(View) -> Int
+
+fn count(xs: View) -> Int
+{
+    Rows_len(read(xs))
+}
+
+fn twice(xs: View, metric: Measure) -> Int
+{
+    metric(xs) + metric(xs)
+}
+
+fn settle(ticket: Open, action: Action) -> Paid
+{
+    cases(
+        action,
+        Award(), linear(Total(Pending_amount(consume(ticket)))),
+        Reverse(), linear(Total(-Pending_amount(consume(ticket))))
+    )
+}
+
+fn score(a: Rows, b: Rows, outer: Bool, x: Bool, inner: Bool) -> Int
+{
+    let inserted = insert(a, outer, x);
+    let selected = selectRows(a, b, outer, inner);
+    let finalRows = nested(a, b, outer, x, inner);
+    let amount = twice(borrow(inserted), count) + 3 * twice(
+        borrow(selected),
+        count
+    ) + 7 * twice(borrow(finalRows), count);
+    let action = if inner
+    {
+        Award()
+    }
+    else
+    {
+        Reverse()
+    };
+    let opened = linear(Pending(amount));
+    let paid = settle(opened, action);
+    Total_amount(consume(paid))
+}

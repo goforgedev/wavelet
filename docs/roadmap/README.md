@@ -266,3 +266,23 @@ Repeat candidate tests using the exact released compiler. Confirm every mandator
 The [reference inventory](reference/) ties upstream language, standard library
 and method names to reproducible inputs. The task graph records testable steps
 and their dependencies. A source name alone cannot establish API compatibility.
+
+## Reachable work across three levels
+
+Run this from a checkout with the starting commit in its local history.
+
+```sh
+python3 -B tools/levels.py 0d9ba35 --depth 3 --require-complete
+```
+
+Level one includes every task ready at the starting commit. Level two
+assumes the entire first level succeeded for scheduling purposes. Level
+three assumes both earlier levels succeeded. Multiple prerequisites use
+the latest parent level. The report uses the current graph to distinguish
+accepted, ready and blocked work. Successful entry probes never change a
+status. The command fails until all 34 original nodes have evidence and
+are checked. Use the current HEAD as a new baseline only to start a new
+assessment. A new baseline changes which tasks belong to each level.
+
+See the [three-level assessment](three-levels.md) for the baseline,
+evidence, limitations and remaining work on each branch.

@@ -1,0 +1,9 @@
+module Bill
+
+export
+    total
+
+fn total(n: Int) -> Int
+{
+    n * 2
+}

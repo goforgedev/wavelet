@@ -11,6 +11,7 @@ import ResolveImports (
     declarations
 )
 import ResolveScope (
+    Table,
     child,
     shape
 )
@@ -22,7 +23,8 @@ import BuildLinks (
 )
 
 export
-    deduce
+    deduce,
+    plain
 
 // Only select a candidate. The regular resolver, type checker, effect
 // checker and ownership pass see the complete specialized application.
@@ -584,16 +586,270 @@ fn rewrite(fs: Functions, src: Source, i: Int, out: Children) -> Source
             fs,
             src,
             i + 1,
-            Children_push(out, functionBody(fs, item(src, i)))
+            Children_push(
+                out,
+                functionBody(fs, Source_ambient(src), item(src, i))
+            )
         )
     }
 }
 
-fn functionBody(fs: Functions, n: Node) -> Node
+// A let-bound name of a pure scalar family carries the same scheme.
+// Instantiation stays at the individual call, so no argument, capture
+// or effect is moved. Reject unsupported bindings by leaving them for
+// the ordinary resolver. Only saturated direct applications specialize.
+fn scalar(t: Text) -> Bool
+{
+    t == "Int" || t == "Bool" || t == "Char" || t == "Text"
+}
+
+fn closedSignature(n: Node, i: Int) -> Bool
+{
+    i == shape(n) || (closedPart(child(n, i)) && closedSignature(n, i + 1))
+}
+
+fn closedPart(n: Node) -> Bool
+{
+    let tag = Node_tag(n);
+    if tag == "field"
+    {
+        shape(n) == 1 && scalar(Node_value(child(n, 0)))
+    }
+    else
+    {
+        if tag == "result"
+        {
+            scalar(Node_value(n))
+        }
+        else
+        {
+            tag == "let" || tag == "body"
+        }
+    }
+}
+
+fn parameters(n: Node, i: Int) -> Int
+{
+    if i < shape(n) && Node_tag(child(n, i)) == "field"
+    {
+        parameters(n, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn schemeWidth(fs: Functions, base: Text) -> Int
+{
+    if Functions_has(fs, base) || explicitName(base, text_len(base))
+    {
+        0
+    }
+    else
+    {
+        if Functions_has(fs, specialize(base, "Int"))
+            && Functions_has(fs, specialize(base, "Bool"))
+            && Functions_has(fs, specialize(base, "Char"))
+            && Functions_has(fs, specialize(base, "Text"))
+        {
+            checkedWidth(Functions_get(fs, specialize(base, "Int")))
+        }
+        else
+        {
+            pairWidth(fs, base)
+        }
+    }
+}
+
+fn pairWidth(fs: Functions, base: Text) -> Int
+{
+    let first = specialize(base, "Int@Int");
+    if Functions_has(fs, first)
+        && Functions_has(fs, specialize(base, "Bool@Int"))
+        && Functions_has(fs, specialize(base, "Int@Bool"))
+    {
+        checkedWidth(Functions_get(fs, first))
+    }
+    else
+    {
+        0
+    }
+}
+
+fn checkedWidth(n: Node) -> Int
+{
+    if Node_tag(n) == "fn" && closedSignature(n, 0)
+    {
+        parameters(n, 0)
+    }
+    else
+    {
+        0
+    }
+}
+
+// The specialization pass runs before lexical resolution. Do not
+// erase a conflicting binder or cross pattern or dependent scopes.
+fn safeUse(n: Node, name: Text, width: Int, i: Int) -> Bool
+{
+    let k = Node_value(n);
+    let tag = Node_tag(n);
+    if i == 0
+        && (
+        (
+            tag == "call"
+                && (
+                (k == name && shape(n) != width)
+                    || (text_len(k) >= 5 && text_slice(k, 0, 5) == "cases")
+            )
+        ) || tag == "proves" || tag == "ensures" || tag == "requires"
+    )
+    {
+        false
+    }
+    else
+    {
+        i == shape(n)
+            || (
+            safeUse(child(n, i), name, width, 0)
+                && safeUse(n, name, width, i + 1)
+        )
+    }
+}
+
+fn freeIn(n: Node, name: Text, base: Text, skip: Int, i: Int) -> Bool
+{
+    i == shape(n)
+        || (
+        nonconflict(child(n, i), name, base, i == skip)
+            && freeIn(n, name, base, skip, i + 1)
+    )
+}
+
+fn nonconflict(x: Node, name: Text, base: Text, own: Bool) -> Bool
+{
+    let k = Node_value(x);
+    (Node_tag(x) != "field" && Node_tag(x) != "let")
+        || (k != base && (own || k != name))
+}
+
+fn replaceLet(n: Node, k: Text, base: Text) -> Node
+{
+    let tag = Node_tag(n);
+    if (tag == "call" || tag == "var") && Node_value(n) == k
+    {
+        with_Node_value(n, base)
+    }
+    else
+    {
+        n
+    }
+}
+
+fn references(n: Node, k: Text, base: Text, i: Int, out: Children) -> Node
+{
+    if i == shape(n)
+    {
+        with_Node_children(replaceLet(n, k, base), out)
+    }
+    else
+    {
+        references(
+            n,
+            k,
+            base,
+            i + 1,
+            Children_push(
+                out,
+                references(child(n, i), k, base, 0, Children_empty())
+            )
+        )
+    }
+}
+
+fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text) -> Node
+{
+    if i == shape(n)
+    {
+        with_Node_children(n, out)
+    }
+    else
+    {
+        rewriteTail(
+            n,
+            i + 1,
+            Children_push(
+                out,
+                references(child(n, i), k, base, 0, Children_empty())
+            ),
+            k,
+            base
+        )
+    }
+}
+
+fn eligible(fs: Functions, ambient: Table, n: Node, i: Int, k: Text, base: Text)
+    -> Bool
+{
+    let width = schemeWidth(fs, base);
+    width > 0 && k != "result" && !Table_has(ambient, text_concat("v:", k))
+        && !Table_has(ambient, text_concat("v:", base))
+        && freeIn(n, k, base, i, 0) && safeUse(n, k, width, 0)
+}
+
+fn schemes(fs: Functions, ambient: Table, n: Node, i: Int, out: Children) ->
+    Node
+{
+    if i == shape(n)
+    {
+        n
+    }
+    else
+    {
+        schemePart(fs, ambient, n, i, out, child(n, i))
+    }
+}
+
+fn schemePart(
+    fs: Functions,
+    ambient: Table,
+    n: Node,
+    i: Int,
+    out: Children,
+    part: Node
+) -> Node
+{
+    let k = Node_value(part);
+    if Node_tag(part) == "let" && shape(part) == 1
+        && Node_tag(child(part, 0)) == "var"
+        && eligible(fs, ambient, n, i, k, Node_value(child(part, 0)))
+    {
+        schemes(
+            fs,
+            ambient,
+            rewriteTail(n, i + 1, out, k, Node_value(child(part, 0))),
+            i,
+            out
+        )
+    }
+    else
+    {
+        schemes(fs, ambient, n, i + 1, Children_push(out, part))
+    }
+}
+
+fn functionBody(fs: Functions, ambient: Table, n: Node) -> Node
 {
     if Node_tag(n) == "fn" || Node_tag(n) == "struct"
     {
-        body(fs, Locals_empty(), n, 0, Children_empty())
+        body(
+            fs,
+            Locals_empty(),
+            schemes(fs, ambient, n, 0, Children_empty()),
+            0,
+            Children_empty()
+        )
     }
     else
     {

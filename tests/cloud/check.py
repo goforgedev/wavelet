@@ -72,7 +72,24 @@ def exports():
         doc=json.loads(original)
         assert doc['locals']==expected
         assert doc['resource'][resource]['items']['for_each']=='${local.links}'
-        assert set(doc['output'])=={'topics','subscriptions'}
+        output=doc['output']
+        assert set(output)=={'topics','subscriptions','publish_permissions',
+                            'receive_permissions'}
+        source=resource.replace('_subscription','_topic') if env!='aws' else 'aws_sns_topic'
+        dest=resource if env!='aws' else 'aws_sqs_queue'
+        for name,kind,expected_role in [
+                ('publish',source,{'gcp':'roles/pubsub.publisher',
+                                   'azure':'Azure Service Bus Data Sender',
+                                   'aws':'["sns:Publish"]'}),
+                ('receive',dest,{'gcp':'roles/pubsub.subscriber',
+                                 'azure':'Azure Service Bus Data Receiver',
+                                 'aws':'["sqs:ReceiveMessage","sqs:DeleteMessage"]'})]:
+            grant=output[name+'_permissions']['value']
+            role=expected_role[env]
+            rule = ('jsonencode({Version="2012-10-17",Statement=[{Effect="Allow",'
+                    'Action='+role+',Resource=r.arn}]})' if env=='aws' else
+                    '{role="'+role+'",scope=r.id}')
+            assert grant=='${{for k,r in '+kind+'.items : k => '+rule+'}}', grant
         if env=='aws':
             policy=doc['resource']['aws_sqs_queue_policy']['items']['policy']
             assert 'aws:SourceArn' in policy and 'sns.amazonaws.com' in policy

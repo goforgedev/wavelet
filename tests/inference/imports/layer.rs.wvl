@@ -1,0 +1,34 @@
+module Layer
+
+import Base (
+    choose,
+    first,
+    identity,
+    flip
+)
+
+export
+    pass,
+    probe,
+    mirrored
+
+fn pass(x: _) -> _
+{
+    identity(x)
+}
+
+fn probe(x: _, flag: Bool) -> _
+{
+    let f = identity;
+    let g = f;
+    let a = g(flip(flag));
+    let b = f(x);
+    let emitValue = pass;
+    let start = first;
+    choose(a, start(b, 42), emitValue(b))
+}
+
+fn mirrored(x: _, y: _) -> _
+{
+    first(y, x)
+}

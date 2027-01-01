@@ -1,0 +1,70 @@
+module Local
+grants
+
+export
+    main
+
+type Ticket = linear Int
+type Continue = once fn(Bytes) -> Reply needs State
+
+enum Reply
+{
+    Accepted(body: Text),
+    Declined,
+    Cancelled
+}
+
+fn finish(ticket: Ticket, data: Bytes) -> Reply needs { State }
+{
+    let quota = consume(ticket);
+    let storage = arena_new(2);
+    let mark = arena_mark(storage);
+    let w = arena_write(storage);
+    let raw = arena_leaf(w, byte_len(data));
+    let decoded = decode_utf8(data);
+    let candidate = arena_leaf(w, text_len(decoded));
+    let current = arena_end(w);
+    let empty = arena_value(current, raw) == 0;
+    let commit = !empty && arena_value(current, candidate) <= quota;
+    let final = if commit
+    {
+        arena_commit(current, mark)
+    }
+    else
+    {
+        arena_rewind(current, mark)
+    };
+    let released = arena_release(final);
+    if released == 2
+    {
+        Accepted(decoded)
+    }
+    else
+    {
+        if empty
+        {
+            Cancelled()
+        }
+        else
+        {
+            Declined()
+        }
+    }
+}
+
+fn deliver(next: Continue, input: Reader) -> Reply needs { State, Streams }
+{
+    invoke(next, read_all_bytes(input))
+}
+
+fn main() -> Int needs { State, Streams }
+{
+    let next = bind(finish, linear(8));
+    let outcome = deliver(next, reader("input"));
+    cases(
+        outcome,
+        Accepted(value), text_len(value),
+        Declined(), -1,
+        Cancelled(), -2
+    )
+}

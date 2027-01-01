@@ -1,0 +1,46 @@
+module Requests
+
+import WorkerData (
+    read
+)
+
+export
+    run
+
+type Ticket = linear Int
+type Continue = once fn(Text) -> Reply
+
+enum Reply
+{
+    Accepted(body: Text),
+    Declined
+}
+
+fn finish(ticket: Ticket, data: Text) -> Reply
+{
+    let quota = consume(ticket);
+    if text_len(data) <= quota
+    {
+        Accepted(data)
+    }
+    else
+    {
+        Declined()
+    }
+}
+
+fn deliver(next: Continue, name: Text) -> Reply
+{
+    invoke(next, read(name, "<unavailable>"))
+}
+
+fn run(name: Text) -> Text
+{
+    let next = bind(finish, linear(8));
+    let outcome = deliver(next, name);
+    cases(
+        outcome,
+        Accepted(value), text_concat("accepted:", value),
+        Declined(), "declined"
+    )
+}

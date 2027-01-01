@@ -155,3 +155,43 @@ cmp "$out/wvl" "$out/again"
 bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
 ```
+
+## Two independent signed intervals
+
+The post-beta.13 compiler also accepts two-dimensional affine proofs
+outside the finite enumeration budget. For example, this bound covers
+more than eight trillion input pairs.
+
+```rust
+fn value(x: Int, y: Int) -> Int
+    requires { x >= -1000000 && x <= 1000000 }
+    requires { y >= -2000000 && y <= 2000000 }
+    proves { result >= -7000000 && result < 7000001 }
+{
+    x + y * (-3)
+}
+```
+
+The compiler admits a rectangle from independent constant bounds. Each
+affine intermediate reaches its extrema at corners. The verifier checks
+the four corners for signed overflow, including arithmetic in the proof.
+For each permitted comparison, the difference between its sides is affine.
+The implementation compares the two values directly to avoid overflowing
+that difference. A conjunction requires every member to hold. The
+[kernel](../compiler/kernel/affine.rs.wvl) independently checks the source
+and proof shape. No interval width or product of widths needs to fit in Int.
+
+A disjunction, inequality of the form `!=`, or multiplication of variables
+can hold at the corners and fail inside. These claims stay subject to
+[finite enumeration](#accepted-fragment). Run the
+[large interval tests](../tests/verify/large_box.sh) and
+[receipt checks](../tests/verify/box.py) with a rebuilt compiler.
+
+## Indexed branches
+
+A returned vector's length can depend on a compound Boolean choice.
+The [selector gate](../tests/verify/conditional.sh) checks `first && !extra`
+and `first || !extra` across all seven views. It compares actual vector
+contents, changes the branch condition without changing the length claim
+and replays an outdated witness. This extends the indexed-vector fragment.
+General user-defined dependent families remain open.

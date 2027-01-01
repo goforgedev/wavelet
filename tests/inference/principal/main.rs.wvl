@@ -1,0 +1,31 @@
+module Client
+
+import Principals (
+    same,
+    left,
+    choose,
+    bump,
+    even,
+    odd
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let local = same;
+    let pick = left;
+    let first = pick(local(true), local(42));
+    let ch = choose(first, local('x'), 'y');
+    let n = pick(bump(41), ch);
+    let result = even(3, 0, n);
+    if ch == 'x' && odd(3, true, false) && odd(4, false, true)
+    {
+        result
+    }
+    else
+    {
+        0
+    }
+}

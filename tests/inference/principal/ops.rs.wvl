@@ -1,0 +1,70 @@
+module Principals
+
+export
+    same,
+    left,
+    choose,
+    bump,
+    even,
+    odd
+
+fn explicit<T>(v: T) -> T
+{
+    v
+}
+
+fn same(x: _) -> _
+{
+    x
+}
+
+fn left(x: _, ignored: _) -> _
+{
+    x
+}
+
+fn choose(flag: _, x: _, y: _) -> _
+{
+    let shared = same;
+    let reuse = shared;
+    let wrap = explicit;
+    let useFirst = wrap(shared(flag));
+    if useFirst
+    {
+        wrap(reuse(x))
+    }
+    else
+    {
+        shared(y)
+    }
+}
+
+fn bump(n: _) -> _
+{
+    n + 1
+}
+
+fn even(n: Int, a: _, b: _) -> _
+{
+    let other = odd;
+    if n == 0
+    {
+        a
+    }
+    else
+    {
+        other(n - 1, a, b)
+    }
+}
+
+fn odd(n: Int, a: _, b: _) -> _
+{
+    if n == 0
+    {
+        b
+    }
+    else
+    {
+        even(n - 1, a, b)
+    }
+}

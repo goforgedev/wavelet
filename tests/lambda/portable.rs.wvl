@@ -1,0 +1,107 @@
+module Captures
+
+export
+    main
+
+enum Access
+{
+    Resume
+}
+
+struct Frame
+{
+    x: Int,
+    y: Int
+}
+
+type Owned = linear Frame
+type View = fn(Access) -> Frame
+
+fn keep(frame: Frame, key: Access) -> Frame
+{
+    frame
+}
+
+fn unlock(frame: Owned, key: Access) -> Frame
+{
+    consume(frame)
+}
+
+fn mark(x: Int) -> Int needs { Console }
+{
+    let printed = print(x);
+    x
+}
+
+fn out(x: Int, y: Int) -> Int
+{
+    x * 100 + y
+}
+
+fn inspect(v: View) -> Int
+{
+    let frame = v(Resume());
+    out(Frame_x(frame), Frame_y(frame))
+}
+
+fn trace(v: View, x: Int) -> Int needs { Console }
+{
+    let first = mark(40);
+    mark(inspect(v) + x)
+}
+
+// Observe a finite prefix of a loop and return a distinct exhaustion
+// marker. The later print is unreachable when no fuel remains.
+fn loop(fuel: Int, n: Int) -> Int needs { Console }
+{
+    let seen = mark(n);
+    if fuel == 0
+    {
+        -1
+    }
+    else
+    {
+        if n == 0
+        {
+            mark(88)
+        }
+        else
+        {
+            loop(
+                fuel - 1,
+                if n == 1
+                {
+                    2
+                }
+                else
+                {
+                    1
+                }
+            )
+        }
+    }
+}
+
+fn main() -> Int needs { Console }
+{
+    let first = keep(Frame(mark(2), mark(3)));
+    let other = Frame(mark(4), mark(5));
+    let second = keep(other);
+    let only = bind(unlock, linear(other));
+    let alias = first;
+    let a = trace(alias, mark(6));
+    let b = invoke(only, Resume());
+    let shared = mark(inspect(first) + inspect(alias));
+    let saved = mark(inspect(second));
+    let order = mark(out(Frame_x(b), Frame_y(b)));
+    let spent = loop(4, 1);
+    let stopped = loop(1, 0);
+    if false && mark(999) == 0
+    {
+        0
+    }
+    else
+    {
+        a + shared + saved + order + spent + stopped
+    }
+}

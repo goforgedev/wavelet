@@ -59,6 +59,12 @@
     },
     "subscriptions": {
       "value": "${{for k,q in aws_sqs_queue.items : k => q.url}}"
+    },
+    "publish_permissions": {
+      "value": "${{for k,r in aws_sns_topic.items : k => jsonencode({Version=\"2012-10-17\",Statement=[{Effect=\"Allow\",Action=[\"sns:Publish\"],Resource=r.arn}]})}}"
+    },
+    "receive_permissions": {
+      "value": "${{for k,r in aws_sqs_queue.items : k => jsonencode({Version=\"2012-10-17\",Statement=[{Effect=\"Allow\",Action=[\"sqs:ReceiveMessage\",\"sqs:DeleteMessage\"],Resource=r.arn}]})}}"
     }
   }
 }

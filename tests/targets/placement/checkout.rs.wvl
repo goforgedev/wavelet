@@ -1,0 +1,16 @@
+module Checkout
+
+import Rate (
+    adjust
+)
+import Bill (
+    total
+)
+
+export
+    quote
+
+fn quote(n: Int) -> Int
+{
+    total(adjust(n))
+}

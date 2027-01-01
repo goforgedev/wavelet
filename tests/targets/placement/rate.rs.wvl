@@ -1,0 +1,14 @@
+module Rate
+
+export
+    adjust
+
+fn increment(base: Int) -> Int
+{
+    base + 3
+}
+
+fn adjust(base: Int) -> Int
+{
+    increment(base) + 1
+}

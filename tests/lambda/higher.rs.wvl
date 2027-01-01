@@ -1,0 +1,79 @@
+module Higher
+
+export
+    main
+
+type Unary = fn(Int) -> Int
+
+type End = fn(Bool) -> Bool
+
+fn tag(prefix: Int, x: Int) -> Int
+{
+    prefix * 100 + x * 2
+}
+
+fn make(prefix: Int) -> Unary
+{
+    bind(tag, prefix)
+}
+
+fn applyBoth(f: Unary, g: Unary, x: Int) -> Int
+{
+    f(g(x))
+}
+
+// The inner argument named prefix must not replace the value captured
+// by an escaping closure.
+fn under(f: Unary, prefix: Int) -> Int
+{
+    f(prefix)
+}
+
+fn eta(f: End, x: Bool) -> Bool
+{
+    f(x)
+}
+
+fn ident(x: Bool) -> Bool
+{
+    x
+}
+
+fn neg(x: Bool) -> Bool
+{
+    !x
+}
+
+fn always(x: Bool) -> Bool
+{
+    true
+}
+
+fn never(x: Bool) -> Bool
+{
+    false
+}
+
+fn same(f: End) -> Bool
+{
+    let expanded = bind(eta, f);
+    expanded(true) == f(true) && expanded(false) == f(false)
+}
+
+fn main() -> Int
+{
+    let first = make(3);
+    let next = make(5);
+    let partial = bind(applyBoth, first);
+    let joined = bind(partial, next);
+    if same(ident) && same(neg) && same(always) && same(never)
+        && under(first, 7) == 314 && under(next, 7) == 514 && joined(4) == 1316
+        && joined(9) == 1336
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

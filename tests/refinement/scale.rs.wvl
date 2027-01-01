@@ -1,0 +1,54 @@
+module Bounded
+
+export
+    main,
+    scale,
+    below,
+    above,
+    overflow
+
+fn scale(x: Int) -> Int
+    requires
+    {
+        x >= 0 && x <= 255
+    }
+    proves
+    {
+        result == 3 * x + 1
+    }
+{
+    x * 3 + 1
+}
+
+fn trace(x: Int) -> Int needs { Console }
+{
+    let logged = print(scale(x));
+    if x == 255
+    {
+        256
+    }
+    else
+    {
+        trace(x + 1)
+    }
+}
+
+fn main() -> Int needs { Console }
+{
+    trace(0)
+}
+
+fn below() -> Int
+{
+    scale(-1)
+}
+
+fn above() -> Int
+{
+    scale(256)
+}
+
+fn overflow() -> Int
+{
+    scale(0) + 9223372036854775807
+}

@@ -68,6 +68,12 @@
     },
     "subscriptions": {
       "value": "${{for k,q in azurerm_servicebus_subscription.items : k => q.id}}"
+    },
+    "publish_permissions": {
+      "value": "${{for k,r in azurerm_servicebus_topic.items : k => {role=\"Azure Service Bus Data Sender\",scope=r.id}}}"
+    },
+    "receive_permissions": {
+      "value": "${{for k,r in azurerm_servicebus_subscription.items : k => {role=\"Azure Service Bus Data Receiver\",scope=r.id}}}"
     }
   }
 }

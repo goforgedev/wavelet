@@ -1,0 +1,25 @@
+unit demo.summary
+
+type Kind is one of Parent Child end type
+type Failure is one of Repeated of type Kind end type
+type Marker is one of Ready end type
+
+law "|same payload| is
+  definition:
+    Repeated Parent = Repeated Parent
+  end definition
+end law
+
+law "|different payloads| is
+  definition:
+    Repeated Parent != Repeated Child
+  end definition
+end law
+
+law "|only marker| is
+  definition:
+    Ready = Ready
+  end definition
+end law
+
+end unit

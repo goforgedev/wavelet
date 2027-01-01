@@ -50,6 +50,7 @@ compiler	node-module	http
 compiler	node-module	module
 compiler	node-module	os
 compiler	node-module	path
+compiler	node-module	sqlite
 core	State	fresh_resource	() -> ResourceId	Symbol()
 foreign	ambient	clr:
 foreign	ambient	exec:

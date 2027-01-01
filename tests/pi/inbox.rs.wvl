@@ -1,0 +1,5 @@
+foreign PiInbox "wavelet-node/inbox.mjs"
+{
+    fn nextCommand() -> Int
+    fn withEndpoint(Int, Int) -> Bool
+}

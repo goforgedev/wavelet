@@ -37,6 +37,13 @@ struct Value
     ok: Bool
 }
 
+struct Axis
+{
+    key: Text,
+    low: Int,
+    high: Int
+}
+
 struct Outcome
 {
     seen: Bool,
@@ -274,20 +281,26 @@ fn scalar(n: Node) -> Bool
 
 fn line(p: Plan, n: Node, post: Bool) -> Bool
 {
+    affineExpr(Plan_key(p), "", n, post)
+}
+
+fn affineExpr(x: Text, y: Text, n: Node, post: Bool) -> Bool
+{
     if single(n, "neg")
     {
-        line(p, node(n, 0), post)
+        affineExpr(x, y, node(n, 0), post)
     }
     else
     {
         if bin(n, "+") || bin(n, "-")
             || (bin(n, "*") && (scalar(node(n, 0)) || scalar(node(n, 1))))
         {
-            line(p, node(n, 0), post) && line(p, node(n, 1), post)
+            affineExpr(x, y, node(n, 0), post)
+                && affineExpr(x, y, node(n, 1), post)
         }
         else
         {
-            positive(n) >= 0 || isName(n, Plan_key(p))
+            positive(n) >= 0 || isName(n, x) || (y != "" && isName(n, y))
                 || (post && isName(n, "result"))
         }
     }
@@ -295,14 +308,20 @@ fn line(p: Plan, n: Node, post: Bool) -> Bool
 
 fn comparisons(p: Plan, n: Node) -> Bool
 {
+    affinePost(Plan_key(p), "", n)
+}
+
+fn affinePost(x: Text, y: Text, n: Node) -> Bool
+{
     if bin(n, "and")
     {
-        comparisons(p, node(n, 0)) && comparisons(p, node(n, 1))
+        affinePost(x, y, node(n, 0)) && affinePost(x, y, node(n, 1))
     }
     else
     {
-        arity(n) == 2 && order(Node_tag(n)) && line(p, node(n, 0), true)
-            && line(p, node(n, 1), true)
+        arity(n) == 2 && order(Node_tag(n))
+            && affineExpr(x, y, node(n, 0), true)
+            && affineExpr(x, y, node(n, 1), true)
     }
 }
 
@@ -452,35 +471,51 @@ fn combine(op: Text, l: Value, r: Value) -> Value
 
 fn eval(t: Point, n: Node) -> Value
 {
-    if isName(n, Point_key(t))
+    valueAt(t, "", 0, n)
+}
+
+fn valueAt(t: Point, other: Text, y: Int, n: Node) -> Value
+{
+    if other != "" && isName(n, other)
     {
-        Value(Point_x(t), true)
+        Value(y, true)
     }
     else
     {
-        if isName(n, "result")
+        if isName(n, Point_key(t))
         {
-            Value(Point_result(t), true)
+            Value(Point_x(t), true)
         }
         else
         {
-            if single(n, "neg")
+            if isName(n, "result")
             {
-                combine("-", Value(0, true), eval(t, node(n, 0)))
+                Value(Point_result(t), true)
             }
             else
             {
-                if arity(n) == 2
+                if single(n, "neg")
                 {
                     combine(
-                        Node_tag(n),
-                        eval(t, node(n, 0)),
-                        eval(t, node(n, 1))
+                        "-",
+                        Value(0, true),
+                        valueAt(t, other, y, node(n, 0))
                     )
                 }
                 else
                 {
-                    signedLiteral(n)
+                    if arity(n) == 2
+                    {
+                        combine(
+                            Node_tag(n),
+                            valueAt(t, other, y, node(n, 0)),
+                            valueAt(t, other, y, node(n, 1))
+                        )
+                    }
+                    else
+                    {
+                        signedLiteral(n)
+                    }
                 }
             }
         }
@@ -613,13 +648,23 @@ fn both(a: Outcome, b: Outcome) -> Outcome
 
 fn test(t: Point, n: Node) -> Outcome
 {
+    testAt(t, "", 0, n)
+}
+
+fn testAt(t: Point, other: Text, y: Int, n: Node) -> Outcome
+{
     if bin(n, "and")
     {
-        both(test(t, node(n, 0)), test(t, node(n, 1)))
+        both(testAt(t, other, y, node(n, 0)), testAt(t, other, y, node(n, 1)))
     }
     else
     {
-        relation(t, Node_tag(n), eval(t, node(n, 0)), eval(t, node(n, 1)))
+        relation(
+            t,
+            Node_tag(n),
+            valueAt(t, other, y, node(n, 0)),
+            valueAt(t, other, y, node(n, 1))
+        )
     }
 }
 
@@ -947,6 +992,100 @@ fn unaryPlan(n: Node, ns: Children, free: Bool, body: Node) -> Text
     }
 }
 
+// Require separate ordered pairs of literal bounds on the two arguments.
+// A missing axis name means the finite checker must decide the obligation.
+fn boundPair(key: Text, n: Node) -> Axis
+{
+    if bin(n, "and") && bin(node(n, 0), ">=") && bin(node(n, 1), "<=")
+        && isName(node(node(n, 0), 0), key) && isName(node(node(n, 1), 0), key)
+        && scalar(node(node(n, 0), 1)) && scalar(node(node(n, 1), 1))
+    {
+        Axis(
+            key,
+            Value_x(signedLiteral(node(node(n, 0), 1))),
+            Value_x(signedLiteral(node(node(n, 1), 1)))
+        )
+    }
+    else
+    {
+        Axis("", 0, 0)
+    }
+}
+
+fn corner(n: Node, a: Axis, x: Int, b: Axis, y: Int) -> Outcome
+{
+    let t = Point(Axis_key(a), "", x, false, 0);
+    let v = valueAt(t, Axis_key(b), y, node(node(n, 6), 0));
+    let answer = if Value_ok(v)
+    {
+        testAt(
+            with_Point_result(t, Value_x(v)),
+            Axis_key(b),
+            y,
+            node(node(n, 5), 0)
+        )
+    }
+    else
+    {
+        failed(t, "signed overflow for ")
+    };
+    if Outcome_problem(answer) == ""
+    {
+        answer
+    }
+    else
+    {
+        Outcome(
+            true,
+            text_concat(
+                Outcome_problem(answer),
+                text_concat(
+                    ", ",
+                    text_concat(Axis_key(b), text_concat("=", decimal(y)))
+                )
+            )
+        )
+    }
+}
+
+// Each expression, every intermediate and either side of each comparison
+// is affine. Its extrema over independent closed intervals occur at these
+// corners. Evaluate words directly, never computing interval widths or
+// subtracting the two sides of a comparison (either can overflow).
+fn rectangle(n: Node, a: Axis, b: Axis) -> Text
+{
+    let x = Axis_key(a);
+    let y = Axis_key(b);
+    if x == "" || y == "" || x == y
+        || !affineExpr(x, y, node(node(n, 6), 0), false)
+        || !affinePost(x, y, node(node(n, 5), 0))
+    {
+        ""
+    }
+    else
+    {
+        if Axis_low(a) > Axis_high(a) || Axis_low(b) > Axis_high(b)
+        {
+            summary(Outcome(false, ""))
+        }
+        else
+        {
+            summary(
+                both(
+                    both(
+                        corner(n, a, Axis_low(a), b, Axis_low(b)),
+                        corner(n, a, Axis_low(a), b, Axis_high(b))
+                    ),
+                    both(
+                        corner(n, a, Axis_high(a), b, Axis_low(b)),
+                        corner(n, a, Axis_high(a), b, Axis_high(b))
+                    )
+                )
+            )
+        }
+    }
+}
+
 fn signed(n: Node, ns: Children, free: Bool) -> Text
 {
     if arity(n) >= 4 && hasType(node(n, 0), "Int")
@@ -964,7 +1103,24 @@ fn signed(n: Node, ns: Children, free: Bool) -> Text
             }
             else
             {
-                ""
+                if arity(n) == 7 && hasType(node(n, 1), "Int")
+                    && Node_tag(node(n, 2)) == "result"
+                    && arity(node(n, 2)) == 0 && Node_value(node(n, 2)) == "Int"
+                    && single(node(n, 3), "requires")
+                    && single(node(n, 4), "requires")
+                    && single(node(n, 5), "proves")
+                    && single(node(n, 6), "body")
+                {
+                    rectangle(
+                        n,
+                        boundPair(Node_value(node(n, 0)), node(node(n, 3), 0)),
+                        boundPair(Node_value(node(n, 1)), node(node(n, 4), 0))
+                    )
+                }
+                else
+                {
+                    ""
+                }
             }
         }
     }

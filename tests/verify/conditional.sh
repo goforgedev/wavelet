@@ -107,3 +107,38 @@ for (const [type,[x,y]] of Object.entries(cases)) {
 }
 JS
 echo 'Dependent branch lengths checked, specialized, replayed and mutated'
+
+# Independently derive the index and the vector from a compound guard.
+# The seven views must carry the same operators and binder ordering.
+sed 's/if first/if first \&\& !extra/g' source.rs.wvl > compound.rs.wvl
+sed 's/if first/if first || !extra/g' source.rs.wvl > either.rs.wvl
+kernel compound.rs.wvl 222
+kernel either.rs.wvl 222
+test "$({ cat compound.rs.wvl; printf '\0'; cat either.rs.wvl; } | node observe.cjs)" = 42
+sed 's/^    if first && !extra/    if first || !extra/' compound.rs.wvl > drift.rs.wvl
+reject drift.rs.wvl 212 "$selector"
+sed 's/!extra/true/g' compound.rs.wvl > constant-operand.rs.wvl
+reject constant-operand.rs.wvl 212 "$selector"
+sed 's/!extra/!other(extra)/g' compound.rs.wvl > impure.rs.wvl
+echo 'fn other(b:Bool)->Bool {b}' >>impure.rs.wvl
+reject impure.rs.wvl 212 "$selector"
+for module in compound either; do
+    "$wvl" web PickLength "$module.rs.wvl" -o "$module.mjs"
+    for view in rs py ex ml lisp law logo; do
+        "$wvl" convert "$module.rs.wvl" --to "$view" -o "$module-$view"
+        "$wvl" verify --vector Rows --entry PickLength.selectRows \
+            "$module-$view/$module.$view.wvl"
+    done
+done
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {selectRows as and} from './compound.mjs'
+import {selectRows as or} from './either.mjs'
+for(const p of [true,false])for(const q of [true,false]){
+  for(const a of [[],['L'],['X','Y']])for(const b of [[],['R']]){
+    assert.deepEqual(and(a,b,p,q), p&&!q?a:b)
+    assert.deepEqual(or(a,b,p,q), p||!q?a:b)
+  }
+}
+JS
+echo 'Boolean combinations in dependent result indices passed.'

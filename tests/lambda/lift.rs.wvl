@@ -1,0 +1,45 @@
+module Capture
+
+import KernelTerm (
+    Term,
+    atom,
+    variable,
+    two,
+    ap,
+    good,
+    same
+)
+import KernelReduce (
+    normal
+)
+
+export
+    main
+
+// Supply untypable self application only to the low-level reducer.
+// Kernel type checking is tested separately and must refuse this term.
+fn exhausted(steps: Int) -> Bool needs { State }
+{
+    let x = variable(0);
+    let omega = two("lam", atom("Bool"), ap(x, x));
+    let meter = stack_push(stack_new(), steps);
+    let reduced = normal(ap(omega, omega), meter);
+    !good(reduced) && stack_pop(meter) == -1
+}
+
+fn main() -> Int needs { State }
+{
+    let bit = atom("Bool");
+    let outer = two("lam", bit, two("lam", bit, variable(1)));
+    let capture = two("lam", bit, ap(outer, variable(0)));
+    let meter = stack_push(stack_new(), 10000);
+    let got = normal(capture, meter);
+    if same(got, outer, meter) && exhausted(32) && exhausted(512)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

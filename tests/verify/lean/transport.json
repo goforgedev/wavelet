@@ -1,0 +1,11 @@
+{
+  "term": ["lam", ["Nat"], ["lam", ["Nat"],
+    ["lam", ["Eq", ["Nat"], ["var", 1], ["var", 0]],
+      ["lam", ["Vec", ["Bool"], ["var", 2]],
+        ["transport", ["lam", ["Nat"], ["Vec", ["Bool"], ["var", 0]]],
+          ["var", 1], ["var", 0]]]]]],
+  "type": ["pi", ["Nat"], ["pi", ["Nat"],
+    ["pi", ["Eq", ["Nat"], ["var", 1], ["var", 0]],
+      ["pi", ["Vec", ["Bool"], ["var", 2]],
+        ["Vec", ["Bool"], ["var", 2]]]]]]
+}

@@ -45,6 +45,12 @@
     },
     "subscriptions": {
       "value": "${{for k,q in google_pubsub_subscription.items : k => q.id}}"
+    },
+    "publish_permissions": {
+      "value": "${{for k,r in google_pubsub_topic.items : k => {role=\"roles/pubsub.publisher\",scope=r.id}}}"
+    },
+    "receive_permissions": {
+      "value": "${{for k,r in google_pubsub_subscription.items : k => {role=\"roles/pubsub.subscriber\",scope=r.id}}}"
     }
   }
 }

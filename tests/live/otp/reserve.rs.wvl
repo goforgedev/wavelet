@@ -1,0 +1,14 @@
+module Reserve
+
+import Inventory (
+    available
+)
+
+export
+    remaining
+
+// The replacement policy reserves one extra unit for display.
+fn remaining(onHand: Int, reserved: Int) -> Int
+{
+    available(available(onHand, reserved), 1)
+}

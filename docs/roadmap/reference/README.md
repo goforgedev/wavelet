@@ -45,3 +45,30 @@ ecosystems, some architecture-specific implementations, generated interfaces
 and features absent from these selected upstream surfaces. Use this index
 to find omissions and source material. Only a named acceptance check should
 move an [implementation task](../frontier.json) into the checked set.
+
+## Library execution evidence
+
+[Module results](library-run.json) record a compiler digest, reference pins,
+Go comparison counts and passing target programs. The
+[operation table](library-coverage.tsv) joins those results to the explicit
+bounds of 31 Go packages and 56 XGo methods. All 87 entries have partial
+coverage. A comparison count applies to its entire module. Do not sum
+repeated operations or interpret a target program as all the laws of a
+module running on that backend.
+
+Run from the repository root with a rebuilt compiler and the required
+[target toolchains](../../targets.md). Keep the compiler unchanged for
+the entire run. The updater also accepts concatenated successful logs
+from all six groups of the same checkout and compiler.
+
+```sh
+bash tests/library/check.sh "$WVL" > library.log 2>&1 &&
+  python3 -B tools/parity/library.py --log library.log --wvl "$WVL"
+python3 -B tools/parity/library.py
+python3 -B tests/library/evidence.py
+```
+
+Without a log the command checks the table against the saved measurements,
+inventory and reference pins. It does not run the library or verify the
+origin of a supplied log. An upstream revision change requires a new run
+and review of the mapping and limits.

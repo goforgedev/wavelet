@@ -1,0 +1,38 @@
+module ForeignInput
+
+import Bounded (
+    scale
+)
+import GoBits (
+    Reverse8
+)
+
+export
+    main
+
+fn fromHost(x: Int) -> Int
+    ensures
+    {
+        result >= 0 && result <= 255
+    }
+{
+    Reverse8(x)
+}
+
+fn trace(x: Int) -> Int needs { Console }
+{
+    let logged = print(scale(fromHost(x)));
+    if x == 255
+    {
+        256
+    }
+    else
+    {
+        trace(x + 1)
+    }
+}
+
+fn main() -> Int needs { Console }
+{
+    trace(0)
+}

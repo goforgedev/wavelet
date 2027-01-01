@@ -1,0 +1,22 @@
+module Ops
+
+export
+    pick,
+    first
+
+fn pick<T>(flag: Bool, x: T, y: T) -> T
+{
+    if flag
+    {
+        x
+    }
+    else
+    {
+        y
+    }
+}
+
+fn first<A, B>(x: A, y: B) -> A
+{
+    x
+}

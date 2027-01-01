@@ -342,26 +342,34 @@ fn casesEqual(fs: Fields, i: Int, stem: Text) -> Text
     }
     else
     {
-        tagEqual(Fields_get(fs, i), casesEqual(fs, i + 1, stem), stem)
+        enumArm(fs, i, stem)
     }
 }
 
-fn tagEqual(tag: Field, rest: Text, stem: Text) -> Text
+fn enumArm(fs: Fields, i: Int, stem: Text) -> Text
 {
-    let name = cat(stem, Field_name(tag));
-    if Field_ty(tag) == ""
+    // The inner match is already exhaustive for a one-tag type.
+    let tailCode = if Fields_len(fs) == 1
     {
-        caseEqual(cat(name, "()"), rest)
+        ")"
     }
     else
     {
-        join(",", arm(name, Field_ty(tag)), rest)
+        ",_,false)"
+    };
+    let tag = Fields_get(fs, i);
+    let name = cat(stem, Field_name(tag));
+    let ty = Field_ty(tag);
+    let choice = cat(name, "()");
+    let branch = if ty == ""
+    {
+        join(join(choice, ",cases(y,", choice), ",true", tailCode)
     }
-}
-
-fn caseEqual(choice: Text, rest: Text) -> Text
-{
-    join(join(",", choice, ",cases(y,"), choice, cat(",true,_,false)", rest))
+    else
+    {
+        payloadArm(name, ty, tailCode)
+    };
+    join(",", branch, casesEqual(fs, i + 1, stem))
 }
 
 fn optionEqual(t: Text) -> Text
@@ -650,8 +658,13 @@ fn binaryEqual(c: Cursor, u: Scope, t: Text, key: Text) -> Cursor
 
 fn arm(name: Text, t: Text) -> Text
 {
+    payloadArm(name, t, ",_,false)")
+}
+
+fn payloadArm(name: Text, t: Text, tailCode: Text) -> Text
+{
     let pattern = join(name, "(a),cases(y,", cat(name, "(b),"));
-    join(pattern, compareCode(t, "a", "b"), ",_,false)")
+    join(pattern, compareCode(t, "a", "b"), tailCode)
 }
 
 fn dataShape(t: TypeDef) -> Text

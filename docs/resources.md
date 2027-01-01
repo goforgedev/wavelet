@@ -13,7 +13,8 @@ code runs when the user executes the generated project.
 
 The [infrastructure host](infrastructure.md) uses Node events to wait
 for the loopback listener. It spawns the compiler and local workers.
-Workers communicate over IPC and hold bounded, volatile queues. Provider
+Workers communicate over IPC. Optional SQLite state records pending
+messages and keyed retries under an exclusive broker lock. Provider
 export writes a new directory. The CLI makes no cloud API calls.
 
 Run from the repository with Node and the matching packaged compiler.
@@ -34,7 +35,7 @@ diff -u tests/resources/inventory/surfaces.tsv /tmp/next.tsv
 ```
 
 The scanner rejects unknown providers and duplicate foreign member names.
-The 462 ledger rows describe registration. Review changes to
+The 465 ledger rows describe registration. Review changes to
 registration syntax, dynamic imports and implementation permissions even
 when signatures stay the same.
 

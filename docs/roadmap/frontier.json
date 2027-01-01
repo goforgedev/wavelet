@@ -915,15 +915,18 @@
       "seedBoolReplay"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
-    "done": false,
-    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open. Acyclic local Boolean helpers now elaborate to closed lambdas with ordered applications. Verified structural replay across seven views and a reversed-arguments mutant. Calls are limited to 1–4 Bool arguments, 128 nodes per declaration and 512 module entries. Helper depth is capped at four edges and expansion at 128 calls.",
+    "done": true,
+    "evidence": "Seven views checked compound Boolean selectors for length-indexed vectors and two-argument signed affine rectangles. Independent kernel replay rejected stale indices, altered claims and overflow. tests/verify/conditional.sh, box.py and large_box.sh exercise branch specialization, 252 valid inputs, 68 guard refusals and full-width intervals. This extension is limited to the documented source fragments.",
     "start": [
       "tests/verify/vector_audit.sh",
       "tests/verify/affine.sh",
       "tests/verify/rows.sh",
       "tests/verify/finite_calls.sh",
       "tests/verify/calls.sh",
-      "tests/verify/seed_calls.sh"
+      "tests/verify/seed_calls.sh",
+      "tests/verify/box.py",
+      "tests/verify/conditional.sh",
+      "tests/verify/large_box.sh"
     ]
   },
   {
@@ -992,9 +995,10 @@
       "tests/lawspec/workflows/check.py",
       "tests/lawspec/workflows/views.py",
       "tests/lawspec/algebra/closed.py",
-      "tests/lawspec/algebra/truth.sh"
+      "tests/lawspec/algebra/truth.sh",
+      "tests/lawspec/singleton/check.sh"
     ],
-    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open."
+    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete."
   },
   {
     "group": "Wavelet",
@@ -1026,11 +1030,11 @@
   {
     "group": "Atlas",
     "key": "types",
-    "title": "Types · 142 open",
+    "title": "Types · 140 open",
     "needs": [],
     "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens."
+    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens. Atlas d7639d86a added corpus containers under 23 original laws, 7,168 Rust comparisons and 512 heading encodings. Broader type coverage remains open."
   },
   {
     "group": "Atlas",
@@ -1044,12 +1048,13 @@
   {
     "group": "Atlas",
     "key": "contracts",
-    "title": "Contracts · 128 open",
+    "title": "Contracts · 127 open",
     "needs": [
       "types"
     ],
     "note": "Check wire schemas, refusal cases and generated client vocabulary.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas d7639d86a compares the generated summary decoder, rendered generator failures and typed edge counts against pinned implementations. The full schema still depends on types."
   },
   {
     "group": "Atlas",
@@ -1084,17 +1089,19 @@
       "mentionGraph"
     ],
     "note": "Rebuild the persisted graph and compare queries, indexes and publication metadata.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas d7639d86a matched 2,048 admission decisions with disposable inputs. No live graph rebuild or service delivery in that test."
   },
   {
     "group": "Atlas",
     "key": "wire",
-    "title": "Wire · 27 open",
+    "title": "Wire · 26 open",
     "needs": [
       "contracts"
     ],
     "note": "Check decoding, scalar offsets, cache eviction, stale responses and failures.",
-    "done": false
+    "done": false,
+    "evidence": "Atlas cb73d1708 exercises the summary decoder. Browser recovery passed on the supplied snapshot. Stale requests and cache behavior remain open."
   },
   {
     "group": "Atlas",
@@ -1130,7 +1137,7 @@
   {
     "group": "Atlas",
     "key": "graph-laws",
-    "title": "Graph laws · 355 open",
+    "title": "Graph laws · 354 open",
     "needs": [
       "law-tools",
       "graph"
@@ -1231,7 +1238,7 @@
   {
     "group": "Atlas",
     "key": "view-laws",
-    "title": "View laws · 169 open",
+    "title": "View laws · 168 open",
     "needs": [
       "law-tools",
       "shell"
@@ -3563,10 +3570,13 @@
       "grantReads"
     ],
     "note": "Separate provisioning values from runtime handles. Reject undeclared captures and authority escalation, derive minimal identity policies, rotate grants and prove cross-stack isolation using hostile and expired inputs.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/cloud/phases.py and bindings.py rejected impure preflight, undeclared resources, wrong-operation and cross-stack grants, stale tokens and expired uploads. Rotation preserved queued data. providers.sh validated the OpenTofu outputs for three clouds including per-resource publish and receive permissions. This covers the messaging profile. The provider gates retain live application and identity verification.",
     "start": [
-      "tests/cloud/check.py"
+      "tests/cloud/check.py",
+      "tests/cloud/phases.py",
+      "tests/cloud/providers.sh",
+      "tests/cloud/bindings.py"
     ],
     "release": "1.0"
   },
@@ -3579,9 +3589,10 @@
     ],
     "note": "Compile independently deployable network, identity, object store, queue, topic, database, secret reference, schedule, HTTP endpoint, function and long-running service definitions. Exercise local persistence, retries, restart and explicit provider differences. No app image required for substrate provisioning.",
     "done": false,
-    "evidence": "",
+    "evidence": "Messaging persistence passed restart, deduplication, worker crash and atomic fan-out tests. Other independently provisioned resources remain open.",
     "start": [
-      "tests/cloud/check.py"
+      "tests/cloud/check.py",
+      "tests/cloud/state.py"
     ],
     "release": "1.0"
   },
@@ -3595,10 +3606,12 @@
       "liveClosure"
     ],
     "note": "Publish versioned endpoints, schema and nonsecret binding metadata. Use unmodified foreign-language clients and independently built containers or VM binaries. Exercise denied access, protocol upgrades, application replacement and infrastructure reuse.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/cloud/bindings.py validated live OpenAPI, v1 binary and v2 JSON across existing queues, including grant refusals. tests/cloud/placement.py ran independent Go and Node containers with the original broker and worker PIDs. Scoped to local messaging. Provider deployments have separate gates.",
     "start": [
-      "tests/cloud/check.py"
+      "tests/cloud/check.py",
+      "tests/cloud/bindings.py",
+      "tests/cloud/placement.py"
     ],
     "release": "1.0"
   },
@@ -3611,9 +3624,10 @@
     ],
     "note": "Separate target, account and named environment. Support preview, direct deployment of the reviewed plan, isolated locked state, import, idempotent repeat, drift, partial failure recovery, rollback and scoped teardown. Refuse unexpected replacements and unapproved cost or deletion.",
     "done": false,
-    "evidence": "",
+    "evidence": "Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open.",
     "start": [
-      "tests/cloud/providers.sh"
+      "tests/cloud/providers.sh",
+      "tests/cloud/state.py"
     ],
     "release": "1.0"
   },
@@ -3698,11 +3712,12 @@
       "kernelHelperChain"
     ],
     "note": "Check lexical scope, capture-avoiding substitution, alpha equivalence, typed beta reduction and valid eta laws in the pure fragment. Compare evaluation order, sharing, divergence bounds and linear capture refusal across compiled targets.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/lambda/check.py compared 7068 typed terms, 717 alpha classes, 2173 kernel jobs, bounded divergence, mutation and five capture refusals per target. Nine targets ran product-capture traces. General first-class closures were exercised on JS and web only. See docs/lambda.md.",
     "start": [
       "tests/verify/kernel.sh",
-      "tests/resources/callbacks/check.sh"
+      "tests/resources/callbacks/check.sh",
+      "tests/lambda/check.py"
     ],
     "release": "1.0"
   },
@@ -3716,10 +3731,13 @@
     ],
     "note": "Implement principal schemes, unification with occurs check, let generalization, fresh instantiation, recursive groups and independent inference across module boundaries. Test polymorphic reuse, ambiguous constraints, value restriction for effects, ownership and annotations at dependent boundaries.",
     "done": false,
-    "evidence": "",
+    "evidence": "Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md.",
     "start": [
       "tests/targets/scalars.sh",
-      "tests/targets/constrained.sh"
+      "tests/targets/constrained.sh",
+      "tests/inference/check.sh",
+      "tests/inference/principal.sh",
+      "tests/inference/imports.sh"
     ],
     "release": "1.0"
   },
@@ -3733,11 +3751,12 @@
       "distributedPorts"
     ],
     "note": "Test fresh channel restriction, scope extrusion, name passing, parallel composition, choice, recursion and observational equivalence on bounded traces. Reject use after handoff. Replay cancellation, partial delivery and interleavings against real processes.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/pi/check.sh matched 96 direct and 720 relayed worker schedules, 201 observable prefixes, recursive choice and cancellation. Rejected duplicate ownership and four mutations. Bounded message-level traces, not general bisimulation. See docs/pi.md.",
     "start": [
       "tests/live/bridge/check.sh",
-      "tests/live/actor/check.sh"
+      "tests/live/actor/check.sh",
+      "tests/pi/check.sh"
     ],
     "release": "1.0"
   },
@@ -3751,11 +3770,13 @@
       "liveRestart"
     ],
     "note": "Exercise pattern matching and guards, protocols, immutable transforms, streams, mailbox selection, links and monitors, OTP behaviours, supervision strategies, releases, node reconnection, hot replacement and LiveView recovery. Run Elixir and Erlang consumers against the generated artifacts.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/live/otp/check.sh built a production Mix release consuming compiled Wavelet from Erlang and Elixir. Verified selective receive, immutable stream/protocol results, links, monitors, all three strategies, module replacement, rollback, mutation and BEAM reconnect. tests/live/phoenix/check.sh covered VM loss and browser recovery. See docs/otp.md.",
     "start": [
       "tests/targets/beam_library/check.sh",
-      "tests/live/actor/check.sh"
+      "tests/live/actor/check.sh",
+      "tests/live/otp/check.sh",
+      "tests/live/phoenix/check.sh"
     ],
     "release": "1.0"
   },
@@ -3768,11 +3789,12 @@
       "proofViews"
     ],
     "note": "Require universes, inductives, recursors, equality transport, termination, explicit assumptions, tactics and automation with independently checked terms. Reject bad universe, stale imports, false goals and altered proof output.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/verify/lean/check.sh replays Wavelet append, involution, transport and universe evidence through Lean, leanchecker and Nanoda. 74 declarations, no permitted axioms. Negative universe, proof, termination, import and assumption checks. Tactics run in Lean for the translated fragment. See docs/lean.md.",
     "start": [
       "tests/host/kernelcheck.sh",
-      "tests/verify/append.sh"
+      "tests/verify/append.sh",
+      "tests/verify/lean/check.sh"
     ],
     "release": "1.0"
   },
@@ -3786,10 +3808,11 @@
     ],
     "note": "Exercise dependent pattern matching, indexed families, totality, interfaces, erased evidence, zero/one/unrestricted use, borrowing and state transitions. Reject holes and incomplete, duplicate or erased runtime uses. Compare erased target behavior.",
     "done": false,
-    "evidence": "",
+    "evidence": "1,800 Idris 2 cases matched three Wavelet variants. Indexed vectors, proof erasure and one-use state transitions have tests. General zero binders and dependent matching remain open. See docs/quantities.md.",
     "start": [
       "tests/verify/vector_audit.sh",
-      "tests/resources/rows/check.sh"
+      "tests/resources/rows/check.sh",
+      "tests/verify/quantities/check.sh"
     ],
     "release": "1.0"
   },
@@ -3803,10 +3826,11 @@
     ],
     "note": "Cover effect polymorphism, resumptions, cancellation, region escape, generation checks, typed failure, concurrent execution and controlled FFI. Show cleanup under normal, refused and interrupted operations.",
     "done": false,
-    "evidence": "",
+    "evidence": "Worker generation reuse, revocation, queue and running cancellation and arena cleanup passed. General effect variables, resumptions and region inference remain open. See docs/effects.md.",
     "start": [
       "tests/resources/inventory/check.sh",
-      "tests/resources/failure/check.sh"
+      "tests/resources/failure/check.sh",
+      "tests/resources/effects/check.sh"
     ],
     "release": "1.0"
   },
@@ -3819,11 +3843,13 @@
       "proofTargets"
     ],
     "note": "Track totality, refined values, external assumptions and machine semantics from source through each lowering. Compare checked and actual results including overflow, invalid inputs, unsupported contracts and foreign boundaries.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/refinement/check.py independently replayed a total bounded scalar proof, rejected drift, false claims, vacuous domains and recursion, and compared all 256 values, both guard edges and overflow on nine lowerings. Go FFI result checking and eight explicit foreign refusals. Scope in docs/refinements.md.",
     "start": [
       "tests/verify/affine.sh",
-      "tests/targets/adversarial.sh"
+      "tests/targets/adversarial.sh",
+      "tests/refinement/check.py",
+      "tests/verify/proof_targets.sh"
     ],
     "release": "1.0"
   },
@@ -3837,11 +3863,12 @@
       "liveVersion"
     ],
     "note": "Resolve definitions and dependency closures by stable content identity, handle names and conflicts, replicate and execute permitted code on another host, pin updates, reject tampered dependencies and replay interrupted migrations.",
-    "done": false,
-    "evidence": "",
+    "done": true,
+    "evidence": "tests/targets/placement/check.sh with WVL_PLACEMENT_CONTAINER=1 replayed dependency transfers on four fresh BEAM VMs and isolated Wasm guests on the local Linux VM. The reusable BEAM receiver accepted a three-stage pin and rejected unauthorized names. Pins, alias/conflict, interrupts and tamper detection passed. Target-specific compiled identity and explicit composition. See docs/placement.md.",
     "start": [
       "tests/targets/live/closure.sh",
-      "tests/live/phoenix/check.sh"
+      "tests/live/phoenix/check.sh",
+      "tests/targets/placement/guest.sh"
     ],
     "release": "1.0"
   },
@@ -3854,9 +3881,10 @@
     ],
     "note": "Classify every pinned language topic, library and method as supported with evidence, partial, missing or deliberately different with rationale. Record tests and diagnostic behavior by backend. Reassess on each upstream pin change. Inventory counts cannot pass this gate.",
     "done": false,
-    "evidence": "",
+    "evidence": "59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv.",
     "start": [
-      "tests/frontier.py"
+      "tests/frontier.py",
+      "tests/library/evidence.py"
     ],
     "release": "1.0"
   },

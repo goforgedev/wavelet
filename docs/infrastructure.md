@@ -93,7 +93,8 @@ Normal runs format the definition. Check mode uses a private copy.
 The broker binds to 127.0.0.1. Each subscription is a separate Node
 process with a 64-message in-memory FIFO. Use the printed numeric host.
 Access is intended for trusted local processes. Browser-origin requests
-are rejected. This local profile has no client authentication.
+are rejected. The default profile trusts local clients. Use the optional grants below
+to restrict operations.
 
 | Request | Result |
 | --- | --- |
@@ -106,9 +107,48 @@ are rejected. This local profile has no client authentication.
 
 Reads remove messages immediately. A dropped connection can lose a
 message. If a worker dies the broker shuts down and exits nonzero.
-Queues disappear on shutdown. A restart creates an empty topology.
-There is no transaction across worker crashes, persistence, lease,
-redelivery or cloud delivery guarantee.
+By default queues disappear on shutdown. With `--state`, committed pending
+messages survive a restart. Neither mode provides a lease, acknowledged
+consumption, automatic redelivery or a cloud delivery guarantee.
+
+## Keep pending messages across local restarts
+
+From the example directory, choose a new, private state directory on a
+local disk. Reuse exactly that directory when restarting the same stack.
+
+```sh
+wvl up --local --port 7400 --state "$HOME/.wavelet-shop"
+```
+
+In a second terminal, try publishing twice with the same key.
+
+```sh
+export BASE=http://127.0.0.1:7400
+curl -i -H 'Content-Type: application/octet-stream' \
+  -H 'Idempotency-Key: demo-172' --data-binary 'order-172' \
+  "$BASE/topics/orders"
+```
+
+Restart the broker before reading the subscriptions. Each has one copy.
+A matching retry gets 202 without a new delivery. Reusing that key with
+different bytes gets 409. Keys contain 1 to 128 ASCII letters, digits,
+dots, underscores or hyphens. The last 4,096 successful keyed publishes
+across the stack are retained, keyed by topic and ID. After eviction a
+retry can deliver again. Other publishes have no duplicate suppression.
+The default volatile mode refuses idempotency keys.
+
+The [storage adapter](../tools/host/cloud/state.cjs) holds an exclusive
+SQLite database in the state directory. One transaction records all
+destinations and the optional request digest. Each worker receives its
+committed pending rows in order on startup. A read removes the oldest row
+before sending the response. Client disconnection can still lose that
+message. A second broker or a change to the saved topology fails startup.
+State contains plaintext payloads. Protect the directory, keep it outside
+source control and use a separate new grant directory on restart.
+
+[The recovery test](../tests/cloud/state.py) interrupts the broker, tries
+20 concurrent retries and injects a failure on the second subscriber to
+check rollback. Run it with `python3 -B tests/cloud/state.py "$WVL"`.
 
 ## Export a cloud project
 
@@ -167,3 +207,110 @@ pass a separate lifecycle test. A successful export cannot close it.
    environment. Account for locks, drift, retries, service interruption,
    rollback, billing limits and scoped teardown.
 4. Reproduce the checks on clean machines using the published CLI.
+
+## Replace a workload without restarting the broker
+
+The development CLI publishes an OpenAPI 3.1 document at `GET /bindings`.
+It contains the active loopback URL, concrete operation paths, source
+topic for each subscription, media types and any required grant names.
+Worker identifiers and authorization values are absent. The document is
+available to local clients even when the operations require grants.
+
+The existing unversioned paths and `/v1` use the original binary format.
+Publish to `/v2/topics/NAME` using `application/json` and a JSON string
+containing canonical padded base64. Compact encoding is required. The
+decoded limit is still 65,536 bytes. A receive posts an empty body to
+`/v2/subscriptions/NAME` and returns a JSON string or a 204 when empty.
+Both formats share the same queues. Clients can upgrade one at a time.
+
+For example, in `examples/cloud` use a fresh local instance. Choose a
+private parent directory outside the application and source tree.
+
+```sh
+private=$(mktemp -d)
+echo "$private"
+wvl up --local --port 7400 --grants "$private/grants"
+```
+
+In the client terminal set `private` to the printed directory. The
+[Node client](../examples/cloud/node/orders.mjs) reads one permission
+from standard input. Its versioned endpoint comes from the live schema.
+
+```sh
+export BASE=http://127.0.0.1:7400
+curl -fsS "$BASE/bindings"
+node node/orders.mjs order order-173 < "$private/grants/topics-orders"
+node node/orders.mjs billing < "$private/grants/subscriptions-billing"
+node node/orders.mjs stock < "$private/grants/subscriptions-stock"
+```
+
+Every data operation on this instance, including the legacy route, now
+requires the matching bearer value. The original Go client will receive
+403. A billing grant cannot read stock. Only distribute the required file
+to each workload. Grant names can be shared, their contents must remain
+private. The broker refuses preexisting grant directories. On orderly
+shutdown it removes the issued files. Abrupt process loss can leave files
+behind. A new broker generates unrelated grants even for the same names.
+
+The directory and host account are trusted. Other programs with access
+to the full directory have all rights. This is a local development mode
+with no TLS or per-user login. The optional grants do not provision cloud
+IAM or implement statically checked application bindings.
+
+Run the independent [protocol tests](../tests/cloud/bindings.py) and
+[container replacement tests](../tests/cloud/placement.py) with a rebuilt
+compiler. The latter uses Podman, Go and a cached native Node 26 image.
+It builds a broker, a Go binary on scratch and a Node consumer. The broker
+has a private loopback network. Each invocation runs in its own container
+sharing only that network, without a host port. It verifies the original
+worker PIDs through application replacement. It removes the test images
+and broker when finished.
+
+```sh
+podman pull docker.io/library/node:26-bookworm-slim
+python3 -B tests/cloud/bindings.py "$WVL"
+python3 -B tests/cloud/placement.py "$WVL"
+```
+
+Add `--schema` to the bindings test with `openapi-spec-validator` installed
+for independent validation of the discovery document.
+
+### Expiration and rotation
+
+For short-lived local credentials, add `--grant-ttl 300` when creating a
+grant directory. Acceptable durations are 1 to 86,400 seconds. Without
+the option, grants last until shutdown or rotation. To rotate an existing
+grant set, send SIGHUP to the broker process, not its subscriber workers.
+Rotation preserves messages. Clients must read their newly issued grant.
+The broker checks the route permission before and after body upload.
+An operation already admitted to a worker can finish after rotation.
+
+The broker replaces each grant file with a complete new value. Only
+the broker should write to this directory. A rotation failure terminates
+the broker, which loses the volatile queues. Check local separation with
+`python3 -B tests/cloud/phases.py "$WVL"`. It runs two brokers with the
+same declaration and tries to reuse every grant across both stacks.
+
+### Review workload permissions before granting access
+
+The provider exports include two additional outputs, `publish_permissions`
+and `receive_permissions`, keyed by the application's logical names.
+They describe individual rights for the resources created by the plan.
+No identity is created and no workload receives these rights automatically.
+
+- AWS emits a separate JSON policy per resource. Publishing uses
+  [SNS Publish](https://docs.aws.amazon.com/sns/latest/dg/sns-access-policy-use-cases.html)
+  on the exact topic ARN. Consuming uses
+  [SQS ReceiveMessage and DeleteMessage](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-api-permissions-reference.html)
+  on the queue ARN. Other features such as changing visibility would
+  require additional review.
+- [Google Pub/Sub](https://cloud.google.com/pubsub/docs/access-control)
+  exports a publisher role for one topic or subscriber role for one
+  subscription, each paired with its resource ID.
+- [Azure Service Bus](https://learn.microsoft.com/en-us/azure/service-bus-messaging/authenticate-application)
+  exports a [data sender or receiver role](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/integration)
+  with the respective topic or subscription resource ID.
+
+Review the chosen principal's existing rights and provider prerequisites
+separately. Real provider authorization, identity propagation and denial
+checks are still required on each deployment.

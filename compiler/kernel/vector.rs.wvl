@@ -389,15 +389,69 @@ fn selectLength(a: Term, test: Term, yes: Vector, no: Vector) -> Vector
     )
 }
 
+// Elaborate selector syntax independently in the term and its type.
+// The eliminator orders its branches false, true. A short-circuit
+// expression only visits the right branch when the left requires it.
+fn selectorTerm(s: Scope, n: Node) -> Term
+{
+    let k = Node_tag(n);
+    let m = lam(bit(), bit());
+    if k == "var" && count(n) == 0
+    {
+        flag(s, n)
+    }
+    else
+    {
+        if k == "not" && count(n) == 1
+        {
+            four(
+                "boolElim",
+                m,
+                atom("true"),
+                atom("false"),
+                selectorTerm(s, arg(n, 0))
+            )
+        }
+        else
+        {
+            if (k == "and" || k == "or") && count(n) == 2
+            {
+                selectorChoice(
+                    m,
+                    k,
+                    selectorTerm(s, arg(n, 0)),
+                    selectorTerm(s, arg(n, 1))
+                )
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+}
+
+fn selectorChoice(m: Term, k: Text, a: Term, b: Term) -> Term
+{
+    if k == "and"
+    {
+        four("boolElim", m, atom("false"), b, a)
+    }
+    else
+    {
+        four("boolElim", m, b, atom("true"), a)
+    }
+}
+
 fn branchExpression(s: Scope, n: Node) -> Vector
 {
     if Node_tag(n) == "if"
     {
-        if count(n) == 3 && Node_tag(arg(n, 0)) == "var"
+        if count(n) == 3
         {
             selectLength(
                 element(s),
-                flag(s, arg(n, 0)),
+                selectorTerm(s, arg(n, 0)),
                 branchExpression(s, arg(n, 1)),
                 branchExpression(s, arg(n, 2))
             )
@@ -419,10 +473,10 @@ fn branchIndex(s: Scope, n: Node) -> Term
 {
     if Node_tag(n) == "if"
     {
-        if count(n) == 3 && Node_tag(arg(n, 0)) == "var"
+        if count(n) == 3
         {
             lengthChoice(
-                flag(s, arg(n, 0)),
+                selectorTerm(s, arg(n, 0)),
                 branchIndex(s, arg(n, 1)),
                 branchIndex(s, arg(n, 2))
             )

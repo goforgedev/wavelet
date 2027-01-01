@@ -1,7 +1,8 @@
 module ScalarFunctions
 
 import DeduceScalars (
-    deduce
+    deduce,
+    plain
 )
 import Syntax (
     Node,
@@ -13,7 +14,12 @@ import ResolveImports (
     unit_name,
     declarations
 )
+import ResolveScope (
+    shape,
+    child
+)
 import BuildFiles (
+    decimal,
     cat,
     join
 )
@@ -38,6 +44,59 @@ struct Expansion
 {
     files: Files,
     error: Text
+}
+
+struct Mono
+{
+    head: Text,
+    args: Types
+}
+
+type Types = Vec<Mono>
+type Terms = Map<Text,
+    Mono>
+type Definitions = Map<Text,
+    Node>
+
+struct Solver
+{
+    links: Terms,
+    next: Int,
+    error: Text
+}
+
+struct Inferred
+{
+    state: Solver,
+    term: Mono
+}
+
+struct Search
+{
+    defs: Definitions,
+    active: Terms,
+    locals: Terms,
+    aliases: Keys
+}
+
+struct Scheme
+{
+    keys: Keys,
+    suffix: Text,
+    problem: Text
+}
+
+struct HeaderSolution
+{
+    definition: Node,
+    error: Text
+}
+
+struct Round
+{
+    waiting: Bool,
+    progress: Bool,
+    depth: Int
 }
 
 fn split(s: Text, from: Int, mark: Text) -> Int
@@ -498,7 +557,7 @@ fn add(fs: Files, i: Int, seen: Keys, out: Files, src: Source) -> Expansion
     }
 }
 
-fn expand(fs: Files) -> Expansion
+fn expanded(fs: Files) -> Expansion
 {
     let seen = collectFiles(fs, 0, Keys_empty());
     if Keys_len(seen) == 0
@@ -509,4 +568,1227 @@ fn expand(fs: Files) -> Expansion
     {
         files(fs, 0, seen, Files_empty())
     }
+}
+
+// Infer pure scalar headers marked with _. Each open declaration is
+// solved from its own body, never from consumer call sites. The result
+// is the same explicitly quantified signature the normal expander takes.
+fn leaf(x: Text) -> Mono
+{
+    Mono(x, Types_empty())
+}
+
+fn ground(x: Text) -> Bool
+{
+    x == "Bool" || x == "Char" || x == "Int" || x == "Text"
+}
+
+fn unknown(t: Mono) -> Bool
+{
+    text_len(Mono_head(t)) > 0 && text_slice(Mono_head(t), 0, 1) == "?"
+}
+
+fn issue(s: Solver, msg: Text) -> Solver
+{
+    if Solver_error(s) == ""
+    {
+        with_Solver_error(s, msg)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn refuse(s: Solver, msg: Text) -> Inferred
+{
+    Inferred(issue(s, msg), leaf("invalid"))
+}
+
+fn resolve(s: Solver, t: Mono) -> Mono
+{
+    let env = Solver_links(s);
+    if unknown(t) && Terms_has(env, Mono_head(t))
+    {
+        resolve(s, Terms_get(env, Mono_head(t)))
+    }
+    else
+    {
+        t
+    }
+}
+
+fn occurs(s: Solver, x: Text, t: Mono) -> Bool
+{
+    let v = resolve(s, t);
+    Mono_head(v) == x || inParts(s, x, Mono_args(v), 0)
+}
+
+fn inParts(s: Solver, x: Text, xs: Types, i: Int) -> Bool
+{
+    i < Types_len(xs)
+        && (occurs(s, x, Types_get(xs, i)) || inParts(s, x, xs, i + 1))
+}
+
+fn bindHole(s: Solver, a: Mono, b: Mono) -> Solver
+{
+    if occurs(s, Mono_head(a), b)
+    {
+        issue(s, "occurs check failed: infinite type")
+    }
+    else
+    {
+        with_Solver_links(s, Terms_put(Solver_links(s), Mono_head(a), b))
+    }
+}
+
+fn unify(s: Solver, a: Mono, b: Mono) -> Solver
+{
+    if Solver_error(s) != ""
+    {
+        s
+    }
+    else
+    {
+        merge(s, resolve(s, a), resolve(s, b))
+    }
+}
+
+fn merge(s: Solver, a: Mono, b: Mono) -> Solver
+{
+    let left = Mono_head(a);
+    let right = Mono_head(b);
+    if left == right
+    {
+        unifyParts(s, Mono_args(a), Mono_args(b), 0)
+    }
+    else
+    {
+        if unknown(a)
+        {
+            bindHole(s, a, b)
+        }
+        else
+        {
+            if unknown(b)
+            {
+                bindHole(s, b, a)
+            }
+            else
+            {
+                issue(s, join(left, " cannot unify with ", right))
+            }
+        }
+    }
+}
+
+fn unifyParts(s: Solver, a: Types, b: Types, i: Int) -> Solver
+{
+    if Types_len(a) != Types_len(b)
+    {
+        issue(s, "inference arity mismatch")
+    }
+    else
+    {
+        if i == Types_len(a) || Solver_error(s) != ""
+        {
+            s
+        }
+        else
+        {
+            unifyParts(unify(s, Types_get(a, i), Types_get(b, i)), a, b, i + 1)
+        }
+    }
+}
+
+fn hole(s: Solver) -> Inferred
+{
+    let x = Solver_next(s);
+    if x >= 256
+    {
+        refuse(s, "type inference budget exhausted")
+    }
+    else
+    {
+        Inferred(with_Solver_next(s, x + 1), leaf(cat("?", decimal(x))))
+    }
+}
+
+fn argumentType(s: Solver, name: Text) -> Inferred
+{
+    if name == "_"
+    {
+        hole(s)
+    }
+    else
+    {
+        if ground(name)
+        {
+            Inferred(s, leaf(name))
+        }
+        else
+        {
+            refuse(s, "inference needs explicit non-scalar signatures")
+        }
+    }
+}
+
+fn signature(n: Node, i: Int, s: Solver, parts: Types) -> Inferred
+{
+    let x = child(n, i);
+    if Node_tag(x) == "field" && shape(x) == 1
+    {
+        extendSig(n, i, parts, argumentType(s, Node_value(child(x, 0))))
+    }
+    else
+    {
+        if Node_tag(x) == "result"
+        {
+            arrow(parts, argumentType(s, Node_value(x)))
+        }
+        else
+        {
+            refuse(s, "unsupported inference signature")
+        }
+    }
+}
+
+fn extendSig(n: Node, i: Int, parts: Types, v: Inferred) -> Inferred
+{
+    signature(n, i + 1, Inferred_state(v), Types_push(parts, Inferred_term(v)))
+}
+
+fn arrow(xs: Types, v: Inferred) -> Inferred
+{
+    Inferred(Inferred_state(v), Mono("->", Types_push(xs, Inferred_term(v))))
+}
+
+fn typeOf(v: Mono, i: Int) -> Mono
+{
+    Types_get(Mono_args(v), i)
+}
+
+fn arity(v: Mono) -> Int
+{
+    Types_len(Mono_args(v)) - 1
+}
+
+fn bindFields(n: Node, t: Mono, i: Int, env: Terms) -> Terms
+{
+    if i == arity(t)
+    {
+        env
+    }
+    else
+    {
+        bindFields(
+            n,
+            t,
+            i + 1,
+            Terms_put(env, Node_value(child(n, i)), typeOf(t, i))
+        )
+    }
+}
+
+fn inferFn(n: Node, defs: Definitions, active: Terms, s: Solver) -> Inferred
+{
+    if Terms_len(active) >= 24 || shape(n) > 64 || family(n)
+    {
+        refuse(s, "unsupported or oversized inference group")
+    }
+    else
+    {
+        equations(n, defs, active, signature(n, 0, s, Types_empty()))
+    }
+}
+
+fn equations(n: Node, defs: Definitions, active: Terms, v: Inferred) -> Inferred
+{
+    let t = Inferred_term(v);
+    if Solver_error(Inferred_state(v)) != ""
+    {
+        v
+    }
+    else
+    {
+        checkFrame(
+            n,
+            t,
+            Search(
+                defs,
+                Terms_put(active, Node_value(n), t),
+                bindFields(n, t, 0, Terms_empty()),
+                Keys_empty()
+            ),
+            Inferred_state(v)
+        )
+    }
+}
+
+fn checkFrame(n: Node, t: Mono, env: Search, s: Solver) -> Inferred
+{
+    let final = constraints(n, env, s, arity(t) + 1);
+    Inferred(
+        unify(Inferred_state(final), typeOf(t, arity(t)), Inferred_term(final)),
+        t
+    )
+}
+
+fn constraints(n: Node, env: Search, s: Solver, i: Int) -> Inferred
+{
+    let x = child(n, i);
+    if Node_tag(x) == "body" && i + 1 == shape(n)
+    {
+        synth(child(x, 0), env, s)
+    }
+    else
+    {
+        if Node_tag(x) == "let" && shape(x) == 1
+        {
+            inferLet(n, env, s, i, x, child(x, 0))
+        }
+        else
+        {
+            refuse(s, "effects and contracts need explicit signatures")
+        }
+    }
+}
+
+// Only a direct name can carry a scheme. This environment is local to
+// the current frame. Recursive uses still see the monomorphic active type.
+// Actual rewriting and saturation checks stay with DeduceScalars.
+fn sourceName(env: Search, k: Text) -> Text
+{
+    if Keys_has(Search_aliases(env), k)
+    {
+        Keys_get(Search_aliases(env), k)
+    }
+    else
+    {
+        k
+    }
+}
+
+fn inferLet(n: Node, env: Search, s: Solver, i: Int, binding: Node, rhs: Node)
+    -> Inferred
+{
+    let k = Node_value(binding);
+    let name = Node_value(rhs);
+    let target = sourceName(env, name);
+    if Keys_has(Search_aliases(env), k) || Terms_has(Search_locals(env), k)
+    {
+        refuse(s, "duplicate inference binding")
+    }
+    else
+    {
+        if Node_tag(rhs) == "var" && !Terms_has(Search_locals(env), name)
+            && Definitions_has(Search_defs(env), target)
+        {
+            bindAlias(n, env, s, i, k, target)
+        }
+        else
+        {
+            nextConstraint(n, env, i, synth(rhs, env, s))
+        }
+    }
+}
+
+fn bindAlias(n: Node, env: Search, s: Solver, i: Int, k: Text, target: Text) ->
+    Inferred
+{
+    let defn = Definitions_get(Search_defs(env), target);
+    if Node_tag(defn) == "unavailable"
+    {
+        refuse(s, Node_value(defn))
+    }
+    else
+    {
+        if Definitions_has(Search_defs(env), k) || k == "result"
+        {
+            refuse(s, "conflicting inference alias")
+        }
+        else
+        {
+            constraints(
+                n,
+                with_Search_aliases(
+                    env,
+                    Keys_put(Search_aliases(env), k, target)
+                ),
+                s,
+                i + 1
+            )
+        }
+    }
+}
+
+fn nextConstraint(n: Node, env: Search, i: Int, v: Inferred) -> Inferred
+{
+    let local = Terms_put(
+        Search_locals(env),
+        Node_value(child(n, i)),
+        Inferred_term(v)
+    );
+    if Solver_error(Inferred_state(v)) != ""
+    {
+        v
+    }
+    else
+    {
+        constraints(n, with_Search_locals(env, local), Inferred_state(v), i + 1)
+    }
+}
+
+fn synth(n: Node, env: Search, s: Solver) -> Inferred
+{
+    let k = Node_tag(n);
+    let x = Node_value(n);
+    if k == "literal"
+    {
+        argumentType(s, plain(x))
+    }
+    else
+    {
+        if k == "var" && Terms_has(Search_locals(env), x)
+        {
+            Inferred(s, Terms_get(Search_locals(env), x))
+        }
+        else
+        {
+            argumentsOf(n, env, s, 0, Types_empty())
+        }
+    }
+}
+
+fn argumentsOf(n: Node, env: Search, s: Solver, i: Int, args: Types) -> Inferred
+{
+    if Solver_error(s) != ""
+    {
+        Inferred(s, leaf("invalid"))
+    }
+    else
+    {
+        if i == shape(n)
+        {
+            resultOf(n, env, s, args)
+        }
+        else
+        {
+            anotherArg(n, env, i, args, synth(child(n, i), env, s))
+        }
+    }
+}
+
+fn anotherArg(n: Node, env: Search, i: Int, args: Types, v: Inferred) ->
+    Inferred
+{
+    argumentsOf(
+        n,
+        env,
+        Inferred_state(v),
+        i + 1,
+        Types_push(args, Inferred_term(v))
+    )
+}
+
+fn resultOf(n: Node, env: Search, s: Solver, args: Types) -> Inferred
+{
+    let k = Node_tag(n);
+    if k == "call"
+    {
+        applyType(args, callee(sourceName(env, Node_value(n)), env, s))
+    }
+    else
+    {
+        if k == "if" && shape(n) == 3
+        {
+            Inferred(
+                unify(
+                    unify(s, Types_get(args, 0), leaf("Bool")),
+                    Types_get(args, 1),
+                    Types_get(args, 2)
+                ),
+                Types_get(args, 1)
+            )
+        }
+        else
+        {
+            primitiveType(k, s, args)
+        }
+    }
+}
+
+fn primitiveType(k: Text, s: Solver, args: Types) -> Inferred
+{
+    if (k == "==" || k == "!=") && Types_len(args) == 2
+    {
+        Inferred(unify(s, Types_get(args, 0), Types_get(args, 1)), leaf("Bool"))
+    }
+    else
+    {
+        if k == "and" || k == "or" || k == "not"
+        {
+            fixed(s, args, "Bool", "Bool")
+        }
+        else
+        {
+            if k == "neg" || k == "+" || k == "-" || k == "*" || k == "/"
+                || k == "%"
+            {
+                fixed(s, args, "Int", "Int")
+            }
+            else
+            {
+                if k == "<" || k == ">" || k == "<=" || k == ">="
+                {
+                    fixed(s, args, "Int", "Bool")
+                }
+                else
+                {
+                    refuse(s, "cannot infer this expression")
+                }
+            }
+        }
+    }
+}
+
+fn fixed(s: Solver, args: Types, want: Text, out: Text) -> Inferred
+{
+    let first = unify(s, Types_get(args, 0), leaf(want));
+    if Types_len(args) == 1
+    {
+        Inferred(first, leaf(out))
+    }
+    else
+    {
+        Inferred(unify(first, Types_get(args, 1), leaf(want)), leaf(out))
+    }
+}
+
+// Recursive edges use the monomorphic assumptions already active.
+// Nonrecursive calls start fresh, without inheriting a caller's locals.
+// The module pass only exposes names selected by an explicit import.
+// Retain a header, never a provider body, in the consumer's inference context.
+fn exportsMember(n: Node, name: Text, i: Int) -> Bool
+{
+    i < shape(n)
+        && (Node_value(child(n, i)) == name || exportsMember(n, name, i + 1))
+}
+
+fn publicMember(src: Source, name: Text, i: Int) -> Bool
+{
+    i < declarations(src) && Node_tag(item(src, i)) != "fn"
+        && (
+        (
+            Node_tag(item(src, i)) == "export"
+                && exportsMember(item(src, i), name, 0)
+        ) || publicMember(src, name, i + 1)
+    )
+}
+
+fn unavailable(msg: Text) -> Node
+{
+    Node("unavailable", msg, 0, 0, Children_empty())
+}
+
+fn freezeHeader(n: Node, i: Int, fields: Children) -> Node
+{
+    let part = child(n, i);
+    let out = Children_push(fields, part);
+    if Node_tag(part) == "field" && shape(part) == 1
+    {
+        freezeHeader(n, i + 1, out)
+    }
+    else
+    {
+        if Node_tag(part) == "result" && i + 1 < shape(n)
+            && (
+            Node_tag(child(n, i + 1)) == "let"
+                || Node_tag(child(n, i + 1)) == "body"
+        )
+        {
+            Node("scheme", Node_value(n), Node_line(n), Node_column(n), out)
+        }
+        else
+        {
+            unavailable("inference needs a pure scalar signature")
+        }
+    }
+}
+
+fn exportHeader(n: Node) -> Node
+{
+    if constrained(Node_value(n)) || shape(n) > 64
+    {
+        unavailable("unsupported scalar inference signature")
+    }
+    else
+    {
+        if requested(n, 0)
+        {
+            unavailable("#wait")
+        }
+        else
+        {
+            freezeHeader(n, 0, Children_empty())
+        }
+    }
+}
+
+fn memberHeader(src: Source, name: Text, i: Int) -> Node
+{
+    if i == declarations(src)
+    {
+        unavailable("missing or private scalar import")
+    }
+    else
+    {
+        if Node_tag(item(src, i)) == "fn" && base(item(src, i)) == name
+        {
+            exportHeader(item(src, i))
+        }
+        else
+        {
+            memberHeader(src, name, i + 1)
+        }
+    }
+}
+
+fn importHeader(fs: Files, i: Int, owner: Text, name: Text) -> Node
+{
+    if i == Files_len(fs)
+    {
+        unavailable("missing or private scalar import")
+    }
+    else
+    {
+        if unit_name(Files_get(fs, i)) == owner
+        {
+            if publicMember(Files_get(fs, i), name, 0)
+            {
+                memberHeader(Files_get(fs, i), name, 0)
+            }
+            else
+            {
+                unavailable("missing or private scalar import")
+            }
+        }
+        else
+        {
+            importHeader(fs, i + 1, owner, name)
+        }
+    }
+}
+
+fn addMember(fs: Files, owner: Text, name: Text, env: Definitions) ->
+    Definitions
+{
+    let h = if Definitions_has(env, name)
+    {
+        unavailable("ambiguous scalar import")
+    }
+    else
+    {
+        importHeader(fs, 0, owner, name)
+    };
+    Definitions_put(env, name, h)
+}
+
+fn addMembers(fs: Files, n: Node, i: Int, env: Definitions) -> Definitions
+{
+    if i == shape(n)
+    {
+        env
+    }
+    else
+    {
+        addMembers(
+            fs,
+            n,
+            i + 1,
+            addMember(fs, Node_value(n), Node_value(child(n, i)), env)
+        )
+    }
+}
+
+fn addHeader(fs: Files, n: Node, env: Definitions) -> Definitions
+{
+    if Node_tag(n) == "import"
+    {
+        addMembers(fs, n, 0, env)
+    }
+    else
+    {
+        if Node_tag(n) == "fn" && !requested(n, 0)
+        {
+            if Definitions_has(env, base(n))
+            {
+                Definitions_put(
+                    env,
+                    base(n),
+                    unavailable("ambiguous scalar definition")
+                )
+            }
+            else
+            {
+                Definitions_put(env, base(n), exportHeader(n))
+            }
+        }
+        else
+        {
+            env
+        }
+    }
+}
+
+fn withImports(fs: Files, src: Source, i: Int, env: Definitions) -> Definitions
+{
+    if i == declarations(src)
+    {
+        env
+    }
+    else
+    {
+        withImports(fs, src, i + 1, addHeader(fs, item(src, i), env))
+    }
+}
+
+// A call owns a fresh namespace. Repeated occurrences of one formal share
+// its variable inside that call, distinct formals and calls never share it.
+fn actual(name: Text, suffix: Text, fresh: Inferred) -> Inferred
+{
+    let s = Inferred_state(fresh);
+    if ground(name)
+    {
+        Inferred(s, leaf(name))
+    }
+    else
+    {
+        if text_len(name) == 1
+            && (
+            cat("@", name) == suffix
+                || (
+                text_len(suffix) == 4
+                    && (
+                    text_slice(suffix, 1, 2) == name
+                        || text_slice(suffix, 3, 4) == name
+                )
+            )
+        )
+        {
+            Inferred(s, leaf(join(Mono_head(Inferred_term(fresh)), ".", name)))
+        }
+        else
+        {
+            refuse(s, "inference needs scalar types")
+        }
+    }
+}
+
+fn freshSignature(n: Node, suffix: Text, i: Int, fresh: Inferred, out: Types) ->
+    Inferred
+{
+    let part = child(n, i);
+    let value = actual(
+        if Node_tag(part) == "field"
+        {
+            Node_value(child(part, 0))
+        }
+        else
+        {
+            Node_value(part)
+        },
+        suffix,
+        fresh
+    );
+    if Solver_error(Inferred_state(value)) != ""
+    {
+        value
+    }
+    else
+    {
+        if Node_tag(part) == "result"
+        {
+            arrow(out, value)
+        }
+        else
+        {
+            freshSignature(
+                n,
+                suffix,
+                i + 1,
+                fresh,
+                Types_push(out, Inferred_term(value))
+            )
+        }
+    }
+}
+
+fn instantiate(n: Node, env: Search, s: Solver) -> Inferred
+{
+    let k = Node_value(n);
+    if Node_tag(n) == "fn"
+    {
+        inferFn(n, Search_defs(env), Search_active(env), s)
+    }
+    else
+    {
+        if Node_tag(n) == "scheme"
+        {
+            freshSignature(
+                n,
+                text_slice(k, split(k, 0, "@"), text_len(k)),
+                0,
+                hole(s),
+                Types_empty()
+            )
+        }
+        else
+        {
+            refuse(s, k)
+        }
+    }
+}
+
+fn callee(key: Text, env: Search, s: Solver) -> Inferred
+{
+    if Terms_has(Search_locals(env), key)
+    {
+        Inferred(s, Terms_get(Search_locals(env), key))
+    }
+    else
+    {
+        if Terms_has(Search_active(env), key)
+        {
+            Inferred(s, Terms_get(Search_active(env), key))
+        }
+        else
+        {
+            if Definitions_has(Search_defs(env), key)
+            {
+                instantiate(Definitions_get(Search_defs(env), key), env, s)
+            }
+            else
+            {
+                refuse(s, "inference requires a pure local scalar definition")
+            }
+        }
+    }
+}
+
+fn applyType(args: Types, v: Inferred) -> Inferred
+{
+    application(Inferred_term(v), args, hole(Inferred_state(v)))
+}
+
+fn application(f: Mono, args: Types, v: Inferred) -> Inferred
+{
+    let next = Inferred_term(arrow(args, v));
+    Inferred(unify(Inferred_state(v), f, next), Inferred_term(v))
+}
+
+// Quantify only variables present in a parameter, in first-use order.
+// Two independent axes are the current portable scalar interface.
+fn quantify(s: Solver, t: Mono, i: Int, out: Scheme) -> Scheme
+{
+    if i > arity(t) || Scheme_problem(out) != ""
+    {
+        out
+    }
+    else
+    {
+        quantify(
+            s,
+            t,
+            i + 1,
+            classifyType(resolve(s, typeOf(t, i)), i == arity(t), out)
+        )
+    }
+}
+
+fn classifyType(t: Mono, output: Bool, out: Scheme) -> Scheme
+{
+    let x = Mono_head(t);
+    let names = Scheme_keys(out);
+    if ground(x) || Keys_has(names, x)
+    {
+        out
+    }
+    else
+    {
+        if !unknown(t)
+        {
+            with_Scheme_problem(
+                out,
+                "inferred function values need annotations"
+            )
+        }
+        else
+        {
+            if output
+            {
+                with_Scheme_problem(out, "ambiguous result type")
+            }
+            else
+            {
+                if Keys_len(names) >= 2
+                {
+                    with_Scheme_problem(
+                        out,
+                        "more than two independent scalar parameters"
+                    )
+                }
+                else
+                {
+                    addParam(
+                        out,
+                        x,
+                        if Keys_len(names) == 0
+                        {
+                            "Q"
+                        }
+                        else
+                        {
+                            "Z"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn addParam(out: Scheme, x: Text, name: Text) -> Scheme
+{
+    Scheme(
+        Keys_put(Scheme_keys(out), x, name),
+        join(Scheme_suffix(out), "@", name),
+        ""
+    )
+}
+
+fn materialize(n: Node, s: Solver, t: Mono, env: Keys, i: Int, parts: Children)
+    -> Node
+{
+    if i == shape(n)
+    {
+        with_Node_children(n, parts)
+    }
+    else
+    {
+        materialize(
+            n,
+            s,
+            t,
+            env,
+            i + 1,
+            Children_push(
+                parts,
+                if i <= arity(t)
+                {
+                    typedPart(
+                        child(n, i),
+                        Mono_head(resolve(s, typeOf(t, i))),
+                        env
+                    )
+                }
+                else
+                {
+                    child(n, i)
+                }
+            )
+        )
+    }
+}
+
+fn typedPart(x: Node, name: Text, env: Keys) -> Node
+{
+    let k = if Keys_has(env, name)
+    {
+        Keys_get(env, name)
+    }
+    else
+    {
+        name
+    };
+    if Node_tag(x) == "field"
+    {
+        with_Node_children(
+            x,
+            Children_push(Children_empty(), with_Node_value(child(x, 0), k))
+        )
+    }
+    else
+    {
+        with_Node_value(x, k)
+    }
+}
+
+fn requested(n: Node, i: Int) -> Bool
+{
+    if i == shape(n)
+    {
+        false
+    }
+    else
+    {
+        if Node_tag(child(n, i)) == "field"
+        {
+            Node_value(child(child(n, i), 0)) == "_" || requested(n, i + 1)
+        }
+        else
+        {
+            Node_tag(child(n, i)) == "result" && Node_value(child(n, i)) == "_"
+        }
+    }
+}
+
+fn openNodes(src: Source, i: Int, out: Definitions) -> Definitions
+{
+    if i == declarations(src)
+    {
+        out
+    }
+    else
+    {
+        openNode(src, i, out, item(src, i))
+    }
+}
+
+fn openNode(src: Source, i: Int, out: Definitions, n: Node) -> Definitions
+{
+    let tag = Node_tag(n);
+    if tag == "fn" && requested(n, 0)
+    {
+        openNodes(src, i + 1, Definitions_put(out, Node_value(n), n))
+    }
+    else
+    {
+        if (
+            (tag == "struct" || tag == "enum" || tag == "type")
+                && Node_value(n) == "_"
+        ) || (tag == "import" && importsHole(n, 0))
+        {
+            Definitions_empty()
+        }
+        else
+        {
+            openNodes(src, i + 1, out)
+        }
+    }
+}
+
+fn importsHole(n: Node, i: Int) -> Bool
+{
+    i < shape(n) && (Node_value(child(n, i)) == "_" || importsHole(n, i + 1))
+}
+
+fn solution(n: Node, v: Inferred) -> HeaderSolution
+{
+    let s = Inferred_state(v);
+    let t = Inferred_term(v);
+    if Solver_error(s) != ""
+    {
+        HeaderSolution(n, Solver_error(s))
+    }
+    else
+    {
+        generalize(n, s, t, quantify(s, t, 0, Scheme(Keys_empty(), "", "")))
+    }
+}
+
+fn generalize(n: Node, s: Solver, t: Mono, scheme: Scheme) -> HeaderSolution
+{
+    let name = cat(Node_value(n), Scheme_suffix(scheme));
+    if Scheme_problem(scheme) != ""
+    {
+        HeaderSolution(n, Scheme_problem(scheme))
+    }
+    else
+    {
+        HeaderSolution(
+            materialize(
+                with_Node_value(n, name),
+                s,
+                t,
+                Scheme_keys(scheme),
+                0,
+                Children_empty()
+            ),
+            ""
+        )
+    }
+}
+
+fn solved(src: Source, defs: Definitions, n: Node) -> HeaderSolution
+{
+    if Node_tag(n) == "fn" && requested(n, 0)
+    {
+        solution(
+            n,
+            inferFn(n, defs, Terms_empty(), Solver(Terms_empty(), 0, ""))
+        )
+    }
+    else
+    {
+        HeaderSolution(n, "")
+    }
+}
+
+fn specializeFile(
+    src: Source,
+    defs: Definitions,
+    i: Int,
+    out: Children,
+    error: Text
+) -> HeaderSolution
+{
+    if error != "" || i == declarations(src)
+    {
+        HeaderSolution(Node("source", "", 0, 0, out), error)
+    }
+    else
+    {
+        solveMore(src, defs, i, out, solved(src, defs, item(src, i)))
+    }
+}
+
+fn solveMore(
+    src: Source,
+    defs: Definitions,
+    i: Int,
+    out: Children,
+    x: HeaderSolution
+) -> HeaderSolution
+{
+    let n = HeaderSolution_definition(x);
+    let msg = HeaderSolution_error(x);
+    specializeFile(
+        src,
+        defs,
+        i + 1,
+        Children_push(out, n),
+        if msg != "" && msg != "#wait"
+        {
+            here(Source_path(src), Node_line(n), Node_column(n), msg)
+        }
+        else
+        {
+            msg
+        }
+    )
+}
+
+// Only defer a file when an actual call reaches an unresolved imported
+// header. Previously solved files retain their materialized signatures.
+fn principal(fs: Files, i: Int, out: Files, r: Round) -> Expansion
+{
+    if i == Files_len(fs)
+    {
+        if !Round_waiting(r)
+        {
+            expanded(out)
+        }
+        else
+        {
+            if !Round_progress(r) || Round_depth(r) >= 32
+            {
+                Expansion(fs, "cyclic or unresolved imported inference")
+            }
+            else
+            {
+                principal(
+                    out,
+                    0,
+                    Files_empty(),
+                    Round(false, false, Round_depth(r) + 1)
+                )
+            }
+        }
+    }
+    else
+    {
+        solveFile(
+            fs,
+            i,
+            out,
+            r,
+            Files_get(fs, i),
+            openNodes(Files_get(fs, i), 0, Definitions_empty())
+        )
+    }
+}
+
+fn solveFile(
+    fs: Files,
+    i: Int,
+    out: Files,
+    r: Round,
+    src: Source,
+    defs: Definitions
+) -> Expansion
+{
+    if Definitions_len(defs) == 0
+    {
+        principal(fs, i + 1, Files_push(out, src), r)
+    }
+    else
+    {
+        solvedFile(
+            fs,
+            i,
+            out,
+            r,
+            src,
+            specializeFile(
+                src,
+                withImports(fs, src, 0, defs),
+                0,
+                Children_empty(),
+                ""
+            )
+        )
+    }
+}
+
+fn solvedFile(
+    fs: Files,
+    i: Int,
+    out: Files,
+    r: Round,
+    src: Source,
+    x: HeaderSolution
+) -> Expansion
+{
+    if HeaderSolution_error(x) == "#wait"
+    {
+        principal(fs, i + 1, Files_push(out, src), with_Round_waiting(r, true))
+    }
+    else
+    {
+        if HeaderSolution_error(x) != ""
+        {
+            Expansion(fs, HeaderSolution_error(x))
+        }
+        else
+        {
+            principal(
+                fs,
+                i + 1,
+                Files_push(
+                    out,
+                    with_Source_tree(
+                        src,
+                        Node_children(HeaderSolution_definition(x))
+                    )
+                ),
+                with_Round_progress(r, true)
+            )
+        }
+    }
+}
+
+fn expand(fs: Files) -> Expansion
+{
+    principal(fs, 0, Files_empty(), Round(false, false, 0))
 }

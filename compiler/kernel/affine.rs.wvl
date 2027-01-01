@@ -2949,6 +2949,143 @@ fn recordGoal(ns: Children, n: Node, ty: Text) -> Term
     }
 }
 
+// Closed two-argument boxes. Every admitted arithmetic subexpression
+// is affine over the same rectangle. Therefore all machine bounds and
+// each comparison follow from the four corner obligations, including
+// strict order. No disjunctions, variable products or data-dependent
+// guards may use this rule.
+fn boxExpression(n: Node, x: Text, y: Text, post: Bool) -> Bool
+{
+    let k = Node_tag(n);
+    if len(n) == 0
+    {
+        named(n, x) || named(n, y) || (post && named(n, "result")) || coeff(n)
+    }
+    else
+    {
+        if shape(n, "neg", 1)
+        {
+            boxExpression(part(n, 0), x, y, post)
+        }
+        else
+        {
+            len(n) == 2
+                && (
+                k == "+" || k == "-"
+                    || (k == "*" && (coeff(part(n, 0)) || coeff(part(n, 1))))
+            ) && boxExpression(part(n, 0), x, y, post)
+                && boxExpression(part(n, 1), x, y, post)
+        }
+    }
+}
+
+fn boxPost(n: Node, x: Text, y: Text) -> Bool
+{
+    if shape(n, "and", 2)
+    {
+        boxPost(part(n, 0), x, y) && boxPost(part(n, 1), x, y)
+    }
+    else
+    {
+        len(n) == 2 && relation(Node_tag(n))
+            && boxExpression(part(n, 0), x, y, true)
+            && boxExpression(part(n, 1), x, y, true)
+    }
+}
+
+fn boxBound(n: Node, key: Text, op: Text) -> Bool
+{
+    shape(n, op, 2) && named(part(n, 0), key) && coeff(part(n, 1))
+}
+
+fn boxDomain(n: Node, key: Text) -> Bool
+{
+    shape(n, "and", 2) && boxBound(part(n, 0), key, ">=")
+        && boxBound(part(n, 1), key, "<=")
+        && word(number(part(part(n, 0), 1))) <= word(
+        number(part(part(n, 1), 1))
+    )
+}
+
+fn specializeAxis(n: Node, key: Text, value: Node) -> Node
+{
+    if named(n, key)
+    {
+        value
+    }
+    else
+    {
+        if len(n) == 0
+        {
+            n
+        }
+        else
+        {
+            with_Node_children(n, axisParts(n, key, value, 0, Children_empty()))
+        }
+    }
+}
+
+fn axisParts(n: Node, key: Text, v: Node, i: Int, out: Children) -> Children
+{
+    if i == len(n)
+    {
+        out
+    }
+    else
+    {
+        axisParts(
+            n,
+            key,
+            v,
+            i + 1,
+            Children_push(out, specializeAxis(part(n, i), key, v))
+        )
+    }
+}
+
+fn boxRow(n: Node, x: Text, y: Text, a: Node, b: Node) -> Term
+{
+    let body = specializeAxis(part(part(n, 6), 0), y, b);
+    let claim = specializeAxis(part(part(n, 5), 0), y, b);
+    let left = Trial(x, number(part(part(a, 0), 1)), invalid(), false);
+    let right = Trial(x, number(part(part(a, 1), 1)), invalid(), false);
+    conjunction(
+        valueEvidence(left, claim, body),
+        valueEvidence(right, claim, body)
+    )
+}
+
+fn boxTheorem(n: Node, x: Text, y: Text, a: Node, b: Node) -> Term
+{
+    let x0 = number(part(part(a, 0), 1));
+    let x1 = number(part(part(a, 1), 1));
+    let low = part(part(b, 0), 1);
+    let high = part(part(b, 1), 1);
+    let ranges = conjunction(
+        statement("<=", x0, x1),
+        statement("<=", number(low), number(high))
+    );
+    let both = conjunction(boxRow(n, x, y, a, low), boxRow(n, x, y, a, high));
+    three("Eq", atom("Bool"), conjunction(ranges, both), bit(true))
+}
+
+fn boxGoal(n: Node, x: Text, y: Text) -> Term
+{
+    let a = part(part(n, 3), 0);
+    let b = part(part(n, 4), 0);
+    if x != y && boxDomain(a, x) && boxDomain(b, y)
+        && boxExpression(part(part(n, 6), 0), x, y, false)
+        && boxPost(part(part(n, 5), 0), x, y)
+    {
+        boxTheorem(n, x, y, a, b)
+    }
+    else
+    {
+        bad()
+    }
+}
+
 fn signedOrRecord(n: Node, ns: Children) -> Term
 {
     if len(n) == 5 && shape(part(n, 0), "field", 1) && !field(part(n, 0), "Int")
@@ -2958,7 +3095,18 @@ fn signedOrRecord(n: Node, ns: Children) -> Term
     }
     else
     {
-        signedGoal(n, ns)
+        if len(n) == 7 && field(part(n, 0), "Int") && field(part(n, 1), "Int")
+            && shape(part(n, 2), "result", 0) && Node_value(part(n, 2)) == "Int"
+            && shape(part(n, 3), "requires", 1)
+            && shape(part(n, 4), "requires", 1)
+            && shape(part(n, 5), "proves", 1) && shape(part(n, 6), "body", 1)
+        {
+            boxGoal(n, Node_value(part(n, 0)), Node_value(part(n, 1)))
+        }
+        else
+        {
+            signedGoal(n, ns)
+        }
     }
 }
 

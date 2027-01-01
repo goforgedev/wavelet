@@ -22,6 +22,9 @@ jobs:
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           python3 tools/frontier.py
           python3 -B tests/frontier.py
+          python3 -B tests/levels.py
+          python3 -B tools/parity/library.py
+          python3 -B tests/library/evidence.py
           python3 -B tests/host/qualification.py "$RUNNER_TEMP/wvl"
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
@@ -31,6 +34,9 @@ jobs:
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           bash tests/host/bootstrap.sh "$RUNNER_TEMP/wvl"
           bash tests/host/kernelcheck.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/verify/box.py "$RUNNER_TEMP/wvl"
+          bash tests/verify/large_box.sh "$RUNNER_TEMP/wvl"
+          bash tests/verify/conditional.sh "$RUNNER_TEMP/wvl"
           bash tests/verify/finite_calls.sh "$RUNNER_TEMP/wvl"
           bash tests/verify/calls.sh "$RUNNER_TEMP/wvl"
           bash tests/verify/seed_calls.sh "$RUNNER_TEMP/wvl"
@@ -42,11 +48,16 @@ jobs:
         run: |
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           python3 -B tests/cloud/check.py "$RUNNER_TEMP/wvl" --go
+          python3 -B tests/cloud/bindings.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/cloud/phases.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/cloud/state.py "$RUNNER_TEMP/wvl"
+          bash tests/pi/check.sh "$RUNNER_TEMP/wvl"
       - name: Check page teardown and exclusive WebGL ownership in Chrome
         run: |
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           export WVL_CHROME="$(command -v google-chrome)"
           "$WVL_CHROME" --version
+          bash tests/lawspec/singleton/check.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/page/check.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/gpu/boundary.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/gpu/check.sh "$RUNNER_TEMP/wvl"

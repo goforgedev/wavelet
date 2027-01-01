@@ -1,0 +1,34 @@
+module Base
+
+export
+    identity,
+    choose,
+    first,
+    flip
+
+fn identity(x: _) -> _
+{
+    x
+}
+
+fn choose(test: _, x: _, y: _) -> _
+{
+    if test
+    {
+        x
+    }
+    else
+    {
+        y
+    }
+}
+
+fn first<A, B>(x: A, ignore: B) -> A
+{
+    x
+}
+
+fn flip(x: Bool) -> Bool
+{
+    !x
+}

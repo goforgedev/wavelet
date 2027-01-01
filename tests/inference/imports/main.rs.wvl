@@ -1,0 +1,35 @@
+module Main
+
+import Base (
+    identity
+)
+import Layer (
+    probe,
+    mirrored,
+    pass
+)
+
+export
+    main
+
+fn through(x: _) -> _
+{
+    pass(identity(x))
+}
+
+fn main() -> Int
+{
+    let run = probe;
+    let flag = run(through(true), false);
+    let x = run(through(42), flag);
+    let y = mirrored(true, x);
+    if through("π") == "π" && mirrored(1, "🦀") == "🦀" && flag
+        && mirrored(x, 'a') == 'a' && through(false) == false
+    {
+        y
+    }
+    else
+    {
+        0
+    }
+}

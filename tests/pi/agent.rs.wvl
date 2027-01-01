@@ -1,0 +1,86 @@
+module PiAgent
+
+import ReplyEndpoint (
+    Endpoint,
+    handle,
+    forward,
+    respond,
+    abandon
+)
+import PiInbox (
+    nextCommand,
+    withEndpoint
+)
+
+export
+    dispatch,
+    serve
+
+// Consume a restricted name on every branch, including a refused send.
+fn choose(command: Int, value: Int, ticket: Endpoint) -> Bool needs { State }
+{
+    if command == 1
+    {
+        forward(ticket)
+    }
+    else
+    {
+        if command == 2
+        {
+            respond(ticket, value)
+        }
+        else
+        {
+            abandon(ticket)
+        }
+    }
+}
+
+fn dispatch(command: Int, value: Int) -> Bool needs { State }
+{
+    handle(bind(bind(choose, command), value))
+}
+
+// The two-way external choice receives offers (4) in arrival order.
+// A cancelled offer leaves the choice open. Once a send commits, consume
+// every remaining grant without answering.
+fn selectAction(command: Int, done: Int) -> Int
+{
+    if command == 4
+    {
+        if done == 0
+        {
+            2
+        }
+        else
+        {
+            3
+        }
+    }
+    else
+    {
+        command
+    }
+}
+
+// Guarded recursion over a finite inbox. Each nextCommand removes one
+// item. The host lends the corresponding grant for one dispatch only.
+fn serve(done: Int) -> Int needs { State }
+{
+    let command = nextCommand();
+    if command == 0
+    {
+        done
+    }
+    else
+    {
+        if withEndpoint(selectAction(command, done), done)
+        {
+            serve(done + 1)
+        }
+        else
+        {
+            serve(done)
+        }
+    }
+}

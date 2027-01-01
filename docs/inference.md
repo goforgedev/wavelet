@@ -1,0 +1,90 @@
+# Scalar inference
+
+Use `_` in a function header to ask the compiler to infer a scalar
+parameter or result. Each occurrence starts as a fresh variable. A module
+that declares or imports a type named `_` keeps the ordinary type name.
+
+```rust
+fn choose(flag: _, x: _, y: _) -> _
+{
+    if flag { x } else { y }
+}
+```
+
+The condition fixes `flag` to `Bool`. Unification equates the types of both
+branches with the result. The inferred scheme is equivalent to
+`fn choose<T>(flag: Bool, x: T, y: T) -> T`. In a body such as `x + 1`,
+the operator requires `Int` for both `x` and the result.
+
+[The compiler](../compiler/driver/scalars.rs.wvl) solves each open
+definition from its body, without observing the types its consumers
+happen to request. Each non-recursive call inside an inferred body gets
+fresh variables. An active call uses the same parameter and result
+variables for the recursive edge, including a back edge through another
+local definition. The occurs check rejects a variable equated with a
+function containing itself, such as `x(x)`. A result variable with no
+input determining it is ambiguous and needs an annotation.
+
+The inferred interface enters the same expansion and checking passes
+as an explicitly quantified function. Modules can import its functions
+and select different instances at each call. For example, with a pure
+identity function `same`, the following use sites infer independent types.
+
+```rust
+let local = same;
+let flag = local(true);
+let n = local(42);
+if flag { n } else { 0 }
+```
+
+[Local generalization](../compiler/driver/deduce.rs.wvl) is restricted to
+bare names of pure scalar families used in saturated direct calls.
+A second alias can refer to the first. This works in both explicitly typed
+and inferred function bodies. In an inferred body, aliases are local to
+one activation of the type checker. A recursive alias reuses the active
+type. Ordinary value bindings remain monomorphic. The pass leaves invocation
+arguments in place, including effectful arguments. It never copies a
+computation, a captured value or a linear owner into multiple calls.
+Partial applications, escaped family names and effectful family aliases
+require explicit specialization. The alias pass conservatively declines
+functions containing contracts, pattern matching or conflicting binders.
+
+## Scope and evidence
+
+This is a rank-one, first-order scalar subset. The interface supports up
+to two independent parameters ranging over Int, Bool, Char and Text.
+Use explicit annotations for effects, refinements, owners, callbacks and
+nominal types. Bodies with inferred headers can use scalar literals,
+operators, conditionals, local values and calls to open or explicitly typed
+scalar definitions in the same module. They can also call explicitly
+imported public scalar functions with pure signatures. A provider solves its
+own open definitions first. Consumers use only the selected parameter and result
+types, allocating a fresh namespace for each use. They cannot fix an
+ambiguous result in the provider. Import cycles that need an unresolved
+signature fail, as do calls through missing, private or ambiguous names.
+
+The solver bounds each search to 256 fresh allocations and 24 active
+definitions, each with at most 64 top-level syntax parts. Import resolution
+allows 32 additional file passes. This implementation does not infer
+arbitrary higher-order interfaces or polymorphic recursion. Generic
+applications specialize at compile time. The target still determines
+which entry signatures are executable. The Unicode test uses text
+internally and returns an integer on every target.
+
+Run these tests at the repository root with the
+[target toolchains](targets.md).
+
+```sh
+bash tests/inference/check.sh /path/to/wvl
+bash tests/inference/principal.sh /path/to/wvl
+bash tests/inference/imports.sh /path/to/wvl
+```
+
+The [provider](../tests/inference/principal/ops.rs.wvl) is checked alone
+and with a [consumer](../tests/inference/principal/main.rs.wvl) supplied
+first. The tests exercise both explicit and inferred families in seven
+source views and nine compiled targets. They require rejected builds to
+leave no artifact. The [three-module test](../tests/inference/imports)
+checks provider-only, reverse dependency order and independent Bool, Int, Text
+and Char calls through two layers. It also preserves ordinary nominal
+underscore types and ignores unused imported effects during inference.

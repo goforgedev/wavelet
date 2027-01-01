@@ -1,0 +1,27 @@
+module Demo
+
+import Ops (
+    pick,
+    first
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let f = pick;
+    let g = f;
+    let p = first;
+    let n = g(false, 4, 42);
+    let a = f(true, true, false);
+    let b = p(a, n);
+    if b && p('x', a) == 'x'
+    {
+        p(n, b)
+    }
+    else
+    {
+        0
+    }
+}
