@@ -214,6 +214,25 @@ local references and selection between existing snapshots. It does not
 yet implement map parameters, maps embedded in larger products, iteration
 or the live queue on the scalar targets.
 
+## Pool claims in local maps
+
+[ClaimTrace](../../tests/resources/portable/claims.rs.wvl) uses the actual
+`Claims = Map<Int, Claim>` declaration, a live lease and the unmodified
+`deadlineSample` and `mustRetire` functions. The claim stores generation,
+deadline and last observed time. The trace exercises replacement,
+a stale generation, an exact deadline and a clock that moves backward.
+The required output is `2 7 41 11 30 2 42`. A separate run mixes both
+map widths at key 1, removes the claim and reads the earlier version.
+An absent field projection and a trap before an unused field must fail.
+
+A map value can be a known product of integer fields. A direct getter
+such as `Claim_generation(Claims_get(xs, slot))` checks the key once,
+including when it fails. The compiler verifies the number and types
+of all fields before accepting a write. A product containing a live
+`ResourceId` cannot be lowered as an integer tuple. These checks exercise
+the claim data and policy. They do not start a worker or implement the
+entire queue on the scalar targets.
+
 ## Retaining an independent mutable sibling
 
 For Stack and Buffer a direct helper that returns a mutable container

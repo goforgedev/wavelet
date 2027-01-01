@@ -731,7 +731,7 @@ fn singleton(src: Source, w: World, n: Node, r: Records) -> Records
     }
 }
 
-// Only real Map<Int,Int> declarations can supply snapshot operations.
+// Require a real Map declaration, Int keys and a finite integer value.
 // Resolve key and value types through the generated put signature.
 fn mapRecord(src: Source, w: World, n: Node, r: Records) -> Records
 {
@@ -739,7 +739,8 @@ fn mapRecord(src: Source, w: World, n: Node, r: Records) -> Records
     let path = join(unit_name(src), ".", Node_value(n));
     let key = cat(prefix, "put");
     let globals = World_globals(w);
-    if Globals_has(globals, key) && stampShape(Globals_get(globals, key), path)
+    if Globals_has(globals, key)
+        && stampShape(Globals_get(globals, key), path, r)
     {
         with_Records_maps(r, NamesByOp_put(Records_maps(r), path, prefix))
     }
@@ -749,7 +750,7 @@ fn mapRecord(src: Source, w: World, n: Node, r: Records) -> Records
     }
 }
 
-fn stampShape(sig: Ty, path: Text) -> Bool
+fn stampShape(sig: Ty, path: Text, r: Records) -> Bool
 {
     let args = Ty_args(sig);
     Args_len(args) == 3 && Ty_name(result_type(sig)) == path
@@ -757,7 +758,24 @@ fn stampShape(sig: Ty, path: Text) -> Bool
         && Ty_kind(Args_get(args, 1)) == "name"
         && Ty_name(Args_get(args, 1)) == "Int"
         && Ty_kind(Args_get(args, 2)) == "name"
-        && Ty_name(Args_get(args, 2)) == "Int"
+        && (
+        Ty_name(Args_get(args, 2)) == "Int"
+            || integerFields(productFields(r, Args_get(args, 2)), 0)
+    )
+}
+
+// Keep ResourceId outside this integer layout. In particular a
+// receipt containing a live identity cannot turn into a numeric map.
+fn integerFields(fields: Names, i: Int) -> Bool
+{
+    if i == Names_len(fields)
+    {
+        i > 1
+    }
+    else
+    {
+        Names_get(fields, i) == "Int" && integerFields(fields, i + 1)
+    }
 }
 
 fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records

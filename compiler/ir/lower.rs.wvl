@@ -1977,7 +1977,7 @@ fn invokeTask(env: Plan, n: Node, i: Int, call: Node, s: State) -> State
 }
 
 // A local immutable map is a version number. Zero is empty. A put
-// records three ordered scalar bindings (parent, key, value) followed
+// records ordered bindings for parent, key and value fields followed
 // by a new version, using its key's root index as a positive ID.
 // The immutable ancestor links keep sibling snapshots independent.
 fn mapName(node: Node) -> Text
@@ -2100,6 +2100,11 @@ fn stampSelect(env: Plan, n: Node, item: Node, s: State) -> State
     stampRoot(advance(stampIf(second, size(s)), 3), mapName(item))
 }
 
+fn stampPrefix(local: Text) -> Text
+{
+    text_concat("mv_", text_concat(local, "_"))
+}
+
 fn stampPut(env: Plan, n: Node, item: Node, s: State, erase: Bool) -> State
 {
     let parent = stampVar(s, mapName(operand_at(n, 0)));
@@ -2127,10 +2132,60 @@ fn stampPut(env: Plan, n: Node, item: Node, s: State, erase: Bool) -> State
     {
         lower_expr(env, operand_at(n, 2), b)
     };
-    let c = stampRoot(value, text_concat("mv_", Node_value(item)));
-    stampRoot(
-        advance(stampConst(c, Roots_len(State_roots(a))), 1),
-        mapName(item)
+    let fields = operandsSince(
+        State_code(value),
+        size(b),
+        size(value),
+        Regs_empty()
+    );
+    let c = with_State_roots(
+        value,
+        argLets(
+            fieldNames(0, Regs_len(fields), Names_empty()),
+            fields,
+            stampPrefix(Node_value(item)),
+            0,
+            State_roots(value)
+        )
+    );
+    let expected = if erase
+    {
+        1
+    }
+    else
+    {
+        width(
+            Plan_records(env),
+            Args_get(
+                Ty_args(
+                    Globals_get(World_globals(Plan_world(env)), Node_value(n))
+                ),
+                2
+            )
+        )
+    };
+    if Regs_len(fields) == expected
+        && integerValues(State_code(value), fields, 0)
+    {
+        stampRoot(
+            advance(stampConst(c, Roots_len(State_roots(a))), 1),
+            mapName(item)
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
+// A nested producer can retain an unsupported aggregate operation.
+// Never treat its single register as the first field of a valid write.
+fn integerValues(code: Ops, fields: Regs, i: Int) -> Bool
+{
+    i == Regs_len(fields)
+        || (
+        Ty_name(Op_ty(Ops_get(code, Regs_get(fields, i)))) == "Int"
+            && integerValues(code, fields, i + 1)
     )
 }
 
@@ -2208,7 +2263,20 @@ fn walkStamps(roots: Roots, i: Int, key: Text, s: State) -> State
     }
 }
 
-fn stampValue(roots: Roots, i: Int, name: Text, s: State) -> State
+// A function can mix ordinary stamps and wider records. Only a
+// field stored by this exact update may enter its lookup arm.
+fn storedField(roots: Roots, at: Int, field: Int) -> Bool
+{
+    let k = Root_name(Roots_get(roots, at));
+    let name = stampPrefix(text_slice(k, 3, text_len(k)));
+    at + 1 + field < Roots_len(roots)
+        && Root_name(Roots_get(roots, at + 1 + field)) == text_concat(
+        name,
+        localNumber(field)
+    )
+}
+
+fn stampValue(roots: Roots, i: Int, name: Text, field: Int, s: State) -> State
 {
     if i == 0
     {
@@ -2216,16 +2284,17 @@ fn stampValue(roots: Roots, i: Int, name: Text, s: State) -> State
     }
     else
     {
-        if isStamp(roots, i - 1)
+        if isStamp(roots, i - 1) && storedField(roots, i - 1, field)
         {
             stampIf(
                 stampValue(
                     roots,
                     i - 1,
                     name,
+                    field,
                     stampVar(
                         stampTest(s, name, i - 1),
-                        Root_name(Roots_get(roots, i))
+                        Root_name(Roots_get(roots, i + field))
                     )
                 ),
                 size(s)
@@ -2233,16 +2302,35 @@ fn stampValue(roots: Roots, i: Int, name: Text, s: State) -> State
         }
         else
         {
-            stampValue(roots, i - 1, name, s)
+            stampValue(roots, i - 1, name, field, s)
         }
     }
 }
 
-fn checkedValue(roots: Roots, name: Text, s: State) -> State
+fn stampFields(roots: Roots, name: Text, i: Int, end: Int, s: State) -> State
+{
+    if i == end
+    {
+        s
+    }
+    else
+    {
+        stampFields(
+            roots,
+            name,
+            i + 1,
+            end,
+            stampValue(roots, Roots_len(roots), name, i, s)
+        )
+    }
+}
+
+fn checkedValue(roots: Roots, name: Text, s: State, first: Int, end: Int) ->
+    State
 {
     let check = Root("requires", "", size(s) - 1);
     let ready = with_State_roots(s, Roots_push(State_roots(s), check));
-    stampValue(roots, Roots_len(roots), name, ready)
+    stampFields(roots, name, first, end, ready)
 }
 
 // Straight-line histories have a statically known parent chain.
@@ -2293,13 +2381,32 @@ fn rootChain(s: State, i: Int, out: Regs, v: Op) -> Regs
             }
             else
             {
-                versionChain(
-                    s,
-                    Op_value(rootOp(s, i - 3)),
-                    i - 3,
-                    Regs_push(out, i - 2)
-                )
+                parentVersion(s, i - 2, out)
             }
+        }
+    }
+}
+
+fn parentVersion(s: State, i: Int, out: Regs) -> Regs
+{
+    if i <= 0
+    {
+        Regs_empty()
+    }
+    else
+    {
+        if isStamp(State_roots(s), i)
+        {
+            versionChain(
+                s,
+                Op_value(rootOp(s, i - 1)),
+                i - 1,
+                Regs_push(out, i)
+            )
+        }
+        else
+        {
+            parentVersion(s, i - 1, out)
         }
     }
 }
@@ -2374,19 +2481,121 @@ fn stampFound(walked: State) -> State
     )
 }
 
+fn stampWidth(env: Plan, n: Node) -> Int
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    width(Plan_records(env), result_type(sig))
+}
+
 fn stampRead(env: Plan, n: Node, item: Node, s: State, get: Bool) -> State
+{
+    let count = stampWidth(env, n);
+    if count > 1 && Node_tag(item) != "let"
+    {
+        s
+    }
+    else
+    {
+        stampReadRange(
+            env,
+            n,
+            item,
+            s,
+            if get
+            {
+                count
+            }
+            else
+            {
+                0
+            },
+            -1
+        )
+    }
+}
+
+// Save a computed key once, then make one checked presence
+// assertion for the whole result, including a projected field.
+fn stampReadRange(
+    env: Plan,
+    n: Node,
+    item: Node,
+    s: State,
+    count: Int,
+    offset: Int
+) -> State
 {
     let walked = stampQuery(env, n, s);
     let found = stampFound(walked);
-    let result = if get
+    let start = if offset < 0
     {
-        checkedValue(State_roots(s), stampCursor(walked), found)
+        0
+    }
+    else
+    {
+        offset
+    };
+    let result = if count > 0
+    {
+        checkedValue(
+            State_roots(s),
+            stampCursor(walked),
+            found,
+            start,
+            start + count
+        )
     }
     else
     {
         found
     };
-    singleRoot(env, advance(result, 1), item)
+    let first = if count > 0
+    {
+        size(found)
+    }
+    else
+    {
+        size(walked)
+    };
+    bind_root(
+        env,
+        first,
+        advance(
+            result,
+            if offset < 0
+            {
+                1
+            }
+            else
+            {
+                2
+            }
+        ),
+        item
+    )
+}
+
+fn projectingStamp(env: Plan, n: Node, s: State) -> Bool
+{
+    arity(n) == 1 && selector(env, n) >= 0
+        && stampOperation(env, operand_at(n, 0)) == "get"
+        && snapshot(s, operand_at(operand_at(n, 0), 0))
+}
+
+fn projectedStamp(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let count = stampWidth(env, n);
+    let offset = selector(env, n);
+    let source = operand_at(n, 0);
+    if offset + count <= stampWidth(env, source)
+        && (count == 1 || Node_tag(item) == "let")
+    {
+        stampReadRange(env, source, item, s, count, offset)
+    }
+    else
+    {
+        s
+    }
 }
 
 // Recognize the pool's explicit fallback. Only a plain variable or
@@ -2401,7 +2610,7 @@ fn sameLookupKey(a: Node, b: Node) -> Bool
 fn fallbackLookup(env: Plan, check: Node, access: Node, s: State) -> Bool
 {
     stampOperation(env, check) == "has" && stampOperation(env, access) == "get"
-        && snapshot(s, operand_at(check, 0))
+        && stampWidth(env, access) == 1 && snapshot(s, operand_at(check, 0))
         && snapshot(s, operand_at(access, 0))
         && mapName(operand_at(check, 0)) == mapName(operand_at(access, 0))
         && sameLookupKey(operand_at(check, 1), operand_at(access, 1))
@@ -2416,6 +2625,7 @@ fn guardedStamp(env: Plan, n: Node, item: Node, s: State) -> State
         roots,
         Roots_len(roots),
         stampCursor(walked),
+        0,
         stampFound(walked)
     );
     let other = lower_expr(env, operand_at(n, 2), advance(value, 4));
@@ -2519,27 +2729,34 @@ fn stampStatement(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
     }
     else
     {
-        if (op == "get" || op == "has" || op == "len")
-            && snapshot(s, operand_at(n, 0))
+        if projectingStamp(env, n, s)
         {
-            if op == "len"
-            {
-                mapLength(env, n, item, s)
-            }
-            else
-            {
-                stampRead(env, n, item, s, op == "get")
-            }
+            projectedStamp(env, n, item, s)
         }
         else
         {
-            if Node_tag(item) == "let"
+            if (op == "get" || op == "has" || op == "len")
+                && snapshot(s, operand_at(n, 0))
             {
-                stampAssign(env, n, item, s, op)
+                if op == "len"
+                {
+                    mapLength(env, n, item, s)
+                }
+                else
+                {
+                    stampRead(env, n, item, s, op == "get")
+                }
             }
             else
             {
-                s
+                if Node_tag(item) == "let"
+                {
+                    stampAssign(env, n, item, s, op)
+                }
+                else
+                {
+                    s
+                }
             }
         }
     }

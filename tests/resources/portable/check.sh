@@ -174,6 +174,14 @@ fn main()->Int{let p=make(); Pair_key(p)}'
 fixture dynamicProduct 'struct Pair{key:Int,other:Int}
 fn choose(t:Bool,p:Pair)->Pair{if t {p}else{Pair(1,2)}}
 fn main()->Int{let p=choose(true,Pair(42,1)); Pair_key(p)}'
+fixture identityMap 'struct LivePair {stamp:Int, id:ResourceId}
+type Tokens=Map<Int,LivePair>
+fn main()->Int needs {State}{
+    let xs=Tokens_empty();
+    let map=Tokens_put(xs,1,LivePair(42,fresh_resource()));
+    let pair=Tokens_get(map,1);
+    LivePair_stamp(pair)
+}'
 fixture otherMap 'type Table=Map<Int,Bool>
 fn main()->Int{
     let xs=Table_empty();
@@ -230,13 +238,15 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
    echo 'module PoolScope'
    echo 'import PoolProtocol (sameIdentity)'
-   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask'
+   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask, Claim, Claims, Stamps'
    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
        /^enum Access$/,/^}$/p; /^type Lease =/p; /^fn reveal(/,/^}$/p;
        /^fn issue(/,/^}$/p; /^fn generation(/,/^}$/p;
        /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p;
-       /^type Task =/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p' "$pool"
+       /^type Task =/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p;
+       /^struct Claim$/,/^}$/p; /^type Claims = Map</,+1p;
+       /^type Stamps = Map</,+1p' "$pool"
 } > "$work/lease-api.rs.wvl"
 
 flow_reject() {
@@ -348,7 +358,7 @@ stamp_trap() {
     fi
     local pattern="$trapPattern|badarith|DivideByZero"
     case "$entry" in
-        StampTrace.keyFault|GuardedStamps.trap) kind=arithmetic ;;
+        StampTrace.keyFault|GuardedStamps.trap|ClaimTrace.fieldFault) kind=arithmetic ;;
         *) kind=missing ;;
     esac
     case "$target.$kind" in
@@ -537,6 +547,16 @@ for target do
     else
         flow_reject "$changed" unsupported
     fi
+    claims=("${lease[@]}" "$base/claims.rs.wvl")
+    "$compiler" run --target "$target" --entry ClaimTrace.main \
+        "${claims[@]}" >"$work/out"
+    printf '2\n7\n41\n11\n30\n2\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    answer=$("$compiler" run --target "$target" --entry ClaimTrace.mixed \
+        "${claims[@]}")
+    test "$answer" = 42
+    stamp_trap ClaimTrace missing "${claims[@]}"
+    stamp_trap ClaimTrace fieldFault "${claims[@]}"
     maps=("$work/stamps.rs.wvl" "$base/stamps.rs.wvl")
     "$compiler" run --target "$target" --entry StampTrace.main \
         "${maps[@]}" >"$work/out"
@@ -613,7 +633,7 @@ for target do
         reject "$id" 'expected an exported nullary entry'
     done
     if [[ "$target" != js ]]; then
-        for id in otherMap changedLookupKey evaluatedLookupKey; do
+        for id in identityMap otherMap changedLookupKey evaluatedLookupKey; do
             reject "$id" 'unsupported'
         done
         reject optionalOptional 'unsupported signature'

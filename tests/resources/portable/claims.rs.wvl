@@ -1,0 +1,119 @@
+module ClaimTrace
+
+import PoolProtocol (
+    mustRetire,
+    deadlineSample
+)
+import PoolScope (
+    Key,
+    Scope,
+    issue,
+    slotOf,
+    generation,
+    Claim,
+    Claims,
+    Stamps
+)
+
+export
+    main,
+    mixed,
+    missing,
+    fieldFault
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let seen = print(n);
+    n
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+// Replay an earlier generation, sample the current deadline and check
+// the exact expiry tick and the monotonic-clock rollback case.
+fn main() -> Int needs { State, Console }
+{
+    let ticket = issue(Key(1, Live(fresh_resource())), 2, 7);
+    let xs = Claims_empty();
+    let first = Claims_put(
+        xs,
+        trace(slotOf(ticket)),
+        Claim(trace(generation(ticket)), trace(41), trace(11))
+    );
+    let next = Claims_put(
+        first,
+        slotOf(ticket),
+        Claim(8, 44, deadlineSample(44, 11, 31))
+    );
+    let selected = if trace(30) == 30
+    {
+        next
+    }
+    else
+    {
+        first
+    };
+    let original = Claims_get(first, slotOf(ticket));
+    let active = Claims_get(selected, trace(slotOf(ticket)));
+    let stale = Claim_generation(Claims_get(next, slotOf(ticket)));
+    let prior = Claim_generation(Claims_get(first, slotOf(ticket)));
+    if generation(ticket) == prior && generation(ticket) != stale
+        && Claim_generation(active) == stale && Claim_deadline(original) == 41
+        && Claim_observed(original) == 11
+        && !mustRetire(true, Claim_deadline(active), Claim_observed(active), 43)
+        && mustRetire(true, Claim_deadline(active), Claim_observed(active), 44)
+        && mustRetire(true, Claim_deadline(active), Claim_observed(active), 30)
+    {
+        Claim_observed(active) + Claim_observed(original)
+    }
+    else
+    {
+        0
+    }
+}
+
+// Mix both supported map widths and reuse key 1 deliberately.
+fn mixed() -> Int
+{
+    let root = Claims_empty();
+    let empty = Stamps_empty();
+    let map = Claims_put(root, 1, Claim(8, 50, 22));
+    let other = Stamps_put(empty, 1, 20);
+    let deleted = Claims_remove(map, 1);
+    let size = Claims_len(map);
+    let left = Claims_len(deleted);
+    let selected = if left == 0
+    {
+        map
+    }
+    else
+    {
+        deleted
+    };
+    let observed = Claim_observed(Claims_get(selected, 1));
+    let stamp = Stamps_get(other, 1);
+    if size == 1 && left == 0
+    {
+        observed + stamp
+    }
+    else
+    {
+        0
+    }
+}
+
+fn missing() -> Int
+{
+    let root = Claims_empty();
+    Claim_deadline(Claims_get(root, 3))
+}
+
+fn fieldFault() -> Int needs { Console }
+{
+    let root = Claims_empty();
+    let bad = Claims_put(root, 1, Claim(divide(0), trace(66), 8));
+    Claim_observed(Claims_get(bad, 1))
+}
