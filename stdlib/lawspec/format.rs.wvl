@@ -727,7 +727,7 @@ fn complete(d: Draft) -> Bool
         }
         else
         {
-            k == "definition" || k == "example" || k == "description"
+            k == "definition" || k == "example" || documentary(k)
                 || (k == "table" && s == 1)
         }
     };
@@ -871,7 +871,108 @@ fn topLevel(d: Draft, t: Tokens, i: Int) -> Draft
     }
 }
 
+fn documentary(x: Text) -> Bool
+{
+    x == "description" || x == "rationale" || x == "references"
+}
+
+// Only inspect the current law. A quantified variable named owner or
+// id has a type annotation, never the single documentary colon.
+fn already(t: Tokens, begin: Int, end: Int, key: Text) -> Bool
+{
+    let mid = begin + (end - begin) / 2;
+    if end <= begin
+    {
+        false
+    }
+    else
+    {
+        if end - begin == 1
+        {
+            raw(t, begin) == key && following(t, begin) == ":"
+        }
+        else
+        {
+            already(t, begin, mid, key) || already(t, mid, end, key)
+        }
+    }
+}
+
+fn scalarEnd(t: Tokens, i: Int) -> Int
+{
+    if !startsWord(raw(t, i))
+    {
+        -1
+    }
+    else
+    {
+        if following(t, i) == "."
+        {
+            scalarEnd(t, ahead(t, ahead(t, i + 1) + 1))
+        }
+        else
+        {
+            i
+        }
+    }
+}
+
+fn literal(x: Text) -> Bool
+{
+    let n = text_len(x);
+    n > 1 && text_slice(x, 0, 1) == "\"" && text_slice(x, n - 1, n) == "\""
+}
+
+fn scalarField(d: Draft, t: Tokens, i: Int, start: Int) -> Draft
+{
+    let value = ahead(t, ahead(t, i + 1) + 1);
+    let stop = if literal(raw(t, value))
+    {
+        value
+    }
+    else
+    {
+        scalarEnd(t, value)
+    };
+    if phase(d) != 1 || following(t, i) != ":" || stop < 0
+        || already(t, start, i, "description")
+        || already(t, start, i, "rationale")
+        || already(t, start, i, "references")
+    {
+        rejected(d, t, i, "expected one id or owner before law sections")
+    }
+    else
+    {
+        with_Draft_through(
+            written(breakBefore(d, 1), raw(t, i), margin(d)),
+            stop
+        )
+    }
+}
+
 fn sectionStart(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let key = raw(t, i);
+    let start = Level_opened(Draft_active(d));
+    let scalar = key == "id" || key == "owner";
+    if (scalar || documentary(key)) && already(t, start, i, key)
+    {
+        rejected(d, t, i, cat("duplicate law field ", key))
+    }
+    else
+    {
+        if scalar
+        {
+            scalarField(d, t, i, start)
+        }
+        else
+        {
+            lawSection(d, t, i)
+        }
+    }
+}
+
+fn lawSection(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let x = raw(t, i);
     let a = following(t, i);
@@ -881,7 +982,7 @@ fn sectionStart(d: Draft, t: Tokens, i: Int) -> Draft
     }
     else
     {
-        a == ":" && (x == "description" || (phase(d) == 1 && x == "definition"))
+        a == ":" && (documentary(x) || (phase(d) == 1 && x == "definition"))
     };
     let updated = if x == "definition"
     {
@@ -1107,9 +1208,27 @@ fn inside(d: Draft, t: Tokens, i: Int) -> Draft
                 }
                 else
                 {
-                    if k == "law"
+                    if k == "law" || (documentary(k) && x != ":")
                     {
-                        sectionStart(d, t, i)
+                        if k == "law"
+                        {
+                            sectionStart(d, t, i)
+                        }
+                        else
+                        {
+                            if !literal(x)
+                                || (k != "references" && phase(d) == 2)
+                            {
+                                rejected(d, t, i, "expected documentary text")
+                            }
+                            else
+                            {
+                                state(
+                                    written(breakBefore(d, 1), x, margin(d)),
+                                    2
+                                )
+                            }
+                        }
                     }
                     else
                     {
@@ -1126,7 +1245,7 @@ fn inside(d: Draft, t: Tokens, i: Int) -> Draft
                         else
                         {
                             if (
-                                k == "definition" || k == "description"
+                                k == "definition" || documentary(k)
                                     || k == "example"
                             ) && x == ":"
                             {

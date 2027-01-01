@@ -41,7 +41,11 @@ were 161 and 211 out of 424 paths. Of 253 distinct byte sequences,
 103 and 127 passed. No passing file regressed. The archive contains
 negative cases and repeated fixtures. With finite witnesses, the
 [reproducible probe](../../tools/parity/lawspec.py) accepted 221 paths
-and 132 distinct inputs, retaining all previous successes.
+and 132 distinct inputs. With numeric titles and review metadata the
+same probe accepts 239 paths and 140 distinct inputs, retaining all
+previous successes. Both laws from the original rc1 law-metadata
+example ran in the standalone engine. The [review fixture](../../examples/lawspec/views/py/review.py.lawspec)
+also runs in Chrome. Its deliberately false companion fails in all eight views.
 
 ```sh
 python3 tools/parity/lawspec.py /path/to/standalone-lawspec /path/to/wvl > results.tsv

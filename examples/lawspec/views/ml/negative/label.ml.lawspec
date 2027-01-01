@@ -1,0 +1,11 @@
+module catalog.invalid = struct
+
+  law "A label cannot prove a claim" = begin
+    id: "PROVED"
+    owner: Verified
+    check = begin
+      false
+    end
+  end
+
+end

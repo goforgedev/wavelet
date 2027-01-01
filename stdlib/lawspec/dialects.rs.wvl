@@ -369,9 +369,14 @@ fn suffix(key: Text, d: Text) -> Text
     }
 }
 
+fn documentary(key: Text) -> Bool
+{
+    key == "description" || key == "rationale" || key == "references"
+}
+
 fn bare(key: Text) -> Bool
 {
-    key == "definition" || key == "description"
+    key == "definition" || documentary(key)
 }
 
 fn canonical(key: Text) -> Header
@@ -591,6 +596,25 @@ fn declaration(x: Text, d: Text) -> Text
 }
 
 fn section(x: Text, d: Text) -> Text
+{
+    if isHeader(x, "rationale", d)
+    {
+        "rationale"
+    }
+    else
+    {
+        if isHeader(x, "references", d)
+        {
+            "references"
+        }
+        else
+        {
+            lawPart(x, d)
+        }
+    }
+}
+
+fn lawPart(x: Text, d: Text) -> Text
 {
     if isHeader(x, "definition", d)
     {
@@ -1064,7 +1088,7 @@ fn rewritten(r: Rewrite) -> Text
 fn translate(f: Flow, key: Text, x: Text, signature: Bool) -> Text
 {
     let d = Flow_dialect(f);
-    if x == "" || key == "description" || (d != "py" && d != "rs" && d != "ex")
+    if x == "" || documentary(key) || (d != "py" && d != "rs" && d != "ex")
     {
         x
     }
@@ -1619,7 +1643,7 @@ fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
     let n = j - start;
     let literal = Lines_literal(c);
     let continuation = if literal
-        || (top(Page_scope(p)) == "description" && starts(x, "\""))
+        || (documentary(top(Page_scope(p))) && starts(x, "\""))
     {
         quoted(b, j, end, literal)
     }

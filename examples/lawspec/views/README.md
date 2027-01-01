@@ -14,6 +14,12 @@ These are specification files. They share LawSpec expressions, refinements,
 case analysis, generator semantics and application syntax. The dialects
 choose the spelling of blocks, parameters, operators and comments.
 
+The [catalog review](py/review.py.lawspec) tracks a law by ID and owner.
+The labels precede the sections. A rationale and quoted references survive
+conversion. These fields do not change which values get tested. Try the
+[false claim](py/negative/label.py.lawspec) to see that labeling it
+`PROVED` cannot make it pass. Linked references are still unsupported.
+
 [Phrase names](py/phrases.py.lawspec) distinguish an ordinary identifier
 from a multiword name. The function `flipValue` preserves a Boolean.
 The phrase `"|flip value|` negates it. A second phrase, `"|反転|`, calls the

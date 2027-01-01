@@ -73,6 +73,9 @@ def matrix(src):
          '--engine', 'standalone')
     call('test', unit('project/application'), '--units', base / 'project',
          '--engine', 'standalone')
+    call('test', unit('review'), '--count', '128', '--engine', 'standalone')
+    assert 'failed law A label cannot prove a claim' in call(
+        'test', unit('negative/label'), '--engine', 'standalone', bad=True)
     call('test', unit('ordered'), '--count', '12', '--engine', 'standalone')
     assert 'failed law Integers are smaller' in call(
         'test', unit('negative/threshold'), '--engine', 'standalone', bad=True)
@@ -82,6 +85,29 @@ def matrix(src):
         root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
     assert snapshot(base) == before
     print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+
+
+def metadata():
+    source = (gold / 'canonical/review.lawspec').read_text()
+    path = tmp / 'bad-review.lawspec'
+    for old, new in [
+            ('id: "ORDER-004"', 'id: one id: two'),
+            ('owner: Sales.Inventory', 'owner: first owner: second'),
+            ('id: "ORDER-004"', 'id: "one" end id'),
+            ('id: "ORDER-004"', 'id:: "one"'),
+            ('id: "ORDER-004"', 'id:'),
+            ('owner: Sales.Inventory', 'owner: first second'),
+            ('rationale:', 'rationale: "x" end rationale rationale:'),
+            ('references:', 'references: "x" end references references:'),
+            ('"Availability"', 'ref function eligible'),
+            ('end definition', 'end definition id: tooLate')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        out = tmp / 'bad-conversion'
+        call('convert', path, '--to', 'py', '-o', out, bad=True)
+        assert not out.exists()
+        call('check', path, bad=True)
+    print('Rejected malformed, duplicate, misplaced and unsupported metadata')
 
 
 def witnesses():
@@ -149,5 +175,6 @@ with tempfile.TemporaryDirectory() as work:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
     tree()
+    metadata()
     witnesses()
     print('64 LawSpec pairs passed')

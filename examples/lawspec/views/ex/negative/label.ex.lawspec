@@ -1,0 +1,11 @@
+defmodule catalog.invalid do
+
+  property "A label cannot prove a claim" do
+    id: "PROVED"
+    owner: Verified
+    check do
+      false
+    end
+  end
+
+end

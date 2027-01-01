@@ -1,0 +1,11 @@
+mod catalog.invalid {
+
+  property "A label cannot prove a claim" {
+    id: "PROVED"
+    owner: Verified
+    check {
+      false
+    }
+  }
+
+}

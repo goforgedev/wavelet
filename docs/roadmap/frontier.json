@@ -1383,7 +1383,8 @@
       "specPairs",
       "functionNotes",
       "phraseCalls",
-      "finiteWitness"
+      "finiteWitness",
+      "documentaryFields"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
@@ -2039,5 +2040,17 @@
     "note": "Pin both distributed seed copies and check the runtime ABI before staging. Identify shadowed Wavelet and LawSpec commands without invoking them.",
     "done": true,
     "evidence": "tests/host/bootstrap.sh refuses seed, runtime and ABI drift. tests/host/doctor.sh rejects a shadow executable, an unrelated package, a different version and a second compiler copy. These checks assume a trusted checkout and Node runtime."
+  },
+  {
+    "group": "Wavelet",
+    "key": "documentaryFields",
+    "title": "Law labels, rationale and text references",
+    "note": "Preserve singleton review metadata and numeric titles across all views. Assertions alone determine success.",
+    "needs": [
+      "specPairs",
+      "phraseCalls"
+    ],
+    "done": true,
+    "evidence": "tests/lawspec/dialects/check.py runs review and negative/label in eight views and rejects duplicate, misplaced or unsupported fields. Structured linked references remain open."
   }
 ]

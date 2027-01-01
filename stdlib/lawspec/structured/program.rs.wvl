@@ -1346,11 +1346,7 @@ fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
 {
     if name(title) && title != "is" && at(c, 2) == "is"
     {
-        namedLaw(
-            want(want(description(take(c, 3)), "definition"), ":"),
-            s,
-            title
-        )
+        namedLaw(want(want(lawNotes(take(c, 3)), "definition"), ":"), s, title)
     }
     else
     {
@@ -1378,10 +1374,7 @@ fn parseLaw(c: Cursor, s: State, title: Text) -> Progress
         else
         {
             namedLaw(
-                want(
-                    want(description(want(take(c, 2), "is")), "definition"),
-                    ":"
-                ),
+                want(want(lawNotes(want(take(c, 2), "is")), "definition"), ":"),
                 s,
                 text_slice(title, 2, text_len(title) - 1)
             )
@@ -1394,7 +1387,7 @@ fn template(s: State, title: Text, p: Parameters) -> Progress
     let fs = Parameters_args(p);
     let u = State_scope(s);
     let pos = want(
-        want(description(want(Parameters_rest(p), "is")), "definition"),
+        want(lawNotes(want(Parameters_rest(p), "is")), "definition"),
         ":"
     );
     if next(pos) == "for"
@@ -1662,16 +1655,92 @@ fn plainTemplate(s: State, title: Text, u: Scope, fs: Fields, pos: Cursor) ->
     }
 }
 
-fn description(c: Cursor) -> Cursor
+// Documentary fields are preserved in source. They neither introduce
+// a binding nor contribute a proof.
+fn lawNotes(c: Cursor) -> Cursor
 {
-    if next(c) == "description" && quoted(take(c, 2))
+    annotations(c, false, false)
+}
+
+fn annotations(c: Cursor, id: Bool, owner: Bool) -> Cursor
+{
+    let k = next(c);
+    if !ok(c) || (k != "id" && k != "owner")
     {
-        want(want(take(want(take(c, 1), ":"), 1), "end"), "description")
+        description(c)
+    }
+    else
+    {
+        if (k == "id" && id) || (k == "owner" && owner)
+        {
+            fail(c, cat("duplicate law field ", k))
+        }
+        else
+        {
+            annotations(
+                annotationValue(want(take(c, 1), ":")),
+                id || k == "id",
+                owner || k == "owner"
+            )
+        }
+    }
+}
+
+fn annotationValue(v: Cursor) -> Cursor
+{
+    if quoted(v)
+    {
+        take(v, 1)
+    }
+    else
+    {
+        path(v)
+    }
+}
+
+fn citations(c: Cursor) -> Cursor
+{
+    if ok(c) && quoted(c)
+    {
+        citations(take(c, 1))
     }
     else
     {
         c
     }
+}
+
+fn description(c: Cursor) -> Cursor
+{
+    let k = next(c);
+    if ok(c) && (k == "description" || k == "rationale" || k == "references")
+    {
+        description(documentaryEnd(want(take(c, 1), ":"), k))
+    }
+    else
+    {
+        c
+    }
+}
+
+fn documentaryEnd(text: Cursor, k: Text) -> Cursor
+{
+    let rest = if k == "references"
+    {
+        citations(text)
+    }
+    else
+    {
+        if quoted(text)
+        {
+            take(text, 1)
+        }
+        else
+        {
+            fail(text, "expected text")
+        }
+    };
+    want(want(rest, "end"), k)
 }
 
 fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
@@ -2223,9 +2292,10 @@ fn examples(parent: Text, fs: Fields, q: Claim, step: Progress) -> Progress
     )
 }
 
-fn afterCase(c: Cursor, s: State, parent: Text, fs: Fields, q: Claim) ->
+fn afterCase(start: Cursor, s: State, parent: Text, fs: Fields, q: Claim) ->
     Progress
 {
+    let c = description(start);
     if ok(c) && next(c) == "example"
     {
         example(take(c, 1), s, parent, fs, q, at(c, 1))

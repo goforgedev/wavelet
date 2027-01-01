@@ -1,0 +1,29 @@
+spec catalog.review:
+  # These labels are for reviewers. Only the definition is checked.
+
+  def eligible(stock: Int32) -> Bool:
+    stock > 0
+
+  property "0 units cannot be ordered":
+    id: "ORDER-004"
+    owner: Sales.Inventory
+    description:
+      "The catalog and the order service share this check."
+    check:
+      forall (stock: Int32):
+        eligible stock == (stock > 0)
+    rationale:
+      "A reservation can exhaust the available stock."
+    example "0 is the boundary":
+      stock = 0
+      expect eligible stock == False
+    references:
+      "Availability"
+      "Catalog preview"
+
+  property labels:
+    owner: "Catalog UI"
+    id: Catalog.Labels
+    check:
+      forall (owner: Bool, id: Bool):
+        (owner and id) == (id and owner)

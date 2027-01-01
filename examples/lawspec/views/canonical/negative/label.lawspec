@@ -1,0 +1,11 @@
+unit catalog.invalid
+
+law "|A label cannot prove a claim| is
+  id: "PROVED"
+  owner: Verified
+  definition:
+    false
+  end definition
+end law
+
+end unit

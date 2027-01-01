@@ -329,7 +329,7 @@ fn quotedToken(s: Scan, b: Bytes, d: Text, i: Int, a: Int) -> Scan
     let ts = Scan_tokens(s);
     let n = Tokens_size(ts);
     if d == "law" && a == 34 && raw(ts, n - 1) == ":"
-        && raw(ts, n - 2) == "description"
+        && (raw(ts, n - 2) == "description" || raw(ts, n - 2) == "rationale")
     {
         proseLine(s, b, i + 1, Scan_line(s), i)
     }
@@ -409,7 +409,11 @@ fn item(s: Scan, b: Bytes, d: Text, i: Int, a: Int, n: Int) -> Scan
             {
                 if a == 34 && n == 124
                     && (
-                    alpha(at(b, i + 2)) || (d == "law" && at(b, i + 2) >= 128)
+                    alpha(at(b, i + 2))
+                        || (
+                        d == "law"
+                            && (digit(at(b, i + 2)) || at(b, i + 2) >= 128)
+                    )
                 )
                 {
                     phrase(s, b, i)
