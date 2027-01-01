@@ -1,0 +1,97 @@
+module PartitionTest
+
+import Syntax (
+    Node,
+    Children
+)
+import Parser (
+    Report,
+    parse_source
+)
+import AffineEvidence (
+    Grid,
+    Span,
+    Cells,
+    Thresholds,
+    build,
+    adjacent
+)
+import KernelTerm (
+    Term,
+    atom,
+    two,
+    three
+)
+import Kernel (
+    check,
+    Answer
+)
+
+export
+    main
+
+// build is exposed only in scratch. Inject deliberately broken
+// interval lists between source validation and proof construction.
+fn accepted(t: Term, expect: Bool) -> Bool needs { State }
+{
+    let proof = two("refl", atom("Bool"), atom("true"));
+    let answer = check(proof, t, 500000);
+    Answer_error(answer) == if expect
+    {
+        ""
+    }
+    else
+    {
+        "type mismatch or ill-typed declaration"
+    }
+}
+
+fn step(x: Int, y: Int, ok: Bool) -> Bool needs { State }
+{
+    accepted(three("Eq", atom("Bool"), adjacent(x, y), atom("true")), ok)
+}
+
+fn triples(a: Span, b: Span, c: Span) -> Cells
+{
+    Cells_push(Cells_push(Cells_push(Cells_empty(), a), b), c)
+}
+
+fn scenario(f: Node, xs: Cells, ok: Bool) -> Bool needs { State }
+{
+    let g = Grid("x", "", xs, Thresholds_push(Thresholds_empty(), 0), 9);
+    accepted(build(f, g), ok)
+}
+
+fn main() -> Int needs { State }
+{
+    let src = utf8(
+        "module Sample\nfn f(x:Int)->Int requires{x>=0} proves{result==1}{1}"
+    );
+    let f = Children_get(Report_declarations(parse_source(src)), 1);
+    let lo = -9223372036854775807 - 1;
+    let hi = 9223372036854775807;
+    let a = Span(lo, -1);
+    let b = Span(0, 0);
+    let c = Span(1, hi);
+    let missed = Cells_push(Cells_push(Cells_empty(), a), Span(0, hi));
+    let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
+    if scenario(f, triples(a, b, c), true)
+        && scenario(f, triples(Span(lo + 1, -1), b, c), false)
+        && scenario(f, triples(a, b, Span(1, hi - 1)), false)
+        && scenario(f, triples(Span(lo, -2), b, c), false)
+        && scenario(f, triples(Span(lo, 0), b, c), false)
+        && scenario(f, triples(a, b, Span(2, hi)), false)
+        && scenario(f, triples(a, b, Span(0, hi)), false)
+        && scenario(f, missed, false) && scenario(f, reversed, false)
+        && step(lo, lo + 1, true) && step(hi - 1, hi, true)
+        && step(hi, lo, false) && step(-1, 0, true) && step(-1, 1, false)
+        && step(4294967295, 4294967296, true)
+        && step(4294967295, 4294967297, false)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

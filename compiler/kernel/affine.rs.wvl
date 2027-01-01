@@ -34,12 +34,14 @@ struct Span
 }
 
 type Cells = Vec<Span>
+type Thresholds = Vec<Int>
 
 struct Grid
 {
     name: Text,
     toggle: Text,
     cells: Cells,
+    cuts: Thresholds,
     remaining: Int
 }
 
@@ -401,6 +403,7 @@ fn separate(g: Grid, x: Num) -> Grid
             Grid_name(g),
             Grid_toggle(g),
             divide(Grid_cells(g), 0, word(x), Cells_empty()),
+            retained(Grid_cuts(g), word(x), 0),
             Grid_remaining(g) - 1
         )
     }
@@ -754,32 +757,149 @@ fn ends(n: Node, g: Grid, x: Int) -> Evidence
     }
 }
 
-// Retain each inhabited interval and its signed output in the claim.
-// Equal conclusions at moved boundaries cannot share a receipt.
+// Carry one into the biased low bits. A run of ones must become
+// zeros. The first zero must become one and all higher bits must
+// agree. The last carry can only cross from minus one to zero.
+fn carryBit(x: Bool, y: Bool, next: Term) -> Term
+{
+    if x
+    {
+        choose(bit(x), choose(bit(y), bit(false), next), bit(false))
+    }
+    else
+    {
+        choose(bit(x), bit(false), choose(bit(y), next, bit(false)))
+    }
+}
+
+fn carry(i: Int, a: Int, b: Int, left: Bool, right: Bool) -> Term
+{
+    let x = (a % 2 == 1) != left;
+    let y = (b % 2 == 1) != right;
+    if i == 63
+    {
+        choose(bit(!left), bit(false), bit(!right))
+    }
+    else
+    {
+        carryBit(
+            x,
+            y,
+            if x
+            {
+                carry(i + 1, a / 2, b / 2, left, right)
+            }
+            else
+            {
+                bits(i + 1, a / 2, b / 2, left, right, true, bit(true))
+            }
+        )
+    }
+}
+
+fn adjacent(a: Int, b: Int) -> Term
+{
+    carry(0, magnitude(a), magnitude(b), a < 0, b < 0)
+}
+
+// Include every cell, even those excluded by the precondition.
+fn chain(cs: Cells, i: Int, j: Int) -> Term
+{
+    let m = (i + j) / 2;
+    let first = Cells_get(cs, i);
+    if j == i + 1
+    {
+        orderBits(Span_left(first), Span_right(first), false, false)
+    }
+    else
+    {
+        conjunction(
+            adjacent(
+                Span_right(Cells_get(cs, m - 1)),
+                Span_left(Cells_get(cs, m))
+            ),
+            conjunction(chain(cs, i, m), chain(cs, m, j))
+        )
+    }
+}
+
+// A threshold in the interior of a non-singleton interval could hide
+// a branch. Locate a candidate cell and prove both endpoints equal
+// the exact literal. Choosing an incorrect cell cannot certify it.
+fn isolate(cs: Cells, x: Int, i: Int) -> Term
+{
+    let c = Cells_get(cs, i);
+    if Span_right(c) >= x || i + 1 == Cells_len(cs)
+    {
+        conjunction(
+            orderBits(Span_left(c), x, true, false),
+            orderBits(Span_right(c), x, true, false)
+        )
+    }
+    else
+    {
+        isolate(cs, x, i + 1)
+    }
+}
+
+fn thresholds(cs: Cells, cuts: Thresholds, i: Int) -> Term
+{
+    if i == Thresholds_len(cuts)
+    {
+        bit(true)
+    }
+    else
+    {
+        conjunction(
+            isolate(cs, Thresholds_get(cuts, i), 0),
+            thresholds(cs, cuts, i + 1)
+        )
+    }
+}
+
+fn coverage(g: Grid) -> Term
+{
+    let cs = Grid_cells(g);
+    let last = Cells_len(cs) - 1;
+    let first = Span_left(Cells_get(cs, 0));
+    let final = Span_right(Cells_get(cs, last));
+    let lower = orderBits(first, -9223372036854775807 - 1, true, false);
+    let upper = orderBits(final, 9223372036854775807, true, false);
+    conjunction(
+        conjunction(lower, upper),
+        conjunction(chain(cs, 0, last + 1), thresholds(cs, Grid_cuts(g), 0))
+    )
+}
+
+fn retained(xs: Thresholds, x: Int, i: Int) -> Thresholds
+{
+    if i == Thresholds_len(xs)
+    {
+        Thresholds_push(xs, x)
+    }
+    else
+    {
+        if Thresholds_get(xs, i) == x
+        {
+            xs
+        }
+        else
+        {
+            retained(xs, x, i + 1)
+        }
+    }
+}
+
 fn endpoints(n: Node, g: Grid, c: Span) -> Evidence
 {
     let left = ends(n, g, Span_left(c));
-    let checks = if Span_left(c) == Span_right(c)
+    if Span_left(c) == Span_right(c)
     {
         left
     }
     else
     {
         join(left, ends(n, g, Span_right(c)))
-    };
-    if Evidence_live(checks)
-    {
-        Evidence(
-            true,
-            conjunction(
-                orderBits(Span_left(c), Span_right(c), false, false),
-                Evidence_term(checks)
-            )
-        )
-    }
-    else
-    {
-        checks
     }
 }
 
@@ -796,11 +916,16 @@ fn reduceCells(n: Node, g: Grid, i: Int, j: Int) -> Evidence
     }
 }
 
-fn conclusion(e: Evidence) -> Term
+fn conclusion(g: Grid, e: Evidence) -> Term
 {
     if Evidence_live(e) && good(Evidence_term(e))
     {
-        three("Eq", atom("Bool"), Evidence_term(e), bit(true))
+        three(
+            "Eq",
+            atom("Bool"),
+            conjunction(coverage(g), Evidence_term(e)),
+            bit(true)
+        )
     }
     else
     {
@@ -810,13 +935,13 @@ fn conclusion(e: Evidence) -> Term
 
 fn build(n: Node, g: Grid) -> Term
 {
-    if Grid_remaining(g) < 0
+    if Grid_remaining(g) < 0 || Cells_len(Grid_cells(g)) == 0
     {
         bad()
     }
     else
     {
-        conclusion(reduceCells(n, g, 0, Cells_len(Grid_cells(g))))
+        conclusion(g, reduceCells(n, g, 0, Cells_len(Grid_cells(g))))
     }
 }
 
@@ -827,6 +952,7 @@ fn analyze(n: Node, flag: Text) -> Term
         Node_value(part(n, 0)),
         flag,
         Cells_push(Cells_empty(), start),
+        Thresholds_empty(),
         10
     );
     let pre = part(n, len(n) - 3);

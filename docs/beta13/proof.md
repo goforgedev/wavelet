@@ -949,13 +949,22 @@ magnitude of the machine minimum. A high product beyond the signed
 domain is rejected before the limb multiplication. The generated
 closed proposition compares signed words by flipping the sign bit
 and comparing the remaining bits in unsigned order. The kernel
-reduces Boolean eliminators for the endpoint comparisons, cell order
-and result bounds. A changed inhabited interval cannot exchange
-receipts merely because the final answer stayed constant.
+reduces Boolean eliminators for endpoint comparisons, result bounds
+and the signed domain partition. It checks that the first and last
+limits match the machine endpoints, each cell is ordered and each
+successive start follows the previous end by one. A carry can cross
+from −1 to zero but cannot wrap from the maximum to the minimum.
+Every distinct guard cut must appear as a singleton. These checks
+cover even the cells that fail the precondition.
+
+The [partition controls](../../tests/verify/partition.rs.wvl) inject
+eight broken interval lists before building the proposition. They
+require a kernel type error for gaps, overlaps, a missing singleton
+and a reversed interval. An exhausted budget would fail the test.
 
 The trusted source translation still includes recognizing the affine
-fragment, splitting at guards, covering intervals by endpoints and
-evaluating arithmetic. The kernel checks the resulting concrete
+fragment, extracting the guard literals, selecting branches, deriving
+whole-interval facts from endpoints and evaluating arithmetic. The kernel checks the resulting concrete
 proposition. It does not independently prove the endpoint theorem
 or the backend's integer implementation. Unsupported declarations
 may use an existing proof fragment or fail. Exhausting replay fuel
