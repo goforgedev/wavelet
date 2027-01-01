@@ -36,6 +36,10 @@ export function tryBegin() {
 
 export function commit() {
   barrier('before')
+  // Two simultaneous BEGIN IMMEDIATE attempts can briefly share a read
+  // lock. Keep writer admission nonblocking. Allow only the winning
+  // COMMIT a bounded interval to outlast the losing contender's read.
+  db.exec('PRAGMA busy_timeout=250')
   try {
     db.exec('COMMIT')
   } catch (e) {
@@ -43,6 +47,8 @@ export function commit() {
     db.exec('ROLLBACK')
     assert.equal(db.isTransaction, false)
     return false
+  } finally {
+    db.exec('PRAGMA busy_timeout=0')
   }
   barrier('after')
   return !db.isTransaction

@@ -69,7 +69,10 @@ from older snapshots are therefore conservative. The receiver still
 waits for its own receipts and an authenticated sender cutoff.
 
 The host ports distinguish a failed write from a failed attempt to commit
-while another client holds a read lock. On SQLite busy during COMMIT,
+while another client holds a read lock. The commit may wait up to 250 ms
+for transient readers, including the losing contender in a simultaneous
+write attempt. The timeout resets to zero for writer admission.
+On SQLite busy during COMMIT,
 the port rolls back the still-open transaction before returning false.
 Every other storage error aborts the invocation. The tests hold a reader
 through an attempted commit and check that neither journal leaks a row.

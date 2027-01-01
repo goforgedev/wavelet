@@ -51,6 +51,10 @@ export function recordRequest(t, s, a, id) {
 }
 export function finishProducer(save) {
   if (save) halt('before')
+  // Two simultaneous BEGIN IMMEDIATE attempts can briefly share a read
+  // lock. Keep writer admission nonblocking. Allow only the winning
+  // COMMIT a bounded interval to outlast the losing contender's read.
+  if (save) db.exec('PRAGMA busy_timeout=250')
   try {
     db.exec(save ? 'COMMIT' : 'ROLLBACK')
   } catch (e) {
@@ -58,6 +62,8 @@ export function finishProducer(save) {
     db.exec('ROLLBACK')
     assert.equal(db.isTransaction, false)
     return false
+  } finally {
+    if (save) db.exec('PRAGMA busy_timeout=0')
   }
   if (save) halt('after')
   return !db.isTransaction
