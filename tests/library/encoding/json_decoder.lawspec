@@ -1,0 +1,64 @@
+unit library.json_decoder
+
+adjacent of type () -> Bool
+number of type () -> Bool
+offset of type () -> Bool
+invalid of type () -> Bool
+string of type () -> Bool
+budget of type Int32 -> Bool
+middle of type () -> Bool
+empty of type Int32 -> Bool
+
+law "|Adjacent containers and literal values remain separate| is
+  definition:
+    adjacent ()
+  end definition
+end law
+
+law "|Numerical lookahead belongs to the next value| is
+  definition:
+    number ()
+  end definition
+end law
+
+law "|Raw spans retain interior whitespace and byte offsets| is
+  definition:
+    offset ()
+  end definition
+end law
+
+law "|Invalid UTF and unfinished numbers expose no prefix| is
+  definition:
+    invalid ()
+  end definition
+end law
+
+law "|Escaped quotes and brackets stay inside the string| is
+  definition:
+    string ()
+  end definition
+end law
+
+law "|Limits count exactly the encoded value| is
+  definition:
+    for all (n of type Int32) =>
+      budget n
+    end for all
+  end definition
+end law
+
+law "|A malformed middle record preserves the last good offset| is
+  definition:
+    middle ()
+  end definition
+end law
+
+law "|End of input never consumes trailing whitespace| is
+  definition:
+    for all (i of type Int32) =>
+      empty i
+    end for all
+  end definition
+end law
+
+end unit

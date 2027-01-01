@@ -259,6 +259,12 @@ verify() {
         reject_mutation js 'Numbers cannot introduce extra tokens into a reply' \
             "${law[@]}" --bindings "$injected"
         "$wvl" web MarshalProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == JsonDecoder ]]; then
+        local extra="$work/decoder-budget.rs.wvl"
+        sed 's/pos - start >= Boundary_maximum(b)/pos - start > Boundary_maximum(b)/' "$src" >"$extra"
+        reject_mutation js 'Limits count exactly the encoded value' \
+            "${law[@]}" --bindings "$extra"
+        "$wvl" web DecoderProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonFormat ]]; then
         local lost="$work/lost.rs.wvl"
         sed 's/if !Style_pretty(style)/if true/' "$src" >"$lost"
@@ -329,7 +335,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -839,6 +845,11 @@ verify net routes HttpRoutes 's/subset(x, y) == subset(y, x)/false/' \
     'Incomparable patterns fail in either order' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
     stdlib/path/slash.rs.wvl stdlib/net/{query,local_route}.rs.wvl
+verify encoding json_decoder JsonDecoder 's/with_Boundary_phase(b, End())/take(b, End())/' \
+    'Numerical lookahead belongs to the next value' stdlib/encoding/{byte_view,json_stream}.rs.wvl
+if [[ ${WVL_LIBRARY_JSON_LARGE:-0} == 1 ]]; then
+    node --stack-size=256 "$d/encoding/json_decoder/limits.mjs" "$work/json_decoder.mjs"
+fi
 verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w) + 1/' \
     'Byte limits include the closing array bracket' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

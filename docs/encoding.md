@@ -379,6 +379,26 @@ than 10,000 containers, malformed UTF-8 and isolated surrogate escapes.
 See [Go comparison cases](beta13/library.md#formatting-json-data) for
 the Unicode difference and exact whitespace behavior.
 
+## Iterate JSON values
+
+Include ByteView, JsonStream and [JsonDecoder](../stdlib/encoding/json_decoder.rs.wvl)
+on JS. Start with `decodeAt(v, 0, maxBytes)`. If `ready(m)` holds,
+`Message_raw(m)` is a view of one complete JSON value, preserving
+escapes, spaces, repeated keys and the exact number spelling.
+`Message_start(m)` and `inputOffset(m)` are inclusive start and exclusive
+end byte offsets relative to v. Pass the same window with the end offset
+to `decodeAt` for the next value. The byte budget is 0–1,048,576 per
+value, including internal whitespace. Leading whitespace is skipped.
+
+For example, the two values in `[1]true` end at 3 and 7. The two
+values in `01` are 0 and 1. For single-document validation use
+`JsonFormat.validJson`. On `exhausted(m)`, stop reading. On any other
+non-ready result, `Message_error(m)` describes the failure. Neither
+case exposes a partial value or moves the previous offset forward.
+Require valid UTF-8, paired surrogate escapes and a maximum nesting
+depth of 10,000. A view retains its backing bytes. See the
+[Go comparison](beta13/library.md#iterating-json-values).
+
 ## Read JSON Lines on granted streams
 
 Include ByteView, JsonStream, JsonFormat, Bufio, GrantLines and

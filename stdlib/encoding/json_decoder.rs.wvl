@@ -1,0 +1,459 @@
+module JsonDecoder
+
+import ByteView (
+    View,
+    view,
+    valid,
+    available,
+    window,
+    octet
+)
+import JsonStream (
+    complete,
+    fromView,
+    done
+)
+
+export
+    Message,
+    decodeAt,
+    ready,
+    exhausted,
+    inputOffset,
+    Boundary,
+    initial,
+    feed,
+    stopped,
+    finish
+
+// Raw values preserve their original bytes and spelling. On failure or
+// end of input, offset remains the end of the last successful decode.
+struct Message
+{
+    start: Int,
+    offset: Int,
+    raw: View,
+    error: Text
+}
+
+// Track just the outer boundary across arbitrary byte chunks. Only
+// JsonStream validates a completed span, including escapes and UTF-8.
+enum Phase
+{
+    Space,
+    Body,
+    Quoted,
+    Escaped,
+    Literal(left: Int),
+    Minus,
+    Zero,
+    Whole,
+    Fraction,
+    Power,
+    Exponent,
+    End,
+    Fault(reason: Text)
+}
+
+struct Boundary
+{
+    phase: Phase,
+    depth: Int,
+    start: Int,
+    position: Int,
+    maximum: Int
+}
+
+fn ready(m: Message) -> Bool
+{
+    Message_error(m) == "" && View_length(Message_raw(m)) > 0
+}
+
+fn exhausted(m: Message) -> Bool
+{
+    Message_error(m) == "" && View_length(Message_raw(m)) == 0
+}
+
+fn inputOffset(m: Message) -> Int
+{
+    Message_offset(m)
+}
+
+fn initial(offset: Int, maxBytes: Int) -> Boundary
+{
+    if offset < 0 || maxBytes < 0 || maxBytes > 1048576
+    {
+        Boundary(Fault("invalid JSON limit"), 0, -1, offset, 0)
+    }
+    else
+    {
+        Boundary(Space(), 0, -1, offset, maxBytes)
+    }
+}
+
+fn stopped(b: Boundary) -> Bool
+{
+    cases(Boundary_phase(b), End(), true, Fault(reason), true, _, false)
+}
+
+fn failure(b: Boundary, reason: Text) -> Boundary
+{
+    with_Boundary_phase(b, Fault(reason))
+}
+
+fn takeDepth(b: Boundary, phase: Phase, depth: Int) -> Boundary
+{
+    let start = Boundary_start(b);
+    let pos = Boundary_position(b);
+    if start >= 0 && pos - start >= Boundary_maximum(b)
+    {
+        failure(b, "JSON value too large")
+    }
+    else
+    {
+        if depth > 10000
+        {
+            failure(b, "JSON nesting exceeds 10000")
+        }
+        else
+        {
+            Boundary(phase, depth, start, pos + 1, Boundary_maximum(b))
+        }
+    }
+}
+
+fn take(b: Boundary, phase: Phase) -> Boundary
+{
+    takeDepth(b, phase, Boundary_depth(b))
+}
+
+fn digit(c: Int) -> Bool
+{
+    c >= 48 && c <= 57
+}
+
+// The delimiter after a number belongs to the next call. A second
+// digit following a single zero starts a new top-level value.
+fn number(b: Boundary, c: Int) -> Boundary
+{
+    if digit(c)
+    {
+        take(
+            b,
+            if c == 48
+            {
+                Zero()
+            }
+            else
+            {
+                Whole()
+            }
+        )
+    }
+    else
+    {
+        take(b, End())
+    }
+}
+
+fn numeric(b: Boundary, c: Int, whole: Bool) -> Boundary
+{
+    if whole && c == 46
+    {
+        take(b, Fraction())
+    }
+    else
+    {
+        if c == 69 || c == 101
+        {
+            take(b, Power())
+        }
+        else
+        {
+            with_Boundary_phase(b, End())
+        }
+    }
+}
+
+fn first(b: Boundary, c: Int) -> Boundary
+{
+    if c == 123 || c == 91
+    {
+        takeDepth(b, Body(), 1)
+    }
+    else
+    {
+        if c == 34
+        {
+            take(b, Quoted())
+        }
+        else
+        {
+            if c == 116 || c == 110 || c == 102
+            {
+                take(
+                    b,
+                    Literal(
+                        if c == 102
+                        {
+                            4
+                        }
+                        else
+                        {
+                            3
+                        }
+                    )
+                )
+            }
+            else
+            {
+                if c == 45
+                {
+                    take(b, Minus())
+                }
+                else
+                {
+                    number(b, c)
+                }
+            }
+        }
+    }
+}
+
+fn space(b: Boundary, c: Int) -> Boundary
+{
+    if c == 9 || c == 10 || c == 13 || c == 32
+    {
+        take(b, Space())
+    }
+    else
+    {
+        first(with_Boundary_start(b, Boundary_position(b)), c)
+    }
+}
+
+fn container(b: Boundary, c: Int) -> Boundary
+{
+    let d = Boundary_depth(b);
+    if c == 91 || c == 123
+    {
+        takeDepth(b, Body(), d + 1)
+    }
+    else
+    {
+        if c == 93 || c == 125
+        {
+            takeDepth(
+                b,
+                if d == 1
+                {
+                    End()
+                }
+                else
+                {
+                    Body()
+                },
+                d - 1
+            )
+        }
+        else
+        {
+            take(
+                b,
+                if c == 34
+                {
+                    Quoted()
+                }
+                else
+                {
+                    Body()
+                }
+            )
+        }
+    }
+}
+
+fn quoted(b: Boundary, c: Int) -> Boundary
+{
+    if c == 92
+    {
+        take(b, Escaped())
+    }
+    else
+    {
+        if c == 34
+        {
+            take(
+                b,
+                if Boundary_depth(b) == 0
+                {
+                    End()
+                }
+                else
+                {
+                    Body()
+                }
+            )
+        }
+        else
+        {
+            take(b, Quoted())
+        }
+    }
+}
+
+fn step(b: Boundary, c: Int) -> Boundary
+{
+    cases(
+        Boundary_phase(b),
+        Space(), space(b, c),
+        Body(), container(b, c),
+        Quoted(), quoted(b, c),
+        Escaped(), take(b, Quoted()),
+        Literal(k), take(
+            b,
+            if k == 1
+            {
+                End()
+            }
+            else
+            {
+                Literal(k - 1)
+            }
+        ),
+        Minus(), number(b, c),
+        Zero(), numeric(b, c, true),
+        Whole(), if digit(c)
+        {
+            take(b, Whole())
+        }
+        else
+        {
+            numeric(b, c, true)
+        },
+        Fraction(), if digit(c)
+        {
+            take(b, Fraction())
+        }
+        else
+        {
+            numeric(b, c, false)
+        },
+        Power(), if digit(c) || c == 43 || c == 45
+        {
+            take(b, Exponent())
+        }
+        else
+        {
+            with_Boundary_phase(b, End())
+        },
+        Exponent(), if digit(c)
+        {
+            take(b, Exponent())
+        }
+        else
+        {
+            with_Boundary_phase(b, End())
+        },
+        _, b
+    )
+}
+
+fn scan(b: Boundary, v: View, i: Int, n: Int) -> Boundary
+{
+    let half = n / 2;
+    if n == 0 || stopped(b)
+    {
+        b
+    }
+    else
+    {
+        if n <= 16
+        {
+            scan(step(b, octet(v, i)), v, i + 1, n - 1)
+        }
+        else
+        {
+            scan(scan(b, v, i, half), v, i + half, n - half)
+        }
+    }
+}
+
+// The caller retains unconsumed bytes. The difference in position
+// before and after the call is the number consumed from this view.
+fn feed(b: Boundary, v: View) -> Boundary
+{
+    if !valid(v) || Boundary_position(b) > 9223372036854775807 - View_length(v)
+    {
+        failure(b, "invalid JSON window")
+    }
+    else
+    {
+        scan(b, v, 0, View_length(v))
+    }
+}
+
+fn result(b: Boundary, v: View, prior: Int) -> Message
+{
+    let start = Boundary_start(b);
+    let end = Boundary_position(b);
+    if start < 0
+    {
+        Message(-1, prior, view(b""), "")
+    }
+    else
+    {
+        if valid(v) && View_length(v) == end - start
+            && done(complete(fromView(v)))
+        {
+            Message(start, end, v, "")
+        }
+        else
+        {
+            Message(start, prior, view(b""), "invalid JSON value")
+        }
+    }
+}
+
+// Call at a boundary or at EOF. Pass only the bytes starting at
+// Boundary_start and ending immediately before Boundary_position.
+fn finish(b: Boundary, raw: View, prior: Int) -> Message
+{
+    cases(
+        Boundary_phase(b),
+        Fault(reason), Message(Boundary_start(b), prior, view(b""), reason),
+        _, result(b, raw, prior)
+    )
+}
+
+fn extract(v: View, b: Boundary, prior: Int) -> Message
+{
+    let start = Boundary_start(b);
+    if start < 0
+    {
+        finish(b, view(b""), prior)
+    }
+    else
+    {
+        finish(b, window(v, start, Boundary_position(b) - start), prior)
+    }
+}
+
+fn decodeAt(v: View, offset: Int, maxBytes: Int) -> Message
+{
+    if !available(v, offset, 0)
+    {
+        Message(-1, offset, view(b""), "invalid JSON window")
+    }
+    else
+    {
+        extract(
+            v,
+            feed(
+                initial(offset, maxBytes),
+                window(v, offset, View_length(v) - offset)
+            ),
+            offset
+        )
+    }
+}

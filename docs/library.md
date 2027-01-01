@@ -44,7 +44,8 @@ reuses the bounded inflater and checks each full stream with Adler-32.
 [USTAR writing](beta13/library.md#writing-ustar-packages) rebuild the
 LawSpec package in the optional interoperability check.
 [JSON compaction and indentation](beta13/library.md#formatting-json-data)
-preserve the spelling of its manifest tokens. [JSON Lines](beta13/library.md#json-lines-on-granted-streams)
+preserve the spelling of its manifest tokens. [JSON iteration](beta13/library.md#iterating-json-values)
+retains raw value bytes and offsets across adjacent roots. [JSON Lines](beta13/library.md#json-lines-on-granted-streams)
 reads the real Go comparison stream through bounded grants.
 [Directory globbing](beta13/library.md#glob-over-a-directory-grant)
 checks ordered regular-file matches across the compiler and stdlib trees.

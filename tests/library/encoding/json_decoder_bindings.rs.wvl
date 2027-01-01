@@ -1,0 +1,103 @@
+module Bindings
+
+import ByteView (
+    view,
+    equal
+)
+import JsonDecoder (
+    Message,
+    decodeAt,
+    ready,
+    exhausted,
+    inputOffset
+)
+
+export
+    bind_adjacent,
+    bind_number,
+    bind_offset,
+    bind_invalid,
+    bind_string,
+    bind_budget,
+    bind_middle,
+    bind_empty
+
+fn matchRaw(data: Bytes, p: Int, start: Int, end: Int, want: Bytes) -> Bool
+{
+    let m = decodeAt(view(data), p, byte_len(want));
+    ready(m) && Message_start(m) == start && inputOffset(m) == end
+        && equal(Message_raw(m), view(want))
+}
+
+fn bind_adjacent() -> Bool
+{
+    let b = b"{}[]truefalsenull";
+    matchRaw(b, 0, 0, 2, b"{}") && matchRaw(b, 2, 2, 4, b"[]")
+        && matchRaw(b, 4, 4, 8, b"true") && matchRaw(b, 8, 8, 13, b"false")
+        && matchRaw(b, 13, 13, 17, b"null")
+}
+
+fn bind_number() -> Bool
+{
+    let b = b"01-2.5e+2{}";
+    matchRaw(b, 0, 0, 1, b"0") && matchRaw(b, 1, 1, 2, b"1")
+        && matchRaw(b, 2, 2, 9, b"-2.5e+2") && matchRaw(b, 9, 9, 11, b"{}")
+}
+
+fn bind_offset() -> Bool
+{
+    let b = b" \r\n [\n\x22\xc3\xa9\x22 ]\t\r";
+    let m = decodeAt(view(b), 12, 0);
+    matchRaw(b, 0, 4, 12, b"[\n\x22\xc3\xa9\x22 ]") && exhausted(m)
+        && inputOffset(m) == 12
+}
+
+fn invalid(data: Bytes, p: Int, limit: Int) -> Bool
+{
+    let m = decodeAt(view(data), p, limit);
+    Message_error(m) != "" && inputOffset(m) == p
+        && equal(Message_raw(m), view(b""))
+}
+
+fn bind_invalid() -> Bool
+{
+    invalid(b"\x22\xf0\x9f\x8c", 0, 10)
+        && invalid(b"\x22\xf0\x9f\x8c\x22", 0, 10)
+        && invalid(b"\x22\x5cuD800\x22", 0, 10) && invalid(b"1.e", 0, 10)
+        && invalid(b"-", 0, 10)
+}
+
+fn bind_string() -> Bool
+{
+    let data = b"\x22}\x5c\x22[\x22{}";
+    matchRaw(data, 0, 0, 6, b"\x22}\x5c\x22[\x22")
+        && matchRaw(data, 6, 6, 8, b"{}")
+}
+
+fn bind_budget(n: Int) -> Bool
+{
+    let b = b"\n true";
+    let ok = n >= 4 && n <= 1048576;
+    ready(decodeAt(view(b), 0, n)) == ok && invalid(b, 0, 3)
+        && !invalid(b, 0, 4) && invalid(b, 0, 1048577)
+}
+
+fn bind_middle() -> Bool
+{
+    let b = b"[] {\x22x\x22:}false";
+    matchRaw(b, 0, 0, 2, b"[]") && invalid(b, 2, 42)
+}
+
+fn bind_empty(n: Int) -> Bool
+{
+    let i = if n < 0
+    {
+        0
+    }
+    else
+    {
+        n % 5
+    };
+    let m = decodeAt(view(b"\r\t\n "), i, 0);
+    exhausted(m) && inputOffset(m) == i && Message_start(m) == -1
+}

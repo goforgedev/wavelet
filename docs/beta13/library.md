@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-53 of the 56 in-memory modules exercised here. IntRange, RangeCursor and
+54 of the 57 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -137,6 +137,7 @@ in this suite only.
 | [StructuredLog](../../stdlib/log/record.rs.wvl) levelText, enabled, event, attributes and render | Go log/slog [levels](https://github.com/golang/go/blob/go1.26.5/src/log/slog/level.go#L43-L84), [JSONHandler](https://github.com/golang/go/blob/go1.26.5/src/log/slog/json_handler.go#L30-L91) and [ReplaceAttr](https://github.com/golang/go/blob/go1.26.5/src/log/slog/handler.go#L135-L175) | JS JSON Lines for typed scalar attributes, explicit visibility and grant-backed delivery. |
 | [JsonMarshal](../../stdlib/encoding/json_marshal.rs.wvl) put, marshal and JsonWrite.quoteHTML | [Go Marshal](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L205-L221), [map ordering](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L765-L808) and [string escaping](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L999-L1055) | Nested typed values on JS. String keys must be unique. Integer and decimal tokens preserve precision. |
 | [JsonFormat](../../stdlib/encoding/json_format.rs.wvl) compact, indent, validJson | [Go Compact and Indent](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/indent.go#L39-L188) and [scanner tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/scanner_test.go#L31-L128) | Strict scalar JSON over a ByteView on JS. Preserve token bytes and duplicate keys. Limit output bytes and nesting. |
+| [JsonDecoder](../../stdlib/encoding/json_decoder.rs.wvl) decodeAt, ready, exhausted, inputOffset | [Go Decode](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L51-L149), [InputOffset](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L507-L515) and [RawMessage](https://pkg.go.dev/encoding/json#RawMessage) | Bounded multi-value iteration over byte windows. Preserve raw spans and require valid Unicode scalars. |
 | [JsonLines](../../stdlib/encoding/json_lines.rs.wvl) begin, advance, ready, done, copyLines | [JSON Lines](https://jsonlines.org/), [Go ScanLines](https://pkg.go.dev/bufio#ScanLines) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Bounded one-value-per-line reads on JS using the same strict scalar checks as JsonFormat. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
@@ -586,6 +587,37 @@ manifest containing two JSON values before acquiring an output grant.
 This checks JSON syntax and formatting, without schema validation or
 dependency resolution.
 
+### Iterating JSON values
+
+[JsonDecoder](../encoding.md#iterate-json-values) locates top-level
+boundaries without treating physical lines as records. JsonStream
+validates the entire raw span before the caller can consume it.
+The [Go oracle](../../tests/library/oracle/json_decoder.go) compares
+`json.Decoder.Decode` into `json.RawMessage`, each value's original
+bytes and `InputOffset`. It exercises adjacent roots, exponent signs,
+leading zeros, quotes and escapes, duplicate keys, pretty-printed
+containers, trailing whitespace, a malformed middle record, 10,000
+versus 10,001 levels, every prefix of a nested UTF-8 value and 64
+generated streams. Each short sequence also checks every two-chunk
+split against the whole window. These include cuts inside a multibyte
+character, string escape and number. For each accepted value the exact
+raw length must fit and a one-byte shortage must fail.
+
+Unlike Go RawMessage, the Wavelet reader rejects invalid UTF-8 and
+unpaired UTF-16 surrogate escapes. The oracle marks these dedicated
+negative cases explicitly. Error text and failure positions inside a
+bad value are outside the comparison. InputOffset stays at the previous
+successful end. A zero byte budget permits whitespace and EOF alone.
+
+Set `WVL_LIBRARY_JSON_LARGE=1` for a [256 KiB stack check](../../tests/library/encoding/json_decoder/limits.mjs)
+at the one MiB ceiling. It verifies the following adjacent value,
+invalid positions and an oversized number.
+
+```sh
+WVL_LIBRARY_GROUP=service WVL_LIBRARY_TARGETS=js WVL_LIBRARY_JSON_LARGE=1 \
+  bash tests/library/check.sh /absolute/path/to/wvl
+```
+
 ### JSON Lines on granted streams
 
 [JsonLines](../encoding.md#read-json-lines-on-granted-streams) combines
@@ -593,8 +625,8 @@ GrantLines with JsonFormat. Use the cursor when an application needs to
 process one record at a time. `copyLines` transfers complete compact
 records to a Writer, ending each with LF. It checks record count and
 output bytes before writing a row. On invalid input, previously written
-records remain in the destination. A streaming decoder for arbitrary
-JSON values spanning several lines remains outside this profile.
+records remain in the destination. Use [JsonDecoder](#iterating-json-values)
+for adjacent or multi-line values within one byte window.
 
 The [granted program](../../tests/library/encoding/json_lines/read.rs.wvl)
 processes up to 1,024 records, with a 4,096-byte line limit and a 65,536
@@ -2030,7 +2062,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 56 modules have 361 laws and 654,219 direct comparisons altogether.
+The 57 modules have 369 laws and 663,016 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2051,7 +2083,7 @@ Use the same target and optional fixture settings for all six.
 | `streams` | Base64 text, path matching, globbing, binary64, copying, sections and buffered IO |
 | `archives` | ZIP, JSON, zlib, gzip, PNG, tar, byte views and optional Natural Earth records |
 | `binary` | Hex, fixed-width words, varints, binary Base64, the embedded page and MIME detection |
-| `service` | URL queries, route history, HTTP, SQL, typed JSON, content negotiation and audit logs |
+| `service` | URL queries, route history, HTTP, SQL, JSON iteration and replies, content negotiation and audit logs |
 
 The following loop runs those same six jobs serially. Use separate
 processes in CI if more cores are available. The catalog checks the
@@ -2140,7 +2172,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 56 | 361 |
+| JS | 57 | 369 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2171,6 +2203,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |
 | JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |
+| JsonDecoder | [8 laws](../../tests/library/encoding/json_decoder.lawspec) | Consume numeric lookahead or exceed the byte budget by one | [8,797](../../tests/library/oracle/json_decoder.go) |
 | JsonFormat | [6 laws](../../tests/library/encoding/json_format.lawspec) | Accept an extra byte or discard trailing whitespace in Indent | [2,241](../../tests/library/oracle/json_format.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |

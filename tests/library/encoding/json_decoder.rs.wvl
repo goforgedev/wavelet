@@ -1,0 +1,119 @@
+module DecoderProbe
+
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+import JsonDecoder (
+    Message,
+    decodeAt,
+    ready,
+    exhausted,
+    inputOffset,
+    Boundary,
+    initial,
+    feed,
+    finish
+)
+
+export
+    main,
+    readValue,
+    state,
+    position,
+    raw,
+    beginning,
+    both
+
+fn inner(data: Bytes) -> View
+{
+    window(view(data), 1, byte_len(data) - 2)
+}
+
+fn readValue(data: Bytes, pos: Int, limit: Int) -> Message
+{
+    decodeAt(inner(data), pos, limit)
+}
+
+fn state(m: Message) -> Int
+{
+    if ready(m)
+    {
+        1
+    }
+    else
+    {
+        if exhausted(m)
+        {
+            0
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn position(m: Message) -> Int
+{
+    inputOffset(m)
+}
+
+fn beginning(m: Message) -> Int
+{
+    Message_start(m)
+}
+
+fn raw(m: Message) -> Bytes
+{
+    let v = Message_raw(m);
+    let i = View_start(v);
+    byte_slice(View_bytes(v), i, i + View_length(v))
+}
+
+fn resume(b: Boundary, v: View, pos: Int) -> Message
+{
+    let i = Boundary_start(b);
+    let n = Boundary_position(b);
+    let data = if i < 0
+    {
+        view(b"")
+    }
+    else
+    {
+        window(v, i, n - i)
+    };
+    finish(b, data, pos)
+}
+
+fn both(data: Bytes, pos: Int, split: Int) -> Bool
+{
+    let v = inner(data);
+    let all = decodeAt(v, pos, 1048576);
+    let first = feed(initial(pos, 1048576), window(v, pos, split - pos));
+    let last = feed(first, window(v, split, View_length(v) - split));
+    let result = resume(last, v, pos);
+    state(all) == state(result) && position(all) == position(result)
+        && beginning(all) == beginning(result)
+        && equal(Message_raw(all), Message_raw(result))
+}
+
+fn main() -> Int
+{
+    let data = b"!\n[\x22\xf0\x9f\x8c\x8d\x22]true\r\n?";
+    let a = readValue(data, 0, 8);
+    let b = readValue(data, position(a), 4);
+    let c = readValue(data, position(b), 0);
+    if beginning(a) == 1 && position(a) == 9 && position(b) == 13 && ready(a)
+        && ready(b) && exhausted(c) && position(c) == 13 && both(data, 0, 5)
+        && state(readValue(data, 0, 7)) == -1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
