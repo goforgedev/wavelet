@@ -1,6 +1,6 @@
 # Release Wavelet
 
-Use the matching npm compiler or [bootstrap from beta.11](format.md#bootstrap-from-the-previous-npm-release) before rebuilding a tree with physical continuations. Use Node 26, npm, Git, tar, zip, unzip, shasum, Z3, Chrome and an authenticated GitHub CLI. The tested build host is macOS on Apple Silicon.
+Use the matching npm compiler or [bootstrap from beta.12](format.md#bootstrap-from-the-previous-npm-release) to pick up typed Hegel selection before rebuilding this tree. Use Node 26, npm, Git, tar, zip, unzip, shasum, Z3, Chrome and an authenticated GitHub CLI. The tested build host is macOS on Apple Silicon.
 
 ## Prepare the source
 

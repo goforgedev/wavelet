@@ -2974,7 +2974,68 @@ fn hegelAPI(c: Cursor, s: State, bindings: Text, names: Text) -> Exports
     }
 }
 
+// Decide the JS draw profile while checked type structure is available.
+// Do not ask the host to guess from a flattened type name.
+fn supportsDraw(ts: Types, t: Text, localData: Bool, seen: Names) -> Bool
+{
+    if t == "Bool" || t == "Text" || t == "Int64" || t == "Int32"
+        || t == "Int16" || t == "Int8" || t == "UInt32" || t == "UInt16"
+        || t == "UInt8"
+    {
+        true
+    }
+    else
+    {
+        if prefix(t, "List_") || (localData && prefix(t, "Maybe_"))
+        {
+            supportsDraw(ts, inner(t), localData, seen)
+        }
+        else
+        {
+            localData && !contains(seen, t, 0)
+                && supportsRecord(ts, dataAt(ts, t, 0), Names_push(seen, t))
+        }
+    }
+}
+
+fn supportsRecord(ts: Types, d: TypeDef, seen: Names) -> Bool
+{
+    TypeDef_shape(d) == "record"
+        && supportsFields(ts, TypeDef_fields(d), 0, true, seen)
+}
+
+fn supportsFields(ts: Types, fs: Fields, i: Int, own: Bool, seen: Names) -> Bool
+{
+    i == Fields_len(fs)
+        || (
+        supportsDraw(ts, Field_ty(Fields_get(fs, i)), own, seen)
+            && supportsFields(ts, fs, i + 1, own, seen)
+    )
+}
+
 fn libraryLaw(c: Cursor, s: State, n: Text, fs: Fields, q: Claim, key: Text) ->
+    Progress
+{
+    let own = Names_len(State_bindings(s)) == 0
+        && !contains(Cursor_helpers(c), "handles", 0);
+    if State_hegel(s)
+        && !supportsFields(
+        Scope_history(State_scope(s)),
+        fs,
+        0,
+        own,
+        Names_empty()
+    )
+    {
+        error(c, cat("unsupported Hegel domain in ", n))
+    }
+    else
+    {
+        libraryCase(c, s, n, fs, q, key)
+    }
+}
+
+fn libraryCase(c: Cursor, s: State, n: Text, fs: Fields, q: Claim, key: Text) ->
     Progress
 {
     let body = join("if ", Claim_test(q), " { LawHolds() } else { LawFails()\

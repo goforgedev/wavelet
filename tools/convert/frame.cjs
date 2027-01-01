@@ -57,8 +57,7 @@ swap("  }else job=M['LawCommand.prepare'](opts,entry?read():decoder.decode(raw))
       const hg=M['LawCommand.plan'](['hegel',...args.slice(1)]);
       if(hg[8])throw Error(hg[8]);
       const candidate=prepare(hg);
-      if(!candidate[2]&&candidate[1].trim().split(/[,\\s]+/).every(
-        t=>!t||/^(List_)*(Bool|Text|Int64|U?Int(8|16|32))$/.test(t)))
+      if(!candidate[2])
         return hegelTransport(hg,candidate,invoke);
       console.error('Standalone sampler selected for a non-Hegel domain');
     }

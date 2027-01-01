@@ -31,6 +31,27 @@ for name in paired ordered narrow far; do
         fi
     done
 done
+# Engine selection is made using the checked shape before any draws.
+"$wvl" spec test ordered.lawspec --seed 42 --count 128 >log
+grep -F "Hegel passed lawCase2" log
+cat >wide.lawspec <<'SPEC'
+unit sample.wide
+
+law "|Unsupported width stays standalone| is
+  definition:
+    for all (x :: UInt64) =>
+      x = x
+    end for all
+  end definition
+end law
+
+end unit
+SPEC
+"$wvl" spec test wide.lawspec --count 12 >log 2>&1
+grep -F 'js seed=42 count=12 passed' log
+if "$wvl" spec hegel wide.lawspec -o large >log 2>&1; then exit 1; fi
+grep -F 'unsupported Hegel domain' log
+test ! -e large
 if node empty/test.mjs >log 2>&1; then exit 1; fi
 grep -Eq 'FilterTooMuch|Unsatisfiable' log
 replay() {

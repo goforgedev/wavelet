@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Upgrade the previous npm bootstrap host once. Domain eligibility now
+# belongs to the typed Wavelet frontend instead of a host regex.
+set -euo pipefail
+seed=$(command -v "${1:?pass the published beta.12 compiler}")
+out=${2:?pass an unused output file}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
+"$seed" rebuild -o "$tmp/base"
+node - "$tmp/base" "$tmp/first" <<'JS'
+const fs = require('node:fs')
+const text = fs.readFileSync(process.argv[2], 'utf8')
+const anchor = String.raw`      if(!candidate[2]&&candidate[1].trim().split(/[,\s]+/).every(
+        t=>!t||/^(List_)*(Bool|Text|Int64|U?Int(8|16|32))$/.test(t)))`
+const pieces = text.split(anchor)
+if (pieces.length !== 2) throw Error('expected the beta.12 Hegel transport')
+fs.writeFileSync(process.argv[3], pieces.join('      if(!candidate[2])'),
+    {flag:'wx', mode:0o755})
+JS
+"$tmp/first" rebuild -o "$tmp/again"
+cmp "$tmp/first" "$tmp/again"
+(set -C; cat "$tmp/first" > "$out")
+chmod +x "$out"

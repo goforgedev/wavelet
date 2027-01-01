@@ -38,14 +38,15 @@ are `wvl project . format`, `wvl project . views` and `wvl project . lisp`.
 
 ## Bootstrap from the previous npm release
 
-Use Node 26, npm and Bash at the repository root. The script adds the
-finite verifier and syntax readers to the first build, updates the CLI transport for syntax
-selection and standalone artifacts, and compares two successive builds.
+Use Node 26, npm and Bash at the repository root. The script updates
+the previous host to use Wavelet's typed Hegel domain check, then compares
+the complete executable with its self-rebuild. A plain beta.12 rebuild
+keeps the old host preference for standalone sampling of nested data.
 
 ```sh
 work=$(mktemp -d)
-npm install --prefix "$work" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.11
-bash tools/convert/from-beta11.sh "$work/node_modules/.bin/wvl" "$work/wvl"
+npm install --prefix "$work" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.12
+bash tools/convert/from-beta12.sh "$work/node_modules/.bin/wvl" "$work/wvl"
 export WVL_STDLIB="$PWD/stdlib"
 "$work/wvl" rebuild -o "$work/second"
 cmp "$work/wvl" "$work/second"
