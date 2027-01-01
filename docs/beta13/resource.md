@@ -878,6 +878,30 @@ path returns the fallback without raising a failure.
     tests/resources/pool/main.rs.wvl
 ```
 
+## Last usable generation
+
+[The original exhaustion test](../../tests/resources/pool/exhaustion.rs.wvl)
+starts slot zero one below the maximum signed generation. After one
+checkout and release it must refuse the same slot as exhausted. Slot
+one still grants its first lease. The result is 42. The
+[portable check](../../tests/resources/portable/real-exhaust.sh) uses
+the original test's temporary initializer, leaving the pool unchanged.
+
+A local observer may bind its single forwarding call and then inspect
+immutable fields and the scalar result. The call is strict. Starting
+one generation earlier leaves another live lease at the final close.
+That fails the close contract, even though the outer observer would
+have discarded the result. Checking the wrong final generation with
+the original starting state returns zero.
+
+A sealed product initializer can store one literal pair in an empty
+integer map. The compiler records its key, value and version as a
+checked write. Forwarding a constructor repositions that version in
+the caller's own history. The initializer guard excludes computed
+operands, which might trap or perform effects before an earlier field.
+A computed value and a two-write initializer pass on JS and are
+refused by the scalar profiles.
+
 ## Running the original manual consumer
 
 [The manual API harness](../../tests/resources/portable/manual-api.sh)

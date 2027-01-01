@@ -1051,29 +1051,44 @@ fn valueArgument(env: Plan, n: Node, i: Int, s: State) -> State
     }
     else
     {
-        if Plan_opening(env) && Node_tag(arg) == "call" && arity(arg) == 0
-            && (initialConstructor(env, n) || (i == 2 && resetVector(env, n)))
+        if Plan_opening(env) && Node_tag(arg) == "call" && arity(arg) == 3
+            && stampOperation(env, arg) == "put" && initialConstructor(env, n)
+            && rootNamed(State_roots(s), Roots_len(State_roots(s)), "mm_:seed")
         {
-            initialValue(env, arg, s)
+            advance(stampVar(s, "mm_:seed"), transitionSize(arg, 0))
         }
         else
         {
-            if Plan_opening(env) && arity(arg) == 1 && selector(env, arg) >= 0
-                && Node_tag(operand_at(arg, 0)) == "var"
-                && localMember(
-                env,
-                n,
-                i,
-                result_type(
-                    Globals_get(World_globals(Plan_world(env)), Node_value(arg))
-                )
+            if Plan_opening(env) && Node_tag(arg) == "call" && arity(arg) == 0
+                && (
+                initialConstructor(env, n) || (i == 2 && resetVector(env, n))
             )
             {
-                localGetter(env, arg, s)
+                initialValue(env, arg, s)
             }
             else
             {
-                lower_expr(env, arg, s)
+                if Plan_opening(env) && arity(arg) == 1
+                    && selector(env, arg) >= 0
+                    && Node_tag(operand_at(arg, 0)) == "var"
+                    && localMember(
+                    env,
+                    n,
+                    i,
+                    result_type(
+                        Globals_get(
+                            World_globals(Plan_world(env)),
+                            Node_value(arg)
+                        )
+                    )
+                )
+                {
+                    localGetter(env, arg, s)
+                }
+                else
+                {
+                    lower_expr(env, arg, s)
+                }
             }
         }
     }
@@ -10108,9 +10123,10 @@ fn indexFlow(
     }
 }
 
-// Each accepted flow either closes an owner or has exactly one
-// forwarding site, in tail position, to an already checked flow.
-// No cycle can register. Bound the entire chain as well.
+// Every accepted flow closes an owner or forwards exactly once
+// to an already checked flow. After forwarding it can still check
+// immutable report fields and the scalar result. No owner may cross
+// back through the result or a second forwarding site.
 fn flowDepth(env: Plan, n: Node) -> Int
 {
     let last = arity(n) - 1;
@@ -10128,7 +10144,19 @@ fn flowDepth(env: Plan, n: Node) -> Int
         }
         else
         {
-            0
+            if last > 0 && Node_tag(body) == "body"
+                && Node_tag(operand_at(n, last - 1)) == "let"
+                && flowPrefix(env, n, last - 1)
+                && directBridge(env, n, last - 1, letExpr(n, last - 1))
+                && directArmCall(n, operand_at(body, 0))
+                && flowLeaf(env, operand_at(body, 0))
+            {
+                childDepth(env, n, operand_at(letExpr(n, last - 1), 1))
+            }
+            else
+            {
+                0
+            }
         }
     }
 }
@@ -12661,7 +12689,149 @@ fn otherOpening(env: Plan, n: Node, sig: Ty, fields: Names, body: Node) -> Block
     }
     else
     {
-        makerBlock(ready, n, fields)
+        if openingBody(n, 0) && arity(body) == 1 && registeredArm(env, n, body)
+            && initialConstructor(env, operand_at(body, 0))
+        {
+            initialProduct(ready, n, fields, operand_at(body, 0))
+        }
+        else
+        {
+            carryWrite(env, n, body, makerBlock(ready, n, fields))
+        }
+    }
+}
+
+fn carryWrite(env: Plan, n: Node, body: Node, built: Block) -> Block
+{
+    if openingBody(n, 0) && registeredArm(env, n, body)
+        && markedRoots(Block_roots(Maker_block(armBuilder(env, body))), 0)
+    {
+        markWrite(built, 1)
+    }
+    else
+    {
+        built
+    }
+}
+
+// A sealed product may begin with one immutable integer map literal.
+// Restrict both operands to plain literals so materializing the write
+// before constructor operands cannot reorder effects or traps.
+fn initialProduct(env: Plan, n: Node, fields: Names, x: Node) -> Block
+{
+    let i = initializer(env, x, 0);
+    if i < 0
+    {
+        makerBlock(env, n, fields)
+    }
+    else
+    {
+        if literalWrite(env, operand_at(x, i)) && countWrites(env, n, 0) == 1
+            && directArmCall(n, x)
+        {
+            writeSeed(env, n, fields, operand_at(x, i))
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
+    }
+}
+
+fn writeSeed(env: Plan, n: Node, fields: Names, put: Node) -> Block
+{
+    let start = phase(
+        env,
+        n,
+        "requires",
+        0,
+        State(Ops_empty(), 0, Roots_empty())
+    );
+    let parent = stampRoot(stampConst(start, 0), "mp_:seed");
+    let key = stampRoot(integerLiteral(parent, operand_at(put, 1)), "mk_:seed");
+    let value = stampRoot(integerLiteral(key, operand_at(put, 2)),\
+| "mv_:seed_0");
+    let ready = stampRoot(
+        stampConst(value, Roots_len(State_roots(parent))),
+        "mm_:seed"
+    );
+    let body = letExpr(n, arity(n) - 1);
+    markWrite(
+        forwardMaker(env, n, ready, body, fields, armBuilder(env, body)),
+        1
+    )
+}
+
+fn initializer(env: Plan, x: Node, i: Int) -> Int
+{
+    if i == arity(x)
+    {
+        -1
+    }
+    else
+    {
+        if stampOperation(env, operand_at(x, i)) == "put"
+        {
+            i
+        }
+        else
+        {
+            initializer(env, x, i + 1)
+        }
+    }
+}
+
+fn countWrites(env: Plan, x: Node, i: Int) -> Int
+{
+    if i == arity(x)
+    {
+        if stampOperation(env, x) == "put"
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    }
+    else
+    {
+        countWrites(env, operand_at(x, i), 0) + countWrites(env, x, i + 1)
+    }
+}
+
+fn literalWrite(env: Plan, x: Node) -> Bool
+{
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(x))
+    );
+    arity(x) == 3 && Args_len(args) == 3 && Ty_name(Args_get(args, 1)) == "Int"
+        && Ty_name(Args_get(args, 2)) == "Int"
+        && stampOperation(env, operand_at(x, 0)) == "empty"
+        && literalNumber(operand_at(x, 1)) && literalNumber(operand_at(x, 2))
+}
+
+fn literalNumber(x: Node) -> Bool
+{
+    Node_tag(x) == "literal"
+        || (Node_tag(x) == "neg" && Node_tag(operand_at(x, 0)) == "literal")
+}
+
+fn integerLiteral(s: State, x: Node) -> State
+{
+    if Node_tag(x) == "neg"
+    {
+        stampNode(
+            integerLiteral(s, operand_at(x, 0)),
+            size(s),
+            "neg",
+            "",
+            "Int"
+        )
+    }
+    else
+    {
+        stampNode(s, size(s), "const.Int", Node_value(x), "Int")
     }
 }
 
