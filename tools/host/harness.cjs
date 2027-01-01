@@ -20,7 +20,7 @@ ${opts}`)
   swap('  if(!units)formatModels([file,...models]);',
     `  if(harness){
     const direct=native&&opts[10].length===1&&
-      ['java','go','clr','python','rust'].includes(target);
+      ['java','go','clr','python','rust','js','ts'].includes(target);
     if(!['test','hegel','check'].includes(verb)||units||
        !file.endsWith('.lawspec')||(!direct&&(native||!['js','browser'].includes(target))))
       throw Error('harness requires one LawSpec unit with check, test or supported Hegel bindings');

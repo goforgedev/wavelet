@@ -189,32 +189,46 @@ function nativeLayout(fields, value) {
 }
 
 function dispatchHegel(job) {
-  const prefix = 'List_Int32:seq~'
   const one = job.laws.length === 1 && job.laws[0]
-  if (one && one.types.length === 1 && one.types[0].startsWith(prefix)) {
-    const strategy = one.types[0].slice(prefix.length)
-    const sites = {
+  const selected = one && one.types.length === 1 ? one.types[0] : ''
+  const isList = selected.startsWith('List_Int32:seq~')
+  if (isList || selected.startsWith('Int32:')) {
+    const prefix = isList ? 'List_Int32:seq~' : 'Int32:'
+    const strategy = selected.slice(prefix.length)
+    const sites = isList ? {
       java: ['JavaHegel.direct','structured(tc, type)'],
       clr: ['ClrHegel.direct','tc.Draw(Generators.Arrays(Generators.Integers()), label)'],
       go: ['GoProperty.direct',"hegelStructured(ht,n,kind[len(kind)-1]=='+')"],
       python: ['PythonHegel.structured','tc.draw(cases)'],
       rust: ['RustHegel.structured','@DRAW@']
+    } : {
+      java: ['JavaHegel.direct','tc.draw(Generators.integers())','case "Int32" -> '],
+      clr: ['ClrHegel.direct','tc.Draw(Generators.Integers(), label)'],
+      go: ['GoProperty.direct','args[i] = hegelDraw(ht, kind)'],
+      python: ['PythonHegel.direct','tc.draw(cases)'],
+      rust: ['RustHegel.direct','tc.draw(generators::integers::<i32>())'],
+      js: ['HegelHost.javascript','types.map(generator)'],
+      ts: ['HegelHost.typescript','types.map(generator)']
     }
-    if (!sites[job.target] || !job.unit || job.bindings.length !== 1)
-      throw Error('native strategy requires a single bound List Int32 law')
-    const [api,site] = sites[job.target]
-    const draw = M['NativeDraws.sequence'](job.target,strategy)
+    if (!sites[job.target] || (isList && !job.unit) || job.bindings.length !== 1)
+      throw Error('native strategy requires one supported law and binding')
+    const [api,site,before=''] = sites[job.target]
+    const generate = isList ? 'NativeDraws.sequence' : 'NativeDraws.scalar'
+    const value = M[generate](job.target,strategy)
+    let draw = value
+    if (!isList && job.target==='go') draw = '_ = kind; args[i] = int64('+value+')'
+    if (job.target==='js'||job.target==='ts') draw = '['+value+']'
     let used = false
     const replace = (part,entry) => {
       if (api !== entry) return job.emit(part,entry)
-      const planned = ['rust','python'].includes(part)
+      const planned = isList && ['rust','python'].includes(part)
       const template = job.emit(part,planned ? entry.replace('.structured','.planned') : entry)
-      if (used || !draw || template.split(site).length !== 2)
+      if (used || !value || template.split(before+site).length !== 2)
         throw Error('unexpected native strategy template')
       used = true
-      return template.replace(site, () => draw)
+      return template.replace(before+site, () => before+draw)
     }
-    dispatchHegel({...job,emit:replace,laws:[{...one,types:['List_Int32'],strategy}]})
+    dispatchHegel({...job,emit:replace,laws:[{...one,types:[isList?'List_Int32':'Int32'],strategy}]})
     if (!used) throw Error('native strategy was not applied')
     return
   }

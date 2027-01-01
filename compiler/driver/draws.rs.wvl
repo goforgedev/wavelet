@@ -8,6 +8,7 @@ import TypeData (
 )
 
 export
+    scalar,
     sequence
 
 // Consume LawHarness's checked numeric plan. Names and expressions
@@ -327,4 +328,32 @@ fn more(t: Text, xs: Names, i: Int, names: Text, setup: Text, s: Text) -> Text
 fn sequence(t: Text, plan: Text) -> Text
 {
     build(t, split(plan, 126, 0, 0, Names_empty()), 0, "", "")
+}
+
+fn big(xs: Names) -> Text
+{
+    if Names_get(xs, 0) == "one"
+    {
+        wrap("g.sampledFrom([", items(xs, "", 1, ""), "].map(BigInt))")
+    }
+    else
+    {
+        wrap(
+            "g.bigIntegers({minValue:BigInt(",
+            wrap(Names_get(xs, 0), "),maxValue:BigInt(", Names_get(xs, 1)),
+            ")})"
+        )
+    }
+}
+
+fn scalar(t: Text, plan: Text) -> Text
+{
+    if t == "js" || t == "ts"
+    {
+        big(split(plan, 58, 0, 0, Names_empty()))
+    }
+    else
+    {
+        source(t, plan, "input")
+    }
 }

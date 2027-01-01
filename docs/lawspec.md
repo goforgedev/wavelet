@@ -173,6 +173,7 @@ and the three original boundaries still pass. Widen the range too and
 Hegel shrinks to 9. The [test](../tests/property/harness.sh) replays that
 failure. Harness selection supports one structured unit with JS Hegel
 or the standalone JS and browser runners. Direct native Hegel projects also accept
+[named signed integer inputs](hegel.md#named-integer-inputs) and
 [bound list strategies](hegel.md#named-list-inputs) for one comparison
 law. Imported unit trees and other strategies remain outside this
 interface.

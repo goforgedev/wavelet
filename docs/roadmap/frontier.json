@@ -1440,7 +1440,8 @@
       "nestedGuard",
       "nativeArguments",
       "nativeBatch",
-      "nativeSequences"
+      "nativeSequences",
+      "nativeRanges"
     ],
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
@@ -2859,5 +2860,17 @@
     "done": true,
     "note": "Avoid retaining full suffixes and repeatedly copying growing prefixes.",
     "evidence": "tests/library/text/pipeline/check.sh compared the output with Go over 131072 pieces under a 256 KiB stack and a 512 MiB old-space limit."
+  },
+  {
+    "group": "LawSpec",
+    "key": "nativeRanges",
+    "title": "Preserve bounded Int32 generators in direct Hegel projects",
+    "needs": [
+      "harnessRanges",
+      "nativeScalar"
+    ],
+    "done": true,
+    "note": "Pass an inclusive range or a finite choice set to a direct property over one signed integer without changing the tested function.",
+    "evidence": "tests/property/direct/ranges.sh compares the same implementation and property on the JVM, CLR, Go, Python, Rust, JS and TS. Selecting 1, 2 and 8 passes. Widening the draw to 8 through 80 shrinks to 9 and replays on each."
   }
 ]
