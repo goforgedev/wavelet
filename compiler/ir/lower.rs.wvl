@@ -72,6 +72,14 @@ struct Records
     seals: NameSet
 }
 
+struct ReadGuard
+{
+    snapshot: Text,
+    kind: Text,
+    key: Text,
+    cursor: Text
+}
+
 struct Plan
 {
     world: World,
@@ -80,7 +88,8 @@ struct Plan
     records: Records,
     links: NamesByOp,
     aliases: NamesByOp,
-    receipts: NameSet
+    receipts: NameSet,
+    guard: ReadGuard
 }
 
 // Only project from a checked local. In particular, never inline a
@@ -219,7 +228,8 @@ fn lowerPlan(source: Environment, n: Node, r: Records, links: NamesByOp) -> Plan
         r,
         links,
         NamesByOp_empty(),
-        NameSet_empty()
+        NameSet_empty(),
+        ReadGuard("", "", "", "")
     );
     if NameSet_len(Records_seals(r)) == 0
     {
@@ -1129,6 +1139,18 @@ fn boundValue(env: Plan, n: Node, s: State) -> State
 }
 
 fn lower_expr(env: Plan, n: Node, s: State) -> State
+{
+    if ReadGuard_cursor(Plan_guard(env)) != "" && Node_tag(n) == "call"
+    {
+        guardedExpression(env, n, s)
+    }
+    else
+    {
+        plainExpression(env, n, s)
+    }
+}
+
+fn plainExpression(env: Plan, n: Node, s: State) -> State
 {
     if scopeCase(env, n)
     {
@@ -2598,38 +2620,113 @@ fn projectedStamp(env: Plan, n: Node, item: Node, s: State) -> State
     }
 }
 
-// Recognize the pool's explicit fallback. Only a plain variable or
-// literal may be repeated without changing observable behavior. Calls
-// in the key position stay outside this rewrite.
-fn sameLookupKey(a: Node, b: Node) -> Bool
+// The true arm of an if and the right operand of && know the
+// result of a dominating has. Carry that exact local version and
+// literal or variable into the arm. An unrelated key, a call, and
+// the false arm still require their own checked lookup.
+fn protectsRead(env: Plan, check: Node, s: State) -> Bool
 {
-    (Node_tag(a) == "var" || Node_tag(a) == "literal")
-        && Node_tag(a) == Node_tag(b) && Node_value(a) == Node_value(b)
+    stampOperation(env, check) == "has" && snapshot(s, operand_at(check, 0))
+        && (
+        Node_tag(operand_at(check, 1)) == "var"
+            || Node_tag(operand_at(check, 1)) == "literal"
+    )
 }
 
-fn fallbackLookup(env: Plan, check: Node, access: Node, s: State) -> Bool
+fn guardedKey(env: Plan, n: Node) -> Bool
 {
-    stampOperation(env, check) == "has" && stampOperation(env, access) == "get"
-        && stampWidth(env, access) == 1 && snapshot(s, operand_at(check, 0))
-        && snapshot(s, operand_at(access, 0))
-        && mapName(operand_at(check, 0)) == mapName(operand_at(access, 0))
-        && sameLookupKey(operand_at(check, 1), operand_at(access, 1))
+    let g = Plan_guard(env);
+    stampOperation(env, n) == "get" && Node_tag(operand_at(n, 0)) == "var"
+        && Node_value(operand_at(n, 0)) == ReadGuard_snapshot(g)
+        && Node_tag(operand_at(n, 1)) == ReadGuard_kind(g)
+        && Node_value(operand_at(n, 1)) == ReadGuard_key(g)
+        && !NamesByOp_has(Plan_aliases(env), ReadGuard_key(g))
+        && !NamesByOp_has(Plan_aliases(env), ReadGuard_snapshot(g))
+}
+
+fn guardedExpression(env: Plan, n: Node, s: State) -> State
+{
+    let name = ReadGuard_cursor(Plan_guard(env));
+    if guardedKey(env, n)
+    {
+        advance(stampFields(State_roots(s), name, 0, stampWidth(env, n), s), 3)
+    }
+    else
+    {
+        if arity(n) == 1 && selector(env, n) >= 0
+            && guardedKey(env, operand_at(n, 0))
+        {
+            advance(
+                stampFields(
+                    State_roots(s),
+                    name,
+                    selector(env, n),
+                    selector(env, n) + stampWidth(env, n),
+                    s
+                ),
+                4
+            )
+        }
+        else
+        {
+            plainExpression(env, n, s)
+        }
+    }
+}
+
+fn guardPlan(env: Plan, query: Node, cursor: Text) -> Plan
+{
+    let key = operand_at(query, 1);
+    with_Plan_guard(
+        env,
+        ReadGuard(
+            Node_value(operand_at(query, 0)),
+            Node_tag(key),
+            Node_value(key),
+            cursor
+        )
+    )
 }
 
 fn guardedStamp(env: Plan, n: Node, item: Node, s: State) -> State
 {
     let query = operand_at(n, 0);
     let walked = stampQuery(env, query, s);
-    let roots = State_roots(s);
-    let value = stampValue(
-        roots,
-        Roots_len(roots),
-        stampCursor(walked),
-        0,
-        stampFound(walked)
+    let ready = guardPlan(env, query, stampCursor(walked));
+    let yes = lower_expr(
+        ready,
+        operand_at(n, 1),
+        advance(stampFound(walked), 1)
     );
-    let other = lower_expr(env, operand_at(n, 2), advance(value, 4));
-    singleRoot(env, advance(stampIf(other, size(walked)), 1), item)
+    let branches = if Node_tag(n) == "if"
+    {
+        lower_expr(env, operand_at(n, 2), yes)
+    }
+    else
+    {
+        yes
+    };
+    let args = operandsSince(
+        State_code(branches),
+        size(walked),
+        size(branches),
+        Regs_empty()
+    );
+    let value = emit(env, n, size(walked), Step(branches, args, Tests_empty()));
+    let result = if Node_tag(n) == "if"
+    {
+        productChoice(
+            env,
+            walked,
+            value,
+            Ops_get(State_code(value), size(value) - 1)
+        )
+    }
+    else
+    {
+        value
+    };
+    bind_root(env, valueStart(walked, result), result, item)
 }
 
 // Count an update precisely when lookup of its key returns that very
@@ -2722,8 +2819,8 @@ fn stampAssign(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
 
 fn stampStatement(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
 {
-    if Node_tag(n) == "if"
-        && fallbackLookup(env, operand_at(n, 0), operand_at(n, 1), s)
+    if (Node_tag(n) == "if" || Node_tag(n) == "and")
+        && protectsRead(env, operand_at(n, 0), s)
     {
         guardedStamp(env, n, item, s)
     }
@@ -2770,7 +2867,8 @@ fn statement(env: Plan, n: Node, i: Int, s: State) -> State
         && (Node_tag(item) == "let" || Node_tag(item) == "body")
         && !(Node_tag(call) == "call" && shadowed(n, i, Node_value(call)))
         && !(
-        Node_tag(call) == "if" && Node_tag(operand_at(call, 0)) == "call"
+        (Node_tag(call) == "if" || Node_tag(call) == "and")
+            && Node_tag(operand_at(call, 0)) == "call"
             && Node_tag(operand_at(call, 1)) == "call"
             && (
             shadowed(n, i, Node_value(operand_at(call, 0)))

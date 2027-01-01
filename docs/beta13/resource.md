@@ -225,6 +225,14 @@ The required output is `2 7 41 11 30 2 42`. A separate run mixes both
 map widths at key 1, removes the claim and reads the earlier version.
 An absent field projection and a trap before an unused field must fail.
 
+The `bySlot` entry also uses the pool’s exact
+`Claims_has(xs, slot) && Claim_generation(Claims_get(xs, slot)) == generation(t)`
+guard. A hit authorizes reads of the same local snapshot at the same key
+inside the right operand of `&&` or the true arm of an `if`. The false
+arm, a different map or key, and effectful repeated key computations
+cannot rely on that guard. A missing entry skips a deliberate fault in
+the right operand.
+
 A map value can be a known product of integer fields. A direct getter
 such as `Claim_generation(Claims_get(xs, slot))` checks the key once,
 including when it fails. The compiler verifies the number and types

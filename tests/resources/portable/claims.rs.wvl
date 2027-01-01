@@ -16,6 +16,7 @@ import PoolScope (
 )
 
 export
+    bySlot,
     main,
     mixed,
     missing,
@@ -116,4 +117,37 @@ fn fieldFault() -> Int needs { Console }
     let root = Claims_empty();
     let bad = Claims_put(root, 1, Claim(divide(0), trace(66), 8));
     Claim_observed(Claims_get(bad, 1))
+}
+
+// This is the exact short-circuit comparison in ResourcePool.claimed.
+// A miss must skip both the get and the right side of the equality.
+fn bySlot() -> Int needs { State }
+{
+    let t = issue(Key(4, Live(fresh_resource())), 7, 20);
+    let empty = Claims_empty();
+    let slot = slotOf(t);
+    let xs = Claims_put(empty, slot, Claim(generation(t), 22, 0));
+    let stale = Claims_put(xs, slot, Claim(21, 22, 0));
+    let active = Claims_has(xs, slot)
+        && Claim_generation(Claims_get(xs, slot)) == generation(t);
+    let old = Claims_has(stale, slot)
+        && Claim_generation(Claims_get(stale, slot)) == generation(t);
+    let missing = Claims_has(empty, slot)
+        && Claim_generation(Claims_get(empty, slot)) == divide(0);
+    let claim = if Claims_has(xs, slot)
+    {
+        Claims_get(xs, slot)
+    }
+    else
+    {
+        Claim(0, divide(0), 0)
+    };
+    if active && !old && !missing
+    {
+        Claim_generation(claim) + Claim_deadline(claim)
+    }
+    else
+    {
+        0
+    }
 }

@@ -189,6 +189,18 @@ fn main()->Int{
     let ok=Table_get(map,1);
     if ok {42} else {0}
 }'
+fixture unprotectedArm 'type Table=Map<Int,Int>
+fn main()->Int{
+    let xs=Table_empty();
+    if Table_has(xs,1){42}else{Table_get(xs,1)}
+}'
+fixture unrelatedGuard 'type Table=Map<Int,Int>
+fn main()->Int{
+    let root=Table_empty();
+    let xs=Table_put(root,1,42);
+    let yes=Table_has(xs,1) && Table_get(root,1)==42;
+    if yes {42}else{0}
+}'
 fixture changedLookupKey 'type Table=Map<Int,Int>
 fn main()->Int{
     let xs=Table_empty();
@@ -555,6 +567,9 @@ for target do
     answer=$("$compiler" run --target "$target" --entry ClaimTrace.mixed \
         "${claims[@]}")
     test "$answer" = 42
+    answer=$("$compiler" run --target "$target" --entry ClaimTrace.bySlot \
+        "${claims[@]}")
+    test "$answer" = 42
     stamp_trap ClaimTrace missing "${claims[@]}"
     stamp_trap ClaimTrace fieldFault "${claims[@]}"
     maps=("$work/stamps.rs.wvl" "$base/stamps.rs.wvl")
@@ -633,7 +648,8 @@ for target do
         reject "$id" 'expected an exported nullary entry'
     done
     if [[ "$target" != js ]]; then
-        for id in identityMap otherMap changedLookupKey evaluatedLookupKey; do
+        for id in identityMap otherMap changedLookupKey evaluatedLookupKey \
+            unprotectedArm unrelatedGuard; do
             reject "$id" 'unsupported'
         done
         reject optionalOptional 'unsupported signature'
