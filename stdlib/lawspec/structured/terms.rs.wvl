@@ -95,6 +95,7 @@ import LawEmit (
     compareCode,
     mapSupport,
     predicateBound,
+    scopedTest,
     call,
     local,
     group
@@ -4860,15 +4861,13 @@ fn membership(u: Scope, x: Term, xs: Term) -> Term
         if prefix(list, "List_") && spec_matches(t, Term_ty(x))
         {
             Term(
-                support(
+                scopedTest(
                     equality(rest, u, t),
                     name,
-                    generated(
-                        name,
-                        args,
-                        predicateBound(rest, list, true),
-                        test
-                    )
+                    args,
+                    predicateBound(rest, list, true),
+                    test,
+                    ""
                 ),
                 "Bool",
                 call(name, params)

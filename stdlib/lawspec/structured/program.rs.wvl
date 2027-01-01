@@ -104,6 +104,7 @@ import LawTerms (
     body
 )
 import LawEmit (
+    helperCode,
     collectionSupport,
     entryType,
     argsText,
@@ -4462,7 +4463,11 @@ fn runner(
             run
         )
     );
-    let code = join(join(head, Cursor_code(c), tests), main, "\n");
+    let code = join(
+        join(head, helperCode(c, bindings != ""), tests),
+        main,
+        "\n"
+    );
     let initial = Scaffold("", "unit\tkind\tsource\twavelet\tsignature\n");
     let view = scaffold(State_needed(s), Cursor_helpers(c), 0, initial);
     Completed(
@@ -4856,7 +4861,7 @@ fn emitLibrary(
         {
             ""
         },
-        Cursor_code(c)
+        helperCode(c, bindings != "")
     );
     let code = join(
         header,

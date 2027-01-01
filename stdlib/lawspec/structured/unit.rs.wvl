@@ -107,6 +107,7 @@ struct Cursor
     problem: Text,
     helpers: Names,
     code: Text,
+    adapterCode: Text,
     instance: Text,
     documentation: Text
 }
@@ -213,6 +214,7 @@ fn start(source: Text) -> Cursor
         0,
         "",
         Names_empty(),
+        "",
         "",
         "",
         ""

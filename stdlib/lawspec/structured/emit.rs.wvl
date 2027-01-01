@@ -61,13 +61,34 @@ export
     compareCode,
     mapSupport,
     predicateBound,
+    scopedTest,
+    helperCode,
     call,
     local,
     group,
     eqName,
     generated
 
+// An external declaration can follow the first use of equality. Only
+// after the entire unit has been read is the owner of its data known.
+fn helperCode(c: Cursor, external: Bool) -> Text
+{
+    if external && Cursor_adapterCode(c) != ""
+    {
+        Cursor_adapterCode(c)
+    }
+    else
+    {
+        Cursor_code(c)
+    }
+}
+
 fn support(c: Cursor, key: Text, code: Text) -> Cursor
+{
+    scopedSupport(c, key, code, "")
+}
+
+fn scopedSupport(c: Cursor, key: Text, code: Text, fallback: Text) -> Cursor
 {
     if contains(Cursor_helpers(c), key, 0)
     {
@@ -75,10 +96,31 @@ fn support(c: Cursor, key: Text, code: Text) -> Cursor
     }
     else
     {
-        with_Cursor_code(
-            with_Cursor_helpers(c, Names_push(Cursor_helpers(c), key)),
-            join(Cursor_code(c), code, "\n")
-        )
+        addSupport(c, key, code, fallback)
+    }
+}
+
+fn addSupport(c: Cursor, key: Text, code: Text, fallback: Text) -> Cursor
+{
+    let out = with_Cursor_code(
+        with_Cursor_helpers(c, Names_push(Cursor_helpers(c), key)),
+        join(Cursor_code(c), code, "\n")
+    );
+    let alternate = if fallback == ""
+    {
+        code
+    }
+    else
+    {
+        fallback
+    };
+    if fallback == "" && Cursor_adapterCode(c) == ""
+    {
+        out
+    }
+    else
+    {
+        with_Cursor_adapterCode(out, join(helperCode(c, true), alternate, "\n"))
     }
 }
 
@@ -241,10 +283,12 @@ fn complex(c: Cursor, u: Scope, t: Text, key: Text, d: TypeDef) -> Cursor
             {
                 if prefix(t, "List_")
                 {
-                    support(
+                    listEqual(
                         equality(support(c, t, ""), u, base),
-                        key,
-                        listEqual(c, t, base, args, key)
+                        t,
+                        base,
+                        args,
+                        key
                     )
                 }
                 else
@@ -333,7 +377,7 @@ fn optionEqual(t: Text) -> Text
     join(no, yes, cat(compareCode(t, "a", "b"), ",_,false))"))
 }
 
-fn listEqual(c: Cursor, t: Text, base: Text, args: Text, key: Text) -> Text
+fn listEqual(c: Cursor, t: Text, base: Text, args: Text, key: Text) -> Cursor
 {
     let helper = cat(key, "_at");
     let pair = compareCode(base, cat(t, "_get(x,i)"), cat(t, "_get(y,i)"));
@@ -355,10 +399,31 @@ fn listEqual(c: Cursor, t: Text, base: Text, args: Text, key: Text) -> Text
     {
         "Bool"
     };
-    cat(
-        generated(key, args, checked, main),
-        generated(helper, cat(args, ",i:Int"), "Bool", loop)
-    )
+    let rest = generated(helper, cat(args, ",i:Int"), "Bool", loop);
+    scopedTest(c, key, args, checked, main, rest)
+}
+
+// The local comparison proof does not cover imported record layouts.
+// Preserve the exact body and cursor order in both module arrangements.
+fn scopedTest(
+    c: Cursor,
+    key: Text,
+    args: Text,
+    result: Text,
+    body: Text,
+    rest: Text
+) -> Cursor
+{
+    let localCode = cat(generated(key, args, result, body), rest);
+    let fallback = if result == "Bool"
+    {
+        ""
+    }
+    else
+    {
+        cat(generated(key, args, "Bool", body), rest)
+    };
+    scopedSupport(c, key, localCode, fallback)
 }
 
 fn captures(fs: Fields, i: Int, typed: Bool) -> Text
@@ -508,7 +573,7 @@ fn predicateLoop(
         more
     );
     let body = join(before, cat(base, " } else { "), cat(result, " }"));
-    support(c, key, generated(key, args, resultType, body))
+    scopedTest(c, key, args, resultType, body, "")
 }
 
 fn letList(
