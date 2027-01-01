@@ -1,0 +1,477 @@
+module Strconv
+
+export
+    formatInt,
+    parseInt,
+    validInt,
+    formatUint,
+    parseUint,
+    validUint,
+    formatBool,
+    parseBool,
+    validBool,
+    atoi,
+    itoa
+
+fn maximum() -> Int
+{
+    9223372036854775807
+}
+
+fn minimum() -> Int
+{
+    -9223372036854775807 - 1
+}
+
+fn quarter() -> Int
+{
+    4611686018427387904
+}
+
+fn symbol(n: Int) -> Text
+{
+    char_text(text_at("0123456789abcdefghijklmnopqrstuvwxyz", n))
+}
+
+// A negative accumulator also represents the magnitude of MinInt.
+fn digits(x: Int, base: Int) -> Text
+{
+    let last = symbol(-(x % base));
+    if x > -base
+    {
+        last
+    }
+    else
+    {
+        text_concat(digits(x / base, base), last)
+    }
+}
+
+fn formatInt(value: Int, base: Int) -> Text
+    requires
+    {
+        base >= 2 && base <= 36
+    }
+{
+    if value >= 0
+    {
+        digits(-value, base)
+    }
+    else
+    {
+        text_concat("-", digits(value, base))
+    }
+}
+
+fn itoa(n: Int) -> Text
+{
+    formatInt(n, 10)
+}
+
+// For a high-bit-set Uint64, divide its top 63 bits first. The quotient
+// of the full magnitude by a base of at least two fits in a positive Int.
+fn highDigits(lowBits: Int, base: Int) -> Text
+{
+    let half = quarter() + lowBits / 2;
+    let remainder = half % base * 2 + lowBits % 2;
+    let q = half / base * 2 + remainder / base;
+    text_concat(digits(-q, base), symbol(remainder % base))
+}
+
+fn formatUint(value: Int, base: Int) -> Text
+    requires
+    {
+        base >= 2 && base <= 36
+    }
+{
+    if value >= 0
+    {
+        digits(-value, base)
+    }
+    else
+    {
+        highDigits(value - minimum(), base)
+    }
+}
+
+fn digit(code: Int) -> Int
+{
+    if code >= 48 && code <= 57
+    {
+        code - 48
+    }
+    else
+    {
+        if code >= 65 && code <= 90
+        {
+            code - 55
+        }
+        else
+        {
+            if code >= 97 && code <= 122
+            {
+                code - 87
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn step(acc: Int, base: Int, value: Int) -> Int
+{
+    if value < 0 || value >= base || acc > (maximum() - value) / base
+    {
+        -1
+    }
+    else
+    {
+        acc * base + value
+    }
+}
+
+// All but the last digit fit in a positive Int for every valid Uint64.
+// Check the left neighbor of each separator. The last cell must be a digit.
+fn scan(s: Text, base: Int, separators: Bool, priorDigit: Bool, acc: Int) -> Int
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let left = if n < 2
+    {
+        acc
+    }
+    else
+    {
+        scan(text_slice(s, 0, h), base, separators, priorDigit, acc)
+    };
+    if left < 0 || n == 0
+    {
+        left
+    }
+    else
+    {
+        if n == 1
+        {
+            if s == "_" && separators && priorDigit
+            {
+                acc
+            }
+            else
+            {
+                step(acc, base, digit(char_code(text_at(s, 0))))
+            }
+        }
+        else
+        {
+            scan(
+                text_slice(s, h, n),
+                base,
+                separators,
+                text_at(s, h - 1) != '_',
+                left
+            )
+        }
+    }
+}
+
+fn negativePower(n: Int) -> Int
+{
+    if n == 0
+    {
+        -1
+    }
+    else
+    {
+        2 * negativePower(n - 1)
+    }
+}
+
+fn signedValue(
+    prefix: Int,
+    d: Int,
+    base: Int,
+    bits: Int,
+    neg: Bool,
+    verify: Bool,
+    fallback: Int
+) -> Int
+{
+    let limit = negativePower(bits - 1) + if neg
+    {
+        0
+    }
+    else
+    {
+        1
+    };
+    if -prefix < limit / base || (-prefix == limit / base && -d < limit % base)
+    {
+        fallback
+    }
+    else
+    {
+        if verify
+        {
+            1
+        }
+        else
+        {
+            if neg
+            {
+                -prefix * base - d
+            }
+            else
+            {
+                prefix * base + d
+            }
+        }
+    }
+}
+
+// Form the high 63 bits without overflowing the signed host. The result
+// carries the full unsigned representation in the Int bit pattern.
+fn word(half: Int, bit: Int) -> Int
+{
+    if half < quarter()
+    {
+        half * 2 + bit
+    }
+    else
+    {
+        minimum() + (half - quarter()) * 2 + bit
+    }
+}
+
+fn unsignedValue(
+    prefix: Int,
+    d: Int,
+    base: Int,
+    bits: Int,
+    verify: Bool,
+    fallback: Int
+) -> Int
+{
+    let tail = prefix % 2 * base + d;
+    let maxHalf = -(negativePower(bits - 1) + 1);
+    if tail / 2 > maxHalf || prefix / 2 > (maxHalf - tail / 2) / base
+    {
+        fallback
+    }
+    else
+    {
+        if verify
+        {
+            1
+        }
+        else
+        {
+            word(prefix / 2 * base + tail / 2, tail % 2)
+        }
+    }
+}
+
+fn radix(prefix: Text) -> Int
+{
+    if prefix == "0x" || prefix == "0X"
+    {
+        16
+    }
+    else
+    {
+        if prefix == "0o" || prefix == "0O"
+        {
+            8
+        }
+        else
+        {
+            if prefix == "0b" || prefix == "0B"
+            {
+                2
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+}
+
+fn readDigits(
+    s: Text,
+    requested: Int,
+    bits: Int,
+    signed: Bool,
+    neg: Bool,
+    verify: Bool,
+    fallback: Int
+) -> Int
+{
+    let n = text_len(s);
+    let mark = if requested == 0 && n >= 2
+    {
+        radix(text_slice(s, 0, 2))
+    }
+    else
+    {
+        0
+    };
+    let base = if requested != 0
+    {
+        requested
+    }
+    else
+    {
+        if mark != 0
+        {
+            mark
+        }
+        else
+        {
+            if text_at(s, 0) == '0'
+            {
+                8
+            }
+            else
+            {
+                10
+            }
+        }
+    };
+    let d = digit(char_code(text_at(s, n - 1)));
+    let first = if mark == 0
+    {
+        0
+    }
+    else
+    {
+        2
+    };
+    let prior = if first >= n || d < 0 || d >= base
+    {
+        -1
+    }
+    else
+    {
+        scan(text_slice(s, first, n - 1), base, requested == 0, mark != 0, 0)
+    };
+    if prior < 0
+    {
+        fallback
+    }
+    else
+    {
+        if signed
+        {
+            signedValue(prior, d, base, bits, neg, verify, fallback)
+        }
+        else
+        {
+            unsignedValue(prior, d, base, bits, verify, fallback)
+        }
+    }
+}
+
+fn decode(
+    s: Text,
+    base: Int,
+    bits: Int,
+    signed: Bool,
+    verify: Bool,
+    fallback: Int
+) -> Int
+{
+    let n = text_len(s);
+    let neg = n > 0 && text_at(s, 0) == '-';
+    let start = if signed && n > 0 && (neg || text_at(s, 0) == '+')
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    if start >= n || base < 0 || base == 1 || base > 36 || bits < 0 || bits > 64
+    {
+        fallback
+    }
+    else
+    {
+        readDigits(
+            text_slice(s, start, n),
+            base,
+            if bits == 0
+            {
+                64
+            }
+            else
+            {
+                bits
+            },
+            signed,
+            neg,
+            verify,
+            fallback
+        )
+    }
+}
+
+fn validInt(s: Text, base: Int, bits: Int) -> Bool
+{
+    decode(s, base, bits, true, true, 0) == 1
+}
+
+fn validUint(s: Text, base: Int, bits: Int) -> Bool
+{
+    decode(s, base, bits, false, true, 0) == 1
+}
+
+fn parseInt(s: Text, base: Int, bits: Int, fallback: Int) -> Int
+{
+    decode(s, base, bits, true, false, fallback)
+}
+
+fn parseUint(s: Text, base: Int, bits: Int, fallback: Int) -> Int
+{
+    decode(s, base, bits, false, false, fallback)
+}
+
+fn atoi(s: Text, fallback: Int) -> Int
+{
+    parseInt(s, 10, 64, fallback)
+}
+
+fn truth(s: Text) -> Bool
+{
+    s == "1" || s == "t" || s == "T" || s == "true" || s == "TRUE"
+        || s == "True"
+}
+
+fn falsity(s: Text) -> Bool
+{
+    s == "0" || s == "f" || s == "F" || s == "false" || s == "FALSE"
+        || s == "False"
+}
+
+fn validBool(s: Text) -> Bool
+{
+    truth(s) || falsity(s)
+}
+
+fn parseBool(s: Text, fallback: Bool) -> Bool
+{
+    truth(s) || (fallback && !falsity(s))
+}
+
+fn formatBool(b: Bool) -> Text
+{
+    if b
+    {
+        "true"
+    }
+    else
+    {
+        "false"
+    }
+}

@@ -1,0 +1,63 @@
+module ConversionChecks
+
+import Strconv (
+    formatInt,
+    parseInt,
+    validInt,
+    formatUint,
+    parseUint,
+    validUint,
+    formatBool,
+    parseBool,
+    validBool,
+    atoi,
+    itoa
+)
+
+export
+    main,
+    invalid
+
+fn invalid() -> Text
+{
+    formatInt(7, 1)
+}
+
+fn signed() -> Bool
+{
+    let low = -9223372036854775807 - 1;
+    itoa(low) == "-9223372036854775808" && atoi(itoa(low), 0) == low
+        && !validInt("9223372036854775808", 10, 64)
+        && parseInt("-0x_80", 0, 8, 9) == -128 && parseInt("128", 10, 8, 9) == 9
+        && validInt("-1", 10, 1) && !validInt("1", 10, 1)
+        && parseInt("+z", 36, 0, 0) == 35 && formatInt(-35, 36) == "-z"
+        && parseInt("0_7", 0, 0, 0) == 7 && atoi("0009", 0) == 9
+        && !validInt("0b_", 0, 8) && !validInt("0x__1", 0, 0)
+        && !validInt("0x10", 16, 64) && !validInt("01_", 0, 64)
+}
+
+fn unsigned() -> Bool
+{
+    let high = "18446744073709551615";
+    validUint(high, 10, 0) && parseUint(high, 10, 64, 0) == -1
+        && formatUint(-1, 10) == high
+        && formatUint(-1, 16) == "ffffffffffffffff"
+        && !validUint("18446744073709551616", 10, 0) && !validUint("+1", 10, 8)
+        && !validUint("-0", 10, 8) && parseUint("0xff", 0, 8, 0) == 255
+        && !validUint("256", 10, 8)
+        && !validUint("18446744073709551615", 10, 63)
+}
+
+fn main() -> Int
+{
+    if signed() && unsigned() && parseBool("TRUE", false)
+        && !parseBool("False", true) && !validBool("tRuE")
+        && parseBool("bad", true) && formatBool(false) == "false"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

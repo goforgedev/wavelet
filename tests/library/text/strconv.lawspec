@@ -1,0 +1,75 @@
+unit library.strconv
+
+signed of type Text -> Int32 -> Int32 -> Bool
+unsigned of type Text -> Int32 -> Int32 -> Bool
+read of type Text -> Int32 -> Int32 -> Int32 -> Int32
+show of type Int32 -> Int32 -> Text
+word of type Text -> Int32 -> Text
+recognized of type Text -> Bool
+flag of type Text -> Bool -> Bool
+showFlag of type Bool -> Text
+
+law "|A leading sign is accepted only for signed integers| is
+  definition:
+    signed "+0" 10 64 and signed "-1" 10 1 and not (signed "1" 10 1) and not (
+      signed "-2" 10 1) and not (signed "-5x" 10 1) and not (unsigned "+0" 10 64
+      ) and not (unsigned "-0" 10 64)
+  end definition
+end law
+
+law "|Base inference alone permits digit separators| is
+  definition:
+    read "0b_10_10" 0 8 0 = 10 and read "0X_1f" 0 8 0 = 31 and read "0_17" 0 8 0
+      = 15 and read "0o10" 0 8 0 = 8 and not (signed "0b_1_" 0 32) and not (
+      signed "0x__a" 0 32) and not (signed "_1" 0 32) and not (signed "1_2" 10
+      32) and not (signed "08" 0 64) and not (signed "0o" 0 64)
+  end definition
+end law
+
+law "|Signed limits are asymmetric and overflow uses the fallback| is
+  definition:
+    read "-128" 10 8 3 = -128 and read "127" 10 8 3 = 127 and read "128" 10 8 3
+      = 3 and read "-129" 10 8 3 = 3 and signed "-9223372036854775808" 10 64 and
+      not (signed "9223372036854775808" 10 64) and not (signed
+      "-9223372036854775809" 10 0)
+  end definition
+end law
+
+law "|Unsigned word conversion preserves the top bit| is
+  definition:
+    word "ffffffffffffffff" 16 = "18446744073709551615" and word
+      "8000000000000000" 16 = "9223372036854775808" and unsigned
+      "18446744073709551615" 10 64 and not (unsigned "18446744073709551616" 10
+      64) and not (unsigned "ffffffffffffffff" 16 63)
+  end definition
+end law
+
+law "|An invalid base or bit size never yields a parsed integer| is
+  definition:
+    for all (s of type Text) =>
+      not (unsigned s 37 64) and not (signed s 1 32) and not (unsigned s 16 65)
+        and read s 10 -1 17 = 17
+    end for all
+  end definition
+end law
+
+law "|Every signed number round trips at each supported radix| is
+  definition:
+    for all (n of type Int32) (b of type UInt8) =>
+      let base = 2 + prelude.rem (Int32 b) 35 in
+        signed (show n base) base 32 and read (show n base) base 32 0 = n
+      end let
+    end for all
+  end definition
+end law
+
+law "|Booleans have closed spellings| is
+  definition:
+    for all (b of type Bool) =>
+      flag (showFlag b) (not b) = b and recognized "T" and recognized "False"
+        and not (recognized "fALse") and flag "yes" b = b
+    end for all
+  end definition
+end law
+
+end unit

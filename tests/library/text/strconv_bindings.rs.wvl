@@ -1,0 +1,63 @@
+module Bindings
+
+import Strconv (
+    validInt,
+    validUint,
+    parseInt,
+    parseUint,
+    formatInt,
+    formatUint,
+    validBool,
+    parseBool,
+    formatBool
+)
+
+export
+    bind_signed,
+    bind_unsigned,
+    bind_read,
+    bind_show,
+    bind_word,
+    bind_recognized,
+    bind_flag,
+    bind_showFlag
+
+fn bind_signed(s: Text, b: Int, n: Int) -> Bool
+{
+    validInt(s, b, n)
+}
+
+fn bind_unsigned(s: Text, b: Int, n: Int) -> Bool
+{
+    validUint(s, b, n)
+}
+
+fn bind_read(s: Text, b: Int, n: Int, f: Int) -> Int
+{
+    parseInt(s, b, n, f)
+}
+
+fn bind_show(n: Int, b: Int) -> Text
+{
+    formatInt(n, b)
+}
+
+fn bind_word(s: Text, b: Int) -> Text
+{
+    formatUint(parseUint(s, b, 64, 0), 10)
+}
+
+fn bind_recognized(s: Text) -> Bool
+{
+    validBool(s)
+}
+
+fn bind_flag(s: Text, b: Bool) -> Bool
+{
+    parseBool(s, b)
+}
+
+fn bind_showFlag(b: Bool) -> Text
+{
+    formatBool(b)
+}

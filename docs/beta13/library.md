@@ -37,10 +37,29 @@ byte strings are outside the portable Text interface.
 | trim, trimLeft, trimRight, trimSpace | [Go trim tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L888-L980) | Cutsets contain scalars. trimSpace uses Unicode White_Space and preserves U+200B and U+FEFF. |
 | [TextReplace](../../stdlib/text/replace.rs.wvl) count, replace, replaceAll | [Go replacement tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1446-L1495) and [Count](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1779-L1806) | Matches consume the full pattern, left to right. Empty patterns match every scalar boundary. A negative limit means all matches. |
 | repeat | [Go Repeat](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | Contracts reject negative counts and overflowing scalar lengths. Callers must still budget for host allocation and byte limits. |
+| [Strconv](../../stdlib/text/strconv.rs.wvl) validInt, parseInt, atoi, validUint, parseUint | [Go integer parsing tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atoi_test.go) and [integer literal syntax](https://go.dev/ref/spec#Integer_literals) | Bases 2–36 or 0 for inference. Only base 0 allows separators. Width 0 selects 64 bits. Widths 1–64 have explicit range checks. |
+| formatInt, formatUint, itoa | [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/itoa_test.go) | Bases 2–36 use lowercase digits. Invalid output bases fail the contract. Uint64 preserves the bit pattern in a signed Int. |
+| validBool, parseBool, formatBool | [Go Boolean tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atob_test.go) | Exactly the twelve Go spellings parse. Output is lowercase true or false. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. No normalization or case folding occurs.
+
+### Conversion results
+
+Parsing takes a caller-supplied fallback. The corresponding valid function
+distinguishes bad input from a valid value equal to the fallback. This
+interface omits Go's NumError details and saturation on overflow.
+For example, `parseInt("-0x_80", 0, 8, 0)` returns −128, and
+`formatUint(-1, 10)` returns the decimal spelling of 2⁶⁴−1. Upper-bit
+conversion divides the unsigned word before multiplying so intermediate
+values stay within the signed representation.
+
+One deliberate exception affects signed one-bit negatives. In Go 1.26.5,
+[ParseInt](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atoi.go#L171-L220)
+can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
+The oracle checks this case using Go's 64-bit parser and an explicit range
+of −1 to 0.
 
 ## Tests
 
@@ -56,13 +75,16 @@ LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
 executables currently lack Text. Set `WVL_LIBRARY_TARGETS=js` for a
-shorter local iteration.
+shorter local iteration. Set `WVL_LIBRARY_HEGEL=1` to execute the same
+laws with Hegel as well. This uses the local npm cache for the pinned
+@hegeldev/hegel 0.6.11 package.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
 | TextSearch | [5 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [18,158](../../tests/library/oracle/search.go) |
 | TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [6,672](../../tests/library/oracle/replace.go) |
+| Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
 
 Still open are byte-oriented search, locale and casing, collection methods,
-number conversions, quoting and wider package coverage.
+floating-point conversions, quoting and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

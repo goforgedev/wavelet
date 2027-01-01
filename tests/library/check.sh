@@ -8,20 +8,28 @@ trap 'rm -rf "$work"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$work/disabled"
 export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 d=tests/library
+if [[ ${WVL_LIBRARY_HEGEL:-0} == 1 ]]; then
+    npm install --offline --ignore-scripts --no-audit --no-fund \
+        --prefix "$work" '@hegeldev/hegel@0.6.11'
+fi
 go build -o "$work/oracle" "$d"/oracle/*.go
 verify() {
     local area=$1 name=$2 module=$3 mutation=$4 reason=$5
     shift 5
     local test="$d/$area/$name" src="stdlib/$area/$name.rs.wvl"
     local web="$work/$name.mjs" mutant="$work/$name.rs.wvl"
-    local law=("$wvl" spec test "$test.lawspec" --engine standalone
-        --seed 42 --count 512 --bindings "${test}_bindings.rs.wvl")
+    local args=(--seed 42 --count 512 --bindings "${test}_bindings.rs.wvl")
     local file target
-    for file in "$@"; do law+=(--bindings "$file"); done
+    for file in "$@"; do args+=(--bindings "$file"); done
+    local law=("$wvl" spec test "$test.lawspec" --engine standalone "${args[@]}")
     "$wvl" format --check "$src" "${test}_bindings.rs.wvl" "$test.rs.wvl"
     "$wvl" spec fmt --check "$test.lawspec"
     "$wvl" spec check "$test.lawspec"
     "${law[@]}" --bindings "$src"
+    if [[ ${WVL_LIBRARY_HEGEL:-0} == 1 ]]; then
+        "$wvl" spec hegel "$test.lawspec" "${args[@]}" --bindings "$src" -o "$work/$name"
+        node "$work/$name/test.mjs"
+    fi
     sed "$mutation" "$src" >"$mutant"
     if "${law[@]}" --bindings "$mutant" >"$work/failed" 2>&1; then
         echo "Surviving mutation in $name" >&2
@@ -51,3 +59,11 @@ for entry in negative overflow; do
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+verify text strconv Strconv 's/-d < limit % base/-d <= limit % base/' \
+    'A leading sign is accepted only for signed integers'
+if "$wvl" run --target js --entry ConversionChecks.invalid \
+    stdlib/text/strconv.rs.wvl "$d/text/strconv.rs.wvl" >"$work/failed" 2>&1; then
+    echo 'Unexpected success for invalid output radix' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
