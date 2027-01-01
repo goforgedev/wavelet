@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 30 public package paths to
-47 of the 49 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 31 public package paths to
+48 of the 50 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -141,6 +141,7 @@ in this suite only.
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
 | [HttpRoutes](../../stdlib/net/routes.rs.wvl) register, dispatch, pathValue | [Go ServeMux](https://github.com/golang/go/blob/go1.26.5/src/net/http/server.go#L2480-L2575), [pattern specificity](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern.go#L219-L305) and [conflict tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern_test.go#L358-L420) | Immutable method and path dispatch for exact, fixed-depth local routes on JS. |
+| [MediaType](../../stdlib/net/media.rs.wvl) parse, name, issue, count, get, has, jsonQuality | [Go ParseMediaType](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype.go#L142-L191), [quoted values](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype.go#L261-L346) and [parser tests](https://github.com/golang/go/blob/go1.26.5/src/mime/mediatype_test.go#L383-L502) | Type/subtype and ordinary parameters plus a JSON preference policy. |
 | [HttpProblem](../../stdlib/net/problem.rs.wvl) statusText and prepare | [Go StatusText](https://github.com/golang/go/blob/go1.26.5/src/net/http/status.go#L79-L209), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html#section-4.2.1) and [Go JSON](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L158-L183) | Recognized HTTP status phrases, bounded about:blank JSON error bodies and matching transport status on JS. |
 | [SqlScan](../../stdlib/database/scan.rs.wvl) scan, isValid and isNull | Go database/sql [NullString and NullInt64](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L194-L241), [NullBool](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L352-L376), [SQLite IS NULL](https://sqlite.org/lang_expr.html#binaryops) | Text and NULL inputs with explicit null markers, signed decimal and Boolean scans on JS. |
 | [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
@@ -888,6 +889,39 @@ requests, run the same test with the HTTP option.
 ```sh
 WVL_LIBRARY_HTTP=1 bash tests/library/database/pages/check.sh /absolute/path/to/wvl
 ```
+
+### MIME media types
+
+Include [MediaType](../../stdlib/net/media.rs.wvl) with TextSearch on JS.
+`parse` accepts one type/subtype with at most 16 parameter occurrences
+in 1,024 UTF-8 bytes. Names fold ASCII case. `has` distinguishes an empty
+quoted string from a missing key. Parameter values keep case, embedded
+separators, UTF-8 and ordinary filename backslashes. Identical duplicates
+coalesce, conflicting duplicates fail. A final semicolon is accepted.
+Whitespace outside quoted values is limited to space and tab. Unsupported
+forms include disposition-only tokens, extended parameters and continuations,
+and control characters other than tab. Any failure leaves a nonempty
+`issue`, empty `name` and zero fields, including Go parameter errors where
+Go may retain the type.
+
+`jsonQuality` uses an independent, bounded
+[Accept policy](https://www.rfc-editor.org/rfc/rfc9110.html#section-12.5.1)
+for the Node host's one representation, `application/json; charset=utf-8`.
+It returns thousandths from 0 through 1000 or −1 for rejected syntax.
+Use `*/*` for an absent header. A present empty value accepts nothing.
+A type/subtype match wins over a subtype wildcard, which wins over
+`*/*`. An explicit matching charset wins within that specificity.
+The highest weight breaks ties, and a specific zero can exclude a
+wildcard. Unmatched constraints never satisfy a range. Limit each list
+to 32 nonempty ranges and 1,024 bytes total. Use unquoted qvalues with
+at most three decimals. Empty members, repeated parameters and trailing
+semicolons fail this stricter list policy.
+
+The [oracle](../../tests/library/oracle/media.go) compares ordinary media
+parameters against Go, enumerates ASCII punctuation and tests formatted
+thousandths. The size boundaries and Accept policy are Wavelet checks.
+The eight [laws](../../tests/library/net/media.lawspec) include a
+specific JSON exclusion and quoted separators across ranges.
 
 ### HTTP problem replies
 
@@ -1679,7 +1713,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 49 modules have 309 laws and 593,609 direct comparisons altogether.
+The 50 modules have 317 laws and 600,780 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1756,7 +1790,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 49 | 309 |
+| JS | 50 | 317 |
 | TS, Go, JVM, CLR and BEAM, each | 21 | 126 |
 | Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
 
@@ -1791,6 +1825,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and three word modules o
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
 | HttpRoutes | [8 laws](../../tests/library/net/routes.lawspec) | Accept conflicting rules, choose by registration order or remove GET fallback for HEAD | [2,520](../../tests/library/oracle/routes.go) |
+| MediaType | [8 laws](../../tests/library/net/media.lawspec) | Merge conflicting parameters or prefer quality over specificity | [7,171](../../tests/library/oracle/media.go) |
 | HttpProblem | [7 laws](../../tests/library/net/problem.lawspec) | Replace the embedded status or accept an unrecognized status | [1,859](../../tests/library/oracle/problem.go) |
 | SqlScan | [6 laws](../../tests/library/database/scan.lawspec) | Collapse empty text into NULL or accept a missing marker | [1,584](../../tests/library/oracle/scan.go) |
 | LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |

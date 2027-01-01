@@ -51,7 +51,8 @@ keys and canonicalize links shared by browser history and the Node host.
 preserves escaped path components and distinguishes query-only changes
 from fragment navigation. [HTTP route dispatch](beta13/library.md#http-route-dispatch)
 checks route conflicts, captures named segments and computes the allowed
-methods for the Node service. [Typed JSON replies](encoding.md#build-a-typed-json-reply)
+methods for the Node service. [MIME parameters](beta13/library.md#mime-media-types)
+support bounded JSON media preference checks. [Typed JSON replies](encoding.md#build-a-typed-json-reply)
 use ordered keys, escaped values and explicit output limits.
 [HTTP problem replies](beta13/library.md#http-problem-replies) pair
 a recognized error status with its JSON body on an opt-in service path.

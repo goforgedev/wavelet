@@ -1,0 +1,67 @@
+module MediaProbe
+
+import MediaType (
+    parse,
+    name,
+    issue,
+    count,
+    get,
+    has,
+    jsonQuality
+)
+
+export
+    main,
+    kind,
+    fields,
+    parameter,
+    present,
+    refused,
+    score
+
+fn kind(s: Text) -> Text
+{
+    name(parse(s))
+}
+
+fn fields(s: Text) -> Int
+{
+    count(parse(s))
+}
+
+fn parameter(s: Text, key: Text) -> Text
+{
+    get(parse(s), key)
+}
+
+fn present(s: Text, key: Text) -> Bool
+{
+    has(parse(s), key)
+}
+
+fn refused(s: Text) -> Bool
+{
+    let m = parse(s);
+    issue(m) != "" && name(m) == "" && count(m) == 0 && !has(m, "charset")
+}
+
+fn score(s: Text) -> Int
+{
+    jsonQuality(s)
+}
+
+fn main() -> Int
+{
+    let s = "Text/XML; charset=\"UTF-8\"";
+    if kind(s) == "text/xml" && fields(s) == 1 && present(s, "CHARSET")
+        && parameter(s, "charset") == "UTF-8"
+        && refused("text/xml; charset=a; charset=b")
+        && score("*/*, application/json;q=0") == 0
+    {
+        42
+    }
+    else
+    {
+        -1
+    }
+}

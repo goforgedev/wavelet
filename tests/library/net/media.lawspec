@@ -1,0 +1,64 @@
+unit library.media
+
+normal of type () -> Bool
+quoted of type () -> Bool
+repeat of type () -> Bool
+bad of type () -> Bool
+exact of type () -> Bool
+grammar of type () -> Bool
+range of type Int32 -> Bool
+weight of type Int32 -> Bool
+
+law "|Type and parameter names fold while values keep case| is
+  definition:
+    normal ()
+  end definition
+end law
+
+law "|Quoted separators and filename backslashes survive| is
+  definition:
+    quoted ()
+  end definition
+end law
+
+law "|Only identical duplicate media parameters may merge| is
+  definition:
+    repeat ()
+  end definition
+end law
+
+law "|Malformed or unsupported fields cannot expose partial data| is
+  definition:
+    bad ()
+  end definition
+end law
+
+law "|A more specific exclusion wins over wildcards| is
+  definition:
+    exact ()
+  end definition
+end law
+
+law "|Empty preferences and malformed weights are distinct| is
+  definition:
+    grammar ()
+  end definition
+end law
+
+law "|Parameter lookup and conflicting repeats retain their boundaries| is
+  definition:
+    for all (n of type Int32) =>
+      range n
+    end for all
+  end definition
+end law
+
+law "|A thousandth is an exact unit of quality| is
+  definition:
+    for all (n of type Int32) =>
+      weight n
+    end for all
+  end definition
+end law
+
+end unit

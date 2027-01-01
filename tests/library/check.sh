@@ -183,6 +183,12 @@ verify() {
         reject_mutation js 'An absent or contradictory marker is an error' \
             "${law[@]}" --bindings "$unknown"
         "$wvl" web ScanProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == MediaType ]]; then
+        local general="$work/general.rs.wvl"
+        sed 's/r > best || (r == best \&\& q > quality)/q > quality/' "$src" >"$general"
+        reject_mutation js 'A more specific exclusion wins over wildcards' \
+            "${law[@]}" --bindings "$general"
+        "$wvl" web MediaProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == HttpProblem ]]; then
         local invalid="$work/invalid-problem.rs.wvl"
         sed 's/|| title == ""/|| false/' "$src" >"$invalid"
@@ -254,7 +260,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -713,6 +719,8 @@ verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w
 verify database scan SqlScan 's/if marker == "1"/if raw == ""/' \
     'An empty string and a SQL null remain distinct' stdlib/text/strconv.rs.wvl
 bash "$d/database/pages/check.sh" "$wvl"
+verify net media MediaType 's/list || get(m, key) != value/list/' \
+    'Only identical duplicate media parameters may merge' stdlib/text/search.rs.wvl
 verify net problem HttpProblem 's/JInt(code)/JInt(500)/' \
     'Status in the document matches the transport' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

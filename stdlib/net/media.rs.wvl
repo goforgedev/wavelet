@@ -1,0 +1,492 @@
+module MediaType
+
+import TextSearch (
+    containsRune,
+    hasPrefix
+)
+
+export
+    Media,
+    parse,
+    name,
+    issue,
+    count,
+    has,
+    get,
+    jsonQuality
+
+type Params = Map<Text,
+    Text>
+
+struct Media
+{
+    kind: Text,
+    fields: Params,
+    size: Int,
+    endAt: Int,
+    error: Text
+}
+
+struct Value
+{
+    raw: Text,
+    stop: Int
+}
+
+fn empty(reason: Text) -> Media
+{
+    Media("", Params_empty(), 0, 0, reason)
+}
+
+fn name(m: Media) -> Text
+{
+    Media_kind(m)
+}
+
+fn issue(m: Media) -> Text
+{
+    Media_error(m)
+}
+
+fn count(m: Media) -> Int
+{
+    Media_size(m)
+}
+
+// Indexes are scalar positions. The input limit is in UTF-8 bytes.
+fn code(s: Text, i: Int) -> Int
+{
+    if i < 0 || i >= text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(s, i))
+    }
+}
+
+fn lower(s: Text, a: Int, b: Int) -> Text
+{
+    let c = code(s, a);
+    let x = if c >= 65 && c <= 90
+    {
+        c + 32
+    }
+    else
+    {
+        c
+    };
+    if a >= b
+    {
+        ""
+    }
+    else
+    {
+        text_concat(char_text(char_of(x)), lower(s, a + 1, b))
+    }
+}
+
+fn has(m: Media, key: Text) -> Bool
+{
+    text_len(key) <= 1024
+        && Params_has(Media_fields(m), lower(key, 0, text_len(key)))
+}
+
+fn get(m: Media, key: Text) -> Text
+{
+    if has(m, key)
+    {
+        Params_get(Media_fields(m), lower(key, 0, text_len(key)))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn skip(s: Text, i: Int) -> Int
+{
+    let c = code(s, i);
+    if c == 32 || c == 9
+    {
+        skip(s, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+// MIME tspecials, RFC 2045 section 5.1.
+fn special(c: Int) -> Bool
+{
+    containsRune("()<>@,;:\\\"/[]?=", c)
+}
+
+fn token(s: Text, i: Int) -> Int
+{
+    let c = code(s, i);
+    if c > 32 && c < 127 && !special(c)
+    {
+        token(s, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+// Preserve ordinary backslashes in quoted filenames as mime.ParseMediaType\
+| does.
+fn quoted(s: Text, i: Int, acc: Text) -> Value
+{
+    let c = code(s, i);
+    let j = if c == 92 && special(code(s, i + 1))
+    {
+        i + 1
+    }
+    else
+    {
+        i
+    };
+    if c == 34
+    {
+        Value(acc, i + 1)
+    }
+    else
+    {
+        if (c < 32 && c != 9) || c == 127
+        {
+            Value("", -1)
+        }
+        else
+        {
+            quoted(s, j + 1, text_concat(acc, char_text(text_at(s, j))))
+        }
+    }
+}
+
+fn readValue(s: Text, i: Int) -> Value
+{
+    let j = token(s, i);
+    if code(s, i) == 34
+    {
+        quoted(s, i + 1, "")
+    }
+    else
+    {
+        if i == j
+        {
+            Value("", -1)
+        }
+        else
+        {
+            Value(text_slice(s, i, j), j)
+        }
+    }
+}
+
+fn record(s: Text, start: Int, m: Media, list: Bool, key: Text) -> Media
+{
+    let v = readValue(s, start);
+    let value = Value_raw(v);
+    let duplicate = has(m, key) && (list || get(m, key) != value);
+    let size = if has(m, key)
+    {
+        count(m)
+    }
+    else
+    {
+        count(m) + 1
+    };
+    if Value_stop(v) < 0 || duplicate
+        || (list && key == "q" && code(s, start) == 34)
+    {
+        empty("invalid or conflicting value")
+    }
+    else
+    {
+        Media(
+            name(m),
+            Params_put(Media_fields(m), key, value),
+            size,
+            Value_stop(v),
+            ""
+        )
+    }
+}
+
+fn field(s: Text, i: Int, m: Media, list: Bool) -> Media
+{
+    let j = token(s, i);
+    let k = skip(s, j);
+    let key = lower(s, i, j);
+    if j == i || code(s, k) != 61 || containsRune(key, 42)
+    {
+        empty("invalid or extended parameter")
+    }
+    else
+    {
+        record(s, skip(s, k + 1), m, list, key)
+    }
+}
+
+fn fields(s: Text, m: Media, left: Int, list: Bool) -> Media
+{
+    let i = skip(s, Media_endAt(m));
+    let c = code(s, i);
+    if issue(m) != "" || c == -1 || (list && c == 44)
+    {
+        with_Media_endAt(m, i)
+    }
+    else
+    {
+        if c != 59
+        {
+            empty("invalid separator")
+        }
+        else
+        {
+            more(s, skip(s, i + 1), m, left, list)
+        }
+    }
+}
+
+fn more(s: Text, j: Int, m: Media, left: Int, list: Bool) -> Media
+{
+    if !list && j == text_len(s)
+    {
+        m
+    }
+    else
+    {
+        if left == 0
+        {
+            empty("too many parameters")
+        }
+        else
+        {
+            fields(s, field(s, j, m, list), left - 1, list)
+        }
+    }
+}
+
+fn one(s: Text, start: Int, list: Bool) -> Media
+{
+    let i = skip(s, start);
+    let j = token(s, i);
+    let k = token(s, j + 1);
+    if i == j || code(s, j) != 47 || k == j + 1
+    {
+        empty("expected type/subtype")
+    }
+    else
+    {
+        fields(s, Media(lower(s, i, k), Params_empty(), 0, k, ""), 16, list)
+    }
+}
+
+fn fits(s: Text) -> Bool
+{
+    text_len(s) <= 1024 && byte_len(utf8(s)) <= 1024
+}
+
+fn parse(s: Text) -> Media
+{
+    if fits(s)
+    {
+        one(s, 0, false)
+    }
+    else
+    {
+        empty("input too long")
+    }
+}
+
+fn fraction(s: Text, i: Int, scale: Int) -> Int
+{
+    if i == text_len(s)
+    {
+        0
+    }
+    else
+    {
+        combine(code(s, i) - 48, scale, fraction(s, i + 1, scale / 10))
+    }
+}
+
+fn combine(n: Int, scale: Int, rest: Int) -> Int
+{
+    if n < 0 || n > 9 || rest < 0
+    {
+        -1
+    }
+    else
+    {
+        n * scale + rest
+    }
+}
+
+fn qualityValue(s: Text) -> Int
+{
+    let n = text_len(s);
+    let whole = code(s, 0) - 48;
+    let rest = if n > 1 && n <= 5
+    {
+        fraction(s, 2, 100)
+    }
+    else
+    {
+        0
+    };
+    if whole < 0 || whole > 1 || n > 5 || (n > 1 && code(s, 1) != 46)
+    {
+        -1
+    }
+    else
+    {
+        if rest < 0 || (whole == 1 && rest > 0)
+        {
+            -1
+        }
+        else
+        {
+            whole * 1000 + rest
+        }
+    }
+}
+
+fn weight(m: Media) -> Int
+{
+    if !has(m, "q")
+    {
+        1000
+    }
+    else
+    {
+        qualityValue(get(m, "q"))
+    }
+}
+
+// Higher specificity wins even for a zero weight. Unknown constraints
+// never match the one offered representation.
+fn rank(m: Media) -> Int
+{
+    let t = name(m);
+    let q = if has(m, "q")
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    let charset = if has(m, "charset")
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    let v = get(m, "charset");
+    if count(m) != q + charset
+        || (charset == 1 && lower(v, 0, text_len(v)) != "utf-8")
+    {
+        -1
+    }
+    else
+    {
+        if t == "application/json"
+        {
+            4 + charset
+        }
+        else
+        {
+            if t == "application/*"
+            {
+                2 + charset
+            }
+            else
+            {
+                if t == "*/*"
+                {
+                    charset
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn choose(s: Text, i: Int, left: Int, best: Int, quality: Int) -> Int
+{
+    let m = one(s, i, true);
+    let q = weight(m);
+    let t = name(m);
+    let r = rank(m);
+    let wins = r >= 0 && (r > best || (r == best && q > quality));
+    let next = if wins
+    {
+        q
+    }
+    else
+    {
+        quality
+    };
+    let j = Media_endAt(m);
+    if left == 0 || issue(m) != "" || q < 0
+        || (hasPrefix(t, "*/") && t != "*/*")
+    {
+        -1
+    }
+    else
+    {
+        if j == text_len(s)
+        {
+            next
+        }
+        else
+        {
+            choose(
+                s,
+                j + 1,
+                left - 1,
+                if wins
+                {
+                    r
+                }
+                else
+                {
+                    best
+                },
+                next
+            )
+        }
+    }
+}
+
+// Accept policy for application/json; charset=utf-8. Supply "*/*" if
+// absent. Empty means no representation. Malformed or oversized means -1.
+fn jsonQuality(s: Text) -> Int
+{
+    if !fits(s)
+    {
+        -1
+    }
+    else
+    {
+        if skip(s, 0) == text_len(s)
+        {
+            0
+        }
+        else
+        {
+            choose(s, 0, 32, -1, 0)
+        }
+    }
+}

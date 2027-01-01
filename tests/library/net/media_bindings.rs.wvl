@@ -1,0 +1,108 @@
+module Bindings
+
+import MediaType (
+    parse,
+    name,
+    issue,
+    count,
+    get,
+    has,
+    jsonQuality
+)
+
+export
+    bind_normal,
+    bind_quoted,
+    bind_repeat,
+    bind_bad,
+    bind_exact,
+    bind_grammar,
+    bind_range,
+    bind_weight
+
+fn bind_normal() -> Bool
+{
+    let m = parse("\tTeXT/PlaiN; Charset = UTF-8 ; X=\"\" ;");
+    name(m) == "text/plain" && count(m) == 2 && get(m, "CHARSET") == "UTF-8"
+        && get(m, "x") == "" && has(m, "X") && !has(m, "missing")
+}
+
+fn bind_quoted() -> Bool
+{
+    let m = parse("text/csv; name=\"a;甲,b\\\".csv\"; path=\"C:\\data\"");
+    get(m, "name") == "a;甲,b\".csv" && get(m, "path") == "C:\\data"
+}
+
+fn refused(s: Text) -> Bool
+{
+    let m = parse(s);
+    issue(m) != "" && name(m) == "" && count(m) == 0 && !has(m, "charset")
+}
+
+fn bind_repeat() -> Bool
+{
+    let m = parse("a/b; k=value; K=\"value\"");
+    count(m) == 1 && get(m, "K") == "value"
+        && refused("text/html; charset=ab; Charset=AB")
+}
+
+fn bind_bad() -> Bool
+{
+    refused("foo") && refused("x/") && refused("foo/bar; charset=a; broken")
+        && refused("text/xml;x=\"unclosed")
+        && refused("text/html; filename*=utf-8''foo")
+        && refused("a/b;x=\"c\rd\"") && refused("a/b;x=\"c\nd\"")
+}
+
+fn bind_exact() -> Bool
+{
+    jsonQuality("*/*, application/json;q=0") == 0
+        && jsonQuality("application/*;q=0.5, */*") == 500
+        && jsonQuality(
+        "application/json; charset=UTF-8;q=0.070,application/json"
+    ) == 70 && jsonQuality("application/json;charset=latin1") == 0
+        && jsonQuality("text/csv;name=\"a,b\",*/*") == 1000
+}
+
+fn bind_grammar() -> Bool
+{
+    jsonQuality("") == 0 && jsonQuality("*/json") == -1
+        && jsonQuality("*/*;q=1.001") == -1 && jsonQuality("*/*;q=0.1234") == -1
+        && jsonQuality("*/*;q=\"1\"") == -1 && jsonQuality("*/*;q=0;q=0") == -1
+        && jsonQuality("text/plain,") == -1
+        && jsonQuality("*/*;q=1.000") == 1000
+}
+
+fn digit(n: Int) -> Text
+{
+    char_text(text_at("0123456789", n))
+}
+
+fn word(i: Int) -> Int
+{
+    let x = i % 1000;
+    if x < 0
+    {
+        -x
+    }
+    else
+    {
+        x
+    }
+}
+
+fn bind_range(i: Int) -> Bool
+{
+    let v = digit(word(i) % 10);
+    let param = text_concat("a/b; k=", v);
+    let m = parse(param);
+    count(m) == 1 && get(m, "K") == v && refused(text_concat(param, ";k=x"))
+}
+
+fn bind_weight(i: Int) -> Bool
+{
+    let n = word(i);
+    let right = text_concat(digit(n / 10 % 10), digit(n % 10));
+    let tail = text_concat(digit(n / 100), right);
+    jsonQuality(text_concat("application/json;q=0.", tail)) == n
+}
