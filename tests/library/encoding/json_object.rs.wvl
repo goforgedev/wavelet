@@ -1,0 +1,115 @@
+module ObjectProbe
+
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+import JsonObject (
+    ObjectIndex,
+    parse,
+    parseUnique,
+    issue,
+    count,
+    distinct,
+    occurrences,
+    has,
+    rawValue,
+    lookup
+)
+import JsonStream (
+    isEnd,
+    isNull
+)
+
+export
+    main,
+    readObject,
+    accepted,
+    members,
+    names,
+    frequency,
+    state,
+    raw
+
+fn readObject(data: Bytes, limit: Int, strict: Bool) -> ObjectIndex
+{
+    let v = window(view(data), 1, byte_len(data) - 2);
+    if strict
+    {
+        parseUnique(v, limit)
+    }
+    else
+    {
+        parse(v, limit)
+    }
+}
+
+fn accepted(o: ObjectIndex) -> Bool
+{
+    issue(o) == ""
+}
+
+fn members(o: ObjectIndex) -> Int
+{
+    count(o)
+}
+
+fn names(o: ObjectIndex) -> Int
+{
+    distinct(o)
+}
+
+fn frequency(o: ObjectIndex, key: Text) -> Int
+{
+    occurrences(o, key)
+}
+
+fn state(o: ObjectIndex, key: Text) -> Int
+{
+    let value = lookup(o, key);
+    if has(o, key)
+    {
+        if isNull(value)
+        {
+            1
+        }
+        else
+        {
+            2
+        }
+    }
+    else
+    {
+        if isEnd(value)
+        {
+            0
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn raw(o: ObjectIndex, key: Text) -> Bytes
+{
+    let v = rawValue(o, key);
+    let i = View_start(v);
+    byte_slice(View_bytes(v), i, i + View_length(v))
+}
+
+fn main() -> Int
+{
+    let o = readObject(utf8("!{\"a\":null,\"a\":42}!"), 2, false);
+    if accepted(o) && names(o) == 1 && frequency(o, "a") == 2
+        && state(o, "a") == 2 && equal(view(raw(o, "a")), view(b"42"))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

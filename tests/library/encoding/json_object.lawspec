@@ -1,0 +1,62 @@
+unit library.json_object
+
+replaced of type () -> Bool
+escaped of type () -> Bool
+strict of type () -> Bool
+missing of type () -> Bool
+nested of type () -> Bool
+invalid of type () -> Bool
+budget of type Int32 -> Bool
+first of type () -> Bool
+
+law "|Last value wins and names retain occurrence counts| is
+  definition:
+    replaced ()
+  end definition
+end law
+
+law "|Decoded escapes collide while differently cased keys remain distinct| is
+  definition:
+    escaped ()
+  end definition
+end law
+
+law "|Unique objects reject escaped duplicate keys| is
+  definition:
+    strict ()
+  end definition
+end law
+
+law "|Explicit null and missing names remain distinguishable| is
+  definition:
+    missing ()
+  end definition
+end law
+
+law "|Only immediate members count and inner whitespace survives| is
+  definition:
+    nested ()
+  end definition
+end law
+
+law "|Invalid input exposes no partial fields| is
+  definition:
+    invalid ()
+  end definition
+end law
+
+law "|The member budget counts every occurrence| is
+  definition:
+    for all (n of type Int32) =>
+      budget n
+    end for all
+  end definition
+end law
+
+law "|Streaming field lookup still chooses the first match| is
+  definition:
+    first ()
+  end definition
+end law
+
+end unit

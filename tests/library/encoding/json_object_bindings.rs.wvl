@@ -1,0 +1,110 @@
+module Bindings
+
+import ByteView (
+    view,
+    window,
+    equal
+)
+import JsonObject (
+    ObjectIndex,
+    parse,
+    parseUnique,
+    issue,
+    count,
+    distinct,
+    occurrences,
+    has,
+    rawValue,
+    lookup
+)
+import JsonStream (
+    field,
+    start,
+    isNull,
+    isEnd,
+    isObject
+)
+
+export
+    bind_replaced,
+    bind_escaped,
+    bind_strict,
+    bind_missing,
+    bind_nested,
+    bind_invalid,
+    bind_budget,
+    bind_first
+
+fn rejected(o: ObjectIndex) -> Bool
+{
+    issue(o) != "" && count(o) == 0 && distinct(o) == 0 && !has(o, "a")
+        && isEnd(lookup(o, "a")) && equal(rawValue(o, "a"), view(b""))
+}
+
+fn bind_replaced() -> Bool
+{
+    let o = parse(view(utf8("{\"a\":1,\"a\":null}")), 2);
+    issue(o) == "" && count(o) == 2 && distinct(o) == 1
+        && occurrences(o, "a") == 2 && isNull(lookup(o, "a"))
+        && equal(rawValue(o, "a"), view(b"null"))
+}
+
+fn bind_escaped() -> Bool
+{
+    let s = "{\"a\":0,\"\\u0061\":-1.0e+2,\"A\":1}";
+    let o = parse(view(utf8(s)), 3);
+    issue(o) == "" && occurrences(o, "a") == 2 && occurrences(o, "A") == 1
+        && distinct(o) == 2 && equal(rawValue(o, "a"), view(b"-1.0e+2"))
+}
+
+fn bind_strict() -> Bool
+{
+    let s = "{\"a\":true,\"\\u0061\":false}";
+    rejected(parseUnique(view(utf8(s)), 2))
+}
+
+fn bind_missing() -> Bool
+{
+    let o = parseUnique(view(utf8("{\"a\":null}")), 1);
+    issue(o) == "" && has(o, "a") && !has(o, "b") && isNull(lookup(o, "a"))
+        && isEnd(lookup(o, "b")) && occurrences(o, "b") == 0
+        && equal(rawValue(o, "b"), view(b""))
+}
+
+fn bind_nested() -> Bool
+{
+    let inside = "{ \"a\":1, \"a\":[\"}\", false] }";
+    let s = text_concat("{\"a\": ", text_concat(inside, "  }"));
+    let o = parseUnique(view(utf8(s)), 1);
+    issue(o) == "" && occurrences(o, "a") == 1 && isObject(lookup(o, "a"))
+        && equal(rawValue(o, "a"), view(utf8(inside)))
+}
+
+fn bind_invalid() -> Bool
+{
+    let s = view(utf8("{\"a\":0,\"b\":[1,],\"a\":1}"));
+    rejected(parse(s, 3)) && rejected(parse(view(utf8("{\"a\":0}[]")), 1))
+        && rejected(parse(window(view(b"{}"), 0, 3), 0))
+        && rejected(parse(view(b"{\x22a\x22:\x22\xc3\x22}"), 1))
+}
+
+fn bind_budget(n: Int) -> Bool
+{
+    let k = n % 4;
+    let s = view(utf8("{\"a\":0,\"a\":1}"));
+    let o = parse(s, k);
+    if k < 2
+    {
+        rejected(o)
+    }
+    else
+    {
+        issue(o) == "" && count(o) == 2
+    }
+}
+
+fn bind_first() -> Bool
+{
+    let b = utf8("{\"a\":null,\"a\":0}");
+    isNull(field(start(b), "a")) && !isNull(lookup(parse(view(b), 2), "a"))
+}

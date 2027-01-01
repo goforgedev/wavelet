@@ -379,6 +379,29 @@ than 10,000 containers, malformed UTF-8 and isolated surrogate escapes.
 See [Go comparison cases](beta13/library.md#formatting-json-data) for
 the Unicode difference and exact whitespace behavior.
 
+## Index a JSON object
+
+Include ByteView, JsonStream and [JsonObject](../stdlib/encoding/json_object.rs.wvl)
+on JS. Use `parse(v, limit)` for the last value under each decoded name
+or `parseUnique(v, limit)` to reject repeated names. Both validate the
+whole input once. Only immediate members enter the index. Names are
+case-sensitive and escape sequences are decoded before comparison.
+`JsonStream.field` keeps its original first-match behavior.
+
+Require `issue(o) == ""` before using the result. Compare `count(o)`
+with `distinct(o)` or inspect `occurrences(o, key)`. `lookup(o, key)`
+returns the first token of the selected value in its original document.
+A missing name yields ObjectEnd. A present null yields NullValue.
+`rawValue(o, key)` returns the original bytes of the selected value as
+a view, empty for a missing name. The index retains the underlying input.
+
+The member limit ranges from 0 to 256 and counts repeats. The entire
+view must fit in 1,048,576 bytes. Maximum depth is 10,000 containers.
+Reject invalid UTF-8, unpaired surrogate escapes and extra input beyond
+whitespace. Errors leave no members visible. See the
+[Go comparison](beta13/library.md#indexing-json-members) and the
+[audit reader](../tests/library/log/grant/audit.rs.wvl).
+
 ## Iterate JSON values
 
 Include ByteView, JsonStream and [JsonDecoder](../stdlib/encoding/json_decoder.rs.wvl)

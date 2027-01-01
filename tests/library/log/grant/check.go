@@ -171,6 +171,10 @@ func main() {
 	trial("stop", rows, settings{0, 65536, 1024, 4}, 1, false)
 	trial("cancelFiltered", rows, settings{8, 65536, 1024, 1}, 8, false)
 	trial("truncated", [][]byte{rows[0], []byte("{")}, full, 1, true)
+	trial("duplicate", [][]byte{rows[0], []byte(`{"error":true,"error":false}`)}, full, 1, true)
+	trial("escapedDuplicate", [][]byte{rows[0], []byte(`{"error":true,"\u0065rror":false}`)}, full, 2, true)
+	trial("nestedKeys", [][]byte{[]byte(`{"error":true,"info":{"error":1,"error":2}}`)}, full, 2, false)
+	trialAt("repeatedSetting", rows, full, 1, false, `"2027-01-01T00:00:00Z","\u0074otal":1`, false)
 	trial("wrongType", [][]byte{rows[0], []byte("{\"empty\":\"true\",\"key\":\"x\",\"layers\":2}")}, full, 5, true)
 	repeated := make([][]byte, 65)
 	for i := range repeated {
@@ -185,5 +189,5 @@ func main() {
 	trialAt("stampNull", rows, full, 1, false, `null`, false)
 	trialAt("unknownTime", rows, full, 1, false, `"2026-12-31T19:00:00-00:00"`, false)
 	trialAt("stampRange", rows, full, 1, false, `"2026-02-29T00:00:00Z"`, false)
-	fmt.Println("21 checked HTTP replies, 21 bounded delivery cases and Go slog.Time output passed")
+	fmt.Println("21 checked HTTP replies, 25 bounded delivery cases and Go slog.Time output passed")
 }

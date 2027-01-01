@@ -18,7 +18,7 @@ fi
 build=("$wvl" build --target js --entry RouteAudit.main
     stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl
     stdlib/time/{calendar,rfc3339}.rs.wvl
-    stdlib/encoding/{byte_view,json_stream,json_format,json_lines,json_write,json_marshal}.rs.wvl
+    stdlib/encoding/{byte_view,json_stream,json_object,json_format,json_lines,json_write,json_marshal}.rs.wvl
     stdlib/io/{bufio,lines}.rs.wvl stdlib/log/record.rs.wvl)
 "${build[@]}" stdlib/log/grant.rs.wvl "$d/audit.rs.wvl" -o "$work/audit.cjs"
 go build -o "$work/check" "$d/check.go"

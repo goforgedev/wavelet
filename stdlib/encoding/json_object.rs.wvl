@@ -1,0 +1,273 @@
+module JsonObject
+
+import ByteView (
+    View,
+    Cursor,
+    view,
+    valid,
+    window
+)
+import JsonStream (
+    Stream,
+    fromView,
+    next,
+    done,
+    failed,
+    offset,
+    textValue,
+    isObject,
+    isKey,
+    isEnd
+)
+
+export
+    ObjectIndex,
+    parse,
+    parseUnique,
+    issue,
+    count,
+    distinct,
+    occurrences,
+    has,
+    rawValue,
+    lookup
+
+// Only immediate object members are indexed. The token and span
+// share the input bytes. The value last seen under a decoded name
+// replaces the previous value, as for a Go map of RawMessage.
+struct Slot
+{
+    token: Stream,
+    raw: View,
+    seen: Int
+}
+
+type Slots = Map<Text,
+    Slot>
+
+struct ObjectIndex
+{
+    fields: Slots,
+    total: Int,
+    size: Int,
+    cursor: Stream,
+    error: Text
+}
+
+fn issue(o: ObjectIndex) -> Text
+{
+    ObjectIndex_error(o)
+}
+
+fn count(o: ObjectIndex) -> Int
+{
+    ObjectIndex_total(o)
+}
+
+fn distinct(o: ObjectIndex) -> Int
+{
+    ObjectIndex_size(o)
+}
+
+fn has(o: ObjectIndex, key: Text) -> Bool
+{
+    Slots_has(ObjectIndex_fields(o), key)
+}
+
+fn occurrences(o: ObjectIndex, key: Text) -> Int
+{
+    if has(o, key)
+    {
+        Slot_seen(Slots_get(ObjectIndex_fields(o), key))
+    }
+    else
+    {
+        0
+    }
+}
+
+fn rawValue(o: ObjectIndex, key: Text) -> View
+{
+    if has(o, key)
+    {
+        Slot_raw(Slots_get(ObjectIndex_fields(o), key))
+    }
+    else
+    {
+        view(b"")
+    }
+}
+
+// Missing keys, including on failure, return ObjectEnd. Check issue
+// before accepting an empty object.
+fn lookup(o: ObjectIndex, key: Text) -> Stream
+{
+    if has(o, key)
+    {
+        Slot_token(Slots_get(ObjectIndex_fields(o), key))
+    }
+    else
+    {
+        ObjectIndex_cursor(o)
+    }
+}
+
+fn failure(reason: Text) -> ObjectIndex
+{
+    let end = next(fromView(view(b"{}")));
+    ObjectIndex(Slots_empty(), 0, 0, end, reason)
+}
+
+// A nested value ends on the token returning to depth one. Keep its
+// exact final byte instead of advancing past commas or whitespace.
+fn finish(s: Stream, fuel: Int) -> Stream
+{
+    if Stream_depth(s) <= 1 || Stream_depth(s) > 10000 || failed(s) || done(s)
+    {
+        s
+    }
+    else
+    {
+        if fuel == 1
+        {
+            next(s)
+        }
+        else
+        {
+            finish(finish(s, fuel / 2), fuel - fuel / 2)
+        }
+    }
+}
+
+fn insert(
+    v: View,
+    o: ObjectIndex,
+    name: Text,
+    seen: Int,
+    s: Stream,
+    last: Stream
+) -> ObjectIndex
+{
+    let end = Cursor_offset(Stream_after(last));
+    let raw = window(v, offset(s), end - offset(s));
+    let item = Slot(s, raw, seen + 1);
+    let fields = Slots_put(ObjectIndex_fields(o), name, item);
+    let size = if seen == 0
+    {
+        distinct(o) + 1
+    }
+    else
+    {
+        distinct(o)
+    };
+    ObjectIndex(fields, count(o) + 1, size, next(last), "")
+}
+
+fn record(v: View, o: ObjectIndex, name: Text, seen: Int) -> ObjectIndex
+{
+    let s = next(ObjectIndex_cursor(o));
+    let last = finish(s, View_length(v) + 1);
+    if failed(last) || done(last) || Stream_depth(last) != 1
+    {
+        failure("invalid JSON member")
+    }
+    else
+    {
+        insert(v, o, name, seen, s, last)
+    }
+}
+
+fn member(v: View, o: ObjectIndex, key: Stream, unique: Bool) -> ObjectIndex
+{
+    let name = textValue(key);
+    let seen = occurrences(o, name);
+    if unique && seen > 0
+    {
+        failure("duplicate JSON member")
+    }
+    else
+    {
+        record(v, o, name, seen)
+    }
+}
+
+fn scan(v: View, o: ObjectIndex, n: Int, unique: Bool) -> ObjectIndex
+{
+    let key = ObjectIndex_cursor(o);
+    if !isKey(key) || n == 0
+    {
+        o
+    }
+    else
+    {
+        if n == 1
+        {
+            member(v, o, key, unique)
+        }
+        else
+        {
+            scan(v, scan(v, o, n / 2, unique), n - n / 2, unique)
+        }
+    }
+}
+
+fn checked(o: ObjectIndex) -> ObjectIndex
+{
+    let end = ObjectIndex_cursor(o);
+    if isKey(end)
+    {
+        failure("too many JSON members")
+    }
+    else
+    {
+        if isEnd(end) && done(next(end))
+        {
+            o
+        }
+        else
+        {
+            failure("invalid JSON object")
+        }
+    }
+}
+
+fn object(v: View, limit: Int, unique: Bool, root: Stream) -> ObjectIndex
+{
+    if !isObject(root)
+    {
+        failure("expected JSON object")
+    }
+    else
+    {
+        checked(
+            scan(
+                v,
+                ObjectIndex(Slots_empty(), 0, 0, next(root), ""),
+                limit,
+                unique
+            )
+        )
+    }
+}
+
+fn index(v: View, limit: Int, unique: Bool) -> ObjectIndex
+{
+    if limit < 0 || limit > 256 || !valid(v) || View_length(v) > 1048576
+    {
+        failure("invalid JSON object limit or view")
+    }
+    else
+    {
+        object(v, limit, unique, fromView(v))
+    }
+}
+
+fn parse(v: View, limit: Int) -> ObjectIndex
+{
+    index(v, limit, false)
+}
+
+fn parseUnique(v: View, limit: Int) -> ObjectIndex
+{
+    index(v, limit, true)
+}

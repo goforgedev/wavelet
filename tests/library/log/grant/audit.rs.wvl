@@ -8,16 +8,22 @@ import JsonLines (
     done,
     ready
 )
+import ByteView (
+    view
+)
+import JsonObject (
+    ObjectIndex,
+    parseUnique,
+    issue,
+    lookup
+)
 import JsonStream (
     Stream,
     Kind,
     Integer,
-    field,
     integer,
-    start,
     isString,
     isEnd,
-    isObject,
     textValue
 )
 import StructuredLog (
@@ -56,20 +62,20 @@ fn booleanField(s: Stream) -> Bool
     cases(Stream_kind(s), TrueValue(), true, FalseValue(), true, _, false)
 }
 
-fn query(s: Stream, i: Int) -> Event
+fn query(s: ObjectIndex, i: Int) -> Event
 {
-    let key = textValue(field(s, "key"));
-    let layers = Integer_value(integer(field(s, "layers")));
+    let key = textValue(lookup(s, "key"));
+    let layers = Integer_value(integer(lookup(s, "layers")));
     let e = intAttr(event(0, "query"), "index", i);
     let label = textAttr(e, "key", key);
     let count = intAttr(label, "layers", layers);
-    let flag = boolAttr(count, "empty", yes(field(s, "empty")));
+    let flag = boolAttr(count, "empty", yes(lookup(s, "empty")));
     sensitive(flag, "next")
 }
 
-fn request(s: Stream, i: Int) -> Event
+fn request(s: ObjectIndex, i: Int) -> Event
 {
-    if yes(field(s, "error"))
+    if yes(lookup(s, "error"))
     {
         intAttr(event(4, "rejected"), "index", i)
     }
@@ -79,16 +85,16 @@ fn request(s: Stream, i: Int) -> Event
     }
 }
 
-fn validReply(s: Stream) -> Bool
+fn validReply(s: ObjectIndex) -> Bool
 {
-    let layers = integer(field(s, "layers"));
-    let empty = field(s, "empty");
-    isObject(s)
+    let layers = integer(lookup(s, "layers"));
+    let empty = lookup(s, "empty");
+    issue(s) == ""
         && (
-        yes(field(s, "error"))
+        yes(lookup(s, "error"))
             || (
             Integer_error(layers) == "" && Integer_value(layers) >= 0
-                && booleanField(empty) && isString(field(s, "key"))
+                && booleanField(empty) && isString(lookup(s, "key"))
         )
     )
 }
@@ -114,7 +120,7 @@ fn writeEvent(
     stamp: Text
 ) -> Delivery needs { Streams }
 {
-    let s = start(utf8(Row_text(row)));
+    let s = parseUnique(view(utf8(Row_text(row))), 256);
     let i = Row_number(row) - 1;
     if !ready(row) || !validReply(s)
     {
@@ -192,12 +198,12 @@ fn settings(minimum: Int, limit: Int) -> Policy
 // response bodies emitted by QueryHost. The query string is never logged.
 fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
 {
-    let config = start(utf8(Row_text(header)));
-    let minimum = integer(field(config, "minimum"));
-    let limit = integer(field(config, "line"));
-    let size = integer(field(config, "total"));
-    let stop = integer(field(config, "cancel"));
-    let when = field(config, "observed");
+    let config = parseUnique(view(utf8(Row_text(header))), 256);
+    let minimum = integer(lookup(config, "minimum"));
+    let limit = integer(lookup(config, "line"));
+    let size = integer(lookup(config, "total"));
+    let stop = integer(lookup(config, "cancel"));
+    let when = lookup(config, "observed");
     let stamp = if isString(when)
     {
         normalize(textValue(when))
@@ -208,7 +214,7 @@ fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
     };
     let p = settings(Integer_value(minimum), Integer_value(limit));
     let budget = Integer_value(size);
-    if !ready(header) || Integer_error(minimum) != ""
+    if !ready(header) || issue(config) != "" || Integer_error(minimum) != ""
         || Integer_error(limit) != "" || Integer_error(size) != ""
         || Integer_error(stop) != "" || Integer_value(stop) < 0 || budget < 0
         || budget > 33554432 || (!isEnd(when) && stamp == "")
