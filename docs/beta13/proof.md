@@ -995,12 +995,17 @@ always fails.
 wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
 bash tests/verify/affine.sh wvl
+bash tests/verify/affine.sh wvl --oracle
 ```
 
 The [affine gate](../../tests/verify/affine.sh) also checks large
 negative coefficients, intermediate overflow followed by algebraic
 cancellation, false claims at interior branch points, a moved guard
-and separate compiler and replay failures.
+and separate compiler and replay failures. The optional
+[Python oracle](../../tests/verify/arithmetic_oracle.py) compares 680
+signed operations with arbitrary-precision results. A fixed seed
+exercises both overflow boundaries and interior values. The default
+gate and production checker run without Python.
 
 ### UTF-8 continuation payloads
 

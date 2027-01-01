@@ -113,3 +113,11 @@ test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
 echo 'Kernel rejected eight broken partitions and checked successor edges and 24 signed arithmetic cases'
+# Keep Python optional for installed compiler users.
+if [[ "${2:-}" = --oracle ]]; then
+    python3 tests/verify/arithmetic_oracle.py > "$tmp/batch.rs.wvl"
+    test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
+        compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
+        "$tmp/partition.rs.wvl" "$tmp/batch.rs.wvl")" = 42
+    echo '680 signed kernel operations matched the Python integer oracle'
+fi
