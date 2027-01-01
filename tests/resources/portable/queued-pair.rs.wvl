@@ -1,0 +1,79 @@
+module QueuePair
+
+import ResourcePool (
+    Owner,
+    Dispatch,
+    modelQueue,
+    openQueue,
+    stopQueue,
+    submit,
+    cancel,
+    finishQueue
+)
+
+export
+    main,
+    closed
+
+fn process(withdrawn: Int) -> Int
+{
+    let source = modelQueue(7, 1, 2);
+    let o = submit(source, 1);
+    let pending = submit(submit(o, 20), 22);
+    let remaining = cancel(pending, withdrawn);
+    let d = finishQueue(remaining);
+    if Dispatch_id(d) == withdrawn && Dispatch_held(d) == 1
+        && !Dispatch_stopped(d)
+    {
+        if Dispatch_status(d) == "cancelled"
+        {
+            Dispatch_waiting(d)
+        }
+        else
+        {
+            if Dispatch_status(d) == "absent"
+            {
+                0 - Dispatch_waiting(d)
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State }
+{
+    if process(20) == 1 && process(22) == 1 && process(30) == -2
+        && closed() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn closed() -> Int needs { State }
+{
+    let source = openQueue(7, 1, 2);
+    let o = stopQueue(source);
+    let pending = submit(submit(o, 20), 22);
+    let remaining = cancel(pending, 20);
+    let d = finishQueue(remaining);
+    if Dispatch_status(d) == "absent" && Dispatch_waiting(d) == 0
+        && Dispatch_held(d) == 0 && Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

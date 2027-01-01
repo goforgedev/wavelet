@@ -443,6 +443,7 @@ source "$base/worker.sh"
 source "$base/public-worker.sh"
 source "$base/public-handoff.sh"
 source "$base/reference-worker.sh"
+source "$base/queued-pair.sh"
 for target do
     request_probes
     status_probes
@@ -488,6 +489,7 @@ for target do
     public_worker_probes
     handoff_worker_probes
     reference_worker_probes
+    queued_pair_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

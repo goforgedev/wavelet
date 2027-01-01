@@ -1,0 +1,42 @@
+module CapacityChoice
+
+import ResourcePool (
+    Owner,
+    Dispatch,
+    modelQueue,
+    submit,
+    finishQueue
+)
+
+export
+    main
+
+fn run(flag: Bool) -> Int
+{
+    let left = 1;
+    let right = 1;
+    let size = if flag
+    {
+        left
+    }
+    else
+    {
+        right
+    };
+    let o = modelQueue(7, size, 1);
+    let a = submit(o, 42);
+    let d = finishQueue(a);
+    Dispatch_id(d)
+}
+
+fn main() -> Int
+{
+    if run(true) == 42
+    {
+        run(false)
+    }
+    else
+    {
+        0
+    }
+}

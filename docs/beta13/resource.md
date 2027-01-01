@@ -498,6 +498,16 @@ They statically link the receiver and verify the relay and delegation
 bodies, preserving the original preconditions. No function pointer
 crosses the portable boundary.
 
+[Nested submissions](../../tests/resources/portable/queued-pair.rs.wvl)
+use the same two statements as the original `held` listener. The test
+compares them against the checked-in source. A public replay queue
+serves the initial request. The two nested arrivals then wait. Cancelling
+20 or 22 leaves one waiter, and cancelling 30 leaves two. The closed
+live queue retains no requests. A separate live owner with a held lease
+fails the terminal guard. Nested owner calls accept locals and literals
+after the owner. A pair of printing ID calls runs in source order on JS
+and is rejected during scalar compilation.
+
 [Admission](../../tests/resources/portable/admission.rs.wvl) runs the
 unchanged queue functions through six paths, checking status, ID, held
 and waiting counts, ticket generation, slot and stopped state. A changed
@@ -799,7 +809,15 @@ adds exactly one. Different guards, a step of two and a shifted lookup
 are separate [negative controls](../../tests/resources/portable/scan.sh).
 
 Scalar compilation follows immutable aliases to a literal capacity from
-zero through 256. It expands the original decision at most that many
+zero through 256. A reverse walk tracks which local definitions must
+still be proved. The two arms of a selection must resolve to the same
+literal. Each shared definition is visited only once and the proof
+inspects at most 256 required definitions. The actual selection and
+all condition effects remain in place. The
+[capacity tests](../../tests/resources/portable/capacity-choice.rs.wvl)
+select equal limits, then change just one arm and require a refusal.
+
+The search expands the original decision at most the proven number of
 times. Each active step checks the original signed precondition before
 its lookup. A match freezes the index and suppresses all subsequent
 calls, checks and increments. If no step succeeds the original upper
