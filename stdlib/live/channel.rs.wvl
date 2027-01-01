@@ -4,7 +4,8 @@ export
     advance,
     accepts,
     route,
-    previewSite
+    previewSite,
+    partitionAgrees
 
 // Keep wire counters within the exact range of every client. Zero is
 // reserved for no ticket, no model or a full replacement. Never wrap.
@@ -84,4 +85,28 @@ fn previewSite(current: Bool, ready: Bool, total: Int, rows: Int, online: Bool)
 {
     let complete = total >= 0 && total <= 2147483647 && rows == total;
     route(current && ready && complete, true, online, current)
+}
+
+// A single-valued dimension partitions the result with this filter
+// removed. With no choice, the whole partition must match the total.
+// With a choice, just its bucket must match. Do not use for tags.
+fn partitionAgrees(
+    size: Int,
+    total: Int,
+    covered: Int,
+    filtered: Bool,
+    chosen: Int
+) -> Bool
+{
+    size <= 2147483647 && total >= 0 && total <= covered && covered <= size
+        && (
+        if filtered
+        {
+            chosen == total
+        }
+        else
+        {
+            covered == total
+        }
+    )
 }

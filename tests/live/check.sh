@@ -25,6 +25,12 @@ if "${law[@]}" --bindings "$work/channel.rs.wvl" >"$work/log" 2>&1; then
     exit 1
 fi
 grep -F "failed law A partial preview" "$work/log"
+sed 's/chosen == total/chosen <= total/' "$src" >"$work/channel.rs.wvl"
+if "${law[@]}" --bindings "$work/channel.rs.wvl" >"$work/log" 2>&1; then
+    echo "An inconsistent selection count was accepted" >&2
+    exit 1
+fi
+grep -F "failed law A selected bucket" "$work/log"
 test "$("$wvl" run --entry SessionChecks.main "$src" \
     stdlib/live/session.rs.wvl "$d/session.rs.wvl")" = 42
 "$wvl" build --target beam-lib --entry LiveChannel.accepts "$src" \

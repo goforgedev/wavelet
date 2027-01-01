@@ -4,14 +4,16 @@ import LiveChannel (
     advance,
     accepts,
     route,
-    previewSite
+    previewSite,
+    partitionAgrees
 )
 
 export
     bind_ticket,
     bind_deliver,
     bind_place,
-    bind_preview
+    bind_preview,
+    bind_agrees
 
 fn bind_ticket(n: Int) -> Int
 {
@@ -32,4 +34,9 @@ fn bind_preview(current: Bool, ready: Bool, total: Int, rows: Int, online: Bool)
     -> Int
 {
     previewSite(current, ready, total, rows, online)
+}
+
+fn bind_agrees(n: Int, t: Int, sum: Int, filtered: Bool, part: Int) -> Bool
+{
+    partitionAgrees(n, t, sum, filtered, part)
 }

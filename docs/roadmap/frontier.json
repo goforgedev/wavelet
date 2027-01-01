@@ -3222,6 +3222,30 @@
     ],
     "done": true,
     "note": "Require exact field sets and distinguish optional fields from wrong field types. Reject duplicate rules. Keep integer checks exact.",
-    "evidence": "tests/library/oracle/json_object.go and tests/library/log/grant/check.go compare against Go and audit two batches of 23 replies over loopback. Nested schemas remain open."
+    "evidence": "tests/library/oracle/json_object.go and tests/library/log/grant/check.go compare against Go and audit two batches of 23 replies over loopback. Nested schemas remain open. The Go oracle preserves integers above 2^53. The 58 audit cases include invalid budgets for empty and filtered batches."
+  },
+  {
+    "group": "Wavelet",
+    "key": "partitionPreview",
+    "title": "Validate a complete local snapshot or a disjoint remote partition",
+    "needs": [
+      "remotePreview",
+      "partialPreview",
+      "checkedWeb"
+    ],
+    "done": true,
+    "note": "Read canonical positive fields and dense catalog IDs before invoking Wasm. A selected option must account for the exact result total. Without a selection all disjoint buckets on an axis must sum to that total.",
+    "evidence": "tests/live/phoenix/browser.cjs reproduces nine broken row cases and six inconsistent replies. tests/live/check.sh runs the trace on nine targets and detects a weaker bucket check. Nine channel laws passed standalone and Hegel. Overlapping tags are out of scope."
+  },
+  {
+    "group": "Wavelet",
+    "key": "memberReads",
+    "title": "Replay list membership bounds and stopping behavior",
+    "needs": [
+      "predicateReads"
+    ],
+    "done": true,
+    "note": "Check the generated membership guard against the same source used in the executable. Cover invalid starts and compare the exact reads in the three predicate helpers.",
+    "evidence": "tests/verify/predicate.sh covers seven views, 25 altered claims and 4614 runtime calls. tests/verify/member.lawspec and the actual applications passed in Chrome. Comparator correctness and general termination remain open."
   }
 ]

@@ -4,6 +4,7 @@ ticket of type Int32 -> Int32
 deliver of type Bool -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bool
 place of type Bool -> Bool -> Bool -> Bool -> Int32
 preview of type Bool -> Bool -> Int32 -> Int32 -> Bool -> Int32
+agrees of type Int32 -> Int32 -> Int32 -> Bool -> Int32 -> Bool
 
 law "|A pending snapshot or matching delta advances| is
   definition:
@@ -61,6 +62,24 @@ law "|A missing calculation or stale view cannot supply a preview| is
       preview false ready n n online = 0 and (preview true false n n online = 2)
         = online and preview true false n n false = 0 and (preview true true n n
         false = 1) = (n >= 0)
+    end for all
+  end definition
+end law
+
+law "|A selected bucket accounts for the exact total| is
+  definition:
+    for all (n :: Int32) =>
+      (agrees 6 3 6 true n = (n = 3)) and (agrees 6 3 n true 3 = (n >= 3 and n
+        <= 6))
+    end for all
+  end definition
+end law
+
+law "|Unfiltered buckets partition the matching rows| is
+  definition:
+    for all (n :: Int32) =>
+      (agrees 6 3 n false 0 = (n = 3)) and agrees 0 0 0 false n and not (agrees
+        6 (-1) 0 true n)
     end for all
   end definition
 end law

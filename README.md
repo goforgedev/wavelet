@@ -35,6 +35,13 @@ and [distributing programs](docs/distribution.md).
 
 ## LawSpec and Wavelet
 
+See the [beta.13 development record](docs/roadmap/beta13.md) for
+[examples in Python syntax](examples/lawspec/views/py/),
+[calculation placement with Phoenix LiveView](docs/beta13/live.md)
+and [proof coverage](docs/beta13/proof.md). The
+[feature review](docs/roadmap/reference/features.md) groups the eight
+source projects by behavior and lists remaining acceptance tests.
+
 Use [Hegel](docs/hegel.md) for property testing. Run `lawspec hegel FILE -o DIR` to
 generate a project, then run `npm install --ignore-scripts` and `npm test`
 inside it. For direct execution, install `@hegeldev/hegel@0.6.11` locally
@@ -42,7 +49,7 @@ and run `lawspec hegel FILE`. Choose `lawspec test FILE --engine standalone` for
 See [recursive conversion](docs/lawspec-convert.md) and the
 [dependency graph](docs/roadmap/README.md).
 
-This release includes [standalone LawSpec project checks](docs/lawspec.md#run-the-compiler-as-a-project), [typed property targets](docs/projects.md#run-a-property), [nine execution profiles](docs/targets.md), and [foreign calls and browser dependency bundling](docs/interop.md). Start with the [bootstrap from beta.11](docs/format.md#bootstrap-from-the-previous-npm-release). Read the [library coverage review](docs/library.md) for the Go baseline, evidence limits and remaining gaps. After publication, install both GoForge packages together to use the matching standalone LawSpec command. The older unscoped lawspec package uses a separate CLI.
+This release includes [standalone LawSpec project checks](docs/lawspec.md#run-the-compiler-as-a-project), [typed property targets](docs/projects.md#run-a-property), [nine execution profiles](docs/targets.md), and [foreign calls and browser dependency bundling](docs/interop.md). Start with the [bootstrap from beta.12](docs/format.md#bootstrap-from-the-previous-npm-release). Read the [library coverage review](docs/library.md) for the Go baseline, evidence limits and remaining gaps. After publication, install both GoForge packages together to use the matching standalone LawSpec command. The older unscoped lawspec package uses a separate CLI.
 
 ```sh
 npm install --save-dev @goforgedev/wavelet@0.25.0-beta.12 @goforgedev/lawspec@0.25.0-beta.12

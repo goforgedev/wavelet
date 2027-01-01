@@ -2,7 +2,7 @@ import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
 import {verifiedCalculation} from "./scalar.mjs";
 import {fits} from "./fit.js";
-import {route, previewSite} from "./channel.js";
+import {route, previewSite, partitionAgrees} from "./channel.js";
 import * as S from "./session.js";
 
 // A missing optional preview must leave the LiveView socket usable.
@@ -23,6 +23,47 @@ const eligible = await loadPreview();
 
 const revision = new URL(".", import.meta.url).pathname.split("/").at(-2);
 const get = id => document.getElementById(id);
+// This catalog assigns dense part numbers from 1 through size. Decode
+// each row once. A bad field must not abort the LiveView hook, wrap at the
+// Wasm boundary or count as a part which matches no filter.
+function snapshot(elements, size) {
+  if (BigInt(elements.length) !== size) return null;
+  const ids = new Set();
+  const parts = [];
+  for (const {id, dataset} of elements) {
+    if (!/^row-[1-9][0-9]{0,9}$/.test(id) ||
+        BigInt(id.slice(4)) > size || ids.has(id)) return null;
+    ids.add(id);
+    const fields = [dataset.d, dataset.m, dataset.l];
+    if (!fields.every(x => /^[1-9][0-9]{0,9}$/.test(x))) return null;
+    const part = fields.map(BigInt);
+    // Use Fastener's own domain check with no filters selected.
+    if (!fits(0n, 0n, 0n, ...part)) return null;
+    parts.push(part);
+  }
+  return parts;
+}
+
+// The choices on each axis are exhaustive and mutually exclusive.
+// Validate the entire reply before committing or updating any label.
+function completeCounts(answer, keys, filters, options, size) {
+  const counts = answer.options;
+  const valid = n => Number.isSafeInteger(n) && n >= 0 && n <= size;
+  if (Object.keys(answer).length !== 6 || !valid(answer.total) ||
+      !counts || Object.keys(counts).length !== options.length ||
+      !options.every(([, k]) => valid(counts[k]))) return false;
+  return keys.every((key, axis) => {
+    const prefix = axis + ".";
+    let covered = 0n;
+    for (const [, k] of options)
+      if (k.startsWith(prefix)) covered += BigInt(counts[k]);
+    const filtered = filters[key] !== "0";
+    const chosen = filtered ? counts[prefix + filters[key]] : 0;
+    return valid(chosen) && partitionAgrees(BigInt(size), BigInt(answer.total),
+      covered, filtered, BigInt(chosen));
+  });
+}
+
 const Catalog = {
   mounted() {
     this.cursor = S.openChannel(1n, 1n);
@@ -45,12 +86,11 @@ const Catalog = {
         const options = keys.flatMap((key, axis) =>
           Array.from(get(key).querySelectorAll("option[data-label]"),
             opt => [opt, axis + "." + opt.value]));
-        const valid = n => Number.isSafeInteger(n) && n >= 0 &&
-          n <= Number(this.el.dataset.size);
+        const size = Number(this.el.dataset.size);
         if (answer?.ok !== true || answer.revision !== revision ||
             answer.epoch !== epoch || answer.serial !== serial ||
-            !valid(answer.total) || !options.every(([,k]) =>
-              valid(answer.options?.[k]))) {
+            !Number.isSafeInteger(size) ||
+            !completeCounts(answer, keys, filters, options, size)) {
           this.counts = S.cancel(this.counts);
           get("local").textContent = "Apply to calculate on the server.";
           return;
@@ -73,11 +113,11 @@ const Catalog = {
       else reload.href = location.href;
       get("stock").disabled = !current || this.el.dataset.selection === "0";
       const online = S.connected(this.cursor);
-      const rows = Array.from(this.el.querySelectorAll("li"));
-      const unique = new Set(rows.map(r => r.id)).size === rows.length;
+      const rows = this.el.querySelectorAll("li");
       const total = this.el.dataset.size;
       const size = /^(0|[1-9][0-9]{0,9})$/.test(total) ? BigInt(total) : -1n;
-      const site = previewSite(current, unique && eligible !== null,
+      const parts = current && eligible ? snapshot(rows, size) : null;
+      const site = previewSite(current, parts !== null,
         size, BigInt(rows.length), online);
       const keys = ["d", "m", "l"];
       if (site !== 1n) {
@@ -102,13 +142,12 @@ const Catalog = {
       for (const [axis, key] of keys.entries()) {
         for (const option of get(key).querySelectorAll("option[data-label]")) {
           const n = BigInt(option.value);
-          const matches = rows.filter(({dataset: {d, m, l}}) =>
-            eligible(BigInt(axis), n, ...fields, BigInt(d), BigInt(m), BigInt(l)));
+          const matches = parts.filter(part =>
+            eligible(BigInt(axis), n, ...fields, ...part));
           option.textContent = option.dataset.label + " (" + matches.length + ")";
         }
       }
-      const count = rows.filter(({dataset: {d, m, l}}) =>
-        fits(...fields, BigInt(d), BigInt(m), BigInt(l))).length;
+      const count = parts.filter(part => fits(...fields, ...part)).length;
       get("local").textContent = count + " locally";
     };
     this.updateSelection = () => {

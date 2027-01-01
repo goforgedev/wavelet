@@ -202,6 +202,37 @@ async function test(browser, origin) {
     }
   }
   console.log("27 remote totals and 162 option counts matched on a two-row page");
+  // Keep each field in range while breaking an invariant of the result.
+  // A malformed answer cannot partially update labels or block the next one.
+  const rejected = await page.evaluate(async () => {
+    const view = window.view, push = view.pushEvent;
+    const damaged = [];
+    const diameter = document.querySelector("#d");
+    diameter.value = "6";
+    for (const corrupt of [
+      a => a.total = 2, a => a.options["0.6"] = 1,
+      a => a.options["1.2"] = 2, a => a.options["0.8"] = 6,
+      a => a.options["3.6"] = 0, a => a.extra = true
+    ]) {
+      await new Promise(resolve => {
+        view.pushEvent = (event, params, callback) =>
+          push.call(view, event, params, answer => {
+            corrupt(answer);
+            callback(answer);
+            damaged.push([document.querySelector("#local").innerText,
+              document.querySelector('#m option[value="2"]').textContent]);
+            resolve();
+          });
+        view.preview();
+      });
+    }
+    view.pushEvent = push;
+    diameter.value = "0";
+    view.preview();
+    return damaged;
+  });
+  for (const row of rejected) assert.deepEqual(row, [submit, "Stainless"]);
+  console.log("Inconsistent remote totals and unknown fields rejected");
   // Delay actual service replies in the test hook. Deliver the older
   // result after a second proposal has committed on the same socket.
   await page.evaluate(() => {
@@ -249,6 +280,37 @@ async function test(browser, origin) {
   await wait("#local", "3 locally");
   assert.equal(await page.locator("li").count(), 6);
   assert.deepEqual(await rows(), ["row-4", "row-5", "row-6"]);
+  // A damaged snapshot must leave the socket and the stock cursor usable.
+  for (const [field, value] of [
+    ["id", ""], ["id", "row-7"], ["id", "row-06"], ["data-m", null],
+    ["data-d", "6.0"], ["data-m", "3"], ["data-l", "0"],
+    ["data-d", "18446744073709551624"], ["data-l", "012"]
+  ]) {
+    const status = await page.evaluate(([name, value]) => {
+      const row = document.querySelector("#row-6");
+      const old = row.getAttribute(name);
+      if (value === null) row.removeAttribute(name);
+      else row.setAttribute(name, value);
+      window.view.preview();
+      const message = document.querySelector("#local").textContent;
+      row.setAttribute(name, old);
+      window.view.preview();
+      return message;
+    }, [field, value]);
+    assert.equal(status, submit, field + "=" + value);
+    assert.equal(await text("#local"), "3 locally");
+  }
+  await page.evaluate(() => {
+    document.querySelector("#row-6").removeAttribute("data-m");
+  });
+  await page.selectOption("#m", "2");
+  await wait("#local", "2 on the server");
+  await page.evaluate(() => {
+    document.querySelector("#row-6").dataset.m = "2";
+  });
+  await page.selectOption("#m", "0");
+  await wait("#local", "3 locally");
+  console.log("Malformed rows required remote calculation until repaired");
   // A duplicate identity is not a complete six-row catalog.
   await page.evaluate(() => {
     document.querySelector("#row-6").id = "row-4";

@@ -11,6 +11,8 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Erlang/OTP, Unison, Go+/XGo | [LiveView catalog](../../tests/live/phoenix/browser.cjs) falls back on damaged rows and rejects inconsistent counts before rendering them. | Disjoint, exhaustive dimensions on a trusted snapshot. |
+| Lean 4, Idris 2 | [Membership](../../tests/verify/member.lawspec) extends the predicate checks to 4,614 comparisons of results and reads and 25 rejected mutations. | General termination and comparator correctness remain open. |
 | Idris 2, Lean 4, Rattle | [Split points and valid indices](../../examples/lawspec/views/py/cuts.py.lawspec) follow a list as it shrinks. Hegel replay reproduces the false law at <code>[[0,0],1]</code>. | JS model, standalone and browser. |
 | Lean 4, Idris 2 | [Predicate scans](../../tests/verify/predicate.sh) check the order and stopping point of generated any and all across 3,076 calls. | First-item implications and safe reads in the supported fragment. |
 | Go, Go+/XGo, Erlang/OTP | [Exact scalar records](../../tests/library/log/grant/check.go) extend the granted audit to the today and chapter routes. Both 23-response batches matched Go. | Optional fields need explicit rules. Nested schemas remain open. |
@@ -221,7 +223,10 @@ Archive `53a8cde` passed all 20 groups. A second package rehearsal from
 `59452f5` rebuilt both packages and installed from an empty offline cache.
 The installed tools identified themselves as beta.13, ran three LawSpec
 projects and passed the 64 conversion pairs. This rehearsal also used
-a disposable commit. Subsequent changes need their own evidence. Linux
+a disposable commit. The ZIP independently ran the catalog, Hegel and
+paired Wasm and BEAM build. Archive `59452f5` passed all 25 groups when
+the qualification run was split across more workers. Subsequent changes
+need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication

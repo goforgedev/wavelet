@@ -79,8 +79,11 @@ on a page where four of the six rows have never reached the browser.
 
 [LiveChannel.previewSite](../../stdlib/live/channel.rs.wvl) selects
 a local calculation only for a current deployment, a usable module
-and a complete snapshot. The host checks distinct row identities and
-supplies the expected total. The server renders the expected Wasm SHA-256 from
+and a complete snapshot. The hook decodes each field once. In this
+fixture, distinct part numbers from one to the catalog size establish
+that every expected identifier was present. An absent field, malformed
+number or part outside the Wavelet filter domain triggers the same
+fallback as a partial page. The server renders the expected Wasm SHA-256 from
 the trusted paired build manifest. The hook compares the bytes before
 compiling. If the module is absent, malformed or from another build,
 the service handles the calculation. A test substitutes an executable
@@ -90,9 +93,20 @@ the user to reconnect. A stale deployment discards stock replies.
 This example trusts the rendered snapshot. Row counts alone do not
 establish freshness or authenticity.
 
+A response also has to agree with itself. Each screw has one thread,
+one material and one length. If M8 is selected, the M8 bucket must
+equal the result total. For an unfiltered material axis, the steel and
+stainless buckets must add up to that same total. No axis can account
+for more parts than the catalog holds. The
+[Wavelet rule](../../stdlib/live/channel.rs.wvl) checks each axis before
+the hook commits any label. Use this check only for exhaustive,
+mutually exclusive values. A product with several descriptive tags can
+legitimately occur in several tag buckets. Consistency cannot establish
+the truth of the underlying counts.
+
 The [browser checks](../../tests/live/phoenix/browser.cjs) also
 remove the connection, repeat a row ID and interrupt the Wasm request.
-The [seven laws](../../tests/live/channel.lawspec) and
+The [nine laws](../../tests/live/channel.lawspec) and
 [nine-target trace](../../tests/live/trace.rs.wvl) include the
 boundary between a complete empty catalog and missing data.
 
