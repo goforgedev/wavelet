@@ -2691,21 +2691,29 @@ fn comparerFields(v: Vector, n: Node, owner: Text, t: Text) -> Bool
         && unaryClause(operand(n, 3), "body")
 }
 
-fn pairedComparison(v: Vector, ns: Children, n: Node) -> Bool
+fn localComparison(v: Vector, ns: Children, n: Node) -> Bool
 {
     let name = Node_value(n);
     let p = byteLocal(ns, name, 1, 0);
     let f = Children_get(ns, p);
     Node_tag(n) == "call" && size(n) == 2 && name != Vector_origin(v)
-        && name != Vector_other(v) && name != Vector_point(v)
-        && guardedRead(v, operand(n, 0), Vector_origin(v))
-        && guardedRead(v, operand(n, 1), Vector_other(v)) && p > 0
+        && name != Vector_other(v) && name != Vector_point(v) && p > 0
         && size(f) == 4 && size(operand(f, 0)) == 1
         && comparerFields(
         v,
         f,
         Node_value(Children_get(ns, 0)),
         Node_value(operand(operand(f, 0), 0))
+    )
+}
+
+fn pairedComparison(v: Vector, ns: Children, n: Node) -> Bool
+{
+    size(n) == 2 && guardedRead(v, operand(n, 0), Vector_origin(v))
+        && guardedRead(v, operand(n, 1), Vector_other(v))
+        && (
+        (Node_tag(n) == "==" && elementType(Vector_payload(v)))
+            || localComparison(v, ns, n)
     )
 }
 

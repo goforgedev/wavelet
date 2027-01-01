@@ -2830,19 +2830,27 @@ fn plainBoolean(n: Node, i: Int) -> Bool
         && count(arg(n, i + 1)) == 1
 }
 
-fn pairedTest(ns: Children, s: Scope, test: Node, x: Text, y: Text) -> Bool
+fn localPredicate(ns: Children, s: Scope, test: Node, x: Text, y: Text) -> Bool
 {
     let key = Node_value(test);
     let pos = sliceLocal(ns, key, 1, 0);
     let f = Children_get(ns, pos);
     pos > 0 && fresh(s, key) && key != x && key != y && key != Scope_point(s)
-        && Node_tag(test) == "call" && count(test) == 2
-        && reads(s, arg(test, 0), x) && reads(s, arg(test, 1), y)
-        && plainBoolean(f, 2) && hasType(arg(f, 0), Scope_payload(s))
+        && Node_tag(test) == "call" && count(test) == 2 && plainBoolean(f, 2)
+        && hasType(arg(f, 0), Scope_payload(s))
         && hasType(arg(f, 1), Scope_payload(s))
         && Node_value(arg(f, 0)) != Node_value(arg(f, 1))
         && Node_value(arg(f, 0)) != "result"
         && Node_value(arg(f, 1)) != "result"
+}
+
+fn pairedTest(ns: Children, s: Scope, test: Node, x: Text, y: Text) -> Bool
+{
+    count(test) == 2 && reads(s, arg(test, 0), x) && reads(s, arg(test, 1), y)
+        && (
+        (supported(Scope_payload(s)) && equals(test))
+            || localPredicate(ns, s, test, x, y)
+    )
 }
 
 fn pairCall(n: Node, name: Text, x: Text, y: Text) -> Bool
@@ -2918,12 +2926,17 @@ fn pairedModule(ns: Children, s: Scope, n: Node) -> Derivation
     }
 }
 
-fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
+fn pairedHeader(alias: Text, n: Node) -> Bool
 {
-    if count(n) == 5 && hasType(arg(n, 0), alias) && hasType(arg(n, 1), alias)
+    count(n) == 5 && hasType(arg(n, 0), alias) && hasType(arg(n, 1), alias)
         && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Bool"
         && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
         && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
+}
+
+fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
+{
+    if pairedHeader(alias, n)
     {
         pairedModule(ns, Scope(alias, "", "", kind, Slots_empty(), 0), n)
     }
@@ -4290,7 +4303,7 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
         }
         else
         {
-            seek(ns, 1, name, alias, "", "", 0)
+            localSelection(ns, name, alias)
         }
     }
     else
@@ -4555,33 +4568,119 @@ fn sourceSlot(table: ProofNames, x: Text) -> Int
     }
 }
 
-fn importedBody(
-    ns: Children,
-    ext: Children,
-    entry: Node,
-    alias: Text,
-    pair: Node
-) -> Derivation
+// A generated model can declare sibling vectors, a verdict enum
+// and imports used only in other definitions. For a pair walk,
+// resolve generated names even on those unrelated declarations.
+// Only the selected element type supplies the indexed payload.
+fn closedWalk(ns: Children, alias: Text, kind: Text, entry: Node, data: Node) ->
+    Derivation
 {
-    let external = Children_get(ext, 2);
-    let target = Node_value(external);
-    if Node_tag(pair) == "struct" && Node_tag(entry) == "fn" && count(entry) > 0
-        && dataDeclaration(ext, alias, external, "")
-        && distinctName(ext, alias, text_concat("match_", target), 3)
-        && dataDeclaration(ns, alias, external, "")
-        && dataDeclaration(ns, alias, pair, target)
-        && hasFieldType(pair, target, 0) && disjoint(pair, external, 0)
+    if supported(kind)
     {
-        withLayouts(
-            moduleProof(ns, alias, Node_value(pair), entry),
-            Node_value(Children_get(ext, 0)),
-            pair,
-            external
+        moduleProof(ns, alias, kind, entry)
+    }
+    else
+    {
+        if Node_value(data) == kind && dataDeclaration(ns, alias, data, "")
+        {
+            localLayout(moduleProof(ns, alias, kind, entry), data)
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn localWalk(ns: Children, alias: Text, entry: Node, table: ProofNames) ->
+    Derivation
+{
+    let vec = Children_get(ns, sourceSlot(table, alias));
+    if !ProofNames_has(table, "") && Node_tag(vec) == "type" && vectorType(vec)
+    {
+        closedWalk(
+            ns,
+            alias,
+            Node_value(arg(vec, 1)),
+            entry,
+            Children_get(ns, sourceSlot(table, Node_value(arg(vec, 1))))
         )
     }
     else
     {
         invalid()
+    }
+}
+
+fn localSelection(ns: Children, name: Text, alias: Text) -> Derivation
+{
+    let entry = Children_get(ns, sliceLocal(ns, name, 1, 0));
+    if Node_tag(entry) == "fn" && pairedHeader(alias, entry)
+    {
+        localWalk(
+            ns,
+            alias,
+            entry,
+            localNames(
+                ProofNames_empty(),
+                ns,
+                if Node_tag(Children_get(ns, 1)) == "export"
+                {
+                    2
+                }
+                else
+                {
+                    1
+                }
+            )
+        )
+    }
+    else
+    {
+        seek(ns, 1, name, alias, "", "", 0)
+    }
+}
+
+fn providerLayout(d: Derivation, owner: Text, external: Node) -> Derivation
+{
+    let source = text_concat(owner, text_concat(".", layout(external)));
+    with_Derivation_payload(
+        d,
+        text_concat(Derivation_payload(d), text_concat("/", source))
+    )
+}
+
+fn importedBody(
+    ns: Children,
+    ext: Children,
+    entry: Node,
+    alias: Text,
+    kind: Text,
+    pair: Node
+) -> Derivation
+{
+    let external = Children_get(ext, 2);
+    let target = Node_value(external);
+    let owner = Node_value(Children_get(ext, 0));
+    if Node_tag(pair) == "struct" && dataDeclaration(ns, alias, pair, target)
+        && hasFieldType(pair, target, 0) && disjoint(pair, external, 0)
+    {
+        withLayouts(moduleProof(ns, alias, kind, entry), owner, pair, external)
+    }
+    else
+    {
+        if pairedHeader(alias, entry)
+        {
+            providerLayout(
+                closedWalk(ns, alias, kind, entry, pair),
+                owner,
+                external
+            )
+        }
+        else
+        {
+            invalid()
+        }
     }
 }
 
@@ -4594,13 +4693,21 @@ fn importedSelection(
 ) -> Derivation
 {
     let vec = Children_get(ns, sourceSlot(table, alias));
+    let entry = Children_get(ns, sourceSlot(table, name));
+    let external = Children_get(ext, 2);
+    let key = text_concat("match_", Node_value(external));
     if !ProofNames_has(table, "") && Node_tag(vec) == "type" && vectorType(vec)
+        && Node_tag(entry) == "fn" && count(entry) > 0
+        && dataDeclaration(ext, alias, external, "")
+        && distinctName(ext, alias, key, 3)
+        && dataDeclaration(ns, alias, external, "")
     {
         importedBody(
             ns,
             ext,
-            Children_get(ns, sourceSlot(table, name)),
+            entry,
             alias,
+            Node_value(arg(vec, 1)),
             Children_get(ns, sourceSlot(table, Node_value(arg(vec, 1))))
         )
     }

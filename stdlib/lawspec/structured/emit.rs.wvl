@@ -243,7 +243,7 @@ fn complex(c: Cursor, u: Scope, t: Text, key: Text, d: TypeDef) -> Cursor
                     support(
                         equality(support(c, t, ""), u, base),
                         key,
-                        listEqual(t, base, args, key)
+                        listEqual(c, t, base, args, key)
                     )
                 }
                 else
@@ -332,7 +332,7 @@ fn optionEqual(t: Text) -> Text
     join(no, yes, cat(compareCode(t, "a", "b"), ",_,false))"))
 }
 
-fn listEqual(t: Text, base: Text, args: Text, key: Text) -> Text
+fn listEqual(c: Cursor, t: Text, base: Text, args: Text, key: Text) -> Text
 {
     let helper = cat(key, "_at");
     let pair = compareCode(base, cat(t, "_get(x,i)"), cat(t, "_get(y,i)"));
@@ -341,13 +341,21 @@ fn listEqual(t: Text, base: Text, args: Text, key: Text) -> Text
         pair,
         join(" && ", helper, "(x,y,i+1))")
     );
-    let main = join(
-        join(t, "_len(x) == ", t),
-        "_len(y) && ",
-        call(helper, "x,y,0")
-    );
+    let same = cat(join(t, "_len(x) == ", t), "_len(y)");
+    let main = join(same, " && ", call(helper, "x,y,0"));
+    // Exact and floating comparisons have different expression
+    // shapes. Author-supplied handles may use an external predicate.
+    let checked = if provableList(c, t)
+        && !contains(Cursor_helpers(c), "handles", 0)
+    {
+        join("Bool proves { !result || ", same, " }")
+    }
+    else
+    {
+        "Bool"
+    };
     cat(
-        generated(key, args, "Bool", main),
+        generated(key, args, checked, main),
         generated(helper, cat(args, ",i:Int"), "Bool", loop)
     )
 }

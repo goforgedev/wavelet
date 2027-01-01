@@ -10,6 +10,8 @@ import KernelReplay (
     Receipt
 )
 import VectorEvidence (
+    certify,
+    recheck,
     certifyImported,
     recheckImported
 )
@@ -111,16 +113,43 @@ fn example(proof: Term) -> Bool needs { State }
         && Answer_error(check(ap(ap(ap(test, m), xs), last), a, 500000)) != ""
 }
 
+fn replay(
+    r: Receipt,
+    src: Bytes,
+    dep: Bytes,
+    entry: Text,
+    alias: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
+    if byte_len(dep) == 0
+    {
+        recheck(r, src, "LawModel", entry, alias, fuel)
+    }
+    else
+    {
+        recheckImported(r, src, dep, "LawModel", entry, alias, fuel)
+    }
+}
+
 fn main() -> Int needs { Input, State }
 {
     let b = read_source(buffer_new());
-    let i = stop(b, 0);
-    let src = utf8(logicalText(decode_utf8(byte_slice(b, 0, i))));
+    let j = stop(b, 0);
+    let i = stop(b, j + 1);
+    let alias = decode_utf8(byte_slice(b, 0, j));
+    let src = utf8(logicalText(decode_utf8(byte_slice(b, j + 1, i))));
     let dep = utf8(logicalText(decode_utf8(byte_slice(b, i + 1, byte_len(b)))));
-    let alias = "List_Pair_6_UInt16_UInt64";
-    let entry = "lawEqual_List_Pair_6_UInt16_UInt64";
-    let r = certifyImported(src, dep, "LawModel", entry, alias);
-    let ok = recheckImported(r, src, dep, "LawModel", entry, alias, 500000);
+    let entry = text_concat("lawEqual_", alias);
+    let r = if byte_len(dep) == 0
+    {
+        certify(src, "LawModel", entry, alias)
+    }
+    else
+    {
+        certifyImported(src, dep, "LawModel", entry, alias)
+    };
+    let ok = replay(r, src, dep, entry, alias, 500000);
     if !ok && Receipt_trust(r) == "rejected"
     {
         1
@@ -128,12 +157,11 @@ fn main() -> Int needs { Input, State }
     else
     {
         if ok && Receipt_trust(r) == "kernel-checked"
-            && !recheckImported(r, src, dep, "LawModel", entry, alias, 2)
-            && !recheckImported(
+            && !replay(r, src, dep, entry, alias, 2)
+            && !replay(
             with_Receipt_proof(r, atom("true")),
             src,
             dep,
-            "LawModel",
             entry,
             alias,
             500000

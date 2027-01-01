@@ -141,14 +141,14 @@ The [application suite](../../tests/lawspec/units/applications.lawspec)
 uses `List Switch`, a vector of an enum. The [collection
 suite](../../tests/lawspec/units/collections.lawspec) uses
 `List (Pair UInt16 UInt64)`, a vector of a record. Copying that record
-does not inspect its `Exact` field. Both suites now generate checked
-append, copy, take and drop helpers. Maybe and Either also project
+does not inspect its `Exact` field. Both suites generate checked
+append, copy, take, drop and paired-read helpers. Maybe and Either project
 to nominal declarations. The checker can use a layout exported by
 an adapter. Importing just the vector alias omits the layout and
 fails this rule. If the model depends on handles, the generator
 conservatively omits these contracts on direct `Data_` payloads.
 
-Both helpers remain private. Their callers and the public model exports
+The helpers remain private. Their callers and the public model exports
 keep their existing signatures. The generator builds from beta.12
 because the contracts are text until the generated module is compiled.
 Compile fresh generated sources with the rebuilt compiler. The contracts
@@ -223,8 +223,12 @@ scalar fields, followed by any functions. The two modules must differ.
 The imported record must occur exactly once in each of the import
 and export lists. An additional imported name must identify exactly
 one exported function of the same provider. Imported functions cannot
-supply the local copy or the selected helper. At least one field of
-the local element record must use the imported type.
+supply the local copy or the selected helper. For copy proofs, at least
+one field of the local element record must use the imported type.
+Paired reads can also target a primitive or closed local record or
+nullary enum when other functions need the provider. The proof reader
+checks the provider in that case too and records its identity and
+layout in the receipt.
 
 For example, the generated collection helper copies a pair with fields
 `first: Int` and `second: Exact`. The gate supplies the complete
@@ -381,10 +385,10 @@ bash tests/verify/rejoin.sh wvl
 
 ### Paired reads under a shared length guard
 
-The [paired-read gate](../../tests/verify/paired.sh) adds one scratch
-annotation to the generated `lawEqual_List_Pair_6_UInt16_UInt64`.
-Stripping it must recover the entire generated file byte for byte.
-With shortened names, the claim and the two unchanged bodies read
+The [paired-read gate](../../tests/verify/paired.sh) verifies the
+generated `lawEqual_List_Pair_6_UInt16_UInt64` in the complete model.
+The generator emits the claim directly. With shortened names, the
+claim and the two bodies read
 
 ```rust
 fn equal(x: Items, y: Items) -> Bool
@@ -422,8 +426,20 @@ walk's reads from this guarded entry. The source match supplies the
 link between signed cursor arithmetic, short circuiting and vector
 tails. The proof gives no guarantee about other callers of `walk`,
 the comparator's implementation or termination, element equality,
-or the converse implication. No proof annotation is emitted into
-ordinary generated files by this test.
+or the converse implication. The order of evaluation matters. An
+altered caller that checks lengths after walking still satisfies
+the implication when it returns, but can access an empty right list.
+Both source checks reject it and the gate exercises the failed read
+with runtime checks in place of the proof.
+
+The gate also replays unmodified models with `Text`, `Bool`, `Int32`,
+`UInt32` and `Switch` lists. Scalar comparison uses direct equality.
+The source check fixes both reads at the same cursor on the correct
+operands. For nominal elements it requires a local two-argument
+Boolean comparison. Direct `Exact` and floating comparisons, nested
+lists and models requiring handle bindings retain their unannotated
+comparison paths. Independent replay of nominal types is limited to
+the element layouts described above.
 
 ```sh
 bash tests/verify/paired.sh wvl

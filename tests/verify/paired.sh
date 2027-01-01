@@ -10,35 +10,65 @@ mkdir "$tmp/in"
 src="$tmp/in/model.rs.wvl"
 dep="$tmp/in/numbers.rs.wvl"
 cp stdlib/lawspec/numbers.rs.wvl "$dep"
-if [[ -n ${2:-} ]]; then
-    cp "$2" "$tmp/full.rs.wvl"
-else
-    "$wvl" spec generate tests/lawspec/units/collections.lawspec \
-        --target wavelet -o "$tmp/full.rs.wvl"
-fi
+for kind in clamp projection applications collections; do
+    if [[ -n ${2:-} ]]; then
+        cp "$2/$kind.rs.wvl" "$tmp/"
+    else
+        unit=tests/verify/$kind.lawspec
+        if [[ ! -f "$unit" ]]; then unit=tests/lawspec/units/$kind.lawspec; fi
+        "$wvl" spec generate "$unit" --target wavelet -o "$tmp/$kind.rs.wvl"
+    fi
+done
 alias=List_Pair_6_UInt16_UInt64
 entry=lawEqual_$alias
 walk=${entry}_at
-# Attach only the requested theorem. Check every other byte of the
-# generated module, including the caller, comparator and both bodies.
-echo "    proves { !result || ${alias}_len(x) == ${alias}_len(y) }" > "$tmp/post"
-sed "/^fn $entry(/,/^}/{
-/^) -> Bool$/r $tmp/post
-}" "$tmp/full.rs.wvl" > "$src"
-"$wvl" format "$src"
-sed "/^fn $entry(/,/^}/{
-/^    proves$/,/^    }$/d
-}" "$src" > "$tmp/restored"
-cmp "$tmp/full.rs.wvl" "$tmp/restored"
+# Both the contract and both bodies come straight from the generator.
+cp "$tmp/collections.rs.wvl" "$src"
+sed -n "/^fn $entry(/,/^}/p" "$src" | grep -q '^    proves$'
 
 "$wvl" compile PairedEvidence.main stdlib/compiler/{bytes,tokens}.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,vector}.rs.wvl \
     tests/verify/paired.rs.wvl -o "$tmp/paired.cjs"
 check() {
     local got
-    got=$({ cat "$1"; printf '\0'; cat "$dep"; } | node --stack-size=4000 "$tmp/paired.cjs")
+    got=$({ printf '%s\0' "${3:-$alias}"; cat "$1"; printf '\0'; cat "${4:-$dep}"; } |
+        node --stack-size=4000 "$tmp/paired.cjs")
     test "$got" = "$2" || { echo "Replay $got on $1"; exit 1; }
 }
+# Unmodified scalar models retain the verdict enum. Projection and
+# applications import LawNumbers and declare sibling types.
+for kind in Text Bool Int32 UInt32 Switch; do
+    model="$tmp/projection.rs.wvl"
+    provider=$dep
+    if [[ $kind == Text ]]; then model="$tmp/clamp.rs.wvl"; provider=/dev/null; fi
+    if [[ $kind == Switch ]]; then model="$tmp/applications.rs.wvl"; fi
+    target="lawEqual_List_$kind"
+    sed -n "/^fn $target(/,/^}/p" "$model" | grep -q '^    proves$'
+    cmd=(verify --entry "LawModel.$target" --vector "List_$kind" "$model")
+    if [[ $kind != Text ]]; then cmd+=(--provider "$dep"); fi
+    "$wvl" "${cmd[@]}"
+    check "$model" 42 "List_$kind" "$provider"
+    bad="$tmp/skip-$kind.rs.wvl"
+    sed "/^fn ${target}_at(/,/^}/s/_get(y, i)/_get(y, i + 1)/" "$model" > "$bad"
+    if cmp -s "$bad" "$model"; then echo "missing read in $kind"; exit 1; fi
+    check "$bad" 1 "List_$kind" "$provider"
+    cmd=(web LawModel "$bad" -o "$tmp/wrong.mjs")
+    if [[ $kind != Text ]]; then cmd=(web LawModel "$bad" "$dep" -o "$tmp/wrong.mjs"); fi
+    if "$wvl" "${cmd[@]}" > "$tmp/log" 2>&1; then echo "offset read accepted"; exit 1; fi
+    grep -Fq 'unsupported proof fragment' "$tmp/log" || { cat "$tmp/log"; exit 1; }
+done
+sed -n '/^fn lawEqual_List_UInt64(/,/^}/p' "$tmp/projection.rs.wvl" > "$tmp/exact"
+grep -q 'lawEqual_List_UInt64_at' "$tmp/exact"
+if grep -q 'proves' "$tmp/exact"; then
+    echo 'Exact comparison received the direct equality proof' >&2
+    exit 1
+fi
+check "$tmp/projection.rs.wvl" 1 List_UInt64
+sed 's/^    LawFails,$/    List_Text_get,/' "$tmp/clamp.rs.wvl" > "$tmp/collision.rs.wvl"
+check "$tmp/collision.rs.wvl" 1 List_Text /dev/null
+sed 's/^    LawFails,$/    Exact_digits,/' "$tmp/projection.rs.wvl" > "$tmp/collision.rs.wvl"
+check "$tmp/collision.rs.wvl" 1 List_Bool
+
 check "$src" 42
 verify() {
     "$wvl" verify --entry "LawModel.$entry" --vector "$alias" "$src" --provider "$dep" "$@"
@@ -124,4 +154,4 @@ for(let n=0;n<=values.length;n++){
 }
 JS
 )
-echo 'Checked paired reads in seven views, 2145 list comparisons and 18 altered programs'
+echo 'Checked paired reads in seven views, 2145 list comparisons and 25 altered programs'
