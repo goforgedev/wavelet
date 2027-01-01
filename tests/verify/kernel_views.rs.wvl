@@ -58,7 +58,18 @@ fn vectorCase(tag: Int) -> VectorCase
             }
             else
             {
-                VectorCase("Payload", "replace", "Items")
+                if tag == 83
+                {
+                    VectorCase(
+                        "LawModel",
+                        "lawSlice_takeList_Switch",
+                        "List_Switch"
+                    )
+                }
+                else
+                {
+                    VectorCase("Payload", "replace", "Items")
+                }
             }
         }
     }
@@ -190,7 +201,8 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
     }
 }
 
-// B flag, D digit, M comment, P operator, V vector, R scalar, C copy, O byte.
+// B flag, D digit, M comment, P operator, V vector, R scalar,
+// C copy, O byte, S nominal vector element.
 // Tag, view name, NUL, rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
@@ -202,7 +214,7 @@ fn main() -> Int needs { State, Streams }
     if k >= byte_len(b) || end >= byte_len(b)
         || (
         byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
-            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79
+            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79 && byte_at(b, 0) != 83
             && classifier(byte_at(b, 0)) == ""
     )
     {

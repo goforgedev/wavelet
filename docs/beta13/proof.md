@@ -890,6 +890,10 @@ The same gate replays both generated clamped callers from each view,
 with an independent declaration of the copy in the same input.
 A renamed copy must pass. A changed threshold, a helper that simply
 returns the accumulator, or a swapped take and drop receipt must fail.
+Each view also replays the generated Switch take helper with an enum
+and with a local record. Renaming a case or changing a field type
+preserves the length theorem but invalidates the old receipt.
+
 The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls on vector results and eight on scalar reads
 for bounds, empty guards, index identity, unrelated vectors, unsupported

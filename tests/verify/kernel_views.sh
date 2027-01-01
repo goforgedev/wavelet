@@ -54,6 +54,24 @@ sed 's/a == 45 || a == 124/a == 45 || a == 125/' "$tmp/src/markers.rs.wvl" >"$tm
 sed 's/124/125/g' "$tmp/src/markers.rs.wvl" >"$tmp/src/both.rs.wvl"
 sed 's/op_pair(a: Int, b: Int)/op_pair(b: Int, a: Int)/' "$tmp/src/markers.rs.wvl" >"$tmp/src/reordered.rs.wvl"
 sed 's/style == 2 || style == 5/style == 2 || style == 2/' "$tmp/src/markers.rs.wvl" >"$tmp/src/omitted.rs.wvl"
+# The binder name, vector alias and helper bodies stay fixed. Vary the
+# layout without changing the abstract proof or its expected type.
+"$wvl" spec generate tests/lawspec/units/applications.lawspec --target wavelet \
+    -o "$tmp/apps.rs.wvl"
+{
+    echo 'module LawModel'
+    echo 'export lawSlice_takeList_Switch'
+    sed -n '/^enum Data_Switch$/,/^}/p' "$tmp/apps.rs.wvl"
+    grep '^type List_Switch = ' "$tmp/apps.rs.wvl"
+    for op in lawCopy_List lawSlice_takeList; do
+        sed -n "/^fn ${op}_Switch(/,/^}/p" "$tmp/apps.rs.wvl"
+    done
+} >"$tmp/src/payload.rs.wvl"
+sed 's/Tag_On/Tag_Renamed/' "$tmp/src/payload.rs.wvl" > "$tmp/src/renamedcase.rs.wvl"
+sed '/^enum Data_Switch$/,/^}/c\
+struct Data_Switch { ordinal: Int, on: Bool }
+' "$tmp/src/payload.rs.wvl" >"$tmp/src/record.rs.wvl"
+sed 's/ordinal: Int/ordinal: Text/' "$tmp/src/record.rs.wvl" >"$tmp/src/retyped.rs.wvl"
 # Express all three checked recursive loops under the very same
 # module, operation, vector alias and element type. Each proves a
 # different length law, so the kernel must refuse a swapped receipt.
@@ -117,6 +135,7 @@ check() {
     if [[ $1 == C ]]; then base=${5:-trim}; fi
     if [[ $1 == P || $1 == M ]]; then base=markers; fi
     if [[ $1 == D ]]; then base=digit; fi
+    if [[ $1 == S ]]; then base=${5:-payload}; fi
     if [[ $1 == O ]]; then base=octet; fi
     if [[ $1 == V ]]; then base=vector_values; fi
     if [[ $1 == R ]]; then base=other_index; fi
@@ -142,6 +161,10 @@ for view in rs py ml ex lisp law logo; do
     check V "$view" "$view/wrong.$view.wvl" 1
     check B "$view" "$view/changed.$view.wvl" 2
     check V "$view" "$view/other.$view.wvl" 2
+    check S "$view" "$view/payload.$view.wvl" 42
+    check S "$view" "$view/renamedcase.$view.wvl" 2
+    check S "$view" "$view/record.$view.wvl" 42 record
+    check S "$view" "$view/retyped.$view.wvl" 2 record
     check O "$view" "$view/octet.$view.wvl" 42
     check O "$view" "$view/overrun.$view.wvl" 1
     check O "$view" "$view/wrongmissing.$view.wvl" 1
@@ -161,7 +184,7 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/rename.$view.wvl" 42 take
     check C "$view" "$view/modified.$view.wvl" 1 take
     check C "$view" "$view/stub.$view.wvl" 1 take
-    echo "$view replayed Boolean, digit, marker, byte, vector, scalar and copy claims, caught errors and drift"
+    echo "$view replayed Boolean, digit, marker, byte, payload, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1
 check V unknown src/vector_values.rs.wvl 1
