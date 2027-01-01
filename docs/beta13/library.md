@@ -1295,6 +1295,25 @@ The Go reader oracle enumerates all inputs of up to five characters from
 `a`, comma, double quote, carriage return and line feed. Other cases
 include Unicode delimiters, NUL data, a long field and random records.
 
+### Joining immutable vectors
+
+For `type Numbers = Vec<Int>`, `Numbers_concat(a, b)` joins two Numbers
+vectors in order. The JS implementation allocates one new frozen vector
+and copies each element reference once. It leaves the inputs unchanged,
+including when both arguments refer to the same vector. Repeated left
+appends still copy the accumulated prefix. Prefer joining balanced chunks
+for bulk construction.
+
+Import the owning vector type to use its operation. Separate names
+remain distinct even for equal element types. The
+[compiler check](../../tests/library/math/vectors/check.sh) exercises
+seven source views, private and missing imports, incompatible element
+and vector names, nested vectors and a frozen 262,144-element result.
+
+```sh
+bash tests/library/math/vectors/check.sh /absolute/path/to/wvl
+```
+
 ### Sorting and searching
 
 `sorted(xs)` uses the scalar order of TextSearch.compare. Pass

@@ -318,7 +318,7 @@ fn collection(s: Scope, group: Site, n: Node, kind: Text, point: Site) -> Scope
             operation(
                 if kind == "Vec"
                 {
-                    d
+                    operation(d, group, n, "concat", point)
                 }
                 else
                 {

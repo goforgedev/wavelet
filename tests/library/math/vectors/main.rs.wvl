@@ -1,0 +1,31 @@
+module VectorUse
+
+import VectorBase (
+    Numbers,
+    single,
+    nested
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let a = single(20);
+    let b = single(22);
+    let left = Numbers_concat(Numbers_empty(), a);
+    let right = Numbers_concat(b, Numbers_empty());
+    let both = Numbers_concat(left, right);
+    let changed = Numbers_set(both, 0, 0);
+    if nested() && Numbers_len(a) == 1 && Numbers_len(b) == 1
+        && Numbers_get(a, 0) == 20 && Numbers_get(b, 0) == 22
+        && Numbers_len(both) == 2 && Numbers_get(changed, 0) == 0
+        && Numbers_get(both, 0) == 20 && Numbers_get(both, 1) == 22
+    {
+        Numbers_get(both, 0) + Numbers_get(both, 1)
+    }
+    else
+    {
+        -1
+    }
+}

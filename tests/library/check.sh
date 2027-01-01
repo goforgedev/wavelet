@@ -388,6 +388,7 @@ for entry in tooWide tooFar overlap; do
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+bash "$d/math/vectors/check.sh" "$wvl"
 verify math bits PortableBits 's/4611686018427387904/0/' \
     'The sign bit belongs to the unsigned pattern'
 verify math words WordArithmetic 's/r < 0 || !smaller/!smaller/' \

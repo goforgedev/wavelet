@@ -1,0 +1,32 @@
+module VectorBase
+
+export
+    Numbers,
+    single,
+    joined,
+    nested
+
+type Numbers = Vec<Int>
+type Labels = Vec<Text>
+type Rows = Vec<Numbers>
+
+fn single(n: Int) -> Numbers
+{
+    Numbers_push(Numbers_empty(), n)
+}
+
+fn joined(a: Numbers, b: Numbers) -> Numbers
+{
+    Numbers_concat(a, b)
+}
+
+fn nested() -> Bool
+{
+    let a = Rows_push(Rows_empty(), single(22));
+    let b = Rows_push(Rows_empty(), single(20));
+    let both = Rows_concat(a, b);
+    let row = Labels_push(Labels_empty(), "ok");
+    Rows_len(both) == 2 && Numbers_get(Rows_get(both, 0), 0) == 22
+        && Numbers_get(Rows_get(both, 1), 0) == 20
+        && Labels_get(Labels_concat(row, row), 1) == "ok"
+}

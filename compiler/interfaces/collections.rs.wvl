@@ -76,7 +76,13 @@ fn vector(s: Context, p: Text, t: Ty, v: Ty) -> Context
         get_bounds(),
         "const copy=xs.slice();copy[i]=v;return Object.freeze(copy)}"
     );
-    define(d, cat(p, "set"), pure(Args_push(index, v), t), body)
+    let e = define(d, cat(p, "set"), pure(Args_push(index, v), t), body);
+    define(
+        e,
+        cat(p, "concat"),
+        pure(pair(t, t), t),
+        "(xs,ys)=>Object.freeze(xs.concat(ys))"
+    )
 }
 
 fn map_ops(s: Context, p: Text, t: Ty, k: Ty, v: Ty) -> Context
