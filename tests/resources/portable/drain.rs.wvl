@@ -1,0 +1,53 @@
+module DrainTrace
+
+import ResourcePool (
+    Access,
+    State,
+    Owner,
+    Report,
+    openPool,
+    modelPool,
+    finish,
+    seal,
+    finalReport
+)
+
+export
+    main,
+    busyLive
+
+fn main() -> Int needs { State }
+{
+    let owner = openPool(7, 2);
+    let report = finish(owner);
+    let replay = modelPool(7, 2);
+    let s = invoke(replay, Resume());
+    let r = State_last(s);
+    let held = with_Report_held(r, 1);
+    let busy = with_State_last(s, held);
+    let peek = finalReport(busy);
+    let observing = seal(busy);
+    let drained = finish(observing);
+    if Report_status(report) == "ready" && Report_held(report) == 0
+        && Report_held(peek) == 1 && Report_held(drained) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn busyLive() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 2);
+    let s = invoke(owner, Resume());
+    let r = State_last(s);
+    let held = with_Report_held(r, 1);
+    let busy = with_State_last(s, held);
+    let active = seal(busy);
+    let invalid = finish(active);
+    let ignored = print(66);
+    Report_held(invalid)
+}

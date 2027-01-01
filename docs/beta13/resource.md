@@ -442,15 +442,15 @@ node tests/resources/portable/inventory.mjs "$out/wvl" wasm
 The first row compiles the unchanged 61-function pool with the public
 manual consumer. Subsequent rows keep all original types, the full
 protocol, the named function, transitive function references and the
-unchanged `reveal` identity needed for the lease layout. Reference
-collection conservatively follows identifier spellings after removing
+unchanged `reveal` and `unlock` witnesses for lease and owner layouts.
+Reference collection conservatively follows identifier spellings after removing
 strings and comments. Each slice uses a neutral entry point to exercise
 the compiler's whole-module checks. The columns give the root name,
 number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 23 of the 61 slices. The unchanged module
+Wasm now accepts at least 25 of the 61 slices. The unchanged module
 first fails at `ResourcePool.checkout` with an unsupported signature.
 This operation inspects the current state, branches on the checkout
 decision and returns one of two updated owners.
@@ -464,10 +464,25 @@ decision and returns one of two updated owners.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
 | Mode checks | `manual`, `queued` |
+| Closing | `finalReport`, `finish` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Finishing an owner
+
+[DrainTrace](../../tests/resources/portable/drain.rs.wvl) calls the original
+`finish` and `finalReport`. A live pool can finish when empty. If the
+report shows a held lease, a replay can still be observed and a live
+pool must trap before any later output. A second use of the same owner
+fails during checking.
+
+The reader checks its precondition before projecting the requested field.
+Only a direct product field without snapshot links may leave this frame.
+A pure one-use wrapper can open its owner once and forward the resulting
+state to that verified reader. The access value must be the generated
+constructor, so the compiler cannot skip arbitrary code at this point.
 
 ## Guarding a pool mode
 

@@ -4412,14 +4412,27 @@ fn checkedIdentity(env: Plan, n: Node, fields: Names) -> Block
     expressionMaker(env, n, checked, body, fields)
 }
 
+fn guardedField(env: Plan, n: Node, fields: Names) -> Bool
+{
+    let x = operand_at(operand_at(n, 3), 0);
+    if contains(fields, "@snapshot", 0)
+    {
+        sameLocal(x, operand_at(n, 0))
+    }
+    else
+    {
+        arity(x) == 1 && selector(env, x) >= 0
+            && sameLocal(operand_at(x, 0), operand_at(n, 0))
+    }
+}
+
 fn snapshotIdentity(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     if Ty_kind(result_type(sig)) == "name" && Names_len(Ty_needs(sig)) == 0
         && arity(n) == 4 && Args_len(Ty_args(sig)) == 1
         && Node_tag(operand_at(n, 1)) == "result"
         && Node_tag(operand_at(n, 2)) == "requires"
-        && Node_tag(operand_at(n, 3)) == "body"
-        && sameLocal(operand_at(operand_at(n, 3), 0), operand_at(n, 0))
+        && Node_tag(operand_at(n, 3)) == "body" && guardedField(env, n, fields)
         && safeWritePart(env, operand_at(operand_at(n, 2), 0))
     {
         checkedIdentity(env, n, fields)
@@ -4446,6 +4459,38 @@ fn updateSnapshot(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     {
         snapshotIdentity(env, n, sig, fields)
     }
+}
+
+// One linear receiver can be opened exactly once and passed to a
+// validated guarded field reader. Never expose the frame as an ABI.
+fn guardedReturn(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    let arg = Args_get(Ty_args(sig), 0);
+    if Ty_once(arg) && receiptType(Plan_records(env), arg) && arity(n) == 3
+        && Names_len(Ty_needs(sig)) == 0
+        && Node_tag(operand_at(n, 1)) == "result"
+        && Node_tag(operand_at(n, 2)) == "body"
+        && forwardsReceipt(env, n, operand_at(operand_at(n, 2), 0))
+    {
+        makerBlock(env, n, fields)
+    }
+    else
+    {
+        snapshotIdentity(env, n, sig, fields)
+    }
+}
+
+fn forwardsReceipt(env: Plan, n: Node, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let key = Node_value(x);
+    arity(x) == 1 && Node_tag(x) == "call" && NamesByOp_has(links, key)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, key)
+    ) && explicitTask(operand_at(x, 0), "invoke")
+        && sameLocal(operand_at(operand_at(x, 0), 0), operand_at(n, 0))
+        && accessToken(env, operand_at(operand_at(x, 0), 1))
 }
 
 fn producer(
@@ -4475,13 +4520,25 @@ fn producer(
     }
     else
     {
-        if plainBody(n, 0)
+        if Args_len(Ty_args(sig)) == 1 && !contains(fields, "@snapshot", 0)
+            && contains(
+            localFields(records, Args_get(Ty_args(sig), 0)),
+            "@snapshot",
+            0
+        )
         {
-            makerBlock(env, n, fields)
+            guardedReturn(env, n, sig, fields)
         }
         else
         {
-            Block("", Names_empty(), Ops_empty(), Roots_empty())
+            if plainBody(n, 0)
+            {
+                makerBlock(env, n, fields)
+            }
+            else
+            {
+                Block("", Names_empty(), Ops_empty(), Roots_empty())
+            }
         }
     }
 }

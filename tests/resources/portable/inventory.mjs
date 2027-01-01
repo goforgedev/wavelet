@@ -35,10 +35,10 @@ const write = (p,s) => writeFileSync(join(work,p + '.rs.wvl'),s)
 try {
     for (const name of selection.length ? selection : ['full', ...functions.keys()]) {
         const full = name === 'full'
-        // The generated layout for Lease requires its unchanged identity
-        // witness even when this function only projects a report.
+        // Preserve the original Lease and Owner representation witnesses
+        // even for a consumer that never constructs a new receipt.
         const deps = full ? new Set(functions.keys())
-            : dependencies(name, dependencies('reveal'))
+            : dependencies(name, dependencies('unlock', dependencies('reveal')))
         const bodies = [...functions].filter(([k]) => deps.has(k)).map(([,s])=>s)
         write('pool', full ? source : [prelude,'export Lease',types,...bodies].join('\n\n') + '\n')
         write('protocol',protocol)
