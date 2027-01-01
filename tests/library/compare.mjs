@@ -37,6 +37,8 @@ const decode = (value, isInput = false) => {
         }
         return bytes
     }
+    if (value && typeof value === 'object' && 'intVector' in value)
+        return Object.freeze(value.intVector.map(BigInt))
     if (value && typeof value === 'object' && 'integer' in value)
         return BigInt(value.integer)
     return value

@@ -1,0 +1,59 @@
+module IntOrderProbe
+
+import IntOrder (
+    Ints,
+    Search,
+    sorted,
+    isSorted,
+    collect,
+    index,
+    lowerBound,
+    upperBound,
+    member,
+    binarySearch
+)
+
+export
+    main,
+    unsorted,
+    negative
+
+fn sample(i: Int) -> Int
+{
+    12 - i % 20
+}
+
+fn unsorted() -> Int
+{
+    lowerBound(index(collect(2, sample)), 1)
+}
+
+fn negative() -> Int
+{
+    Ints_len(collect(-1, sample))
+}
+
+fn ok() -> Bool
+{
+    let xs = collect(200, sample);
+    let ys = sorted(xs);
+    let ix = index(ys);
+    let item = binarySearch(ix, 1);
+    !isSorted(xs) && Ints_len(ys) == 200 && isSorted(ys)
+        && Ints_get(xs, 0) == 12 && Ints_get(ys, 0) == -7
+        && Ints_get(ys, 199) == 12 && Search_position(item) == 80
+        && Search_found(item) && lowerBound(ix, 1) == 80
+        && upperBound(ix, 1) == 90 && member(ix, 12) && !member(ix, 13)
+}
+
+fn main() -> Int
+{
+    if ok()
+    {
+        42
+    }
+    else
+    {
+        -1
+    }
+}

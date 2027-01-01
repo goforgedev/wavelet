@@ -1,0 +1,243 @@
+module IntOrder
+
+export
+    Ints,
+    Source,
+    Search,
+    Index,
+    collect,
+    sorted,
+    isSorted,
+    index,
+    lowerBound,
+    upperBound,
+    binarySearch,
+    member
+
+type Ints = Vec<Int>
+type Source = fn(Int) -> Int
+
+struct Search
+{
+    position: Int,
+    found: Bool
+}
+
+struct Index
+{
+    data: Ints
+}
+
+struct Run
+{
+    left: Int,
+    right: Int,
+    data: Ints
+}
+
+fn collectSpan(start: Int, n: Int, f: Source) -> Ints
+{
+    let h = n / 2;
+    if n == 1
+    {
+        Ints_push(Ints_empty(), f(start))
+    }
+    else
+    {
+        Ints_concat(collectSpan(start, h, f), collectSpan(start + h, n - h, f))
+    }
+}
+
+// Visit indices in increasing order. A balanced tree of joins avoids
+// copying the entire prefix each time the producer emits another item.
+fn collect(n: Int, f: Source) -> Ints
+    requires
+    {
+        n >= 0
+    }
+{
+    if n == 0
+    {
+        Ints_empty()
+    }
+    else
+    {
+        collectSpan(0, n, f)
+    }
+}
+
+fn ordered(xs: Ints, a: Int, b: Int) -> Bool
+{
+    let m = a + (b - a) / 2;
+    if a >= b
+    {
+        true
+    }
+    else
+    {
+        if a + 1 == b
+        {
+            Ints_get(xs, a - 1) <= Ints_get(xs, a)
+        }
+        else
+        {
+            ordered(xs, a, m) && ordered(xs, m, b)
+        }
+    }
+}
+
+fn isSorted(xs: Ints) -> Bool
+{
+    ordered(xs, 1, Ints_len(xs))
+}
+
+fn next(a: Ints, b: Ints, r: Run) -> Run
+{
+    let i = Run_left(r);
+    let j = Run_right(r);
+    let v = Run_data(r);
+    if j == Ints_len(b) || (i < Ints_len(a) && Ints_get(a, i) <= Ints_get(b, j))
+    {
+        Run(i + 1, j, Ints_push(v, Ints_get(a, i)))
+    }
+    else
+    {
+        Run(i, j + 1, Ints_push(v, Ints_get(b, j)))
+    }
+}
+
+// Limit ordinary appends to 16 elements. Higher levels combine chunks
+// using the two cursors left by the preceding chunk.
+fn chunk(a: Ints, b: Ints, r: Run, n: Int) -> Run
+{
+    if n == 0
+    {
+        r
+    }
+    else
+    {
+        chunk(a, b, next(a, b, r), n - 1)
+    }
+}
+
+fn joined(a: Run, b: Run) -> Run
+{
+    Run(Run_left(b), Run_right(b), Ints_concat(Run_data(a), Run_data(b)))
+}
+
+fn resume(a: Ints, b: Ints, r: Run, n: Int) -> Run
+{
+    joined(r, merge(a, b, Run_left(r), Run_right(r), n))
+}
+
+fn merge(a: Ints, b: Ints, i: Int, j: Int, n: Int) -> Run
+{
+    let h = n / 2;
+    if n <= 16
+    {
+        chunk(a, b, Run(i, j, Ints_empty()), n)
+    }
+    else
+    {
+        resume(a, b, merge(a, b, i, j, h), n - h)
+    }
+}
+
+// Ordered and disjoint runs can be joined directly. Keep left-hand
+// ties before right-hand ties. Compare words directly to avoid overflow.
+fn combine(a: Ints, b: Ints) -> Ints
+{
+    if Ints_get(a, Ints_len(a) - 1) <= Ints_get(b, 0)
+    {
+        Ints_concat(a, b)
+    }
+    else
+    {
+        if Ints_get(b, Ints_len(b) - 1) < Ints_get(a, 0)
+        {
+            Ints_concat(b, a)
+        }
+        else
+        {
+            Run_data(merge(a, b, 0, 0, Ints_len(a) + Ints_len(b)))
+        }
+    }
+}
+
+fn sortSpan(xs: Ints, i: Int, n: Int) -> Ints
+{
+    let h = n / 2;
+    if n == 1
+    {
+        Ints_push(Ints_empty(), Ints_get(xs, i))
+    }
+    else
+    {
+        combine(sortSpan(xs, i, h), sortSpan(xs, i + h, n - h))
+    }
+}
+
+fn sorted(xs: Ints) -> Ints
+{
+    if isSorted(xs)
+    {
+        xs
+    }
+    else
+    {
+        sortSpan(xs, 0, Ints_len(xs))
+    }
+}
+
+// Validate the immutable ordering once before running multiple queries.
+fn index(xs: Ints) -> Index
+    requires
+    {
+        isSorted(xs)
+    }
+{
+    Index(xs)
+}
+
+// past=false keeps the first equal position, past=true skips all ties.
+fn seek(xs: Ints, target: Int, lo: Int, hi: Int, past: Bool) -> Int
+{
+    let mid = lo + (hi - lo) / 2;
+    if lo == hi
+    {
+        lo
+    }
+    else
+    {
+        if Ints_get(xs, mid) < target || (past && Ints_get(xs, mid) == target)
+        {
+            seek(xs, target, mid + 1, hi, past)
+        }
+        else
+        {
+            seek(xs, target, lo, mid, past)
+        }
+    }
+}
+
+fn lowerBound(ix: Index, target: Int) -> Int
+{
+    seek(Index_data(ix), target, 0, Ints_len(Index_data(ix)), false)
+}
+
+fn upperBound(ix: Index, target: Int) -> Int
+{
+    seek(Index_data(ix), target, 0, Ints_len(Index_data(ix)), true)
+}
+
+fn binarySearch(ix: Index, target: Int) -> Search
+{
+    let i = lowerBound(ix, target);
+    let xs = Index_data(ix);
+    Search(i, i < Ints_len(xs) && Ints_get(xs, i) == target)
+}
+
+fn member(ix: Index, target: Int) -> Bool
+{
+    Search_found(binarySearch(ix, target))
+}

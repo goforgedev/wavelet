@@ -1,0 +1,128 @@
+module Bindings
+
+import IntOrder (
+    Ints,
+    Search,
+    collect,
+    sorted,
+    isSorted,
+    index,
+    lowerBound,
+    upperBound,
+    member,
+    binarySearch
+)
+
+export
+    bind_empty,
+    bind_equal,
+    bind_middle,
+    bind_ends,
+    bind_ordering,
+    bind_counted,
+    bind_bounds,
+    bind_chunks
+
+fn items(x: Int, y: Int, z: Int) -> Ints
+{
+    Ints_push(Ints_push(Ints_push(Ints_empty(), x), y), z)
+}
+
+fn bind_empty(x: Int) -> Bool
+{
+    let xs = sorted(Ints_empty());
+    let ix = index(xs);
+    let p = binarySearch(ix, x);
+    Ints_len(xs) == 0 && isSorted(xs) && lowerBound(ix, x) == 0
+        && upperBound(ix, x) == 0 && Search_position(p) == 0 && !Search_found(p)
+}
+
+fn bind_equal(x: Int) -> Bool
+{
+    let ix = index(items(x, x, x));
+    let p = binarySearch(ix, x);
+    lowerBound(ix, x) == 0 && upperBound(ix, x) == 3 && Search_position(p) == 0
+        && Search_found(p) && member(ix, x)
+}
+
+fn bind_middle() -> Bool
+{
+    let xs = items(4, -3, 1);
+    let ix = index(sorted(xs));
+    let p = binarySearch(ix, 2);
+    Search_position(p) == 2 && !Search_found(p) && upperBound(ix, 2) == 2
+        && lowerBound(ix, -4) == 0 && lowerBound(ix, 5) == 3 && !member(ix, -4)
+        && !member(ix, 5) && Ints_get(xs, 0) == 4 && Ints_get(xs, 1) == -3
+        && Ints_get(xs, 2) == 1
+}
+
+fn bind_ends() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    let ys = sorted(items(hi, lo, 0));
+    let ix = index(ys);
+    Ints_get(ys, 0) == lo && Ints_get(ys, 1) == 0 && Ints_get(ys, 2) == hi
+        && upperBound(ix, hi) == 3 && lowerBound(ix, lo) == 0 && member(ix, hi)
+}
+
+fn bind_ordering(x: Int, y: Int, z: Int) -> Bool
+{
+    let xs = items(x, y, z);
+    let ys = sorted(xs);
+    (isSorted(xs) == (x <= y && y <= z)) && isSorted(ys) && Ints_len(ys) == 3
+        && Ints_get(xs, 0) == x && Ints_get(xs, 1) == y && Ints_get(xs, 2) == z
+}
+
+fn bit(b: Bool) -> Int
+{
+    if b
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn count(xs: Ints, target: Int) -> Int
+{
+    bit(Ints_get(xs, 0) == target) + bit(Ints_get(xs, 1) == target) + bit(
+        Ints_get(xs, 2) == target
+    )
+}
+
+fn bind_counted(x: Int, y: Int, z: Int) -> Bool
+{
+    let xs = items(x, y, z);
+    let ys = sorted(xs);
+    Ints_len(ys) == 3 && count(xs, x) == count(ys, x)
+        && count(xs, y) == count(ys, y) && count(xs, z) == count(ys, z)
+}
+
+fn bind_bounds(x: Int, y: Int, k: Int) -> Bool
+{
+    let xs = items(x, y, x);
+    let ix = index(sorted(xs));
+    let p = binarySearch(ix, k);
+    let before = 2 * bit(x < k) + bit(y < k);
+    let present = count(xs, k);
+    lowerBound(ix, k) == before && upperBound(ix, k) == before + present
+        && Search_position(p) == before && Search_found(p) == (present > 0)
+        && member(ix, k) == (present > 0)
+}
+
+fn saw(i: Int) -> Int
+{
+    (3 * i) % 7
+}
+
+fn bind_chunks() -> Bool
+{
+    let a = collect(70, saw);
+    let ys = sorted(a);
+    Ints_len(ys) == 70 && isSorted(ys) && Ints_get(a, 69) == 4
+        && Ints_get(ys, 69) == 6 && lowerBound(index(ys), 3) == 30
+        && upperBound(index(ys), 3) == 40
+}

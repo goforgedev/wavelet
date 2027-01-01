@@ -141,6 +141,14 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == IntOrder ]]; then
+        local swapped="$work/swapped.rs.wvl"
+        sed 's/Ints_concat(Run_data(a), Run_data(b))/Ints_concat(Run_data(b), Run_data(a))/' "$src" >"$swapped"
+        reject_mutation js 'Merging across chunks retains duplicate runs' \
+            "${law[@]}" --bindings "$swapped"
+        "$wvl" web IntOrder "$src" -o "$web"
+        go run "$test/scale.go" "${WVL_LIBRARY_SORT_SIZE:-65536}" | \
+            node --stack-size=256 "$test/scale.mjs" "$web"
     elif [[ "$module" == Pcg ]]; then
         local biased="$work/retry.rs.wvl"
         sed 's/low < Rem64(1, 0, n)/false/' "$src" >"$biased"
@@ -259,7 +267,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
+        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg ]]; then
@@ -389,6 +397,16 @@ for entry in tooWide tooFar overlap; do
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
 bash "$d/math/vectors/check.sh" "$wvl"
+verify math int_order IntOrder 's/Ints_get(xs, mid) < target/Ints_get(xs, mid) <= target/' \
+    'Lower and upper bounds enclose every copy of a repeated value'
+for entry in unsorted negative; do
+    if "$wvl" run --target js --entry "IntOrderProbe.$entry" stdlib/math/int_order.rs.wvl \
+        "$d/math/int_order.rs.wvl" >"$work/failed" 2>&1; then
+        echo "Accepted IntOrderProbe.$entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
 verify math bits PortableBits 's/4611686018427387904/0/' \
     'The sign bit belongs to the unsigned pattern'
 verify math words WordArithmetic 's/r < 0 || !smaller/!smaller/' \

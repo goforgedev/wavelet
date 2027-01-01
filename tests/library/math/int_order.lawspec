@@ -1,0 +1,70 @@
+unit library.int_order
+
+empty of type Int32 -> Bool
+equal of type Int32 -> Bool
+middle of type () -> Bool
+ends of type () -> Bool
+ordering of type Int32 -> Int32 -> Int32 -> Bool
+counted of type Int32 -> Int32 -> Int32 -> Bool
+bounds of type Int32 -> Int32 -> Int32 -> Bool
+chunks of type () -> Bool
+
+law "|Empty vectors insert at zero| is
+  definition:
+    for all (x of type Int32) =>
+      empty x
+    end for all
+  end definition
+end law
+
+law "|Lower and upper bounds enclose every copy of a repeated value| is
+  definition:
+    for all (x of type Int32) =>
+      equal x
+    end for all
+  end definition
+end law
+
+law "|Missing targets insert between neighbors without changing the input| is
+  definition:
+    middle ()
+  end definition
+end law
+
+law "|The smallest and largest signed values order without subtraction| is
+  definition:
+    ends ()
+  end definition
+end law
+
+law "|Ordering detects adjacent inversions and sorting preserves the input| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (z of type Int32) =>
+      ordering x y z
+    end for all
+  end definition
+end law
+
+law "|Each original value retains its multiplicity| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (z of type Int32) =>
+      counted x y z
+    end for all
+  end definition
+end law
+
+law "|Search position counts strictly smaller values| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (k of type Int32) =>
+      bounds x y k
+    end for all
+  end definition
+end law
+
+law "|Merging across chunks retains duplicate runs| is
+  definition:
+    chunks ()
+  end definition
+end law
+
+end unit

@@ -15,8 +15,10 @@ run across the nine-target profile. The six text targets support
 [duration text](beta13/library.md#duration-text), signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
-use the JS vector profile. The package inventory generator uses those
-operations, [grant-backed line scanning](beta13/library.md#buffered-line-input)
+use the JS vector profile. [IntOrder](beta13/library.md#signed-integer-ordering)
+uses [typed vector concatenation](beta13/library.md#joining-immutable-vectors)
+to sort signed integers and search duplicate runs on that profile.
+The package inventory generator uses the text operations, [grant-backed line scanning](beta13/library.md#buffered-line-input)
 with [XGo line iteration tests](beta13/library.md#xgo-line-iteration)
 and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
 to validate the coverage table. The shapefile reader uses

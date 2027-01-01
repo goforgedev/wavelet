@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-48 of the 50 in-memory modules exercised here. IntRange and RangeCursor track
+49 of the 51 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -171,6 +171,7 @@ in this suite only.
 | openCsv, available, row, next, atEnd, issue, inputOffset | [Go Reader.Read](https://pkg.go.dev/encoding/csv#Reader.Read) and [InputOffset](https://pkg.go.dev/encoding/csv#Reader.InputOffset) | Immutable position over text. Read one record at a time and retain the original byte offset, including CRLF. |
 | fieldLine, fieldColumn | [Go FieldPos](https://pkg.go.dev/encoding/csv#Reader.FieldPos) | Locate the start of a zero-based field on a one-based physical line and UTF-8 byte column. |
 | writeRecord, writeAll | [Go CSV Writer](https://pkg.go.dev/encoding/csv#Writer), [Go writer tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/writer_test.go#L14-L76) | Write immutable vectors with configurable separator, doubled quotes and LF or CRLF. |
+| [IntOrder](../../stdlib/math/int_order.rs.wvl) collect, sorted, isSorted, index, lowerBound, upperBound, binarySearch, member | [Go Sort and IsSorted](https://github.com/golang/go/blob/go1.26.5/src/slices/sort.go#L14-L52), [BinarySearch](https://github.com/golang/go/blob/go1.26.5/src/slices/sort.go#L122-L144), [sort.Search](https://github.com/golang/go/blob/go1.26.5/src/sort/search.go#L58-L73) and [large slice tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L22-L74) | Signed 64-bit immutable vectors on JS with both duplicate boundaries. |
 | [TextOrder](../../stdlib/text/order.rs.wvl) sorted, sortedStableFunc, isSorted, isSortedFunc, compact, compactFunc | [Go stable sort](https://pkg.go.dev/slices#SortStableFunc), [Go compaction tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L785-L844) | Immutable TextList.Pieces on JS. Stable sorting and first-of-run compaction with either scalar order or caller-supplied functions. |
 | index, indexFunc, lowerBound, member | [Go binary search tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L284-L361), [custom comparator](https://pkg.go.dev/slices#BinarySearchFunc) | Check ordering once, then return either the first insertion position or whether the key is present. |
 | [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
@@ -1314,6 +1315,52 @@ and vector names, nested vectors and a frozen 262,144-element result.
 bash tests/library/math/vectors/check.sh /absolute/path/to/wvl
 ```
 
+### Signed integer ordering
+
+Import `Ints` from [IntOrder](../../stdlib/math/int_order.rs.wvl).
+`collect(n, f)` calls a pure `fn(Int) -> Int` once per index from 0 up
+to but excluding `n`. A negative length fails a precondition. Apply a
+caller-chosen memory limit before collecting external counts. Another
+named vector requires an explicit conversion. Use a bound accessor with
+`collect` to avoid accumulating a large prefix by repeated single pushes.
+
+`sorted(xs)` retains the input, returning it directly if already ordered.
+For arbitrary inputs, merging compares the words directly without
+subtracting, even at the signed endpoints. The algorithm needs
+O(n log n) comparisons and logarithmic call depth. It joins disjoint
+runs directly. For overlapping runs, groups of up to sixteen values use
+ordinary appends, then balanced joins assemble the output. Frozen arrays
+copy at joins, so worst-case cumulative copying is O(n log² n). Go's
+in-place sort has different allocation behavior.
+
+Call `index(xs)` after sorting. This checks `isSorted` in linear time.
+Use this constructor to maintain the ordering invariant. The raw
+record constructor alone cannot enforce it. `binarySearch(ix, x)`
+returns `Search_position`, the first equal or insertion position, and
+`Search_found`. `lowerBound` returns that same position. `upperBound`
+returns the first position strictly greater, including the length for
+a maximum key. Subtract the bounds for the multiplicity. `member`
+tests presence. Each lookup uses logarithmically many comparisons.
+
+The [scale check](../../tests/library/math/int_order/scale.mjs) compares
+every sorted word, the original ordering and 74 searches for each of
+five [Go inputs](../../tests/library/math/int_order/scale.go).
+Cases are sorted, reversed, all equal, duplicate-heavy and mixed,
+including both signed limits. Values cross JSON as decimal strings.
+The routine test uses 65,536 elements per case. The following reproduces
+the larger run with 1,048,576 per case on Node with a 256 KiB stack.
+
+```sh
+set -eo pipefail
+out=$(mktemp -d)
+wvl web IntOrder stdlib/math/int_order.rs.wvl -o "$out/order.mjs"
+go run tests/library/math/int_order/scale.go 1048576 |
+    node --stack-size=256 tests/library/math/int_order/scale.mjs "$out/order.mjs"
+```
+
+To include the same size in the full library gate set
+`WVL_LIBRARY_SORT_SIZE=1048576`. This verifies JS vector support only.
+
 ### Sorting and searching
 
 `sorted(xs)` uses the scalar order of TextSearch.compare. Pass
@@ -1743,7 +1790,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 50 modules have 317 laws and 600,780 direct comparisons altogether.
+The 51 modules have 325 laws and 612,173 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1820,7 +1867,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 50 | 317 |
+| JS | 51 | 325 |
 | TS, Go, JVM, CLR and BEAM, each | 21 | 126 |
 | Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
 
@@ -1878,6 +1925,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and three word modules o
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
 | Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |
+| IntOrder | [8 laws](../../tests/library/math/int_order.lawspec) | Skip equal elements or swap merged chunks | [11,393](../../tests/library/oracle/int_order.go) |
 | TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
