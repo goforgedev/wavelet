@@ -1,0 +1,54 @@
+module Value
+
+export
+    show,
+    first,
+    echo,
+    effect,
+    main
+
+fn hidden(x: Int) -> Int
+{
+    x
+}
+
+fn show(s: Text, c: Char, ok: Bool, n: Int) -> Text
+    requires
+    {
+        n >= 0 && n <= text_len(s)
+    }
+{
+    if ok
+    {
+        text_concat(text_slice(s, 0, n), char_text(c))
+    }
+    else
+    {
+        s
+    }
+}
+
+fn first(s: Text) -> Char
+    requires
+    {
+        text_len(s) > 0
+    }
+{
+    text_at(s, 0)
+}
+
+fn echo(x: Int) -> Int
+{
+    hidden(x)
+}
+
+fn effect(x: Int) -> Int needs { Console }
+{
+    let u = print(x);
+    x
+}
+
+fn main() -> Int
+{
+    42
+}

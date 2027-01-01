@@ -19,15 +19,15 @@ import NativeCode (
     Image,
     Relocs,
     join_image,
-    bytes_out,
-    target
+    bytes_out
 )
 import NativeABI (
     begin_frame,
+    send_arg,
+    call_user,
     finish,
     runtime,
     immediate,
-    load,
     save,
     guarded
 )
@@ -103,7 +103,7 @@ fn restore(out: Image, count: Int, i: Int) -> Image needs { State }
     }
     else
     {
-        restore(load(out, i, i), count, i + 1)
+        restore(send_arg(out, i, i, count), count, i + 1)
     }
 }
 
@@ -114,7 +114,7 @@ fn wrapper(arm: Bool, p: Procedure, index: Int) -> Image needs { State }
     let frame = begin_frame(arm, count);
     let arity = runtime(immediate(frame, count), "wvl_arity", 1);
     let parsed = parse_args(arity, args, 0);
-    let result = target(restore(parsed, count, 0), label(index));
+    let result = call_user(restore(parsed, count, 0), label(index), count);
     let ty = Procedure_output(p);
     let printer = if ty == "Bool"
     {
@@ -189,7 +189,7 @@ fn limits(fs: Procedures, i: Int) -> Bool
 fn fits(p: Procedure) -> Bool
 {
     let count = Names_len(Procedure_signature(p));
-    count <= 6 && count + Ops_len(Block_code(Procedure_block(p))) <= 510
+    count <= 64 && count + Ops_len(Block_code(Procedure_block(p))) <= 510
 }
 
 fn start(fs: Procedures, table: FlagsByName, arm: Bool, i: Int) -> Artifact
@@ -221,7 +221,7 @@ fn compile_native(fs: Procedures, arm: Bool, entry: Text) -> Artifact needs {
     {
         if !limits(fs, 0)
         {
-            reject("native limit exceeded (6 parameters, 510 frame slots)")
+            reject("native limit exceeded (64 parameters, 510 frame slots)")
         }
         else
         {

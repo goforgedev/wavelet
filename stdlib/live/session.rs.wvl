@@ -1,0 +1,134 @@
+module LiveSession
+
+import LiveChannel (
+    advance,
+    accepts
+)
+
+export
+    Cursor,
+    Address,
+    openChannel,
+    address,
+    disconnect,
+    reconnect,
+    begin,
+    cancel,
+    readyFor,
+    commit,
+    connected,
+    pending,
+    revision
+
+struct Address
+{
+    channel: Int,
+    epoch: Int,
+    serial: Int
+}
+
+struct Cursor
+{
+    address: Address,
+    online: Bool,
+    waiting: Bool,
+    revision: Int
+}
+
+fn openChannel(channel: Int, epoch: Int) -> Cursor
+    requires
+    {
+        channel > 0 && channel <= 2147483647 && epoch > 0 && epoch <= 2147483647
+    }
+{
+    Cursor(Address(channel, epoch, 0), true, false, 0)
+}
+
+fn address(c: Cursor) -> Address
+{
+    Cursor_address(c)
+}
+
+fn connected(c: Cursor) -> Bool
+{
+    Cursor_online(c)
+}
+
+fn pending(c: Cursor) -> Bool
+{
+    connected(c) && Cursor_waiting(c)
+}
+
+fn revision(c: Cursor) -> Int
+{
+    Cursor_revision(c)
+}
+
+fn disconnect(c: Cursor) -> Cursor
+{
+    Cursor(address(c), false, false, revision(c))
+}
+
+// A different generation requires a snapshot. Delayed messages from
+// the prior generation can no longer match after a serial is reused.
+fn reconnect(c: Cursor) -> Cursor
+{
+    let a = address(c);
+    let epoch = advance(Address_epoch(a));
+    if connected(c) || epoch == 0
+    {
+        c
+    }
+    else
+    {
+        openChannel(Address_channel(a), epoch)
+    }
+}
+
+fn begin(c: Cursor) -> Cursor
+{
+    let a = address(c);
+    let serial = advance(Address_serial(a));
+    if !connected(c) || serial == 0
+    {
+        disconnect(c)
+    }
+    else
+    {
+        Cursor(with_Address_serial(a, serial), true, true, revision(c))
+    }
+}
+
+fn cancel(c: Cursor) -> Cursor
+{
+    with_Cursor_waiting(c, false)
+}
+
+fn readyFor(c: Cursor, reply: Address, base: Int, next: Int) -> Bool
+{
+    let a = address(c);
+    accepts(
+        pending(c),
+        Address_channel(a),
+        Address_epoch(a),
+        Address_serial(a),
+        Address_channel(reply),
+        Address_epoch(reply),
+        Address_serial(reply),
+        revision(c),
+        base,
+        next
+    )
+}
+
+fn commit(c: Cursor, reply: Address, base: Int, next: Int) -> Cursor
+{
+    if readyFor(c, reply, base, next)
+    {
+        Cursor(address(c), true, false, next)
+    }
+    else
+    {
+        c
+    }
+}

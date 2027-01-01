@@ -1,0 +1,36 @@
+module Mixed
+
+export
+    scalar,
+    key,
+    holder,
+    identity
+
+struct Key
+{
+    n: Int,
+    k: Int
+}
+
+type Token = linear Int
+
+fn key(n: Int) -> Key
+{
+    Key(n, n + 1)
+}
+
+fn holder(x: Token) -> Int
+{
+    consume(x)
+}
+
+fn identity(x: ResourceId) -> Bool
+{
+    x == x
+}
+
+fn scalar(n: Int) -> Int
+{
+    let k = key(n);
+    Key_k(k)
+}

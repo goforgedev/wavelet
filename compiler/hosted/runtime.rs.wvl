@@ -1,5 +1,9 @@
 module HostedRuntime
 
+import TypeData (
+    Names,
+    NamesByOp
+)
 import GoBindings (
     Plan
 )
@@ -7,6 +11,7 @@ import HostedExpressions (
     join,
     cat,
     decimal,
+    comma,
     choose,
     managed
 )
@@ -20,7 +25,8 @@ import WasmProfile (
 )
 
 export
-    application
+    application,
+    beamLibrary
 
 fn tsRuntime() -> Text
 {
@@ -148,10 +154,10 @@ fn goRuntime(imports: Text) -> Text
     rune6
 }
 
-fn beamRuntime() -> Text
+fn beamPrelude(exports: Text) -> Text
 {
     let line0 = "-module(wavelet_program).\n";
-    let line1 = cat(line0, "-export([main/0]).\n");
+    let line1 = join(line0, exports, "\n");
     let line2 = cat(line1, "-compile(nowarn_unused_function).\n");
     let line3 = cat(
         line2,
@@ -381,7 +387,12 @@ fn start(t: Text, imports: Text) -> Text
     }
     else
     {
-        choose(t, goRuntime(imports), beamRuntime(), tsRuntime())
+        choose(
+            t,
+            goRuntime(imports),
+            beamPrelude("-export([main/0])."),
+            tsRuntime()
+        )
     }
 }
 
@@ -495,5 +506,70 @@ fn render(t: Text, fs: Procedures, i: Int, plan: Plan) -> Artifact
             Artifact_definitions(source),
             main
         )
+    )
+}
+
+// Expose only the chosen application function. A Beam caller uses
+// binaries, a Wavelet Text or Char is a list of Unicode scalars inside.
+fn beamArgs(types: Names, i: Int, checked: Bool, out: Text) -> Text
+{
+    if i == Names_len(types)
+    {
+        out
+    }
+    else
+    {
+        nextBeamArg(types, i, checked, out)
+    }
+}
+
+fn nextBeamArg(types: Names, i: Int, checked: Bool, out: Text) -> Text
+{
+    let arg = cat("X", decimal(i));
+    let item = if checked
+    {
+        join(cat("w_in_", Names_get(types, i)), "(", cat(arg, ")"))
+    }
+    else
+    {
+        arg
+    };
+    beamArgs(types, i + 1, checked, join(out, comma(i), item))
+}
+
+fn validators() -> Text
+{
+    let a = "w_in_Int(X) when is_integer(X) -> w_i(X).\n";
+    let b = "w_in_Bool(X) when is_boolean(X) -> X.\n";
+    let c = "w_in_Text(X) when is_binary(X) ->\n";
+    let d =
+        "  L = unicode:characters_to_list(X,utf8), w_check(is_list(L)), L.\n";
+    let e = "w_in_Char(X) -> [C] = w_in_Text(X), [C].\n";
+    join(join(a, b, c), d, e)
+}
+
+fn beamLibrary(fs: Procedures, i: Int) -> Artifact
+{
+    let src = emitProgram("beam", fs, NamesByOp_empty());
+    let p = Procedures_get(fs, i);
+    let args = Procedure_signature(p);
+    let op = cat("f", decimal(3 + i));
+    let arity = decimal(Names_len(args));
+    let exports = join("-export([call/", arity, "]).");
+    let runtime = join(beamPrelude(exports), identities("beam"), validators());
+    let call = join("call(", beamArgs(args, 0, false, ""), ") -> ");
+    let value = join(cat(op, "("), beamArgs(args, 0, true, ""), ")");
+    let ty = Procedure_output(p);
+    let answer = if ty == "Text" || ty == "Char"
+    {
+        join("unicode:characters_to_binary(", value, ",unicode,utf8)")
+    }
+    else
+    {
+        value
+    };
+    with_Artifact_definitions(
+        src,
+        join(runtime, Artifact_definitions(src), join(call, answer, ".\n"))
     )
 }

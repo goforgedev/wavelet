@@ -1,0 +1,76 @@
+module LiveChannel
+
+export
+    advance,
+    accepts,
+    route
+
+// Keep wire counters within the exact range of every client. Zero is
+// reserved for no ticket, no model or a full replacement. Never wrap.
+fn advance(value: Int) -> Int
+{
+    if value >= 0 && value < 2147483647
+    {
+        value + 1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn valid(value: Int) -> Bool
+{
+    value > 0 && value <= 2147483647
+}
+
+// Correlation only. Each serial belongs to one route in one mount.
+// One dispatcher owns pending state. This predicate cannot authenticate
+// the sender or establish ownership across processes.
+fn accepts(
+    pending: Bool,
+    channel: Int,
+    epoch: Int,
+    serial: Int,
+    fromChannel: Int,
+    fromEpoch: Int,
+    fromSerial: Int,
+    version: Int,
+    base: Int,
+    revision: Int
+) -> Bool
+{
+    pending && valid(channel) && valid(epoch) && valid(serial)
+        && channel == fromChannel && epoch == fromEpoch && serial == fromSerial
+        && version >= 0 && revision > version && valid(revision)
+        && (base == 0 || base == version)
+}
+
+// A remote-only operation never falls back to local evaluation. The
+// server must derive its own permissions from its registered handler.
+fn route(portable: Bool, preferLocal: Bool, connected: Bool, available: Bool) ->
+    Int
+{
+    if portable && preferLocal
+    {
+        1
+    }
+    else
+    {
+        if connected && available
+        {
+            2
+        }
+        else
+        {
+            if portable
+            {
+                1
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+}

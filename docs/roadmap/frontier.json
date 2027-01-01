@@ -1476,18 +1476,20 @@
     "title": "Versioned reply channels",
     "needs": [
       "grantReads",
-      "senderIdentity"
+      "senderIdentity",
+      "nativeArgs"
     ],
     "note": "Correlate a reply with a fresh route, mount and sequence. Reject stale and duplicate replies even after a disconnect or remount, without discarding a sibling response.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/live/check.sh exercises ten-argument decisions on all nine runtimes, five LawSpec laws, a failed epoch mutation, session state and OTP aliases. Requires an owner and a fresh generation on remount.",
+    "done": true
   },
   {
     "group": "Wavelet",
     "key": "placement",
     "title": "Typed calculation placement",
     "needs": [
-      "ports"
+      "ports",
+      "beamLibrary"
     ],
     "note": "Run a user-defined pure calculation at either endpoint. Deny client authority for privileged operations. Verify equivalent outputs and negative cases.",
     "evidence": "",
@@ -1524,8 +1526,8 @@
       "vectorValue"
     ],
     "note": "Compare replay of the supported claims to checked target code. Retain malformed evidence and unsupported-target probes.",
-    "evidence": "",
-    "done": false
+    "evidence": "tests/verify/proof_targets.sh compares kernel-normalized Boolean observations with nine target executions and checks JS vector traces. Eight vector backends still refuse these inputs.",
+    "done": true
   },
   {
     "group": "Wavelet",
@@ -1568,5 +1570,27 @@
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
     "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeArgs",
+    "title": "Native stack arguments",
+    "needs": [
+      "beta"
+    ],
+    "note": "Run strict scalar calls across the argument register boundary.",
+    "done": true,
+    "evidence": "tests/targets/stack.sh covers 6 through 64 parameters at selected widths, effect order, nesting and recursion on Apple Silicon and emulated Linux x86-64. A 65th parameter is refused."
+  },
+  {
+    "group": "Wavelet",
+    "key": "beamLibrary",
+    "title": "Call pure Wavelet functions from BEAM",
+    "needs": [
+      "beta"
+    ],
+    "note": "Compile a checked scalar export to a callable OTP module.",
+    "done": true,
+    "evidence": "tests/targets/beam_library/check.sh calls compiled Erlang exports directly and rejects invalid inputs, hidden, effectful and ownership-bearing signatures."
   }
 ]

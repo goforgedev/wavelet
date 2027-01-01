@@ -22,8 +22,7 @@ import WasmProfile (
 )
 import NativeCode (
     Image,
-    empty_image,
-    target
+    empty_image
 )
 import NativeABI (
     load,
@@ -34,6 +33,9 @@ import NativeABI (
     move_right,
     branch,
     begin_frame,
+    receive_arg,
+    send_arg,
+    call_user,
     finish
 )
 import NativeArithmetic (
@@ -97,7 +99,12 @@ fn reload(out: Image, base: Int, args: Regs, i: Int) -> Image needs { State }
     }
     else
     {
-        reload(load(out, base + Regs_get(args, i), i), base, args, i + 1)
+        reload(
+            send_arg(out, base + Regs_get(args, i), i, Regs_len(args)),
+            base,
+            args,
+            i + 1
+        )
     }
 }
 
@@ -142,9 +149,10 @@ fn call_function(out: Image, frame: Frame, args: Regs, key: Text) -> Image needs
             }
             else
             {
-                target(
+                call_user(
                     reload(evaluated, Frame_base(frame), args, 0),
-                    label(FlagsByName_get(Frame_functions(frame), function))
+                    label(FlagsByName_get(Frame_functions(frame), function)),
+                    Regs_len(args)
                 )
             }
         }
@@ -289,7 +297,7 @@ fn save_args(out: Image, i: Int, count: Int) -> Image needs { State }
     }
     else
     {
-        save_args(save(out, i, i), i + 1, count)
+        save_args(receive_arg(out, i), i + 1, count)
     }
 }
 

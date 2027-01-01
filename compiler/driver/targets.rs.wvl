@@ -30,11 +30,32 @@ import BuildGraph (
     graphWith,
     flatGraph
 )
+import BuildLinks (
+    public,
+    item
+)
+import ResolveImports (
+    Source,
+    Files,
+    unit_name,
+    declarations
+)
+import Syntax (
+    Node
+)
 import Interfaces (
+    Interface,
+    Project,
+    Units,
     interfaces
 )
 import TypeData (
     Names,
+    Args,
+    Ty,
+    World,
+    Globals,
+    result_type,
     FlagsByName
 )
 import RunSources (
@@ -70,7 +91,8 @@ import HostedSource (
     Artifact
 )
 import HostedRuntime (
-    application
+    application,
+    beamLibrary
 )
 
 export
@@ -189,7 +211,7 @@ fn compile(
 {
     if t == "js" || t == "ts" || t == "wasm" || t == "arm64-macos"
         || t == "x86_64-linux" || t == "jvm" || t == "clr" || t == "go"
-        || t == "beam"
+        || t == "beam" || t == "beam-lib"
     {
         targetRequest(rt, t, args, readSource, list, siblings)
     }
@@ -267,6 +289,103 @@ fn scalarProduct(t: Text, entry: Text, out: Output, bindings: Plan) -> Product
     }
 }
 
+// Check a declared signature before scalar lowering can erase ownership,
+// record layout or borrowed lifetimes. No generated or private entry.
+fn wireScalar(t: Ty) -> Bool
+{
+    let n = Ty_name(t);
+    Ty_kind(t) == "name" && Args_len(Ty_args(t)) == 0
+        && (n == "Int" || n == "Bool" || n == "Text" || n == "Char")
+}
+
+fn wireParams(args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (wireScalar(Args_get(args, i)) && wireParams(args, i + 1))
+}
+
+fn wireSignature(sig: Ty) -> Bool
+{
+    Ty_kind(sig) == "fn" && !Ty_once(sig) && Names_len(Ty_needs(sig)) == 0
+        && Args_len(Ty_args(sig)) <= 255 && wireParams(Ty_args(sig), 0)
+        && wireScalar(result_type(sig))
+}
+
+fn namedFunction(src: Source, name: Text, i: Int) -> Bool
+{
+    if i == declarations(src)
+    {
+        false
+    }
+    else
+    {
+        (Node_tag(item(src, i)) == "fn" && Node_value(item(src, i)) == name)
+            || namedFunction(src, name, i + 1)
+    }
+}
+
+fn callable(src: Source, world: World, entry: Text) -> Bool
+{
+    let prefix = cat(unit_name(src), ".");
+    let start = text_len(prefix);
+    let end = text_len(entry);
+    if end <= start || text_slice(entry, 0, start) != prefix
+    {
+        false
+    }
+    else
+    {
+        checkDeclared(src, world, text_slice(entry, start, end))
+    }
+}
+
+fn checkDeclared(src: Source, world: World, name: Text) -> Bool
+{
+    let symbols = World_globals(world);
+    public(src, name, 0) && namedFunction(src, name, 0)
+        && Globals_has(symbols, name)
+        && wireSignature(Globals_get(symbols, name))
+}
+
+fn declared(files: Files, units: Units, entry: Text, i: Int) -> Bool
+{
+    i < Files_len(files)
+        && (
+        callable(
+            Files_get(files, i),
+            Interface_world(Units_get(units, i)),
+            entry
+        ) || declared(files, units, entry, i + 1)
+    )
+}
+
+fn libraryProduct(files: Files, project: Project, entry: Text, out: Output) ->
+    Product
+{
+    let fs = Output_procedures(out);
+    let table = targets(fs, -3, 0, FlagsByName_empty());
+    if Output_error(out) != ""
+    {
+        failure(Output_error(out))
+    }
+    else
+    {
+        if FlagsByName_has(table, entry)
+            && declared(files, Project_units(project), entry, 0)
+        {
+            appProduct(
+                beamLibrary(fs, FlagsByName_get(table, entry)),
+                entry,
+                "library"
+            )
+        }
+        else
+        {
+            failure(cat("expected an exported pure scalar function ", entry))
+        }
+    }
+}
+
 fn build(rt: Runtime, t: Text, p: Inputs, g: Graph, entry: Text, bindings: Plan)
     -> Product needs { State }
 {
@@ -281,12 +400,21 @@ fn build(rt: Runtime, t: Text, p: Inputs, g: Graph, entry: Text, bindings: Plan)
     }
     else
     {
-        scalarProduct(
-            t,
-            entry,
-            collect(Graph_files(g), project, entry),
-            bindings
-        )
+        built(t, entry, Graph_files(g), project, bindings)
+    }
+}
+
+fn built(t: Text, entry: Text, files: Files, project: Project, bindings: Plan)
+    -> Product needs { State }
+{
+    let out = collect(files, project, entry);
+    if t == "beam-lib"
+    {
+        libraryProduct(files, project, entry, out)
+    }
+    else
+    {
+        scalarProduct(t, entry, out, bindings)
     }
 }
 

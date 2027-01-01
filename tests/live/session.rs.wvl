@@ -1,0 +1,51 @@
+module SessionChecks
+
+import LiveSession (
+    Address,
+    Cursor,
+    openChannel,
+    begin,
+    readyFor,
+    cancel,
+    disconnect,
+    reconnect,
+    connected,
+    pending,
+    address,
+    commit,
+    revision
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let a = begin(openChannel(1, 1));
+    let b = begin(openChannel(2, 1));
+    let c = begin(a);
+    let saved = commit(c, address(c), 0, 10);
+    let d = begin(saved);
+    let offline = disconnect(d);
+    let e = begin(reconnect(offline));
+    let last = disconnect(openChannel(1, 2147483647));
+    let full = Cursor(Address(1, 1, 2147483647), true, true, 1);
+    if !readyFor(c, address(a), 0, 10) && !readyFor(a, address(b), 0, 1)
+        && readyFor(b, address(b), 0, 1) && pending(c) && !pending(saved)
+        && revision(saved) == 10
+        && revision(commit(saved, address(c), 0, 11)) == 10
+        && revision(commit(d, address(d), 9, 11)) == 10
+        && revision(commit(d, address(d), 10, 11)) == 11
+        && revision(commit(d, address(d), 0, 25)) == 25
+        && !readyFor(cancel(d), address(d), 10, 11) && !connected(offline)
+        && !pending(begin(offline)) && !readyFor(e, address(a), 0, 1)
+        && !readyFor(e, address(e), 10, 11) && readyFor(e, address(e), 0, 1)
+        && !connected(reconnect(last)) && !pending(begin(full))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

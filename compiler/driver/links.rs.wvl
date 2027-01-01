@@ -20,6 +20,7 @@ import ResolveScope (
 
 export
     entry_ok,
+    public,
     mentions,
     reference,
     here,

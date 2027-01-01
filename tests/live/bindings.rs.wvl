@@ -1,0 +1,27 @@
+module Bindings
+
+import LiveChannel (
+    advance,
+    accepts,
+    route
+)
+
+export
+    bind_ticket,
+    bind_deliver,
+    bind_place
+
+fn bind_ticket(n: Int) -> Int
+{
+    advance(n)
+}
+
+fn bind_deliver(p: Bool, id: Int, e: Int, s: Int, b: Int, r: Int) -> Bool
+{
+    accepts(p, 1, 2, 3, id, e, s, 8, b, r)
+}
+
+fn bind_place(p: Bool, l: Bool, c: Bool, a: Bool) -> Int
+{
+    route(p, l, c, a)
+}
