@@ -45,12 +45,13 @@ Their generator inspects the parsed verdict tree, preserves discard and
 rejects wider adapters. A false copy that returns zero from seven onward
 shrinks to seven. Set `WVL_CASE=7` to replay that example.
 
-The beta.13 source also supports one list of Int32 or one flat record
+Java, Go, Python and Rust also support one list of Int32 or one flat record
 of up to 32 Int32 fields in a single comparison law with a matching
 external function. The original declaration determines the widths.
 The checked LawModel determines which field or length is compared.
-Hegel draws lists of zero through 32 elements and records with exactly
-one draw per field. Unsupported shapes fail during generation.
+Python and Rust draw lists up to 32 elements. The JVM and Go use
+their Hegel list generators. Each record has one draw per field.
+Unsupported shapes fail during generation.
 
 * For [the length example](../tests/property/direct/list.lawspec), supply
   Python `def size(xs): return len(xs)` or Rust
@@ -60,6 +61,18 @@ one draw per field. Unsupported shapes fail during generation.
   a Python `Point` constructor accepting named fields and a `first(p)`
   function. In Rust supply `pub struct Point { pub x: i32, pub y: i32 }`
   and `pub fn first(p: Point) -> i32 { p.x }` in the bindings module.
+
+* In [Java](../tests/property/java/native/structured.sh), supply
+  `static int size(java.util.List<Integer> xs)` or a top-level
+  `record Point(int x, int y) {}` and `static int first(Point p)`.
+  The list is unmodifiable. Wavelet checks the name, order and type of
+  the record components. Select `WVL_LAW=lawCase1` with either the Hegel
+  reproduction blob in `WVL_REPLAY` or a compact array in `WVL_CASE`.
+* In [Go](../tests/property/go/native/structured.sh), use package main.
+  Supply `func size(xs []int32) int32` or `type Point struct {x, y int32}`
+  and `func first(p Point) int32`. The implementation gets a separate slice.
+  Select `WVL_LAW=lawCase1` and set `WVL_REPLAY='[[0,1]]'` for the point.
+  The outer array represents the argument list.
 
 The [native gate](../tests/property/direct/structured.sh) changes the
 projection to read y and the length implementation to truncate at two.

@@ -486,7 +486,7 @@
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
-    "evidence": "tests/resources/portable/lease.rs.wvl and taskflow.rs.wvl extend portable helper arguments. Claims and the complete pool remain open."
+    "evidence": "The portable suite covers pool leases and tasks through helpers and local Claim maps, including lazy reads. Requests and the complete live pool remain open."
   },
   {
     "group": "Wavelet",
@@ -1364,11 +1364,12 @@
     "needs": [
       "nativeDynamic",
       "nativeUnary",
-      "nativeProducts"
+      "nativeProducts",
+      "nativeCollections"
     ],
     "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
     "done": false,
-    "evidence": "Python and Rust pass one flat product or list case with an Int32 result. Nested domains, opaque handles, more native engines and health controls remain.",
+    "evidence": "Java, Go, Python and Rust execute a flat product or list law with an Int32 result. Native Hegel draws, shrinks and replays, including invalid typed inputs. Nested domains, opaque handles, additional engines and health controls remain.",
     "stage": 0
   },
   {
@@ -1865,7 +1866,7 @@
     ],
     "note": "Exercise strict quoted CSV and TSV, incremental reads and byte offsets. Fail ledger generation on malformed records.",
     "done": true,
-    "evidence": "tests/library/encoding/csv.lawspec and tests/library/oracle/csv.go compare with Go. tests/library/generate/packages.sh consumes the inventory. In-memory UTF-8 Text on JS."
+    "evidence": "tests/library/encoding/csv.lawspec and tests/library/oracle/csv.go compare with Go. tests/library/generate/packages.sh consumes the inventory. In-memory UTF-8 Text on JS. Record fields retain physical lines and UTF-8 byte columns."
   },
   {
     "group": "LawSpec",
@@ -1878,5 +1879,18 @@
     "note": "Generate full-width UInt64 values in models, including list elements. Shrink a signed-boundary failure and replay its exact digits.",
     "done": true,
     "evidence": "tests/property/guards.sh checks real Hegel on projection, bounds and numbers. The false law reduces to 9223372036854775808 and reproduces from the engine blob. No external binding or arbitrary Integer support."
+  },
+  {
+    "group": "LawSpec",
+    "key": "nativeCollections",
+    "title": "Direct Hegel lists and flat products",
+    "needs": [
+      "nativeUnary",
+      "nativeProducts",
+      "jvmHegel"
+    ],
+    "note": "Check the original field widths, call the implementation in the destination runtime and replay reduced failures with no CLI on PATH.",
+    "done": true,
+    "evidence": "tests/property/native.sh includes java/native, go/native and direct structured.sh tests. JVM and Go use native Hegel list generators. Swapped projections and truncation shrink to [0,1] and [0,0]. One external comparison per unit."
   }
 ]

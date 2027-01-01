@@ -59,3 +59,13 @@ From the checkout, run `bash tests/property/java/native/check.sh "$WVL"`
 and `bash tests/property/java/direct/check.sh "$WVL"`. The latter exercises
 the underlying Hegel API including excessive filtering. Both run the JVM
 with no executables on PATH for the replay checks.
+
+
+## Structured inputs
+
+A separate checked projection supports a single Int32 list or flat
+Int32 record in one comparison law. Read the [signature and replay
+instructions](../../../../docs/hegel.md) and run
+`bash tests/property/java/native/structured.sh "$WVL"` from the checkout.
+The [test](structured.sh) changes only the external implementation to
+exercise shrinking and replay.

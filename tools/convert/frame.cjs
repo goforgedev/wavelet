@@ -16,7 +16,7 @@ const end = text.indexOf('  if(args[0]==="release")', start)
 if (start < 0 || end < start) throw Error('missing conversion transport')
 swap(text.slice(start, end), read('convert'))
 swap("function hegelTransport(opts,job,invoke){", "function hegelTransport(opts,job,invoke,unit=''){")
-insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString())
+insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString()+'\n'+dispatchHegel.toString())
 insert("  const opts=M['LawCommand.plan'](args);", `
   let engine;
   const index=args.indexOf('--engine');
@@ -64,7 +64,7 @@ swap("  }else job=M['LawCommand.prepare'](opts,entry?read():decoder.decode(raw))
   }`)
 swap('if(!bad&&verb==="hegel")return hegelTransport(opts,job,invoke);',`if(!bad&&verb==="hegel"){
     let unit='';
-    if((target==='python'||target==='rust')&&opts[10].length){
+    if((target==='python'||target==='rust'||(!units&&!entry&&['java','go'].includes(target)))&&opts[10].length){
       if(units||entry)throw Error('direct unary bindings require a standalone LawSpec unit');
       const [,source,error]=M['LawCommand.suiteInput'](file,decoder.decode(raw));
       if(error)throw Error(error);
@@ -73,8 +73,7 @@ swap('if(!bad&&verb==="hegel")return hegelTransport(opts,job,invoke);',`if(!bad&
     return hegelTransport(opts,job,invoke,unit);
   }`)
 insert('    const src=path.join(dir,"model.rs.wvl");',`    if(target!=='js'||bindings.some(f=>!f.endsWith('.rs.wvl'))){
-      const launch=target==='clr'?nativeClr:
-        ['rust','python'].includes(target)?unaryHegel:nativeHegel;
+      const launch=dispatchHegel;
       launch({unit,dir,code,laws,bindings,seed,count,invoke,put,emit,target});
       if(fs.lstatSync(out,{throwIfNoEntry:false}))throw Error('output exists');
       fs.renameSync(dir,out);
@@ -161,4 +160,73 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const meta = {laws,seed:Number(seed),count:Number(count)}
   if (!scalar) meta.fields = fields
   put('laws.json', JSON.stringify(meta,null,2)+'\n')
+}
+
+function dispatchHegel(job) {
+  const {target,unit,code,laws,bindings,seed,count,emit,put}=job
+  if(target==='clr')return nativeClr(job)
+  if(target==='python'||target==='rust')return unaryHegel(job)
+  if(!['java','go'].includes(target)||!unit||laws.length!==1||laws[0].types.length!==1)
+    return nativeHegel(job)
+  const type=laws[0].types[0]
+  if(/^(Bool|Text|U?Int(8|16|32|64))$/.test(type))return nativeHegel(job)
+  const projected=M['UnaryBridge.structuredFor'](unit,code,target)
+  if(!projected||bindings.length!==1)
+    throw Error('expected one binding and one comparison on a List Int32 or flat Int32 record')
+  const [header,expression]=projected.split('\n')
+  const [name,kind,...fields]=header.trim().split(' ')
+  const list=kind==='List_Int32'
+  if(!expression||(list?type!==kind||fields.length:kind!=='Data_'+type||!fields.length))
+    throw Error('invalid structured law projection')
+  for(const id of [name,type,...fields])
+    if(!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id))throw Error('invalid native name')
+  const file=require('node:path').basename(bindings[0])
+  const source=require('node:fs').readFileSync(bindings[0])
+  const args=fields.map((_,i)=>'x['+i+']').join(', ')
+  put('laws.json',JSON.stringify({laws,fields,count:Number(count),seed:Number(seed)},null,2)+'\n')
+  if(target==='go'){
+    if(!/^[A-Za-z][A-Za-z_0-9]*\.go$/.test(file)||file.endsWith('_test.go'))
+      throw Error('invalid Go binding filename')
+    const layout=fields.map(name=>name+' int32').join('; ')
+    const value=list?'append([]int32{}, x...)':type+'(struct { '+layout+' }{'+args+'})'
+    put('bindings.go',source)
+    put('wavelet_laws.go',emit('go','GoProperty.structured')
+      .replace('@SEED@',seed).replace('@COUNT@',count)
+      .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+      .replace('@CALL@',name+'('+value+')')
+      .replace('@EXPRESSION@',expression))
+    put('go.mod',emit('go','GoProperty.manifest'))
+    put('go.sum',emit('go','GoProperty.sums'))
+    put('wavelet_test.go',emit('go','GoProperty.direct'))
+    put('test.sh',emit('native','NativeHegel.runGo'),0o755)
+    put('README.md','# Direct Go property\n\nRun `bash test.sh` with Go 1.26.1+.\n'+
+      'Use WVL_LAW=lawCase1 with WVL_REPLAY set to the reported JSON.\n')
+    return
+  }
+  if(!/^[A-Za-z_][A-Za-z_0-9]*\.java$/.test(file))throw Error('invalid Java binding filename')
+  const impl=file.slice(0,-5)
+  const value=list?'java.util.Arrays.stream(x).boxed().toList()':'new '+type+'('+args+')'
+  const validate=list?'':[
+    'static {',
+    '        var shape = '+type+'.class.getRecordComponents();',
+    '        String[] names = {'+fields.map(f=>JSON.stringify(f)).join(', ')+'};',
+    '        if (shape == null || names.length != shape.length)',
+    '            throw new IllegalArgumentException("record shape");',
+    '        for (int i=0; i<names.length; i++)',
+    '            if (!names[i].equals(shape[i].getName()) || shape[i].getType() != int.class)',
+    '                throw new IllegalArgumentException("record component "+names[i]);',
+    '    }'
+  ].join('\n')
+  put(file,source)
+  put('NativeLaw.java',emit('java','JavaHegel.structured')
+    .replace('@SEED@',seed).replace('@COUNT@',count)
+    .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+    .replace('@VALIDATE@',validate)
+    .replace('@CALL@',impl+'.'+name+'('+value+')')
+    .replace('@EXPRESSION@',expression))
+  put('NativeLawCheck.java',emit('java','JavaHegel.direct'))
+  put('pom.xml',emit('java','JavaHegel.manifest'))
+  put('test.sh',emit('native','NativeHegel.runJava'),0o755)
+  put('README.md','# Direct Java property\n\nRun `bash test.sh` with JDK 22+ and Maven.\n'+
+    'Use WVL_LAW=lawCase1 and either WVL_REPLAY or a compact WVL_CASE array.\n')
 }

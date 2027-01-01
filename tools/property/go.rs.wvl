@@ -3,6 +3,7 @@ module GoProperty
 export
     main,
     direct,
+    structured,
     fuzz,
     manifest,
     sums
@@ -295,9 +296,15 @@ fn directPart1() -> Text
 | 4294967295},\n";
     let s1 = text_concat(s0, "}\n");
     let s2 = text_concat(s1, "\n");
-    let s3 = text_concat(s2, "func hegelDraw(ht *hegel.T, kind string) any\
-| {\n");
-    let s4 = text_concat(s3, "\tswitch kind {\n");
+    let s3 = text_concat(
+        text_concat(s2, domains()),
+        "func hegelDraw(ht *hegel.T, kind string) any {\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "\tif n := hegelWidth(kind); n >= 0 {\n\t\treturn hegelStructured(ht,n)\
+|\n\t}\n\tswitch kind {\n"
+    );
     let s5 = text_concat(s4, "\tcase \"Text\":\n");
     let s6 = text_concat(s5, "\t\treturn hegel.Draw(ht, hegel.Text())\n");
     let s7 = text_concat(s6, "\tcase \"Bool\":\n");
@@ -391,7 +398,12 @@ fn directPart4() -> Text
     let s1 = text_concat(s0, "\t\t\t}\n");
     let s2 = text_concat(s1, "\t\t\targs[i] = s\n");
     let s3 = text_concat(s2, "\t\tdefault:\n");
-    let s4 = text_concat(s3, "\t\t\tbounds, ok := hegelBounds[kind]\n");
+    let s4 = text_concat(
+        s3,
+        "\t\t\tif n := hegelWidth(kind); n >= 0 {\n\t\t\t\targs[i] =\
+| hegelValues(t, n, cell)\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tbounds, ok :=\
+| hegelBounds[kind]\n"
+    );
     let s5 = text_concat(
         s4,
         "\t\t\tv, err := strconv.ParseInt(string(cell), 10, 64)\n"
@@ -611,4 +623,132 @@ fn direct() -> Text
     let s10 = text_concat(s9, directPart10());
     let s11 = text_concat(s10, directPart11());
     s11
+}
+
+fn domainsPart0() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "func hegelWidth(kind string) int {\n");
+    let s2 = text_concat(s1, "\tif kind == \"List_Int32\" {\n");
+    let s3 = text_concat(s2, "\t\treturn 0\n");
+    let s4 = text_concat(s3, "\t}\n");
+    let s5 = text_concat(s4, "\tconst prefix = \"Int32Fields/\"\n");
+    let s6 = text_concat(
+        s5,
+        "\tif len(kind) > len(prefix) && kind[:len(prefix)] == prefix {\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "\t\tif n, err := strconv.Atoi(kind[len(prefix):]); err == nil && n >=\
+| 1 && n <= 32 {\n"
+    );
+    let s8 = text_concat(s7, "\t\t\treturn n\n");
+    let s9 = text_concat(s8, "\t\t}\n");
+    let s10 = text_concat(s9, "\t}\n");
+    let s11 = text_concat(s10, "\treturn -1\n");
+    let s12 = text_concat(s11, "}\n");
+    let s13 = text_concat(s12, "\n");
+    let s14 = text_concat(
+        s13,
+        "func hegelStructured(ht *hegel.T, n int) []int32 {\n"
+    );
+    s14
+}
+
+fn domainsPart1() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "\tg := hegel.Integers(-2147483648,\
+| 2147483647)\n");
+    let s2 = text_concat(s1, "\tif n == 0 {\n");
+    let s3 = text_concat(s2, "\t\traw := hegel.Draw(ht, hegel.Lists(g))\n");
+    let s4 = text_concat(s3, "\t\txs := make([]int32, len(raw))\n");
+    let s5 = text_concat(s4, "\t\tfor i, value := range raw {\n");
+    let s6 = text_concat(s5, "\t\t\txs[i] = int32(value)\n");
+    let s7 = text_concat(s6, "\t\t}\n");
+    let s8 = text_concat(s7, "\t\treturn xs\n");
+    let s9 = text_concat(s8, "\t}\n");
+    let s10 = text_concat(s9, "\txs := make([]int32, n)\n");
+    let s11 = text_concat(s10, "\tfor i := range xs {\n");
+    let s12 = text_concat(s11, "\t\txs[i] = int32(hegel.Draw(ht, g))\n");
+    let s13 = text_concat(s12, "\t}\n");
+    let s14 = text_concat(s13, "\treturn xs\n");
+    s14
+}
+
+fn domainsPart2() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "}\n");
+    let s2 = text_concat(s1, "\n");
+    let s3 = text_concat(
+        s2,
+        "func hegelValues(t *testing.T, n int, cell json.RawMessage) []int32\
+| {\n"
+    );
+    let s4 = text_concat(s3, "\tvar xs []int32\n");
+    let s5 = text_concat(
+        s4,
+        "\tif json.Unmarshal(cell, &xs) != nil || xs == nil || n > 0 && n !=\
+| len(xs) {\n"
+    );
+    let s6 = text_concat(s5, "\t\tt.Fatal(\"invalid Int32 array\")\n");
+    let s7 = text_concat(s6, "\t}\n");
+    let s8 = text_concat(s7, "\tcanonical, err := json.Marshal(xs)\n");
+    let s9 = text_concat(
+        s8,
+        "\tif err != nil || string(canonical) != string(cell) {\n"
+    );
+    let s10 = text_concat(s9, "\t\tt.Fatal(\"invalid Int32 array\")\n");
+    let s11 = text_concat(s10, "\t}\n");
+    let s12 = text_concat(s11, "\treturn xs\n");
+    let s13 = text_concat(s12, "}\n");
+    let s14 = text_concat(s13, "\n");
+    s14
+}
+
+fn domains() -> Text
+{
+    text_concat(domainsPart0(), text_concat(domainsPart1(), domainsPart2()))
+}
+
+fn structuredPart0() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "package main\n");
+    let s2 = text_concat(s1, "\n");
+    let s3 = text_concat(s2, "const nativeCount = @COUNT@\n");
+    let s4 = text_concat(s3, "const nativeSeed = @SEED@\n");
+    let s5 = text_concat(s4, "\n");
+    let s6 = text_concat(
+        s5,
+        "var nativeLaws = [][]string{{\"lawCase1\", \"@DOMAIN@\"}}\n"
+    );
+    let s7 = text_concat(s6, "\n");
+    let s8 = text_concat(s7, "func linked(x []int32) int32 {\n");
+    let s9 = text_concat(s8, "\treturn @CALL@\n");
+    let s10 = text_concat(s9, "}\n");
+    let s11 = text_concat(s10, "\n");
+    let s12 = text_concat(
+        s11,
+        "func nativeLaw(key string, args []any) int64 {\n"
+    );
+    let s13 = text_concat(s12, "\tif key != \"lawCase1\" {\n");
+    let s14 = text_concat(s13, "\t\tpanic(\"unexpected law\")\n");
+    s14
+}
+
+fn structuredPart1() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "\t}\n");
+    let s2 = text_concat(s1, "\tx := args[0].([]int32)\n");
+    let s3 = text_concat(s2, "\treturn @EXPRESSION@\n");
+    let s4 = text_concat(s3, "}\n");
+    s4
+}
+
+fn structured() -> Text
+{
+    text_concat(structuredPart0(), structuredPart1())
 }

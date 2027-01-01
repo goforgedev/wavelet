@@ -30,7 +30,17 @@ const last = host.indexOf(end, index)
 if (index < 0 || last < 0 || frame.split(begin).length !== 2)
     throw Error('expected the direct Hegel transport')
 const direct = frame.slice(frame.indexOf(begin)).trimEnd()
-fs.writeFileSync(process.argv[3], host.slice(0,index) + direct + '\n' + host.slice(last),
+let updated = host.slice(0,index) + direct + '\n' + host.slice(last)
+function port(prefix, suffix) {
+  const a=updated.indexOf(prefix), b=frame.indexOf(prefix)
+  const z=updated.indexOf(suffix,a), y=frame.indexOf(suffix,b)
+  if(a<0||b<0||z<0||y<0||a!==updated.lastIndexOf(prefix)||b!==frame.lastIndexOf(prefix))
+    throw Error('unexpected beta.12 frame at '+prefix)
+  updated=updated.slice(0,a)+frame.slice(b,y)+updated.slice(z)
+}
+port('      const launch=', '      launch({unit,dir,code')
+port("    if((target==='python'||target==='rust'", '      if(units||entry)throw')
+fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS
 "$tmp/first" rebuild -o "$tmp/again"

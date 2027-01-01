@@ -3,6 +3,7 @@ module JavaHegel
 export
     main,
     manifest,
+    structured,
     direct
 
 // Java 22+ uses Hegel's native binding. Ask Hegel to shrink only
@@ -269,15 +270,7 @@ fn directPart0() -> Text
         "    private static final class Falsified extends AssertionError {\n"
     );
     let s6 = text_concat(s5, "        Falsified(Object[] values) {\n");
-    let s7 = text_concat(
-        s6,
-        "            super(values.length == 1 && values[0] instanceof Number\n"
-    );
-    let s8 = text_concat(
-        s7,
-        "                ? \"WVL_CASE=\" + values[0] : \"values=\" +\
-| Arrays.toString(values));\n"
-    );
+    let s8 = text_concat(s6, "            super(render(values));\n");
     let s9 = text_concat(s8, "        }\n");
     let s10 = text_concat(s9, "    }\n");
     let s11 = text_concat(s10, "\n");
@@ -344,10 +337,8 @@ fn directPart1() -> Text
         "            case \"UInt32\" -> tc.draw(Generators.longs().min(0).max(4\
 |294967295L));\n"
     );
-    let s12 = text_concat(
-        s11,
-        "            default -> throw new IllegalArgumentException(type);\n"
-    );
+    let s12 = text_concat(s11, "            default -> structured(tc,\
+| type);\n");
     let s13 = text_concat(s12, "        };\n");
     let s14 = text_concat(s13, "    }\n");
     let s15 = text_concat(s14, "\n");
@@ -385,20 +376,16 @@ fn directPart2() -> Text
     );
     let s13 = text_concat(s12, "            Object[] args = {};\n");
     let s14 = text_concat(s13, "            if (sample != null) {\n");
-    let s15 = text_concat(
-        s14,
-        "                if (spec.length != 2 || !\"Int32\".equals(spec[1]))\n"
-    );
+    let s15 = text_concat(s14, "                if (spec.length != 2)\n");
     s15
 }
 
 fn directPart3() -> Text
 {
-    let s0 =
-        "                    error(\"WVL_CASE requires a unary Int32 law\");\n";
+    let s0 = "                    error(\"WVL_CASE requires a unary law\");\n";
     let s1 = text_concat(
         s0,
-        "                args = new Object[]{Integer.valueOf(sample)};\n"
+        "                args = new Object[]{parse(spec[1], sample)};\n"
     );
     let s2 = text_concat(s1, "            }\n");
     let s3 = text_concat(s2, "            long verdict = check(law, args);\n");
@@ -587,11 +574,194 @@ fn directPart6() -> Text
 fn direct() -> Text
 {
     let s0 = directPart0();
-    let s1 = text_concat(s0, directPart1());
+    let s1 = text_concat(text_concat(s0, domains()), directPart1());
     let s2 = text_concat(s1, directPart2());
     let s3 = text_concat(s2, directPart3());
     let s4 = text_concat(s3, directPart4());
     let s5 = text_concat(s4, directPart5());
     let s6 = text_concat(s5, directPart6());
     s6
+}
+
+fn domainsPart0() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(
+        s0,
+        "    private static String render(Object[] args) {\n"
+    );
+    let s2 = text_concat(s1, "        if (args.length == 1) {\n");
+    let s3 = text_concat(
+        s2,
+        "            if (args[0] instanceof Number n) return \"WVL_CASE=\" +\
+| n;\n"
+    );
+    let s4 = text_concat(s3, "            if (args[0] instanceof int[] xs)\n");
+    let s5 = text_concat(
+        s4,
+        "                return \"WVL_CASE=\" + Arrays.toString(xs).replace(\"\
+| \", \"\");\n"
+    );
+    let s6 = text_concat(s5, "        }\n");
+    let s7 = text_concat(
+        s6,
+        "        return \"values=\" + Arrays.toString(args);\n"
+    );
+    let s8 = text_concat(s7, "    }\n");
+    let s9 = text_concat(s8, "\n");
+    let s10 = text_concat(s9, "    private static int fields(String type) {\n");
+    let s11 = text_concat(
+        s10,
+        "        if (type.equals(\"List_Int32\")) return 0;\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "        if (type.startsWith(\"Int32Fields/\")) {\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "            int n = Integer.parseInt(type.substring(\"Int32Fields/\".l\
+|ength()));\n"
+    );
+    let s14 = text_concat(s13, "            if (n > 0 && n <= 32) return n;\n");
+    s14
+}
+
+fn domainsPart1() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "        }\n");
+    let s2 = text_concat(
+        s1,
+        "        throw new IllegalArgumentException(\"unknown domain \" +\
+| type);\n"
+    );
+    let s3 = text_concat(s2, "    }\n");
+    let s4 = text_concat(s3, "\n");
+    let s5 = text_concat(
+        s4,
+        "    static Object parse(String type, String sample) {\n"
+    );
+    let s6 = text_concat(
+        s5,
+        "        if (type.equals(\"Int32\")) return Integer.valueOf(sample);\n"
+    );
+    let s7 = text_concat(s6, "        int n = fields(type);\n");
+    let s8 = text_concat(
+        s7,
+        "        if (!sample.startsWith(\"[\") || !sample.endsWith(\"]\"))\n"
+    );
+    let s9 = text_concat(
+        s8,
+        "            throw new IllegalArgumentException(\"expected Int32\
+| array\");\n"
+    );
+    let s10 = text_concat(
+        s9,
+        "        int[] xs = sample.equals(\"[]\") ? new int[0] :\n"
+    );
+    let s11 = text_concat(
+        s10,
+        "            Arrays.stream(sample.substring(1,sample.length()-1).split(\
+|\",\",-1))\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "                .mapToInt(Integer::parseInt).toArray();\n"
+    );
+    let s13 = text_concat(s12, "        if ((n > 0 && xs.length != n) ||\n");
+    let s14 = text_concat(
+        s13,
+        "            !Arrays.toString(xs).replace(\" \", \"\").equals(sample))\\
+|n"
+    );
+    s14
+}
+
+fn domainsPart2() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(
+        s0,
+        "            throw new IllegalArgumentException(\"invalid Int32\
+| array\");\n"
+    );
+    let s2 = text_concat(s1, "        return xs;\n");
+    let s3 = text_concat(s2, "    }\n");
+    let s4 = text_concat(s3, "\n");
+    let s5 = text_concat(
+        s4,
+        "    static int[] structured(TestCase tc, String type) {\n"
+    );
+    let s6 = text_concat(s5, "        int n = fields(type);\n");
+    let s7 = text_concat(s6, "        if (n == 0)\n");
+    let s8 = text_concat(
+        s7,
+        "            return tc.draw(Generators.lists(Generators.integers()))\n"
+    );
+    let s9 = text_concat(
+        s8,
+        "                .stream().mapToInt(Integer::intValue).toArray();\n"
+    );
+    let s10 = text_concat(s9, "        int[] xs = new int[n];\n");
+    let s11 = text_concat(
+        s10,
+        "        for (int i=0; i<n; i++) xs[i] = tc.draw(Generators.integers())\
+|;\n"
+    );
+    let s12 = text_concat(s11, "        return xs;\n");
+    let s13 = text_concat(s12, "    }\n");
+    let s14 = text_concat(s13, "\n");
+    s14
+}
+
+fn domains() -> Text
+{
+    text_concat(domainsPart0(), text_concat(domainsPart1(), domainsPart2()))
+}
+
+fn structuredPart0() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "final class NativeLaw {\n");
+    let s2 = text_concat(
+        s1,
+        "    static final String seed = \"@SEED@\", count = \"@COUNT@\";\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "    static final String[][] laws = {{\"lawCase1\", \"@DOMAIN@\"}};\n"
+    );
+    let s4 = text_concat(s3, "\n");
+    let s5 = text_concat(s4, "    @VALIDATE@\n");
+    let s6 = text_concat(s5, "\n");
+    let s7 = text_concat(s6, "    private static int linked(int[] x) {\n");
+    let s8 = text_concat(s7, "        return @CALL@;\n");
+    let s9 = text_concat(s8, "    }\n");
+    let s10 = text_concat(s9, "\n");
+    let s11 = text_concat(
+        s10,
+        "    static long check(String key, Object[] args) {\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "        if (!key.equals(\"lawCase1\")) throw new IllegalArgumentExcept\
+|ion(key);\n"
+    );
+    let s13 = text_concat(s12, "        int[] x = (int[])args[0];\n");
+    let s14 = text_concat(s13, "        return @EXPRESSION@;\n");
+    s14
+}
+
+fn structuredPart1() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "    }\n");
+    let s2 = text_concat(s1, "}\n");
+    s2
+}
+
+fn structured() -> Text
+{
+    text_concat(structuredPart0(), structuredPart1())
 }

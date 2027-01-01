@@ -43,3 +43,13 @@ for failures and distinguishes implementation panics in diagnostics.
 Run `bash tests/property/go/native/check.sh "$WVL"` from the checkout
 to exercise the generated CLI output, Go calls, shrinking, replay and
 infrastructure error handling.
+
+
+## Structured inputs
+
+A separate checked projection supports a single Int32 list or flat
+Int32 record in one comparison law. Read the [signature and replay
+instructions](../../../../docs/hegel.md) and run
+`bash tests/property/go/native/structured.sh "$WVL"` from the checkout.
+The [test](structured.sh) changes only the external implementation to
+exercise shrinking and replay.
