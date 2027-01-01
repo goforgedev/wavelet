@@ -2147,8 +2147,17 @@ fn copyProof(v: Vector, n: Node, k: Text) -> Bool
 // exactly one element moves and the right boundary remains fixed.
 fn sliceGuard(v: Vector, n: Node) -> Bool
 {
-    let start = Vector_point(v);
-    let stop = Vector_other(v);
+    halfOpen(
+        n,
+        Vector_origin(v),
+        Vector_point(v),
+        Vector_other(v),
+        text_concat(Vector_name(v), "_len")
+    )
+}
+
+fn halfOpen(n: Node, src: Text, start: Text, stop: Text, length: Text) -> Bool
+{
     if pairOp(n, "and") && pairOp(operand(n, 0), "and")
         && pairOp(operand(n, 1), "<=")
     {
@@ -2159,7 +2168,9 @@ fn sliceGuard(v: Vector, n: Node) -> Bool
             && variableIs(operand(operand(operand(n, 0), 1), 0), start)
             && variableIs(operand(operand(operand(n, 0), 1), 1), stop)
             && variableIs(operand(operand(n, 1), 0), stop)
-            && lengthOfName(v, operand(operand(n, 1), 1), Vector_origin(v))
+            && unaryClause(operand(operand(n, 1), 1), "call")
+            && Node_value(operand(operand(n, 1), 1)) == length
+            && variableIs(operand(operand(operand(n, 1), 1), 0), src)
     }
     else
     {
@@ -2541,7 +2552,7 @@ fn byteBranches(x: Text, p: Text, claim: Node, body: Node) -> Bool
         && byteCall(operand(operand(claim, 2), 1), x, p)
 }
 
-fn byteProof(c: Context, n: Node, ns: Children) -> Bool
+fn byteLookup(n: Node) -> Bool
 {
     size(n) == 5 && appendField(operand(n, 0), "Bytes")
         && appendField(operand(n, 1), "Int")
@@ -2549,15 +2560,92 @@ fn byteProof(c: Context, n: Node, ns: Children) -> Bool
         && Node_value(operand(n, 2)) == "Int"
         && unaryClause(operand(n, 3), "proves")
         && unaryClause(operand(n, 4), "body")
-        && !Globals_has(Context_locals(c), "byte_at")
-        && !Globals_has(Context_locals(c), "byte_len") && Children_len(ns) > 0
-        && Node_tag(Children_get(ns, 0)) == "module" && primitiveScope(ns, 1)
         && byteBranches(
         Node_value(operand(n, 0)),
         Node_value(operand(n, 1)),
         operand(operand(n, 3), 0),
         operand(operand(n, 4), 0)
     )
+}
+
+// In a guarded forward scan the cursor either stays or moves by one.
+// Its strict upper bound justifies the byte reads and increment.
+// Each recursive call reduces stop-i and keeps the same receiver.
+fn scanMatches(n: Node, b: Text, i: Text) -> Bool
+{
+    if pairOp(n, "or")
+    {
+        scanMatches(operand(n, 0), b, i) && scanMatches(operand(n, 1), b, i)
+    }
+    else
+    {
+        pairOp(n, "==") && byteCall(operand(n, 0), b, i)
+            && Node_tag(operand(n, 1)) == "literal"
+            && constant(operand(n, 1)) >= 0 && constant(operand(n, 1)) <= 255
+    }
+}
+
+fn scanPost(n: Node, i: Text, stop: Text) -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "<=")
+        && variableIs(operand(operand(n, 0), 0), i)
+        && variableIs(operand(operand(n, 0), 1), "result")
+        && pairOp(operand(n, 1), "<=")
+        && variableIs(operand(operand(n, 1), 0), "result")
+        && variableIs(operand(operand(n, 1), 1), stop)
+}
+
+fn scanAgain(n: Node, name: Text, b: Text, i: Text, stop: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && size(n) == 3
+        && variableIs(operand(n, 0), b) && variableIs(operand(n, 2), stop)
+        && pairOp(operand(n, 1), "+")
+        && variableIs(operand(operand(n, 1), 0), i)
+        && constantIs(operand(operand(n, 1), 1), "1")
+}
+
+fn scanBody(n: Node, b: Text, i: Text, stop: Text) -> Bool
+{
+    let body = operand(operand(n, 6), 0);
+    b != i && b != stop && i != stop && Node_value(n) != i
+        && Node_value(n) != stop && Node_value(n) != b
+        && halfOpen(operand(operand(n, 4), 0), b, i, stop, "byte_len")
+        && scanPost(operand(operand(n, 5), 0), i, stop)
+        && Node_tag(body) == "if" && size(body) == 3
+        && pairOp(operand(body, 0), "and")
+        && pairOp(operand(operand(body, 0), 0), "<")
+        && variableIs(operand(operand(operand(body, 0), 0), 0), i)
+        && variableIs(operand(operand(operand(body, 0), 0), 1), stop)
+        && scanMatches(operand(operand(body, 0), 1), b, i)
+        && scanAgain(operand(body, 1), Node_value(n), b, i, stop)
+        && variableIs(operand(body, 2), i)
+}
+
+fn scanProof(n: Node) -> Bool
+{
+    size(n) == 7 && appendField(operand(n, 0), "Bytes")
+        && appendField(operand(n, 1), "Int")
+        && appendField(operand(n, 2), "Int")
+        && Node_tag(operand(n, 3)) == "result"
+        && Node_value(operand(n, 3)) == "Int"
+        && unaryClause(operand(n, 4), "requires")
+        && unaryClause(operand(n, 5), "proves")
+        && unaryClause(operand(n, 6), "body")
+        && scanBody(
+        n,
+        Node_value(operand(n, 0)),
+        Node_value(operand(n, 1)),
+        Node_value(operand(n, 2))
+    )
+}
+
+fn byteProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    (size(n) == 5 || size(n) == 7) && appendField(operand(n, 0), "Bytes")
+        && !Globals_has(Context_locals(c), "byte_at")
+        && !Globals_has(Context_locals(c), "byte_len") && Children_len(ns) > 0
+        && Node_tag(Children_get(ns, 0)) == "module" && primitiveScope(ns, 1)
+        && (byteLookup(n) || scanProof(n))
 }
 
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context

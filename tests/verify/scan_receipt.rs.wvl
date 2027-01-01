@@ -1,0 +1,107 @@
+module ScanReceipt
+
+import Octets (
+    read_source
+)
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two,
+    three,
+    four,
+    ap,
+    same
+)
+import Kernel (
+    Answer,
+    check,
+    normalize
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn observe(call: Term, want: Term, domain: Term, wrong: Term) -> Bool needs {
+    State }
+{
+    let actual = normalize(call, 500000);
+    Answer_error(actual) == ""
+        && same(Answer_value(actual), want, stack_push(stack_new(), 500000))
+        && Answer_error(check(call, domain, 500000)) == ""
+        && Answer_error(check(call, wrong, 500000)) != ""
+}
+
+// The outer injection records the first decision. Staying must
+// ignore the rest of the vector. Two advances reach the end.
+fn examples(f: Term) -> Bool needs { State }
+{
+    let nat = atom("Nat");
+    let bit = atom("Bool");
+    let z = atom("zero");
+    let n = one("succ", z);
+    let k = one("succ", n);
+    let done = two("refl", nat, z);
+    let single = three("Eq", nat, z, z);
+    let pair = two("sum", single, single);
+    let triple = two("sum", single, pair);
+    let nil = one("nil", bit);
+    let go = four("cons", bit, z, atom("true"), nil);
+    let rest = four("cons", bit, z, atom("false"), nil);
+    let both = four("cons", bit, n, atom("true"), go);
+    let early = four("cons", bit, n, atom("false"), go);
+    let late = four("cons", bit, n, atom("true"), rest);
+    observe(ap(ap(f, z), nil), done, single, pair)
+        && observe(ap(ap(f, n), go), two("inr", pair, done), pair, single)
+        && observe(ap(ap(f, k), early), two("inl", triple, done), triple, pair)
+        && observe(
+        ap(ap(f, k), late),
+        two("inr", triple, two("inl", pair, done)),
+        triple,
+        pair
+    )
+        && observe(
+        ap(ap(f, k), both),
+        two("inr", triple, two("inr", pair, done)),
+        triple,
+        pair
+    )
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = read_source(buffer_new());
+    let r = certify(src, "LawDialects", "first", "Bytes");
+    let ok = recheck(r, src, "LawDialects", "first", "Bytes", 500000);
+    if !ok && Receipt_trust(r) == "rejected"
+    {
+        1
+    }
+    else
+    {
+        if ok && examples(Receipt_proof(r))
+            && !recheck(r, src, "LawDialects", "first", "Bytes", 4)
+            && !recheck(
+            with_Receipt_claim(r, atom("Nat")),
+            src,
+            "LawDialects",
+            "first",
+            "Bytes",
+            500000
+        )
+        {
+            42
+        }
+        else
+        {
+            0
+        }
+    }
+}

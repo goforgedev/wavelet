@@ -426,6 +426,62 @@ The proof assumes immutable bytes and the usual length and access
 semantics. This rule neither proves byte arithmetic nor exports a
 general theorem about signed machine integers.
 
+### A bounded forward byte scan
+
+The [LawSpec converter](../../stdlib/lawspec/dialects.rs.wvl) skips
+spaces and tabs at the start of a line. This isolated declaration
+adds a guard and an endpoint contract to its existing function.
+
+```rust
+fn first(b: Bytes, i: Int, limit: Int) -> Int
+    requires { 0 <= i && i <= limit && limit <= byte_len(b) }
+    proves { i <= result && result <= limit }
+{
+    if i < limit && (byte_at(b, i) == 32 || byte_at(b, i) == 9)
+    {
+        first(b, i + 1, limit)
+    }
+    else
+    {
+        i
+    }
+}
+```
+
+The compiler checks the receiver and cursor of every byte read. The
+left operand of `&&` must establish `i < limit` before any read. This
+also ensures `i + 1` fits the signed index and preserves the guard.
+The next call must keep the same input and limit and move by exactly
+one. The distance to the limit then decreases. The stopping branch
+must return the current cursor. The test can be equality to a byte
+literal or a disjunction of those equalities.
+
+For independent replay use the collection key `Bytes`. At distance
+`n = limit - i`, the possible offsets have a type with `n + 1`
+positions. The kernel builds the family by natural elimination.
+
+```text
+Position 0       = Eq Nat 0 0
+Position (n + 1) = (Eq Nat 0 0) + Position n
+scan             : (n : Nat) → Vec Bool n → Position n
+```
+
+Here `+` denotes a disjoint sum. The empty window has one endpoint.
+A false decision stops in the left branch. A true decision advances,
+wrapping the recursively obtained endpoint in the right branch.
+Vector elimination checks this for an arbitrary sequence of decisions.
+Decisions occur in scan order. The number of right injections gives
+the offset from the initial cursor.
+
+The source guard, arithmetic correspondence and abstraction of byte
+tests as arbitrary decisions are trusted. The receipt binds the
+ordered tested literals so a changed predicate requires a new receipt.
+The theorem establishes the bounds. The stopping byte remains an
+execution property. No general
+source `Fin` declaration, stack bound or arbitrary recursion rule is
+provided. A limit beyond the input, as permitted by the compiler's
+`asciiEnd` helper, requires a different guard.
+
 ### Classifying signed byte reads
 
 A caller can pass the sentinel from `Octets.at` directly to a
@@ -843,6 +899,7 @@ bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
 bash tests/verify/octets.sh "$out/wvl"
+bash tests/verify/scan.sh "$out/wvl"
 bash tests/verify/classifiers.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
 bash tests/verify/append.sh "$out/wvl"
@@ -953,6 +1010,17 @@ and a defect on negative inputs must prevent emission in each view.
 Fifteen mutations include changes that agree on every byte but disagree
 on one of the signed tails. Replacing both sides with a valid, changed
 classifier also invalidates the original receipt.
+
+The [scan gate](../../tests/verify/scan.sh) extracts the unchanged
+`first` signature and body and adds its contract in scratch. The
+bootstrap source and its callers stay unchanged. It compares 10,791
+windows over strings of up to four bytes from a five-byte alphabet,
+plus a longer all-space input and five rejected preconditions. Kernel
+tests normalize empty, early-stop and full-length examples. Mutations
+cover both bounds, byte identity, the guard order, a missing proof,
+shadowed primitives, false postconditions and invalid recursive calls.
+The seven views must agree on emitted bytes and reject an endpoint
+read or a two-byte step.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12
