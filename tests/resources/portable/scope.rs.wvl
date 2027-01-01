@@ -32,6 +32,17 @@ fn fresh() -> Scope needs { Console, State }
     Live(fresh_resource())
 }
 
+fn logged(scope: Scope, n: Int) -> Scope needs { Console }
+{
+    let x = print(n);
+    scope
+}
+
+fn active(scope: Scope, key: ResourceId) -> Bool needs { Console }
+{
+    cases(logged(scope, 18), Live(value), value == key, Replay(), false)
+}
+
 fn main() -> Int needs { Console, State }
 {
     let x = fresh_resource();
@@ -42,11 +53,19 @@ fn main() -> Int needs { Console, State }
     let empty = Box(plain);
     let copy = with_Box_value(empty, first);
     let selected = cases(fresh(), Replay(), false, Live(_), true);
-    if selected && sameScope(plain, Replay()) && !sameScope(first, plain)
-        && !sameScope(plain, first) && !sameScope(first, second)
-        && sameScope(first, Live(x)) && !claim(linear(plain), x)
-        && claim(linear(first), x) && !check(borrow(second), x)
-        && check(borrow(first), x) && sameScope(Box_value(copy), first)
+    let live = active(first, x);
+    let s_0 = 42;
+    let inactive = cases(
+        logged(plain, 19),
+        Replay(), true,
+        Live(value), value == x
+    );
+    if live && inactive && selected && s_0 == 42 && sameScope(plain, Replay())
+        && !sameScope(first, plain) && !sameScope(plain, first)
+        && !sameScope(first, second) && sameScope(first, Live(x))
+        && !claim(linear(plain), x) && claim(linear(first), x)
+        && !check(borrow(second), x) && check(borrow(first), x)
+        && sameScope(Box_value(copy), first)
         && sameScope(Box_value(empty), plain)
     {
         42

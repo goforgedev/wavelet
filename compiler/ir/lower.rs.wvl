@@ -319,7 +319,7 @@ fn variable(env: Plan, k: Text) -> Text
     }
     else
     {
-        k
+        scalarLocal(env, k)
     }
 }
 
@@ -327,7 +327,12 @@ fn variable(env: Plan, k: Text) -> Text
 // variable whose spelling happens to coincide with a generated lane.
 fn scalarLocal(env: Plan, k: Text) -> Text
 {
-    if k == "result" || Layouts_len(Records_products(Plan_records(env))) == 0
+    let records = Plan_records(env);
+    if k == "result"
+        || (
+        Layouts_len(Records_products(records)) == 0
+            && NameSet_len(Records_scopes(records)) == 0
+    )
     {
         k
     }
@@ -362,7 +367,7 @@ fn operationName(env: Plan, n: Node, raw: Ty) -> Text
     let key = Node_value(n);
     if Node_tag(n) == "var"
     {
-        scalarLocal(env, variable(env, key))
+        variable(env, key)
     }
     else
     {
@@ -553,7 +558,7 @@ fn sourceLocal(env: Plan, n: Node) -> Text
     }
 }
 
-fn scopePattern(env: Plan, pat: Node, subject: Node) -> Bool
+fn scopePattern(env: Plan, pat: Node) -> Bool
 {
     let globals = World_globals(Plan_world(env));
     Node_tag(pat) == "call" && Globals_has(globals, Node_value(pat))
@@ -561,30 +566,42 @@ fn scopePattern(env: Plan, pat: Node, subject: Node) -> Bool
         Records_scopes(Plan_records(env)),
         Ty_name(result_type(Globals_get(globals, Node_value(pat))))
     )
-        && (
-        arity(pat) == 0 || Node_value(operand_at(pat, 0)) == "_"
-            || sourceLocal(env, subject) != ""
-    )
+}
+
+fn scopePair(env: Plan, n: Node) -> Bool
+{
+    arity(n) == 5 && is_switch(Plan_world(env), n)
+        && scopePattern(env, operand_at(n, 1))
+        && scopePattern(env, operand_at(n, 3))
+}
+
+fn bindsPayload(pat: Node) -> Bool
+{
+    arity(pat) == 1 && Node_value(operand_at(pat, 0)) != "_"
+}
+
+fn needsSubject(env: Plan, n: Node) -> Bool
+{
+    (bindsPayload(operand_at(n, 1)) || bindsPayload(operand_at(n, 3)))
+        && sourceLocal(env, operand_at(n, 0)) == ""
 }
 
 fn scopeCase(env: Plan, n: Node) -> Bool
 {
-    arity(n) == 5 && is_switch(Plan_world(env), n)
-        && scopePattern(env, operand_at(n, 1), operand_at(n, 0))
-        && scopePattern(env, operand_at(n, 3), operand_at(n, 0))
+    scopePair(env, n) && !needsSubject(env, n)
 }
 
-fn armPlan(env: Plan, n: Node, i: Int) -> Plan
+fn armPlan(env: Plan, n: Node, i: Int, name: Text) -> Plan
 {
     let pat = operand_at(n, i);
-    if arity(pat) == 1 && Node_value(operand_at(pat, 0)) != "_"
+    if bindsPayload(pat)
     {
         with_Plan_aliases(
             env,
             NamesByOp_put(
                 Plan_aliases(env),
                 Node_value(operand_at(pat, 0)),
-                sourceLocal(env, operand_at(n, 0))
+                name
             )
         )
     }
@@ -628,17 +645,41 @@ fn scopeTest(n: Node, first: Int, s: State) -> State
     with_State_code(s, Ops_push(Ops_push(State_code(s), marker), test))
 }
 
-fn lowerScope(env: Plan, n: Node, s: State) -> State
+fn scopeBranches(env: Plan, n: Node, first: Int, value: State, name: Text) ->
+    State
 {
-    let value = lower_expr(env, operand_at(n, 0), s);
-    let test = scopeTest(n, size(s), value);
-    let left = lower_expr(armPlan(env, n, 1), operand_at(n, 2), test);
-    let right = lower_expr(armPlan(env, n, 3), operand_at(n, 4), left);
+    let test = scopeTest(n, first, value);
+    let left = lower_expr(armPlan(env, n, 1, name), operand_at(n, 2), test);
+    let right = lower_expr(armPlan(env, n, 3, name), operand_at(n, 4), left);
     let args = append_arg(
         right,
         append_arg(left, append_arg(test, Regs_empty()))
     );
-    emit(env, with_Node_tag(n, "if"), size(s), Step(right, args, Tests_empty()))
+    emit(env, with_Node_tag(n, "if"), first, Step(right, args, Tests_empty()))
+}
+
+fn lowerScope(env: Plan, n: Node, s: State) -> State
+{
+    let subject = operand_at(n, 0);
+    let value = lower_expr(env, subject, s);
+    scopeBranches(env, n, size(s), value, sourceLocal(env, subject))
+}
+
+// Strict roots may introduce a fresh local without moving work out of
+// a lazy expression. The comparison and payload use the same result.
+fn capturedScope(env: Plan, item: Node, n: Node, s: State) -> State
+{
+    let value = lower_expr(env, operand_at(n, 0), s);
+    let name = text_concat("s_", localNumber(size(value)));
+    let root = Root("let", name, size(value) - 1);
+    let saved = with_State_roots(value, Roots_push(State_roots(value), root));
+    let source = fieldVar(
+        saved,
+        Ops_get(State_code(saved), size(saved) - 1),
+        name
+    );
+    let branches = scopeBranches(env, n, size(saved), source, name);
+    bind_root(env, size(saved), branches, item)
 }
 
 fn projectField(env: Plan, n: Node, start: Int, none: Projection) -> Projection
@@ -694,7 +735,7 @@ fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
             productFields(Plan_records(env), Args_get(Plan_types(env), start))
         ) > 0
         {
-            Projection(variable(env, Node_value(n)), 0, 1)
+            Projection(Node_value(n), 0, 1)
         }
         else
         {
@@ -1331,13 +1372,21 @@ fn lowerRoot(env: Plan, item: Node, s: State) -> State
     else
     {
         if (Node_tag(item) == "let" || Node_tag(item) == "body")
-            && Layouts_len(Records_products(Plan_records(env))) > 0
+            && scopePair(env, call) && needsSubject(env, call)
         {
-            fieldRoot(env, item, call, s)
+            capturedScope(env, item, call, s)
         }
         else
         {
-            ordinaryRoot(env, item, s)
+            if (Node_tag(item) == "let" || Node_tag(item) == "body")
+                && Layouts_len(Records_products(Plan_records(env))) > 0
+            {
+                fieldRoot(env, item, call, s)
+            }
+            else
+            {
+                ordinaryRoot(env, item, s)
+            }
         }
     }
 }

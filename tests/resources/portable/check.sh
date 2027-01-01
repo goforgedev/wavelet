@@ -237,6 +237,13 @@ fn main()->Int needs {State}{
     cases(probe(Live(k)),Live(id),if id==k{42}else{0},Replay(),0)
 }"
 
+fixture lazyBinder "$enumScope
+fn probe(x:Scope)->Scope{x}
+fn main()->Int needs {State}{
+    let k=fresh_resource();
+    if true {42} else {cases(probe(Live(k)),Live(id),if id==k{42}else{0},Replay(),0)}
+}"
+
 reject() {
     local id=$1 expected=$2
     if "$compiler" build --target "$target" --entry Reject.main \
@@ -313,7 +320,7 @@ for target do
     "$compiler" run --target "$target" --entry ScopeTrace.main \
         "$base/../../../stdlib/resources/pool_protocol.rs.wvl" \
         "$work/actual.rs.wvl" "$base/scope.rs.wvl" >"$work/out"
-    printf '17\n42\n' >"$work/expected"
+    printf '17\n18\n19\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
     products=("$base/../../../stdlib/resources/pool_protocol.rs.wvl"
         "$work/actual.rs.wvl" "$base/products.rs.wvl")
@@ -365,7 +372,7 @@ for target do
         fi
     done
     reject resultEffect 'undeclared effects'
-    for id in borrowed record nestedStruct productReturn; do
+    for id in borrowed record nestedStruct productReturn computedBinder; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \
             "$base/transfer.rs.wvl" "$work/$id.rs.wvl")
         test "$answer" = 42
@@ -421,7 +428,7 @@ for target do
         reject optionalOptional 'unsupported signature'
         reject wrongPayload 'unsupported signature'
         reject unsupportedCase 'unsupported operation switch'
-        reject computedBinder 'unsupported operation switch'
+        reject lazyBinder 'unsupported operation switch'
         for id in once productVariant guardedResult dynamicProduct cyclic variant; do
             reject "$id" 'unsupported signature'
         done

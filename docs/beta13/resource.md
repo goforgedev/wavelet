@@ -70,6 +70,17 @@ and entry signatures with product inputs or outputs stay outside the
 scalar ABI. The live queue, task closures, maps and directory and network
 services are still separate work.
 
+## Matching a computed identity
+
+[ScopeTrace](../../tests/resources/portable/scope.rs.wvl) now also binds
+a payload from a computed subject. At a complete let or function result,
+the compiler stores the expression once before checking the tag. The
+Live arm sees this same identity. Replay has no payload. The trace
+requires `17 18 19 42`, in order, for the original wildcard case and
+the two new named matches. The suite retains a negative case nested
+inside a lazy branch because that position cannot safely use the same
+temporary outside the branch.
+
 ## Reading and updating computed products
 
 At a complete let or result expression a generated field getter may
