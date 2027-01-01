@@ -1306,6 +1306,83 @@ fn orderedBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
     }
 }
 
+// A scalar result may observe the original input or read back a
+// direct update. Both use the same generated get, input and index
+// as the guard. Updating and returning a vector already has a payload
+// check, so reuse it for the scalar observation as well.
+fn readValue(v: Vector, expr: Node, want: Node) -> Verdict
+{
+    let src = Vector_origin(v);
+    if guardedRead(v, expr, src) && guardedRead(v, want, src)
+    {
+        Verdict(true, "")
+    }
+    else
+    {
+        if generatedOp(v, expr, "_get", 2)
+            && variableIs(operand(expr, 1), Vector_point(v))
+            && generatedOp(v, operand(expr, 0), "_set", 3)
+            && variableIs(operand(operand(expr, 0), 0), src)
+        {
+            replacementProof(
+                row(v, "result", lengthOf(v, operand(expr, 0))),
+                want
+            )
+        }
+        else
+        {
+            Verdict(false, "vector read must use the guarded input and index")
+        }
+    }
+}
+
+fn readBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
+{
+    if Vector_other(v) == "" && Node_tag(claim) == "==" && size(claim) == 2
+        && i + 1 == size(n) && Node_tag(operand(n, i)) == "body"
+        && size(operand(n, i)) == 1
+    {
+        if variableIs(operand(claim, 0), "result")
+        {
+            readValue(v, operand(operand(n, i), 0), operand(claim, 1))
+        }
+        else
+        {
+            if variableIs(operand(claim, 1), "result")
+            {
+                readValue(v, operand(operand(n, i), 0), operand(claim, 0))
+            }
+            else
+            {
+                unsupportedIndex()
+            }
+        }
+    }
+    else
+    {
+        unsupportedIndex()
+    }
+}
+
+fn guardedBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
+{
+    if Node_value(operand(n, i)) == Vector_payload(v)
+    {
+        readBody(v, n, i + 3, claim)
+    }
+    else
+    {
+        if Vector_other(v) == ""
+        {
+            proveLength(v, n, i + 3, claim)
+        }
+        else
+        {
+            orderedBody(v, n, i + 3, claim)
+        }
+    }
+}
+
 fn proofBody(v: Vector, n: Node, i: Int) -> Verdict
 {
     let point = Vector_point(v);
@@ -1319,14 +1396,7 @@ fn proofBody(v: Vector, n: Node, i: Int) -> Verdict
             && NamesByOp_get(Vector_values(v), point) == "@index"
             && Indices_has(Vector_lengths(v), Vector_origin(v))
         {
-            if Vector_other(v) == ""
-            {
-                proveLength(v, n, i + 3, operand(operand(n, i + 2), 0))
-            }
-            else
-            {
-                orderedBody(v, n, i + 3, operand(operand(n, i + 2), 0))
-            }
+            guardedBody(v, n, i, operand(operand(n, i + 2), 0))
         }
         else
         {
@@ -1596,6 +1666,42 @@ fn elementType(k: Text) -> Bool
     k == "Bool" || k == "Int" || k == "UInt" || k == "Text" || k == "Char"
 }
 
+fn elementOf(globals: Globals, k: Text) -> Text
+{
+    let key = text_concat("@vector:", k);
+    if Globals_has(globals, key)
+    {
+        Ty_name(Globals_get(globals, key))
+    }
+    else
+    {
+        ""
+    }
+}
+
+// Scalar results do not name a collection. Recover the alias from
+// a parameter whose compiler-generated metadata names this element.
+// vectorParams still checks every parameter and the bound receiver.
+fn vectorParameter(g: Globals, n: Node, i: Int, end: Int, t: Text) -> Text
+{
+    let p = operand(n, i);
+    if i >= end || Node_tag(p) != "field" || size(p) != 1
+    {
+        ""
+    }
+    else
+    {
+        if elementOf(g, Node_value(operand(p, 0))) == t
+        {
+            Node_value(operand(p, 0))
+        }
+        else
+        {
+            vectorParameter(g, n, i + 1, end, t)
+        }
+    }
+}
+
 fn indexed(c: Context, n: Node, i: Int) -> Context
 {
     let globals = World_globals(Context_world(c));
@@ -1609,16 +1715,16 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
         i - 1
     };
     let previous = operand(n, header);
-    let k = Node_value(previous);
-    let key = text_concat("@vector:", k);
-    let t = if Globals_has(globals, key)
+    let target = Node_value(previous);
+    let k = if guard && elementType(target)
     {
-        Ty_name(Globals_get(globals, key))
+        vectorParameter(globals, n, 0, header, target)
     }
     else
     {
-        ""
+        target
     };
+    let t = elementOf(globals, k);
     let base = Vector(k, Indices_empty(), t, NamesByOp_empty(), "", "", "");
     let v = if guard
     {

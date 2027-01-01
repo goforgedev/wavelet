@@ -1,0 +1,33 @@
+module ReadIndex
+
+export
+    at,
+    installed
+
+type Items = Vec<Text>
+
+fn at(xs: Items, i: Int) -> Text
+    requires
+    {
+        0 <= i && i < Items_len(xs)
+    }
+    proves
+    {
+        result == Items_get(xs, i)
+    }
+{
+    Items_get(xs, i)
+}
+
+fn installed(i: Int, x: Text, xs: Items) -> Text
+    requires
+    {
+        Items_len(xs) > i && i >= 0
+    }
+    proves
+    {
+        result == x
+    }
+{
+    Items_get(Items_set(xs, i, x), i)
+}

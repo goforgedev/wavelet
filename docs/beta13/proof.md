@@ -60,6 +60,37 @@ specified primitive operations. Host values that violate the interface,
 resource exhaustion and correctness of machine code are outside this
 claim.
 
+## Reading a bounded position
+
+The [checked reader](../../tests/verify/index_read.rs.wvl) returns
+a scalar using the same generated operations as vector-valued proofs.
+
+```rust
+fn at(xs: Items, i: Int) -> Text
+    requires { 0 <= i && i < Items_len(xs) }
+    proves { result == Items_get(xs, i) }
+{
+    Items_get(xs, i)
+}
+
+fn installed(i: Int, x: Text, xs: Items) -> Text
+    requires { Items_len(xs) > i && i >= 0 }
+    proves { result == x }
+{
+    Items_get(Items_set(xs, i, x), i)
+}
+```
+
+The ordinary checker looks up the collection alias through the
+parameter type and its compiler-generated element metadata. The
+receiver, index and stored value are checked by binding. A second
+vector of the same type is allowed in the signature. Bounding `xs`
+does not justify reading `ys`, and bounding `i` does not justify
+reading a second integer, even if both have the same runtime value.
+Both orientations of the equality are accepted. The body must be
+a direct read or an immediate read of a single direct update. An
+out-of-range caller fails the precondition before reaching the read.
+
 ## Preserving a guarded input read
 
 The [preserve example](../../tests/verify/vector_values.rs.wvl) appends
@@ -213,7 +244,11 @@ Replaying a receipt for `Vec<Int>` against `Vec<Text>` fails even when
 both functions elaborate to the same abstract theorem.
 
 The replayable subset accepts one local vector alias, exports and
-functions, without imports or extra type declarations. Use
+functions, without imports or extra type declarations. For a scalar
+read the receipt identifies the element result separately from a
+vector result. The two can share identical equality terms when the
+scalar is read back from a write. Their receipts cannot substitute
+for one another. For vector results use
 `len(result) == expression` and optionally a second conjunct
 `get(result, index) == value`, in that order. Index expressions use
 parameter lengths, literals or addition of a literal. Individual
@@ -241,10 +276,12 @@ of the prefixes implies equality at any valid input position. The
 guard-to-read implication belongs to the elaborator's trusted reasoning.
 The kernel checks vector equality, without an axiom about array access.
 
-For direct updates, the guard describes a decomposition into a prefix of
+For direct reads and updates, the guard describes a decomposition into a prefix of
 length `p`, a selected element and a suffix of length `q`. Here `p = i`
 and the original length is `p + 1 + q`. The elaborator quantifies over
-both lengths and the two indexed vectors. It translates the update to
+both lengths and the two indexed vectors. A direct read applies the
+middle projection and checks its equality to the selected element.
+The elaborator translates the update to
 an operation that passes the same prefix and suffix to a reader with the
 new middle value. The kernel checks the lengths through the argument
 types and the read-back equality by reduction. This trusts the source
@@ -328,7 +365,7 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
-| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix or a guarded prefix read. There is no general source type carrying an arbitrary bound. |
+| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
 | Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. |
 | Lookup elsewhere after update | [Idris 2 replaceAtDiffIndexPreserves][iddistinct], [Lean 4 getElem_set_ne][leanset] | The checker supports strict order and two bounded unequal positions. Arbitrary proof arguments for inequality and general source `Fin` types remain open. |
@@ -360,6 +397,7 @@ bash tests/verify/kernel.sh "$out/wvl"
 bash tests/verify/kernel_views.sh "$out/wvl"
 bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
+bash tests/verify/index_read.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -388,8 +426,10 @@ the emitted JavaScript for all seven views and executes every ordered
 pair for a nine-element input and selected pairs at length 4,096.
 The index bounds gate checks equivalent and changed guard receipts,
 malformed scopes and all positions from −1 through the vector length
-on inputs of length zero through five. Syntax coverage does not imply
-runtime vector support on every backend.
+on inputs of length zero through five. The scalar read gate exercises
+five element types, both equality orientations, malformed and valid
+binding scopes, stale receipts, signed limits and seven source views.
+Syntax coverage does not imply runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
 configure `WVL_AMD64_IMAGE` for emulated Linux if needed. Use one of

@@ -1,0 +1,94 @@
+module ReadReceipt
+
+import Octets (
+    read_source
+)
+import KernelTerm (
+    same
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn status(src: Bytes, name: Text) -> Int needs { State }
+{
+    let r = certify(src, "ReadIndex", name, "Items");
+    let ok = recheck(r, src, "ReadIndex", name, "Items", 500000);
+    if Receipt_trust(r) == "rejected" && !ok
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && ok
+        {
+            2
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn installed(src: Bytes) -> Receipt needs { State }
+{
+    certify(src, "ReadIndex", "installed", "Items")
+}
+
+// The vector and scalar versions produce exactly the same focused
+// equality, so only the declaration identity distinguishes them.
+fn differentRoles() -> Bool needs { State }
+{
+    let head =
+        "module ReadIndex\ntype Items=Vec<Text>\nfn installed(i:Int,x:Text,xs:I\
+|tems)->";
+    let guard = " requires {Items_len(xs)>i && i>=0} proves {";
+    let v = text_concat(
+        head,
+        text_concat(
+            "Items",
+            text_concat(
+                guard,
+                "Items_len(result)==Items_len(xs) && Items_get(result,i)==x}\
+| {Items_set(xs,i,x)}"
+            )
+        )
+    );
+    let r = text_concat(
+        head,
+        text_concat(
+            "Text",
+            text_concat(guard, "result==x} {Items_get(Items_set(xs,i,x),i)}")
+        )
+    );
+    let a = installed(utf8(v));
+    let b = installed(utf8(r));
+    let meter = stack_push(stack_new(), 500000);
+    Receipt_trust(a) == "kernel-checked" && Receipt_trust(b) == "kernel-checked"
+        && same(Receipt_claim(a), Receipt_claim(b), meter)
+        && same(Receipt_proof(a), Receipt_proof(b), meter)
+        && Receipt_declaration(a) != Receipt_declaration(b)
+        && !recheck(a, utf8(r), "ReadIndex", "installed", "Items", 500000)
+        && !recheck(b, utf8(v), "ReadIndex", "installed", "Items", 500000)
+}
+
+fn main() -> Int needs { State, Input }
+{
+    let src = read_source(buffer_new());
+    if differentRoles()
+    {
+        status(src, "at") * 10 + status(src, "installed")
+    }
+    else
+    {
+        0
+    }
+}
