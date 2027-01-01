@@ -2,6 +2,8 @@
 
 Use Go's [standard packages](https://pkg.go.dev/std) and [toolchain](https://go.dev/doc/cmd) as the functional baseline. A package entry below records demand. Each operation still needs a checked signature, defined semantics, supported profiles and evidence from those profiles. The [target matrix](targets.md) qualifies a scalar language profile. It does not qualify the whole library.
 
+See the [portable library checks](beta13/library.md) for the reproducible Go and XGo inventories, implemented operations and differential tests.
+
 ## What to reuse
 
 ### Go+ and the Go ecosystem

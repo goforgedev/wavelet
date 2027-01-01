@@ -1,0 +1,71 @@
+module SearchChecks
+
+import TextSearch (
+    index,
+    lastIndex,
+    byteOffset,
+    scalarOffset,
+    utf8Length,
+    indexAny,
+    lastIndexAny,
+    contains,
+    containsAny,
+    compare,
+    hasPrefix,
+    hasSuffix,
+    trimPrefix,
+    trimSuffix,
+    trimLeft,
+    trimRight,
+    trim,
+    trimSpace
+)
+
+export
+    main
+
+fn coordinates() -> Bool
+{
+    let s = "Aé界🐢";
+    utf8Length(s) == 10 && byteOffset(s, 0) == 0 && byteOffset(s, 3) == 6
+        && byteOffset(s, 4) == 10 && byteOffset(s, 5) == -1
+        && scalarOffset(s, 6) == 3 && scalarOffset(s, 7) == -1
+        && scalarOffset(s, 10) == 4 && scalarOffset(s, 11) == -1
+        && scalarOffset(s, -1) == -1 && byteOffset(s, -1) == -1
+}
+
+fn searching() -> Bool
+{
+    let s = "éx🐢λ🐢";
+    index(s, "🐢") == 2 && lastIndex(s, "🐢") == 4 && lastIndex(s, "") == 5
+        && index(s, "") == 0 && index("", "") == 0 && lastIndex("", "x") == -1
+        && contains(s, "x🐢λ") && !contains(s, "x🐢🐢") && containsAny(s, "λY")
+        && !containsAny(s, "") && !containsAny("", "s")
+        && indexAny(s, "λ🐢") == 2 && lastIndexAny(s, "🐢x") == 4
+        && compare("", "") == 0 && compare("é", "e") == 1
+        && compare("蛾", "🐢") == -1 && compare("ab", "abc") == -1
+        && lastIndex("banana", "ana") == 3
+}
+
+fn trimming() -> Bool
+{
+    let s = "🐢x🐢x";
+    hasPrefix(s, "🐢x") && hasSuffix(s, "x") && !hasPrefix(s, "x")
+        && trimPrefix(s, "🐢x") == "🐢x" && trimSuffix(s, "x") == "🐢x🐢"
+        && trimLeft(s, "🐢") == "x🐢x" && trimRight(s, "x") == "🐢x🐢"
+        && trim(s, "🐢x") == "" && trim(s, "") == s
+        && trimSpace(" \n\t\u00a0🐢\u2002\u3000") == "🐢"
+        && trimSpace("\u200b\ufeff") == "\u200b\ufeff"
+}
+
+fn main() -> Int
+{
+    if coordinates() && searching() && trimming()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

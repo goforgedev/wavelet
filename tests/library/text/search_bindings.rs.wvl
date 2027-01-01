@@ -1,0 +1,61 @@
+module Bindings
+
+import TextSearch (
+    index,
+    lastIndex,
+    byteOffset,
+    scalarOffset,
+    utf8Length,
+    trimSpace,
+    compare
+)
+
+export
+    bind_locate,
+    bind_last,
+    bind_byteAt,
+    bind_scalarAt,
+    bind_size,
+    bind_width,
+    bind_strip,
+    bind_relation
+
+fn bind_locate(s: Text, t: Text) -> Int
+{
+    index(s, t)
+}
+
+fn bind_last(s: Text, t: Text) -> Int
+{
+    lastIndex(s, t)
+}
+
+fn bind_byteAt(s: Text, i: Int) -> Int
+{
+    byteOffset(s, i)
+}
+
+fn bind_scalarAt(s: Text, i: Int) -> Int
+{
+    scalarOffset(s, i)
+}
+
+fn bind_size(s: Text) -> Int
+{
+    text_len(s)
+}
+
+fn bind_width(s: Text) -> Int
+{
+    utf8Length(s)
+}
+
+fn bind_strip(s: Text) -> Text
+{
+    trimSpace(s)
+}
+
+fn bind_relation(s: Text, t: Text) -> Int
+{
+    compare(s, t)
+}

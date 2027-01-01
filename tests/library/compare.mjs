@@ -1,0 +1,25 @@
+// Read only the Go oracle's answers. No reference algorithms live here.
+import { strict as assert } from 'node:assert'
+import { createInterface } from 'node:readline'
+import { pathToFileURL } from 'node:url'
+
+const api = await import(pathToFileURL(process.argv[2]))
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
+const decode = value => {
+    if (typeof value === 'number') {
+        assert(Number.isSafeInteger(value))
+        return BigInt(value)
+    }
+    if (value && typeof value === 'object' && 'integer' in value)
+        return BigInt(value.integer)
+    return value
+}
+let count = 0
+for await (const line of input) {
+    const [name, expected, ...raw] = JSON.parse(line)
+    assert.equal(typeof api[name], 'function', name)
+    assert.deepEqual(api[name](...raw.map(decode)), decode(expected), line)
+    count++
+}
+assert(count > 0, 'empty Go corpus')
+console.log(process.argv[3], count, 'Go comparisons passed')

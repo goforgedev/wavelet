@@ -1,0 +1,428 @@
+module TextSearch
+
+export
+    index,
+    lastIndex,
+    byteOffset,
+    scalarOffset,
+    utf8Length,
+    indexAny,
+    lastIndexAny,
+    contains,
+    containsAny,
+    compare,
+    hasPrefix,
+    hasSuffix,
+    trimPrefix,
+    trimSuffix,
+    trimLeft,
+    trimRight,
+    trim,
+    trimSpace
+
+// Search and slicing operate on scalar positions. Convert at a byte API
+// boundary explicitly. The end of the input is a valid boundary.
+fn width(code: Int) -> Int
+{
+    if code < 128
+    {
+        1
+    }
+    else
+    {
+        if code < 2048
+        {
+            2
+        }
+        else
+        {
+            if code < 65536
+            {
+                3
+            }
+            else
+            {
+                4
+            }
+        }
+    }
+}
+
+fn utf8Length(s: Text) -> Int
+{
+    let n = text_len(s);
+    let h = n / 2;
+    if n == 0
+    {
+        0
+    }
+    else
+    {
+        if n == 1
+        {
+            width(char_code(text_at(s, 0)))
+        }
+        else
+        {
+            utf8Length(text_slice(s, 0, h)) + utf8Length(text_slice(s, h, n))
+        }
+    }
+}
+
+fn byteOffset(s: Text, i: Int) -> Int
+{
+    if i < 0 || i > text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        utf8Length(text_slice(s, 0, i))
+    }
+}
+
+fn fromBytes(s: Text, pos: Int, prior: Int) -> Int
+{
+    let n = text_len(s);
+    let middle = n / 2;
+    let left = text_slice(s, 0, middle);
+    let size = utf8Length(left);
+    if pos == 0
+    {
+        prior
+    }
+    else
+    {
+        if n < 2
+        {
+            if n == 1 && pos == utf8Length(s)
+            {
+                prior + 1
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            if pos < size
+            {
+                fromBytes(left, pos, prior)
+            }
+            else
+            {
+                fromBytes(text_slice(s, middle, n), pos - size, prior + middle)
+            }
+        }
+    }
+}
+
+fn scalarOffset(s: Text, pos: Int) -> Int
+{
+    if pos < 0
+    {
+        -1
+    }
+    else
+    {
+        fromBytes(s, pos, 0)
+    }
+}
+
+fn hasPrefix(s: Text, prefix: Text) -> Bool
+{
+    let n = text_len(prefix);
+    n <= text_len(s) && text_slice(s, 0, n) == prefix
+}
+
+fn hasSuffix(s: Text, suffix: Text) -> Bool
+{
+    let n = text_len(s);
+    let i = n - text_len(suffix);
+    i >= 0 && text_slice(s, i, n) == suffix
+}
+
+fn trimPrefix(s: Text, prefix: Text) -> Text
+{
+    if hasPrefix(s, prefix)
+    {
+        text_slice(s, text_len(prefix), text_len(s))
+    }
+    else
+    {
+        s
+    }
+}
+
+fn trimSuffix(s: Text, suffix: Text) -> Text
+{
+    if hasSuffix(s, suffix)
+    {
+        text_slice(s, 0, text_len(s) - text_len(suffix))
+    }
+    else
+    {
+        s
+    }
+}
+
+// Divide candidate starting positions. The left window retains m-1 more
+// scalars so a match spanning the split is checked exactly once.
+fn locate(s: Text, sub: Text, m: Int, reverse: Bool, base: Int) -> Int
+{
+    let n = text_len(s);
+    let split = (n - m + 1) / 2;
+    let first = if n == m
+    {
+        -1
+    }
+    else
+    {
+        if reverse
+        {
+            locate(text_slice(s, split, n), sub, m, reverse, base + split)
+        }
+        else
+        {
+            locate(text_slice(s, 0, split + m - 1), sub, m, reverse, base)
+        }
+    };
+    if n == m
+    {
+        if s == sub
+        {
+            base
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        if first >= 0
+        {
+            first
+        }
+        else
+        {
+            if reverse
+            {
+                locate(text_slice(s, 0, split + m - 1), sub, m, reverse, base)
+            }
+            else
+            {
+                locate(text_slice(s, split, n), sub, m, reverse, base + split)
+            }
+        }
+    }
+}
+
+fn search(s: Text, sub: Text, reverse: Bool) -> Int
+{
+    let m = text_len(sub);
+    if m == 0
+    {
+        if reverse
+        {
+            text_len(s)
+        }
+        else
+        {
+            0
+        }
+    }
+    else
+    {
+        if m > text_len(s)
+        {
+            -1
+        }
+        else
+        {
+            locate(s, sub, m, reverse, 0)
+        }
+    }
+}
+
+fn index(s: Text, sub: Text) -> Int
+{
+    search(s, sub, false)
+}
+
+fn lastIndex(s: Text, sub: Text) -> Int
+{
+    search(s, sub, true)
+}
+
+fn contains(s: Text, sub: Text) -> Bool
+{
+    index(s, sub) >= 0
+}
+
+fn findRune(s: Text, set: Text, positive: Bool, reverse: Bool, base: Int) -> Int
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let i = if reverse
+    {
+        h
+    }
+    else
+    {
+        0
+    };
+    let j = if reverse
+    {
+        n
+    }
+    else
+    {
+        h
+    };
+    let k = h - i;
+    let first = if n < 2
+    {
+        -1
+    }
+    else
+    {
+        findRune(text_slice(s, i, j), set, positive, reverse, base + i)
+    };
+    if n < 2
+    {
+        if n == 1 && contains(set, s) == positive
+        {
+            base
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        if first >= 0
+        {
+            first
+        }
+        else
+        {
+            findRune(
+                text_slice(s, k, n + h - j),
+                set,
+                positive,
+                reverse,
+                base + k
+            )
+        }
+    }
+}
+
+fn indexAny(s: Text, set: Text) -> Int
+{
+    findRune(s, set, true, false, 0)
+}
+
+fn lastIndexAny(s: Text, set: Text) -> Int
+{
+    findRune(s, set, true, true, 0)
+}
+
+fn containsAny(s: Text, set: Text) -> Bool
+{
+    indexAny(s, set) >= 0
+}
+
+fn trimLeft(s: Text, set: Text) -> Text
+{
+    let i = findRune(s, set, false, false, 0);
+    if i < 0
+    {
+        ""
+    }
+    else
+    {
+        text_slice(s, i, text_len(s))
+    }
+}
+
+fn trimRight(s: Text, set: Text) -> Text
+{
+    text_slice(s, 0, findRune(s, set, false, true, 0) + 1)
+}
+
+fn trim(s: Text, set: Text) -> Text
+{
+    trimRight(trimLeft(s, set), set)
+}
+
+fn trimSpace(s: Text) -> Text
+{
+    let low = "\t\n\u000b\u000c\r \u0085\u00a0\u1680";
+    let middle =
+        "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a";
+    let high = "\u2028\u2029\u202f\u205f\u3000";
+    trim(s, text_concat(low, text_concat(middle, high)))
+}
+
+fn compare(a: Text, b: Text) -> Int
+{
+    let left = text_len(a);
+    let right = text_len(b);
+    let n = if left < right
+    {
+        left
+    }
+    else
+    {
+        right
+    };
+    let h = (n + 1) / 2;
+    let x = text_slice(a, 0, h);
+    let y = text_slice(b, 0, h);
+    if a == b
+    {
+        0
+    }
+    else
+    {
+        if n == 0
+        {
+            if left == 0
+            {
+                -1
+            }
+            else
+            {
+                1
+            }
+        }
+        else
+        {
+            if x == y
+            {
+                compare(text_slice(a, h, left), text_slice(b, h, right))
+            }
+            else
+            {
+                if h == 1
+                {
+                    if char_code(text_at(x, 0)) < char_code(text_at(y, 0))
+                    {
+                        -1
+                    }
+                    else
+                    {
+                        1
+                    }
+                }
+                else
+                {
+                    compare(x, y)
+                }
+            }
+        }
+    }
+}

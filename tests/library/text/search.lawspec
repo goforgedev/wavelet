@@ -1,0 +1,53 @@
+unit library.search
+
+locate of type Text -> Text -> Int32
+last of type Text -> Text -> Int32
+byteAt of type Text -> Int32 -> Int32
+scalarAt of type Text -> Int32 -> Int32
+size of type Text -> Int32
+width of type Text -> Int32
+strip of type Text -> Text
+relation of type Text -> Text -> Int32
+
+law "|The UTF-8 boundary map rejects continuation bytes| is
+  definition:
+    byteAt "🐢a" 1 = 4 and scalarAt "🐢a" 1 = -1 and scalarAt "😀" 3 = -1 and
+      scalarAt "é" 1 = -1 and scalarAt "" 0 = 0 and scalarAt "" 1 = -1 and
+      byteAt "x" -1 = -1 and byteAt "x" 2 = -1
+  end definition
+end law
+
+law "|Extending text preserves the boundary at the join| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      byteAt (s ++ t) (size s) = width s and scalarAt (s ++ t) (width s) = size
+        s and width (s ++ t) = width s + width t
+    end for all
+  end definition
+end law
+
+law "|A suffix always supplies the last occurrence even if empty| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      last (s ++ t) t = size s and locate (t ++ s) t = 0
+    end for all
+  end definition
+end law
+
+law "|Whitespace removal is idempotent| is
+  definition:
+    for all (s of type Text) =>
+      strip (strip s) = strip s and strip (" " ++ s ++ " ") = strip s
+    end for all
+  end definition
+end law
+
+law "|Compare is antisymmetric and agrees with equality| is
+  definition:
+    for all (s of type Text) (t of type Text) =>
+      relation s t + relation t s = 0 and (relation s t = 0) = (s = t)
+    end for all
+  end definition
+end law
+
+end unit
