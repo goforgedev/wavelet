@@ -35,7 +35,8 @@ for (const [receiver, method, profile, name, operation, scope] of coverage) {
         assert.equal(name, '-')
         assert.equal(operation, '-')
     } else {
-        assert.equal(profile, name.startsWith('TextList') ? 'vector' : 'scalar')
+        const kind = name.startsWith('TextList') ? 'vector' : 'scalar'
+        assert.equal(profile, name === 'TextSlice' ? 'view' : kind)
         assert(registered.has(name), name)
         registered.get(name).add(operation)
     }

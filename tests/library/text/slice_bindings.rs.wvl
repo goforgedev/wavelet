@@ -1,0 +1,76 @@
+module Bindings
+
+import TextList (
+    split,
+    join
+)
+import TextSlice (
+    Slice,
+    fromVector,
+    length,
+    capacity,
+    clip,
+    canSlice,
+    fullSlice,
+    reslice,
+    item,
+    values
+)
+
+export
+    bind_visible,
+    bind_capacity,
+    bind_counted,
+    bind_widen,
+    bind_permitted,
+    bind_narrowed,
+    bind_clipped
+
+fn empty(s: Text) -> Slice
+{
+    reslice(fromVector(split(s, "")), 0, 0)
+}
+
+fn bind_visible(s: Text) -> Int
+{
+    length(empty(s))
+}
+
+fn bind_capacity(s: Text) -> Int
+{
+    capacity(empty(s))
+}
+
+fn bind_counted(s: Text) -> Int
+{
+    text_len(s)
+}
+
+fn bind_widen(s: Text) -> Text
+{
+    let xs = empty(s);
+    join(values(reslice(xs, 0, capacity(xs))), "")
+}
+
+fn bind_permitted(lo: Int, hi: Int, max: Int) -> Bool
+{
+    let xs = fullSlice(fromVector(split("a,e,f,b,c", ",")), 1, 2, 4);
+    canSlice(xs, lo, hi, max)
+}
+
+fn bind_narrowed(s: Text) -> Bool
+{
+    let xs = fromVector(split(text_concat("a🐢b", s), ""));
+    let view = fullSlice(xs, 1, 1, 2);
+    let inner = reslice(view, 0, 1);
+    capacity(inner) == 1 && item(inner, 0) == "🐢" && !canSlice(inner, 0, 2, 2)
+}
+
+fn bind_clipped(s: Text) -> Bool
+{
+    let xs = fromVector(split(text_concat("ab", s), ""));
+    let v = reslice(xs, 0, 1);
+    let t = clip(v);
+    capacity(t) == 1 && length(t) == 1 && item(t, 0) == "a"
+        && capacity(v) == text_len(s) + 2
+}

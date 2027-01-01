@@ -39,7 +39,7 @@ verify() {
     "$wvl" web "$module" "$@" "$src" -o "$web"
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -125,3 +125,14 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify text slice TextSlice 's/Slice_limit(s) - Slice_first(s)/Slice_stop(s) - Slice_first(s)/' \
+    'An empty view can retain all backing entries' stdlib/text/{search,replace,parts,list}.rs.wvl
+for entry in tooHigh hidden inverted negative escape; do
+    if "$wvl" run --target js --entry "SliceChecks.$entry" \
+        stdlib/text/{search,replace,parts,list,slice}.rs.wvl "$d/text/slice.rs.wvl" \
+        >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done

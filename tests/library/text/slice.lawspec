@@ -1,0 +1,50 @@
+unit library.slice
+
+clipped of type Text -> Bool
+visible of type Text -> Int32
+capacity of type Text -> Int32
+counted of type Text -> Int32
+widen of type Text -> Text
+permitted of type Int32 -> Int32 -> Int32 -> Bool
+narrowed of type Text -> Bool
+
+law "|An empty view can retain all backing entries| is
+  definition:
+    for all (s of type Text) =>
+      visible s = 0 and capacity s = counted s and widen s = s
+    end for all
+  end definition
+end law
+
+law "|Three indices respect the inherited limit| is
+  definition:
+    for all (lo of type Int32) (hi of type Int32) (cap of type Int32) =>
+      permitted lo hi cap = (0 <= lo and lo <= hi and hi <= cap and cap <= 3)
+    end for all
+  end definition
+end law
+
+law "|A reduced capacity survives another slice| is
+  definition:
+    for all (s of type Text) =>
+      narrowed s
+    end for all
+  end definition
+end law
+
+law "|A valid upper bound can exceed the visible length| is
+  definition:
+    permitted 0 3 3 and permitted 1 3 3 and permitted 3 3 3 and not (permitted 0
+      2 1) and not (permitted 0 1 4)
+  end definition
+end law
+
+law "|Clipping preserves the visible range with no spare capacity| is
+  definition:
+    for all (s of type Text) =>
+      clipped s
+    end for all
+  end definition
+end law
+
+end unit

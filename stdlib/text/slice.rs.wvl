@@ -1,0 +1,129 @@
+module TextSlice
+
+import TextList (
+    Pieces
+)
+
+export
+    Slice,
+    fromVector,
+    length,
+    capacity,
+    clip,
+    canSlice,
+    fullSlice,
+    reslice,
+    item,
+    values
+
+// A view describes immutable backing storage and two distinct ends.
+// The visible end can move in either direction within the allowed end.
+// Once a view narrows the allowed end, child views cannot recover it.
+struct Slice
+{
+    data: Pieces,
+    first: Int,
+    stop: Int,
+    limit: Int
+}
+
+fn sound(s: Slice) -> Bool
+{
+    Slice_first(s) >= 0 && Slice_first(s) <= Slice_stop(s)
+        && Slice_stop(s) <= Slice_limit(s)
+        && Slice_limit(s) <= Pieces_len(Slice_data(s))
+}
+
+fn fromVector(xs: Pieces) -> Slice
+{
+    Slice(xs, 0, Pieces_len(xs), Pieces_len(xs))
+}
+
+fn length(s: Slice) -> Int
+    requires
+    {
+        sound(s)
+    }
+{
+    Slice_stop(s) - Slice_first(s)
+}
+
+fn capacity(s: Slice) -> Int
+    requires
+    {
+        sound(s)
+    }
+{
+    Slice_limit(s) - Slice_first(s)
+}
+
+fn canSlice(s: Slice, lo: Int, hi: Int, limit: Int) -> Bool
+{
+    sound(s) && lo >= 0 && lo <= hi && hi <= limit && limit <= capacity(s)
+}
+
+fn fullSlice(s: Slice, lo: Int, hi: Int, limit: Int) -> Slice
+    requires
+    {
+        canSlice(s, lo, hi, limit)
+    }
+{
+    let start = Slice_first(s);
+    Slice(Slice_data(s), start + lo, start + hi, start + limit)
+}
+
+fn reslice(s: Slice, lo: Int, hi: Int) -> Slice
+    requires
+    {
+        canSlice(s, lo, hi, capacity(s))
+    }
+{
+    fullSlice(s, lo, hi, capacity(s))
+}
+
+fn item(s: Slice, i: Int) -> Text
+    requires
+    {
+        i >= 0 && i < length(s)
+    }
+{
+    Pieces_get(Slice_data(s), Slice_first(s) + i)
+}
+
+fn appendRange(xs: Pieces, i: Int, j: Int, acc: Pieces) -> Pieces
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        acc
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            Pieces_push(acc, Pieces_get(xs, i))
+        }
+        else
+        {
+            appendRange(xs, mid, j, appendRange(xs, i, mid, acc))
+        }
+    }
+}
+
+fn values(s: Slice) -> Pieces
+    requires
+    {
+        sound(s)
+    }
+{
+    appendRange(Slice_data(s), Slice_first(s), Slice_stop(s), Pieces_empty())
+}
+
+fn clip(s: Slice) -> Slice
+    requires
+    {
+        sound(s)
+    }
+{
+    fullSlice(s, 0, length(s), length(s))
+}

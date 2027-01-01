@@ -39,7 +39,7 @@ string	TrimRight	scalar	TextSearch	trimRight	Valid UTF-8 text
 string	TrimPrefix	scalar	TextSearch	trimPrefix	Valid UTF-8 text
 string	TrimSuffix	scalar	TextSearch	trimSuffix	Valid UTF-8 text
 []string	Len	vector	TextList	length	Immutable vector
-[]string	Cap	open	-	-	No observable vector capacity
+[]string	Cap	view	TextSlice	capacity	Explicit slice only. Ordinary vector capacity remains open
 []string	Join	vector	TextList	join	Immutable vector
 string	Capitalize	scalar	TextCase	capitalize	Unicode 15 simple mappings
 []string	Capitalize	vector	TextListCase	capitalizeEach	Immutable vector

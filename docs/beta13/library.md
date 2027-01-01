@@ -23,12 +23,12 @@ diff -u docs/beta13/xgo-methods.tsv .artifacts/go-inventory/xgo-methods.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link ten public package paths to
-the 16 modules exercised here. Each row covers specific operations.
+The [Go references](go-references.tsv) link eleven public package paths to
+the 17 modules exercised here. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
 registry order. It records 35 scalar operations, 20 JS vector operations
-and one open entry. The [catalog check](../../tests/library/catalog.mjs)
+and one explicit JS slice view. The [catalog check](../../tests/library/catalog.mjs)
 validates the inventories and module registrations. The differential
 runner also requires every mapped function to occur in its actual
 comparison stream.
@@ -75,6 +75,7 @@ byte strings are outside the portable Text interface.
 | [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
+| [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -121,6 +122,22 @@ and TextList together. For example,
 `join(trimSpaceEach(split(" a , b ,", ",")), "|")` returns "a|b|".
 TextList exposes no capacity because the Wavelet vector is immutable.
 The JS run checks the original vector after a derived value is computed.
+
+### Explicit slice capacity
+
+`fromVector(xs)` treats all elements as backing storage. A view records
+its start, visible end and capacity bound. For example, if xs contains
+four elements, `fullSlice(fromVector(xs), 1, 2, 3)` has length one and
+capacity two. Reslicing it from zero to two exposes the next element.
+Clipping it first would reduce capacity to one. Each operation returns
+an immutable view. The ordinary vector exposes no spare capacity, and
+this API models neither allocator growth nor mutable aliasing.
+
+The Go oracle uses real two-index and three-index operations and checks
+the results of both Clip and Clone. It also compares canSlice with Go
+panics for out-of-range indices. Access uses the visible length.
+The test runner separately checks that five invalid view operations
+trigger Wavelet contract failures.
 
 ### Unicode tables
 
@@ -284,8 +301,9 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 | FloatParse | [5 laws](../../tests/library/text/float.lawspec) | Ignore discarded nonzero digits above a midpoint | [6,220](../../tests/library/oracle/float.go) |
+| TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
-Of the [56 method references](xgo-methods.tsv), slice Cap remains open. Integer conversion has the fallback
+Of the [56 method references](xgo-methods.tsv), Cap remains open for ordinary vectors. The mapped analogue uses TextSlice. Integer conversion has the fallback
 semantics above. Index results count scalars unless named Byte.
 Collection-returning functions require the JS vector profile. The table
 records callable functions and their differences from the reference,

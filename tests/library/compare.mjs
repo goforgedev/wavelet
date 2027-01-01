@@ -13,6 +13,11 @@ const decode = value => {
         assert(Number.isSafeInteger(value))
         return BigInt(value)
     }
+    if (value && typeof value === 'object' && 'call' in value) {
+        assert(Object.hasOwn(api, value.call), value.call)
+        assert.equal(typeof api[value.call], 'function', value.call)
+        return api[value.call](...value.args.map(decode))
+    }
     if (value && typeof value === 'object' && 'integer' in value)
         return BigInt(value.integer)
     return value
