@@ -1,0 +1,336 @@
+module Base64
+
+import EscapedText (
+    hexEncode,
+    hexDecode,
+    validHex,
+    hexByte,
+    bytePair
+)
+import TextSearch (
+    contains
+)
+
+export
+    encode,
+    encodeHex,
+    decodeHex,
+    decodeText,
+    valid,
+    validText
+
+fn symbols(url: Bool) -> Text
+{
+    if url
+    {
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    }
+    else
+    {
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    }
+}
+
+fn letter(url: Bool, i: Int) -> Text
+{
+    char_text(text_at(symbols(url), i))
+}
+
+fn pad(raw: Bool) -> Text
+{
+    if raw
+    {
+        ""
+    }
+    else
+    {
+        "="
+    }
+}
+
+fn encoded(s: Text, url: Bool, raw: Bool) -> Text
+{
+    let n = text_len(s);
+    let a = hexByte(s, 0);
+    let b = if n >= 4
+    {
+        hexByte(s, 2)
+    }
+    else
+    {
+        0
+    };
+    let c = if n >= 6
+    {
+        hexByte(s, 4)
+    }
+    else
+    {
+        0
+    };
+    if a < 0 || b < 0 || c < 0 || n % 2 != 0
+    {
+        "!"
+    }
+    else
+    {
+        text_concat(
+            text_concat(letter(url, a / 4), letter(url,(a % 4) * 16 + b / 16)),
+            text_concat(
+                if n < 4
+                {
+                    pad(raw)
+                }
+                else
+                {
+                    letter(url,(b % 16) * 4 + c / 64)
+                },
+                if n < 6
+                {
+                    pad(raw)
+                }
+                else
+                {
+                    letter(url, c % 64)
+                }
+            )
+        )
+    }
+}
+
+// Split whole three-byte quanta and reserve padding for the final one.
+fn emit(s: Text, url: Bool, raw: Bool) -> Text
+{
+    let n = text_len(s);
+    let h = (n + 5) / 12 * 6;
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if n <= 6
+        {
+            encoded(s, url, raw)
+        }
+        else
+        {
+            text_concat(
+                emit(text_slice(s, 0, h), url, raw),
+                emit(text_slice(s, h, n), url, raw)
+            )
+        }
+    }
+}
+
+fn encode(s: Text, url: Bool, raw: Bool) -> Text
+{
+    emit(hexEncode(s), url, raw)
+}
+
+fn encodeHex(s: Text, url: Bool, raw: Bool, fallback: Text) -> Text
+{
+    let value = emit(s, url, raw);
+    if contains(value, "!")
+    {
+        fallback
+    }
+    else
+    {
+        value
+    }
+}
+
+fn digit(s: Text, i: Int, url: Bool) -> Int
+{
+    let c = if i < text_len(s)
+    {
+        char_code(text_at(s, i))
+    }
+    else
+    {
+        -1
+    };
+    if c >= 65 && c <= 90
+    {
+        c - 65
+    }
+    else
+    {
+        if c >= 97 && c <= 122
+        {
+            c - 71
+        }
+        else
+        {
+            if c >= 48 && c <= 57
+            {
+                c + 4
+            }
+            else
+            {
+                if (url && c == 45) || (!url && c == 43)
+                {
+                    62
+                }
+                else
+                {
+                    if (url && c == 95) || (!url && c == 47)
+                    {
+                        63
+                    }
+                    else
+                    {
+                        -1
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Go ignores CR and LF even in strict mode. Padding may only shorten
+// the final quartet. Raw input omits all padding.
+fn clean(s: Text) -> Text
+{
+    let n = text_len(s);
+    let mid = n / 2;
+    if n < 2
+    {
+        if s == "\r" || s == "\n"
+        {
+            ""
+        }
+        else
+        {
+            s
+        }
+    }
+    else
+    {
+        text_concat(clean(text_slice(s, 0, mid)), clean(text_slice(s, mid, n)))
+    }
+}
+
+fn quartet(s: Text, url: Bool, raw: Bool, strict: Bool, last: Bool) -> Text
+{
+    let n = text_len(s);
+    let padRight = last && !raw && n == 4 && text_at(s, 3) == '=';
+    let count = if padRight
+    {
+        if text_at(s, 2) == '='
+        {
+            2
+        }
+        else
+        {
+            3
+        }
+    }
+    else
+    {
+        n
+    };
+    let a = digit(s, 0, url);
+    let b = digit(s, 1, url);
+    let c = if count >= 3
+    {
+        digit(s, 2, url)
+    }
+    else
+    {
+        0
+    };
+    let d = if count == 4
+    {
+        digit(s, 3, url)
+    }
+    else
+    {
+        0
+    };
+    let extra = (count == 2 && b % 16 != 0) || (count == 3 && c % 4 != 0);
+    if n < 2 || (n != 4 && !raw) || a < 0 || b < 0 || c < 0 || d < 0
+        || (strict && extra)
+    {
+        "!"
+    }
+    else
+    {
+        text_concat(
+            bytePair(a * 4 + b / 16),
+            text_concat(
+                if count < 3
+                {
+                    ""
+                }
+                else
+                {
+                    bytePair((b % 16) * 16 + c / 4)
+                },
+                if count < 4
+                {
+                    ""
+                }
+                else
+                {
+                    bytePair((c % 4) * 64 + d)
+                }
+            )
+        )
+    }
+}
+
+fn scan(s: Text, url: Bool, raw: Bool, strict: Bool, last: Bool) -> Text
+{
+    let n = text_len(s);
+    let h = (n + 3) / 8 * 4;
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if n <= 4
+        {
+            quartet(s, url, raw, strict, last)
+        }
+        else
+        {
+            text_concat(
+                scan(text_slice(s, 0, h), url, raw, strict, false),
+                scan(text_slice(s, h, n), url, raw, strict, last)
+            )
+        }
+    }
+}
+
+fn valid(s: Text, url: Bool, raw: Bool, strict: Bool) -> Bool
+{
+    !contains(scan(clean(s), url, raw, strict, true), "!")
+}
+
+fn validText(s: Text, url: Bool, raw: Bool, strict: Bool) -> Bool
+{
+    validHex(scan(clean(s), url, raw, strict, true))
+}
+
+fn decodeHex(s: Text, url: Bool, raw: Bool, strict: Bool, fallback: Text) ->
+    Text
+{
+    let value = scan(clean(s), url, raw, strict, true);
+    if contains(value, "!")
+    {
+        fallback
+    }
+    else
+    {
+        value
+    }
+}
+
+fn decodeText(s: Text, url: Bool, raw: Bool, strict: Bool, fallback: Text) ->
+    Text
+{
+    hexDecode(scan(clean(s), url, raw, strict, true), fallback)
+}

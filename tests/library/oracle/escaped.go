@@ -52,6 +52,9 @@ func encodeText(s string) {
 func escaped() {
 	for i := 0; i <= 255; i++ {
 		escapedBytes([]byte{byte(i)})
+		pair := hex.EncodeToString([]byte{byte(i)})
+		check("bytePair", pair, i)
+		check("hexByte", i, "🐢"+strings.ToUpper(pair), 1)
 		encodeText(string(rune(i)))
 	}
 	for _, s := range []string{"", "%", "%%", "%%A", "%00+%2B", "%u0061", "%00%0", "%80", "%C0%80", "%C2a", "%e0%9F%bf", "%ed%A0%80", "%F4%8f%bf%bf", "%F4%90%80%80", "a%ff🐢", "🐢%20🐢", strings.Repeat("%80", 32)} {

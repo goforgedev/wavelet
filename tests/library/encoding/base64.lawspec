@@ -1,0 +1,50 @@
+unit library.base64
+
+encode of type Text -> Bool -> Bool -> Text
+binary of type Text -> Bool -> Bool -> Text
+ok of type Text -> Bool -> Bool -> Bool -> Bool
+textOK of type Text -> Bool -> Bool -> Bool -> Bool
+plain of type Text -> Bool -> Bool -> Bool -> Text
+octets of type Text -> Bool -> Bool -> Bool -> Text
+
+law "|Strict mode checks unused bits| is
+  definition:
+    ok "Zh==" false false false and not (ok "Zh==" false false true) and not (ok
+      "Zm9" false true true) and plain "Zh==" false false false = "f"
+  end definition
+end law
+
+law "|Each mode round trips text through strict decoding| is
+  definition:
+    for all (s of type Text) (url of type Bool) (raw of type Bool) =>
+      textOK (encode s url raw) url raw true and plain (encode s url raw) url
+        raw true = s
+    end for all
+  end definition
+end law
+
+law "|The selected alphabet and padding must match| is
+  definition:
+    binary "FBff" false false = "+/8=" and binary "FBff" true true = "-_8" and
+      not (ok "+/8=" true false false) and not (ok "-_8" false true true) and
+      not (ok "Zg==" true true false) and not (ok "Zg" false false true)
+  end definition
+end law
+
+law "|A byte payload can fail UTF-8 without losing data| is
+  definition:
+    ok "/w==" false false true and not (textOK "/w==" false false true) and
+      octets "/w==" false false true = "ff" and plain "/w==" false false true =
+      "bad"
+  end definition
+end law
+
+law "|An invalid suffix discards every preceding group| is
+  definition:
+    for all (s of type Text) (url of type Bool) (raw of type Bool) =>
+      octets (encode s url raw ++ "!") url raw false = "bad"
+    end for all
+  end definition
+end law
+
+end unit

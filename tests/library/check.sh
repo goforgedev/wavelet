@@ -119,3 +119,5 @@ for entry in carryError borrowError quotientOverflow quotientZero narrowZero rem
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+verify encoding base64 Base64 's/strict && extra/false/' \
+    'Strict mode checks unused bits' stdlib/text/search.rs.wvl stdlib/encoding/escaped.rs.wvl

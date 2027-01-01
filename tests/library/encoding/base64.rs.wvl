@@ -1,0 +1,42 @@
+module Base64Checks
+
+import Base64 (
+    encode,
+    encodeHex,
+    valid,
+    validText,
+    decodeHex,
+    decodeText
+)
+import EscapedText (
+    hexByte,
+    bytePair
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    if encode("🐢", false, false) == "8J+Qog=="
+        && encode("🐢", true, true) == "8J-Qog"
+        && encodeHex("fbFF", true, false, "bad") == "-_8="
+        && encodeHex("gf", true, true, "bad") == "bad"
+        && !valid("TQ==QQ==", false, false, false)
+        && !valid("Zg=", false, false, true)
+        && !valid("Zh==", false, false, true)
+        && valid("Zh==", false, false, false) && valid("_w", true, true, true)
+        && !validText("_w", true, true, true)
+        && decodeText("8J\r\n-Qog=", true, false, true, "bad") == "bad"
+        && decodeText("8J\r\n-Qog=\n=", true, false, true, "bad") == "🐢"
+        && decodeHex("-_8", true, true, true, "bad") == "fbff"
+        && hexByte("fFa", 1) == 250 && hexByte("a", 9223372036854775807) == -1
+        && hexByte("a", -1) == -1 && bytePair(0) == "00"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

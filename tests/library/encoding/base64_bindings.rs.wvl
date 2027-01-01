@@ -1,0 +1,48 @@
+module Bindings
+
+import Base64 (
+    encode,
+    encodeHex,
+    valid,
+    validText,
+    decodeHex,
+    decodeText
+)
+
+export
+    bind_encode,
+    bind_binary,
+    bind_ok,
+    bind_textOK,
+    bind_plain,
+    bind_octets
+
+fn bind_encode(s: Text, u: Bool, r: Bool) -> Text
+{
+    encode(s, u, r)
+}
+
+fn bind_binary(s: Text, u: Bool, r: Bool) -> Text
+{
+    encodeHex(s, u, r, "bad")
+}
+
+fn bind_ok(s: Text, u: Bool, r: Bool, b: Bool) -> Bool
+{
+    valid(s, u, r, b)
+}
+
+fn bind_textOK(s: Text, u: Bool, r: Bool, b: Bool) -> Bool
+{
+    validText(s, u, r, b)
+}
+
+fn bind_plain(s: Text, u: Bool, r: Bool, b: Bool) -> Text
+{
+    decodeText(s, u, r, b, "bad")
+}
+
+fn bind_octets(s: Text, u: Bool, r: Bool, b: Bool) -> Text
+{
+    decodeHex(s, u, r, b, "bad")
+}

@@ -7,6 +7,8 @@ import TextSearch (
 
 export
     hexEncode,
+    hexByte,
+    bytePair,
     hexDecode,
     validHex,
     queryEscape,
@@ -405,4 +407,27 @@ fn pathUnescape(s: Text, fallback: Text) -> Text
     {
         fallback
     }
+}
+
+// Read exactly two hex digits at a scalar offset. Individual bytes need
+// not be valid UTF-8. A missing or malformed pair yields -1.
+fn hexByte(s: Text, i: Int) -> Int
+{
+    if i < 0 || i >= text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        encodedByte(s, i, true)
+    }
+}
+
+fn bytePair(value: Int) -> Text
+    requires
+    {
+        value >= 0 && value <= 255
+    }
+{
+    octet(value, true)
 }

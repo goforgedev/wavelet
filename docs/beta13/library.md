@@ -23,8 +23,8 @@ diff -u docs/beta13/xgo-methods.tsv .artifacts/go-inventory/xgo-methods.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link nine public package paths to
-the 13 modules exercised here. Each row covers specific operations.
+The [Go references](go-references.tsv) link ten public package paths to
+the 14 modules exercised here. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
 registry order. It records 34 scalar operations, 20 JS vector operations
@@ -55,7 +55,7 @@ byte strings are outside the portable Text interface.
 | validBool, parseBool, formatBool | [Go Boolean tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atob_test.go) | Exactly the twelve Go spellings parse. Output is lowercase true or false. |
 | [SlashPath](../../stdlib/path/slash.rs.wvl) clean, join, dir, base, ext, isAbs, splitDir, splitFile | [Go path tests](https://github.com/golang/go/blob/go1.26.5/src/path/path_test.go) | Lexical slash paths. join accepts two parts. Split keeps original separators. Empty paths clean to a dot. |
 | validPath | [Go io/fs.ValidPath](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs.go#L54-L85) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/fs/fs_test.go#L12-L50) | Check the original spelling. A dot names the root. Other components must be nonempty and different from a dot or double dot. |
-| [EscapedText](../../stdlib/encoding/escaped.rs.wvl) hexEncode, validHex, hexDecode | [Go hex tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go) | Encodes UTF-8 as lowercase hex and accepts both cases on input. Odd lengths and invalid UTF-8 return the supplied fallback. |
+| [EscapedText](../../stdlib/encoding/escaped.rs.wvl) hexEncode, validHex, hexDecode, bytePair, hexByte | [Go hex tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go) | Encodes UTF-8 as lowercase hex and accepts both cases on input. Odd lengths and invalid UTF-8 return the supplied fallback. |
 | queryEscape, queryUnescape, pathEscape, pathUnescape, validEscapes | [Go URL tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1046-L1118) and [allowed characters](https://github.com/golang/go/blob/go1.26.5/src/net/url/gen_encoding_table.go#L190-L193) | Escapes a single query value or a single path segment. A literal plus decodes as a space only in query mode. The complete decoded value must be UTF-8. |
 | [TextParts](../../stdlib/text/parts.rs.wvl) splitCount, splitStart, splitAt, splitAfterAt | [Go Split and SplitAfter tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L476-L546) | Count and index SplitN or SplitAfterN without materializing a vector. A zero limit yields zero parts. A negative limit is unbounded. The last part retains the unsplit remainder. |
 | fieldCount, fieldStart, fieldAt | [Go Fields tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L549-L589) | Runs of Unicode White_Space separate nonempty fields. Positions count scalars and start at zero. |
@@ -72,6 +72,7 @@ byte strings are outside the portable Text interface.
 | RotateLeft, Reverse, ReverseBytes | [Go word permutations](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L337-L656) | Rotation distances are signed modulo the width. ReverseBytes has 16, 32 and 64-bit forms. |
 | [WordArithmetic](../../stdlib/math/words.rs.wvl) Sum, Carry, Diff, Borrow | [Go Add and Sub](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L749-L808) | Separate 32 and 64-bit results. Carry and borrow inputs must be zero or one. |
 | MulHigh, MulLow, Quotient, Rem | [Go wide products and division](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L966-L1158) | Return the requested half of a double-width product. Quotient requires the unsigned upper word below the divisor. Rem accepts any upper word and a nonzero divisor. |
+| [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -140,6 +141,20 @@ The Go oracle checks every changed point and the surrounding points,
 plus representative identity mappings and multi-scalar strings.
 Locale-specific rules, normalization and multi-scalar expansion remain
 outside this interface.
+
+### Byte payloads
+
+Use `bytePair` for the two lowercase hex digits of an octet.
+`hexByte(s, i)` reads two hex digits starting at scalar index i and
+returns −1 on failure. Neither operation imposes a UTF-8 check on a byte.
+
+The Base64 flags, in order, select the URL alphabet and omission of
+padding. Decoders take a third flag for strict trailing bits.
+For example, `encodeHex("fbff", true, true, "bad")` returns "-_8".
+`decodeHex("-_8", true, true, true, "bad")` restores "fbff". The same
+input passed to decodeText returns "bad" because the bytes are invalid
+UTF-8. These are whole-value APIs with intermediate hex allocations.
+Streaming and custom alphabets remain open.
 
 ### Literal decoding
 
@@ -212,7 +227,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [10,719](../../tests/library/oracle/replace.go) |
 | Strconv | [7 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [19,292](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
-| EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
+| EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [9,053](../../tests/library/oracle/escaped.go) |
 | TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |
 | TextList | [5 laws](../../tests/library/text/list.lawspec) | Repeat each element once too often | [4,430](../../tests/library/oracle/list.go) |
 | TextCase | [5 laws](../../tests/library/text/case.lawspec) | Use uppercase mapping for titlecase | [24,530](../../tests/library/oracle/case.go) |
@@ -221,6 +236,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
+| Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
 Float and slice Cap. Integer conversion has the fallback
