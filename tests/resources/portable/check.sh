@@ -140,7 +140,25 @@ type View=borrow A
 fn leak(v:View)->View{v}
 fn main()->Int{42}'
 
-# Multi-field records remain outside the scalar ABI.
+# Nested product inputs are supported with their original nominal types.
+fixture productTwice 'struct Pair{key:Int,other:Int}
+fn main()->Int{let p=linear(Pair(1,2));Pair_key(consume(p))+Pair_other(consume(p))}'
+fixture productMissing 'struct Pair{key:Int,other:Int}
+fn main()->Int{let p=linear(Pair(1,2));42}'
+fixture productMismatch 'struct Pair{key:Int,other:Int}
+struct Imitation{key:Int,other:Int}
+fn readKey(p:Pair)->Int{Pair_key(p)}
+fn main()->Int{readKey(Imitation(42,1))}'
+fixture productIdentity 'struct Pair{key:ResourceId,other:Int}
+fn main()->Int{let p=Pair(42,1);42}'
+fixture productEntry 'struct Pair{key:Int,other:Int}
+fn main()->Pair{Pair(42,1)}'
+fixture productReturn 'struct Pair{key:Int,other:Int}
+fn build(p:Pair)->Pair{p}
+fn main()->Int{42}'
+fixture productVariant 'struct Pair{key:Int,other:Bool}
+fn get(p:Pair)->Int{Pair_key(p)}
+fn main()->Int{get(Pair(42,true))}'
 fixture borrowed 'struct Pair{key:Int, other:Int}
 type Ref=borrow Pair
 fn get(r:Ref)->Int {Pair_key(read(r))}
@@ -159,8 +177,9 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
     echo 'module PoolScope'
     echo 'import PoolProtocol (sameIdentity)'
-    echo 'export Scope, sameScope'
-    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p' "$pool"
+    echo 'export Scope, sameScope, Key, Proof, samePool'
+    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
+        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p' "$pool"
 } > "$work/actual.rs.wvl"
 
 enumScope='enum Scope{Replay, Live(token:ResourceId)}'
@@ -265,6 +284,29 @@ for target do
         "$work/actual.rs.wvl" "$base/scope.rs.wvl" >"$work/out"
     printf '17\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
+    products=("$base/../../../stdlib/resources/pool_protocol.rs.wvl"
+        "$work/actual.rs.wvl" "$base/products.rs.wvl")
+    "$compiler" run --target "$target" --entry ProductTrace.main \
+        "${products[@]}" >"$work/out"
+    printf '11\n20\n22\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    if "$compiler" run --target "$target" --entry ProductTrace.fail \
+        "${products[@]}" >"$work/out" 2>"$work/err"; then
+        echo "$target discarded the faulting field" >&2
+        exit 1
+    fi
+    if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq \
+        "$trapPattern|badarith|DivideByZero" "$work/out" "$work/err"; then
+        cat "$work/out" "$work/err" >&2
+        exit 1
+    fi
+    for id in borrowed record nestedStruct; do
+        answer=$("$compiler" run --target "$target" --entry Reject.main \
+            "$base/transfer.rs.wvl" "$work/$id.rs.wvl")
+        test "$answer" = 42
+    done
+    reject productMismatch 'expected Reject.Pair'
+    reject productIdentity 'expected ResourceId'
     reject forged 'expected ResourceId'
     reject naked 'expected ResourceId'
     reject missingReplay 'non-exhaustive case analysis'
@@ -272,10 +314,10 @@ for target do
     reject leaks 'unknown value'
     reject reuseScope 'duplicate linear use'
     reject scopeEntry 'expected an exported nullary entry'
-    for id in duplicate moved twice sameCall ownerUse updateMoved; do
+    for id in duplicate moved twice sameCall ownerUse updateMoved productTwice; do
         reject "$id" 'duplicate linear use'
     done
-    for id in abandoned lostTicket dropped ownerLoss updateDropped; do
+    for id in abandoned lostTicket dropped ownerLoss updateDropped productMissing; do
         reject "$id" 'unconsumed linear values'
     done
     reject branch 'branches consume different linear values'
@@ -307,7 +349,7 @@ for target do
     reject keyRaw 'expected ResourceId'
     reject ownerEscape 'invalid or cyclic signature leak'
     for id in output tokenOutput input tokenInput borrowInput keyInput \
-        recordOutput linearRecord updateEntry; do
+        recordOutput linearRecord updateEntry productEntry; do
         reject "$id" 'expected an exported nullary entry'
     done
     if [[ "$target" != js ]]; then
@@ -315,7 +357,7 @@ for target do
         reject wrongPayload 'unsupported signature'
         reject unsupportedCase 'unsupported operation switch'
         reject computedBinder 'unsupported operation switch'
-        for id in borrowed once record nestedStruct cyclic variant; do
+        for id in once productVariant productReturn cyclic variant; do
             reject "$id" 'unsupported signature'
         done
     fi

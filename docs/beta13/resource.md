@@ -44,6 +44,32 @@ foreign code and does not establish a static proof of a computed name.
 | File handles | Blood [descriptor operations][fd] include non-owning handles. Its [descriptor suite][fd-tests] covers borrowed reads, reused slots and failed releases. Rattle [file permits][permits] carry claims on descriptors, and [the same-file test][same] compares device and inode before changing a file. | [Contention](../../tests/resources/contention/) uses opened file identity to separate writers and read cursors. Live object membership protects against descriptor reuse. These guards coordinate one JS invocation, not other processes. |
 | I/O testing | Blood [MemFs][memfs] owns a simulated tree. Rattle uses [file transfers][transfers] and [reader examples][readers] to exercise standard I/O adapters. | Each dynamic run uses isolated real files. A forbidden side effect must leave the output path absent and the write count zero. There is no general Wavelet switch between simulated and host filesystems here. |
 
+## Nested receipt inputs
+
+[ProductTrace](../../tests/resources/portable/products.rs.wvl) uses the
+declarations and comparison functions extracted from the checked-in
+[pool](../../stdlib/resources/pool.rs.wvl). The harness runs the same
+`Scope`, `Key`, `Proof`, `sameScope` and `samePool` on JS and the eight
+scalar targets. A fresh identity with the same integer label has to fail.
+A replay key, a changed label and a reused linear receipt have to fail too.
+The trace requires three ordered writes, then 42. A separate trap in the
+first field must prevent the next argument from printing.
+
+[BuildDriver](../../compiler/driver/driver.rs.wvl) resolves a finite nominal
+layout from declared constructors after the type checker has established
+the field types. [IRLower](../../compiler/ir/lower.rs.wvl) splits its helper
+inputs and local bindings into ordered scalar parameters. Projection on
+a checked local selects the exact field range. The compiler still checks
+the original ownership and borrow rules first. No public numeric encoding
+of a fresh identity is introduced.
+
+This path accepts up to 16 scalar fields per nested product, including
+single-field wrappers and the optional identity encoding. Leaves must
+lower to Int or ResourceId. Unsupported enum shapes, recursive products,
+entry signatures with product inputs or outputs, and helpers returning
+multiple fields stay outside the scalar ABI. It does not make the live
+queue, task closures, maps or directory and network services portable.
+
 ## Repeat the checks
 
 Use a beta.12 compiler on PATH and Node 26 from the repository root.
@@ -56,7 +82,12 @@ for suite in callbacks identity exits contention returns callees; do
     bash "tests/resources/$suite/check.sh" "$out/wvl"
 done
 WVL="$out/wvl" bash tests/resources/aliases/check.sh
+bash tests/resources/portable/check.sh "$out/wvl"
 ```
+
+The portable command expects the [target tools](../targets.md) and accepts
+a subset of target names after the compiler path. The nine-target run on
+Apple Silicon used a local AMD64 Linux image via `WVL_AMD64_IMAGE`.
 
 The callback suite runs the [computed-name tests](../../tests/resources/callbacks/dynamic.mjs)
 as well. To isolate them run `node tests/resources/callbacks/dynamic.mjs "$out/wvl"`.

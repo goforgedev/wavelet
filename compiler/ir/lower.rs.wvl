@@ -11,6 +11,7 @@ import TypeData (
     World,
     NamesByOp,
     Layouts,
+    FlagsByName,
     NameSet,
     named,
     result_type
@@ -40,15 +41,18 @@ export
     lowerRecords,
     Records,
     noRecords,
-    recordValue
+    recordValue,
+    productFields
 
-// Only nominal one-field structs with a known scalar representation
-// are indexed. The JS path and stage tools leave this table empty.
+// Nominal scalar carriers and finite products. The JS path and stage
+// tools leave these tables empty.
 struct Records
 {
     carriers: NamesByOp,
     getters: NamesByOp,
-    scopes: NameSet
+    scopes: NameSet,
+    products: Layouts,
+    offsets: FlagsByName
 }
 
 struct Plan
@@ -61,9 +65,38 @@ struct Plan
     aliases: NamesByOp
 }
 
+// Only project from a checked local. In particular, never inline a
+// computed subject where a discarded field might fault or perform I/O.
+struct Projection
+{
+    name: Text,
+    offset: Int,
+    depth: Int
+}
+
 fn noRecords() -> Records
 {
-    Records(NamesByOp_empty(), NamesByOp_empty(), NameSet_empty())
+    Records(
+        NamesByOp_empty(),
+        NamesByOp_empty(),
+        NameSet_empty(),
+        Layouts_empty(),
+        FlagsByName_empty()
+    )
+}
+
+fn productFields(records: Records, t: Ty) -> Names
+{
+    let raw = erased(t);
+    let fields = Records_products(records);
+    if Ty_kind(raw) == "name" && Layouts_has(fields, Ty_name(raw))
+    {
+        Layouts_get(fields, Ty_name(raw))
+    }
+    else
+    {
+        Names_empty()
+    }
 }
 
 fn recordValue(records: Records, t: Ty) -> Ty
@@ -167,7 +200,7 @@ fn opcode(w: World, n: Node, tag: Text, t: Ty, code: Ops, args: Regs) -> Text
         }
         else
         {
-            typed_call(w, Node_value(n), arity(n))
+            typed_call(w, Node_value(n), Regs_len(args))
         }
     }
     else
@@ -265,12 +298,46 @@ fn variable(env: Plan, k: Text) -> Text
     }
 }
 
+// Keep generated lanes disjoint from user variables, including a user
+// variable whose spelling happens to coincide with a generated lane.
+fn scalarLocal(env: Plan, k: Text) -> Text
+{
+    if k == "result" || Layouts_len(Records_products(Plan_records(env))) == 0
+    {
+        k
+    }
+    else
+    {
+        text_concat("v_", k)
+    }
+}
+
+fn lane(k: Text, i: Int) -> Text
+{
+    if i == 0
+    {
+        text_concat("p_", k)
+    }
+    else
+    {
+        text_concat("p", lane(k, i - 1))
+    }
+}
+
+fn productConstructor(env: Plan, k: Text, t: Ty) -> Bool
+{
+    let links = Plan_links(env);
+    Layouts_has(Records_products(Plan_records(env)), Ty_name(t))
+        && NameSet_has(World_constructors(Plan_world(env)), k)
+        && (!NamesByOp_has(links, k) || NamesByOp_get(links, k) == Ty_name(t))
+}
+
 fn operationName(env: Plan, n: Node, raw: Ty) -> Text
 {
     let key = Node_value(n);
     if Node_tag(n) == "var"
     {
-        variable(env, key)
+        scalarLocal(env, variable(env, key))
     }
     else
     {
@@ -307,7 +374,10 @@ fn emit(env: Plan, n: Node, first: Int, step: Step) -> State
         Node_column(n)
     );
     if Node_tag(n) == "call"
-        && (wrapper(w, Node_value(n)) || directField(env, n))
+        && (
+        wrapper(w, Node_value(n)) || directField(env, n)
+            || productConstructor(env, Node_value(n), raw)
+    )
     {
         advance(s, 1)
     }
@@ -317,10 +387,44 @@ fn emit(env: Plan, n: Node, first: Int, step: Step) -> State
     }
 }
 
-fn next_arg(env: Plan, n: Node, i: Int, state: State, args: Regs, tests: Tests)
-    -> Step
+// Recover every root of a product operand from the contiguous tree
+// partition. Registers are collected in original source order. No
+// constructor field is reevaluated or discarded.
+fn operandsSince(code: Ops, start: Int, end: Int, args: Regs) -> Regs
 {
-    operands(env, n, i + 1, Step(state, append_arg(state, args), tests))
+    if end <= start
+    {
+        args
+    }
+    else
+    {
+        Regs_push(
+            operandsSince(code, start, Op_first(Ops_get(code, end - 1)), args),
+            end - 1
+        )
+    }
+}
+
+fn next_arg(
+    env: Plan,
+    n: Node,
+    i: Int,
+    state: State,
+    start: Int,
+    args: Regs,
+    tests: Tests
+) -> Step
+{
+    operands(
+        env,
+        n,
+        i + 1,
+        Step(
+            state,
+            operandsSince(State_code(state), start, size(state), args),
+            tests
+        )
+    )
 }
 
 fn operands(env: Plan, n: Node, i: Int, prev: Step) -> Step
@@ -353,6 +457,7 @@ fn operands(env: Plan, n: Node, i: Int, prev: Step) -> Step
                 n,
                 i,
                 lower_expr(env, operand_at(n, i), Step_state(prev)),
+                size(Step_state(prev)),
                 Step_inputs(prev),
                 Step_tests(prev)
             )
@@ -494,6 +599,144 @@ fn lowerScope(env: Plan, n: Node, s: State) -> State
     emit(env, with_Node_tag(n, "if"), size(s), Step(right, args, Tests_empty()))
 }
 
+fn projectField(env: Plan, n: Node, start: Int, none: Projection) -> Projection
+{
+    let base = projectLocal(env, operand_at(n, 0), start);
+    let k = Node_value(n);
+    let ty = if Projection_name(base) == ""
+    {
+        named("")
+    }
+    else
+    {
+        erased(Args_get(Plan_types(env), start + Projection_depth(base) - 1))
+    };
+    let field = text_concat(Ty_name(ty), text_concat(".", k));
+    let offsets = Records_offsets(Plan_records(env));
+    let next = with_Projection_depth(base, Projection_depth(base) + 1);
+    if Projection_name(base) == ""
+    {
+        none
+    }
+    else
+    {
+        if wrapper(Plan_world(env), k)
+        {
+            next
+        }
+        else
+        {
+            if !NamesByOp_has(Plan_links(env), k)
+                && Layouts_has(World_layouts(Plan_world(env)), Ty_name(ty))
+                && FlagsByName_has(offsets, field)
+            {
+                with_Projection_offset(
+                    next,
+                    Projection_offset(base) + FlagsByName_get(offsets, field)
+                )
+            }
+            else
+            {
+                none
+            }
+        }
+    }
+}
+
+fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
+{
+    let none = Projection("", 0, 0);
+    if Node_tag(n) == "var"
+    {
+        if Names_len(
+            productFields(Plan_records(env), Args_get(Plan_types(env), start))
+        ) > 0
+        {
+            Projection(variable(env, Node_value(n)), 0, 1)
+        }
+        else
+        {
+            none
+        }
+    }
+    else
+    {
+        if Node_tag(n) == "call" && arity(n) == 1
+        {
+            projectField(env, n, start, none)
+        }
+        else
+        {
+            none
+        }
+    }
+}
+
+fn nextLane(n: Node, p: Projection, fields: Names, i: Int, s: State) -> State
+{
+    let name = lane(Projection_name(p), Projection_offset(p) + i);
+    let op = Op(
+        "var",
+        name,
+        Regs_empty(),
+        Tests_empty(),
+        named(Names_get(fields, i)),
+        size(s),
+        Node_line(n),
+        Node_column(n)
+    );
+    projectLanes(
+        n,
+        p,
+        fields,
+        i + 1,
+        with_State_code(s, Ops_push(State_code(s), op))
+    )
+}
+
+fn projectLanes(n: Node, p: Projection, fields: Names, i: Int, s: State) ->
+    State
+{
+    if i == Names_len(fields)
+    {
+        s
+    }
+    else
+    {
+        nextLane(n, p, fields, i, s)
+    }
+}
+
+fn projectValue(env: Plan, n: Node, s: State, p: Projection) -> State
+{
+    let next = advance(s, Projection_depth(p));
+    let raw = erased(Args_get(Plan_types(env), State_cursor(next) - 1));
+    let r = Plan_records(env);
+    let fields = productFields(r, raw);
+    let types = if Names_len(fields) > 0
+    {
+        fields
+    }
+    else
+    {
+        Names_push(Names_empty(), Ty_name(recordValue(r, raw)))
+    };
+    projectLanes(n, p, types, 0, next)
+}
+
+fn productExpr(env: Plan, n: Node, s: State) -> State
+{
+    let p = projectLocal(env, n, State_cursor(s));
+    if Projection_name(p) == ""
+    {
+        ordinary(env, n, s)
+    }
+    else
+    {
+        projectValue(env, n, s, p)
+    }
+}
+
 fn lower_expr(env: Plan, n: Node, s: State) -> State
 {
     if scopeCase(env, n)
@@ -502,7 +745,14 @@ fn lower_expr(env: Plan, n: Node, s: State) -> State
     }
     else
     {
-        ordinary(env, n, s)
+        if Layouts_len(Records_products(Plan_records(env))) == 0
+        {
+            ordinary(env, n, s)
+        }
+        else
+        {
+            productExpr(env, n, s)
+        }
     }
 }
 
@@ -537,11 +787,47 @@ fn ordinary(env: Plan, n: Node, s: State) -> State
     }
 }
 
-fn bind_root(s: State, item: Node) -> State
+fn bindLanes(s: State, name: Text, regs: Regs, i: Int) -> State
+{
+    if i == Regs_len(regs)
+    {
+        s
+    }
+    else
+    {
+        bindLanes(
+            with_State_roots(
+                s,
+                Roots_push(
+                    State_roots(s),
+                    Root("let", lane(name, i), Regs_get(regs, i))
+                )
+            ),
+            name,
+            regs,
+            i + 1
+        )
+    }
+}
+
+fn bind_root(env: Plan, start: Int, s: State, item: Node) -> State
+{
+    let regs = operandsSince(State_code(s), start, size(s), Regs_empty());
+    if Node_tag(item) == "let" && Regs_len(regs) > 1
+    {
+        bindLanes(s, Node_value(item), regs, 0)
+    }
+    else
+    {
+        singleRoot(env, s, item)
+    }
+}
+
+fn singleRoot(env: Plan, s: State, item: Node) -> State
 {
     let name = if Node_tag(item) == "let"
     {
-        Node_value(item)
+        scalarLocal(env, Node_value(item))
     }
     else
     {
@@ -584,6 +870,8 @@ fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
                 tag,
                 i + 1,
                 bind_root(
+                    env,
+                    size(s),
                     lower_expr(env, operand_at(operand_at(n, i), 0), s),
                     operand_at(n, i)
                 )
@@ -596,7 +884,50 @@ fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
     }
 }
 
-fn params(n: Node, i: Int, names: Names) -> Names
+fn laneNames(k: Text, count: Int, i: Int, names: Names) -> Names
+{
+    if i == count
+    {
+        names
+    }
+    else
+    {
+        laneNames(k, count, i + 1, Names_push(names, lane(k, i)))
+    }
+}
+
+fn addParam(env: Plan, n: Node, i: Int, names: Names) -> Names
+{
+    let k = Node_value(operand_at(n, i));
+    let records = Plan_records(env);
+    let fields = if Layouts_len(Records_products(records)) == 0
+    {
+        Names_empty()
+    }
+    else
+    {
+        productFields(
+            records,
+            Args_get(
+                Ty_args(
+                    Globals_get(World_globals(Plan_world(env)), Node_value(n))
+                ),
+                i
+            )
+        )
+    };
+    let next = if Names_len(fields) == 0
+    {
+        Names_push(names, scalarLocal(env, k))
+    }
+    else
+    {
+        laneNames(k, Names_len(fields), 0, names)
+    };
+    params(env, n, i + 1, next)
+}
+
+fn params(env: Plan, n: Node, i: Int, names: Names) -> Names
 {
     if i == arity(n) || Node_tag(operand_at(n, i)) != "field"
     {
@@ -604,7 +935,7 @@ fn params(n: Node, i: Int, names: Names) -> Names
     }
     else
     {
-        params(n, i + 1, Names_push(names, Node_value(operand_at(n, i))))
+        addParam(env, n, i, names)
     }
 }
 
@@ -635,7 +966,7 @@ fn lowerRecords(
     let post = phase(env, n, "ensures", 0, body);
     Block(
         Node_value(n),
-        params(n, 0, Names_empty()),
+        params(env, n, 0, Names_empty()),
         State_code(post),
         State_roots(post)
     )

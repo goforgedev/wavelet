@@ -44,6 +44,7 @@ import TypeData (
     World,
     Globals,
     Layouts,
+    FlagsByName,
     named,
     result_type
 )
@@ -75,7 +76,8 @@ import IRLower (
     lowerRecords,
     Records,
     noRecords,
-    recordValue
+    recordValue,
+    productFields
 )
 import IRValidate (
     validate
@@ -321,6 +323,27 @@ fn declaration(m: ModuleInput, n: Node, out: Output) -> Output
     }
 }
 
+// The scalar entry and result ABI has one slot. Leave multi-lane
+// results in their checked nominal form for normal signature rejection.
+// Splitting them would create multiple body roots in the block.
+fn inputRecords(r: Records, w: World, n: Node) -> Records
+{
+    if Layouts_len(Records_products(r)) > 0
+        && Names_len(
+        productFields(
+            r,
+            result_type(Globals_get(World_globals(w), Node_value(n)))
+        )
+    ) > 0
+    {
+        noRecords()
+    }
+    else
+    {
+        r
+    }
+}
+
 fn checked(m: ModuleInput, n: Node, out: Output, c: Context) -> Output
 {
     let env = Environment(
@@ -342,7 +365,12 @@ fn checked(m: ModuleInput, n: Node, out: Output, c: Context) -> Output
             m,
             n,
             out,
-            lowerRecords(env, n, Output_records(out), ModuleInput_links(m))
+            lowerRecords(
+                env,
+                n,
+                inputRecords(Output_records(out), Environment_world(env), n),
+                ModuleInput_links(m)
+            )
         )
     }
 }
@@ -510,7 +538,9 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
                 path,
                 join(key, "_", Node_value(child(n, 0)))
             ),
-            Records_scopes(r)
+            Records_scopes(r),
+            Records_products(r),
+            Records_offsets(r)
         )
     }
     else
@@ -532,7 +562,9 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
         Records(
             NamesByOp_put(Records_carriers(r), path, "ResourceId"),
             Records_getters(r),
-            NameSet_insert(Records_scopes(r), path)
+            NameSet_insert(Records_scopes(r), path),
+            Records_products(r),
+            Records_offsets(r)
         )
     }
     else
@@ -547,11 +579,140 @@ fn optionalIdentity(empty: Ty, full: Ty) -> Bool
         && scalarPayload(Args_get(Ty_args(full), 0)) == "ResourceId"
 }
 
+// Products use a bounded scalar ABI. Stop before expanding repeated
+// nesting into an unbounded parameter list. No nominal type enters
+// the table until every field has a known finite representation.
+fn appendTypes(out: Names, fields: Names, i: Int) -> Names
+{
+    if i == Names_len(fields)
+    {
+        out
+    }
+    else
+    {
+        appendTypes(Names_push(out, Names_get(fields, i)), fields, i + 1)
+    }
+}
+
+fn fillField(
+    r: Records,
+    n: Node,
+    path: Text,
+    args: Args,
+    i: Int,
+    fields: Names,
+    offsets: FlagsByName
+) -> Records
+{
+    let ty = Args_get(args, i);
+    let parts = productFields(r, ty);
+    let scalar = scalarPayload(recordValue(r, ty));
+    let name = join(Node_value(n), "_", Node_value(child(n, i)));
+    let next = FlagsByName_put(
+        offsets,
+        join(path, ".", name),
+        Names_len(fields)
+    );
+    if Names_len(parts) > 0 || scalar != ""
+    {
+        fillRecord(
+            r,
+            n,
+            path,
+            args,
+            i + 1,
+            if scalar != ""
+            {
+                Names_push(fields, scalar)
+            }
+            else
+            {
+                appendTypes(fields, parts, 0)
+            },
+            next
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn fillRecord(
+    r: Records,
+    n: Node,
+    path: Text,
+    args: Args,
+    i: Int,
+    fields: Names,
+    offsets: FlagsByName
+) -> Records
+{
+    if Names_len(fields) > 16
+    {
+        r
+    }
+    else
+    {
+        if i == Args_len(args)
+        {
+            with_Records_offsets(
+                with_Records_products(
+                    r,
+                    Layouts_put(Records_products(r), path, fields)
+                ),
+                offsets
+            )
+        }
+        else
+        {
+            fillField(r, n, path, args, i, fields, offsets)
+        }
+    }
+}
+
+fn productRecord(src: Source, w: World, n: Node, r: Records) -> Records
+{
+    let key = Node_value(n);
+    let sig = Globals_get(World_globals(w), key);
+    let path = join(unit_name(src), ".", key);
+    if Ty_name(result_type(sig)) == path
+        && !Layouts_has(Records_products(r), path)
+        && !NamesByOp_has(Records_carriers(r), path)
+    {
+        fillRecord(
+            r,
+            n,
+            path,
+            Ty_args(sig),
+            0,
+            Names_empty(),
+            Records_offsets(r)
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
 fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
 {
-    if Node_tag(n) == "struct" && shape(n) == 1
+    if Node_tag(n) == "struct" && shape(n) > 0
     {
-        scalarRecord(src, w, n, r)
+        productRecord(
+            src,
+            w,
+            n,
+            if shape(n) == 1
+            {
+                scalarRecord(src, w, n, r)
+            }
+            else
+            {
+                r
+            }
+        )
     }
     else
     {
@@ -609,6 +770,9 @@ fn resolvedRecords(files: Files, units: Units, before: Records) -> Records
     if NamesByOp_len(Records_carriers(before)) == NamesByOp_len(
         Records_carriers(after)
     )
+        && Layouts_len(Records_products(before)) == Layouts_len(
+        Records_products(after)
+    )
     {
         after
     }
@@ -654,6 +818,26 @@ fn scalarPayload(t: Ty) -> Text
     }
 }
 
+fn nextParameter(r: Records, args: Args, i: Int, names: Names, entry: Bool) ->
+    Names
+{
+    let fields = productFields(r, Args_get(args, i));
+    parameters(
+        r,
+        args,
+        i + 1,
+        if !entry && Names_len(fields) > 0
+        {
+            appendTypes(names, fields, 0)
+        }
+        else
+        {
+            Names_push(names, scalarCarrier(r, Args_get(args, i), entry, true))
+        },
+        entry
+    )
+}
+
 fn parameters(r: Records, args: Args, i: Int, names: Names, entry: Bool) ->
     Names
 {
@@ -663,13 +847,7 @@ fn parameters(r: Records, args: Args, i: Int, names: Names, entry: Bool) ->
     }
     else
     {
-        parameters(
-            r,
-            args,
-            i + 1,
-            Names_push(names, scalarCarrier(r, Args_get(args, i), entry, true)),
-            entry
-        )
+        nextParameter(r, args, i, names, entry)
     }
 }
 

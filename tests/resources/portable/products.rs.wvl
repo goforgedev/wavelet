@@ -1,0 +1,76 @@
+module ProductTrace
+
+import PoolScope (
+    Key,
+    Scope,
+    Proof,
+    samePool
+)
+
+export
+    main,
+    fail
+
+type Work = linear Proof
+type View = borrow Proof
+
+fn accept(expected: Key, t: Proof) -> Bool
+{
+    samePool(expected, Proof_pool(t)) && Proof_slot(t) == 20
+        && Proof_generation(t) == 22
+}
+
+fn finish(w: Work, expected: Key) -> Bool
+{
+    let receipt = consume(w);
+    accept(expected, receipt)
+}
+
+fn inspect(v: View, expected: Key) -> Bool
+{
+    accept(expected, read(v)) && Key_label(Proof_pool(read(v))) == 11
+}
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let x = print(n);
+    n
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let a = fresh_resource();
+    let first = Key(trace(11), Live(a));
+    let receipt = Proof(first, trace(20), trace(22));
+    let view = borrow(receipt);
+    let p_receipt = 42;
+    let right = inspect(view, Key(11, Live(a)));
+    let wrong = inspect(view, Key(11, Live(fresh_resource())));
+    let other = inspect(view, Key(44, Live(a)));
+    let replay = inspect(view, Key(11, Replay()));
+    let owner = linear(receipt);
+    if finish(owner, first) && right && !wrong && !other && !replay
+        && samePool(Key(5, Replay()), Key(5, Replay()))
+    {
+        p_receipt
+    }
+    else
+    {
+        0
+    }
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+fn label(key: Key, unused: Int) -> Int
+{
+    Key_label(key)
+}
+
+fn fail() -> Int needs { Console }
+{
+    label(Key(divide(0), Replay()), trace(66))
+}
