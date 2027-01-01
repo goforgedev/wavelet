@@ -841,8 +841,8 @@
       "servedLabels"
     ],
     "note": "Connect graph-wide name collection, identity merging, multirow SQLite storage and weak alias rendering. Replay the original served output through the service.",
-    "done": false,
-    "evidence": "Atlas 1ffa9396b and f0c490415. Compared 105 merge pairs, 88 identity lookups and 11 verse groups with Rust. Six ordered SQLite rows covered all five tags. Thirteen alterations failed. Graph-wide collection, display names and served rendering remain open."
+    "done": true,
+    "evidence": "Atlas 5acbec510 and 42c0069e2. 4,337 identities and 35,841 source links across 31,102 supplied verse texts produced all 41,377 ordered rows of the pre-review schema 53 snapshot. The pinned Rust locator and both chapter routes agreed. A fresh text rebuild capitalizes one name differently in Acts 20:4, affecting one location."
   },
   {
     "group": "Atlas",
@@ -915,10 +915,11 @@
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
-    "evidence": "The kernel rechecks imported pair records, clamped take/drop, guarded byte reads and bounded-threshold byte classifiers from compiler sources. The source translations still require trust. Arbitrary families remain open.",
+    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open.",
     "start": [
       "tests/verify/vector_audit.sh",
-      "tests/verify/affine.sh"
+      "tests/verify/affine.sh",
+      "tests/verify/rows.sh"
     ]
   },
   {

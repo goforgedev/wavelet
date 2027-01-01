@@ -232,25 +232,30 @@ fn bindings(n: Node, s: Names, i: Int, post: Node) -> Term
     }
 }
 
-fn anyPair(f: Term, x: Term) -> Term
-{
-    combine("or", ap(ap(f, x), no()), ap(ap(f, x), yes()))
-}
-
+// Close the innermost binder first. Every guard has to hold on at
+// least one assignment. This condition is checked inside the kernel.
 fn nonempty(guard: Term, width: Int) -> Term
 {
     let f = abstractBool(guard);
-    if width == 1
+    if width == 0 || Term_tag(guard) == "true"
     {
-        combine("or", ap(f, no()), ap(f, yes()))
+        guard
     }
     else
     {
-        combine(
-            "or",
-            anyPair(abstractBool(f), no()),
-            anyPair(abstractBool(f), yes())
-        )
+        nonempty(combine("or", ap(f, no()), ap(f, yes())), width - 1)
+    }
+}
+
+fn quantify(bits: Int, body: Term) -> Term
+{
+    if bits == 0
+    {
+        body
+    }
+    else
+    {
+        pi_ty(bit(), quantify(bits - 1, body))
     }
 }
 
@@ -271,21 +276,14 @@ fn formula(width: Int, guard: Term, post: Term) -> Term
     let implication = branch(guard, post, yes());
     let holds = combine("and", nonempty(guard, width), implication);
     let eq = three("Eq", bit(), holds, yes());
-    if width == 1
-    {
-        pi_ty(bit(), eq)
-    }
-    else
-    {
-        pi_ty(bit(), pi_ty(bit(), eq))
-    }
+    quantify(width, eq)
 }
 
 fn declaration(n: Node, s: Names, i: Int) -> Term
 {
     let field = arg(n, i);
     let key = Node_value(field);
-    if Node_tag(field) == "field" && i < 2 && key != "result"
+    if Node_tag(field) == "field" && i < 4 && key != "result"
         && Node_value(arg(field, 0)) == "Bool"
         && !Scope_has(Names_bindings(s), key)
     {
@@ -1789,12 +1787,248 @@ fn certify(source: Bytes, owner: Text, name: Text) -> Receipt needs { State }
 fn recheck(saved: Receipt, source: Bytes, owner: Text, name: Text, fuel: Int) ->
     Bool needs { State }
 {
-    let fresh = claim(parse_source(source), owner, name);
+    let parsed = parse_source(source);
+    let fresh = claim(parsed, owner, name);
     let meter = stack_push(stack_new(), fuel);
     let w = witness(fresh, meter);
     let left = stack_pop(meter);
-    left > 0
+    left > 0 && good(fresh) && sourceHolds(parsed, name)
         && Answer_error(
         replayExact(saved, qualify(owner, name), w, fresh, left)
     ) == ""
+}
+
+// Independent source audit for Boolean refinements. Evaluate all rows
+// by source variable name, without building terms, substitution, the
+// optimizer or the compiler's finite proof evaluator. Outcomes are
+// -1 for invalid syntax, 0 for false and 1 for true.
+fn truth(b: Bool) -> Int
+{
+    if b
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn binaryValue(k: Text, a: Int, b: Int) -> Int
+{
+    if a < 0 || b < 0
+    {
+        -1
+    }
+    else
+    {
+        if k == "=="
+        {
+            truth(a == b)
+        }
+        else
+        {
+            if k == "!="
+            {
+                truth(a != b)
+            }
+            else
+            {
+                if k == "and"
+                {
+                    a * b
+                }
+                else
+                {
+                    if k == "or"
+                    {
+                        truth(a + b > 0)
+                    }
+                    else
+                    {
+                        -1
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn testValue(n: Node, env: Scope) -> Int
+{
+    let k = Node_tag(n);
+    let s = Node_value(n);
+    if k == "literal"
+        && (s == "true" || s == "True" || s == "false" || s == "False")
+    {
+        truth(s == "true" || s == "True")
+    }
+    else
+    {
+        if k == "var" && Scope_has(env, s)
+        {
+            Scope_get(env, s)
+        }
+        else
+        {
+            if count(n) > 0
+            {
+                testOp(n, env, testValue(arg(n, 0), env))
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn testOp(n: Node, env: Scope, a: Int) -> Int
+{
+    let k = Node_tag(n);
+    if a < 0
+    {
+        -1
+    }
+    else
+    {
+        if k == "if" && count(n) == 3
+        {
+            testValue(arg(n, 2 - a), env)
+        }
+        else
+        {
+            if k == "not" && count(n) == 1
+            {
+                1 - a
+            }
+            else
+            {
+                if count(n) == 2
+                {
+                    binaryValue(k, a, testValue(arg(n, 1), env))
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn auditBody(n: Node, i: Int, env: Scope, post: Node) -> Int
+{
+    let step = arg(n, i);
+    let v = testValue(arg(step, 0), env);
+    if v < 0
+    {
+        -1
+    }
+    else
+    {
+        if Node_tag(step) == "let" && i + 1 < count(n)
+        {
+            auditBody(n, i + 1, Scope_put(env, Node_value(step), v), post)
+        }
+        else
+        {
+            if Node_tag(step) == "body" && i + 1 == count(n)
+                && testValue(post, Scope_put(env, "result", v)) == 1
+            {
+                1
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn auditRow(n: Node, i: Int, env: Scope, allow: Int) -> Int
+{
+    if allow != 1
+    {
+        allow
+    }
+    else
+    {
+        if i + 1 < count(n) && Node_tag(arg(n, i)) == "proves"
+        {
+            auditBody(n, i + 1, env, arg(arg(n, i), 0))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn auditBoth(a: Int, b: Int) -> Int
+{
+    if a < 0 || b < 0
+    {
+        -1
+    }
+    else
+    {
+        a + b
+    }
+}
+
+fn auditRows(n: Node, i: Int, env: Scope) -> Int
+{
+    let f = arg(n, i);
+    let key = Node_value(f);
+    if Node_tag(f) == "field" && i < 4
+    {
+        auditBoth(
+            auditRows(n, i + 1, Scope_put(env, key, 0)),
+            auditRows(n, i + 1, Scope_put(env, key, 1))
+        )
+    }
+    else
+    {
+        if i + 1 < count(n) && Node_tag(arg(n, i + 1)) == "requires"
+        {
+            auditRow(n, i + 2, env, testValue(arg(arg(n, i + 1), 0), env))
+        }
+        else
+        {
+            auditRow(n, i + 1, env, 1)
+        }
+    }
+}
+
+fn boolFields(n: Node, i: Int) -> Bool
+{
+    if i >= count(n)
+    {
+        false
+    }
+    else
+    {
+        if Node_tag(arg(n, i)) == "field"
+        {
+            count(arg(n, i)) == 1 && Node_value(arg(arg(n, i), 0)) == "Bool"
+                && boolFields(n, i + 1)
+        }
+        else
+        {
+            i > 0 && Node_tag(arg(n, i)) == "result"
+                && Node_value(arg(n, i)) == "Bool"
+        }
+    }
+}
+
+fn sourceHolds(parsed: Report, name: Text) -> Bool
+{
+    let ns = Report_declarations(parsed);
+    let pos = definitionSlot(ns, name, 1, -1);
+    pos > 0
+        && (
+        !boolFields(Children_get(ns, pos), 0)
+            || auditRows(Children_get(ns, pos), 0, Scope_empty()) > 0
+    )
 }

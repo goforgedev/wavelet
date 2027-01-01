@@ -55,7 +55,7 @@ does not discharge any postcondition.
 [BooleanEvidence](../compiler/kernel/boolean.rs.wvl) independently
 elaborates a restricted declaration from an rs source buffer into
 a dependent Boolean theorem. Run the ordinary compiler first. Select
-a named module function with one or two Boolean arguments, a Boolean
+a named module function with one to four Boolean arguments, a Boolean
 result, at most one precondition and a single `proves` clause. The
 expression language here has only Boolean literals, local names,
 conditionals, negation, conjunction, disjunction and equality tests.
@@ -66,7 +66,21 @@ preserves local bindings and the body as lambda applications. The
 witness uses Boolean elimination and reflexivity. Only a successful
 kernel check gives a receipt the `kernel-checked` label. Supply a fresh
 source buffer, module and declaration to `recheck` for structural replay
-and a new kernel check. The budget limits kernel operations, not parsing.
+and a new kernel check. The budget limits kernel operations. Source
+parsing and the independent audit have separate costs.
+
+For Boolean parameters and a Boolean result the replay path also
+evaluates the declaration by name for all assignments, up to sixteen
+rows. It requires an inhabited guard and checks the postcondition with
+the actual local bindings and result. This evaluator shares the source
+parser with the elaborator. It builds no kernel terms and calls neither
+the compiler's finite proof pass nor generated code.
+
+[The translation test](../tests/verify/rows.sh) replaces the translated
+implication with a constant truth. The kernel correctly accepts the
+weakened statement. Rechecking the false source rejects that receipt.
+This independent audit covers the Boolean fragment only.
+
 The receipt identifies elaborated terms, not original source bytes or
 the author. Use trusted, well-formed input. This pass is optional and
 does not run during ordinary compilation.
