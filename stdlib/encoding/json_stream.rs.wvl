@@ -261,6 +261,33 @@ fn blank(c: Cursor, n: Int) -> Cursor
 // JSON string escapes are UTF-16 code units. Require a valid high and
 // low pair before constructing a supplementary Unicode scalar.
 fn hex(b: Int) -> Int
+    proves
+    {
+        result == (
+            if b > 47 && b < 58
+            {
+                b - 48
+            }
+            else
+            {
+                if b > 96 && b < 103
+                {
+                    b - 87
+                }
+                else
+                {
+                    if b > 64 && b < 71
+                    {
+                        b - 55
+                    }
+                    else
+                    {
+                        -1
+                    }
+                }
+            }
+        )
+    }
 {
     if b >= 48 && b <= 57
     {

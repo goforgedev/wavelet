@@ -162,6 +162,51 @@ fn fullTable(f: Term, owner: Text, b: Int) -> Bool needs { State }
     )
 }
 
+fn digitCode(n: Term, i: Int) -> Int
+{
+    if Term_tag(n) == "zero"
+    {
+        i - 1
+    }
+    else
+    {
+        if i < 16 && Term_tag(n) == "succ"
+        {
+            digitCode(get_arg(n, 0), i + 1)
+        }
+        else
+        {
+            -2
+        }
+    }
+}
+
+fn nibble(b: Int) -> Int
+{
+    if b >= 48 && b <= 57
+    {
+        b % 16
+    }
+    else
+    {
+        if (b >= 65 && b <= 70) || (b >= 97 && b <= 102)
+        {
+            b % 32 + 9
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn checkDigit(f: Term, b: Int) -> Bool needs { State }
+{
+    let ans = normalize(applyByte(f, b, 128), 500000);
+    Answer_error(ans) == "" && digitCode(Answer_value(ans), 0) == nibble(b)
+        && (b == 255 || checkDigit(f, b + 1))
+}
+
 fn sourceName(tag: Int) -> Text
 {
     if tag == 85
@@ -170,7 +215,7 @@ fn sourceName(tag: Int) -> Text
     }
     else
     {
-        if tag == 74
+        if tag == 74 || tag == 72
         {
             "JsonStream"
         }
@@ -214,7 +259,14 @@ fn sourceKey(tag: Int) -> Text
                 }
                 else
                 {
-                    "digit"
+                    if tag == 72
+                    {
+                        "hex"
+                    }
+                    else
+                    {
+                        "digit"
+                    }
                 }
             }
         }
@@ -241,8 +293,16 @@ fn main() -> Int needs { Input, State }
     {
         if ok && (tag != 68 || valid(src, r))
             && (
-            owner == "Octets"
-                || fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+            owner == "Octets" || (
+                if tag == 72
+                {
+                    checkDigit(get_arg(Receipt_claim(r), 1), 0)
+                }
+                else
+                {
+                    fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+                }
+            )
         )
         {
             42

@@ -11,6 +11,7 @@ import KernelTerm (
     variable,
     ap,
     pi_ty,
+    one,
     two,
     three,
     four
@@ -481,6 +482,206 @@ fn classGoal(post: Node, body: Node, key: Text) -> Term
     }
 }
 
+// An unbounded signed input may map to -1 or a digit in 0..15.
+// Encode the sentinel as Nat.zero and each digit as its successor.
+// Negative values in the elaborator itself mean malformed source.
+fn codeLiteral(n: Node) -> Int
+{
+    let s = Node_value(n);
+    if Node_tag(n) == "literal" && text_len(s) > 0 && text_len(s) <= 10
+    {
+        decimal(s, 0, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn encodedDigit(n: Node) -> Int
+{
+    let d = codeLiteral(n);
+    if d >= 0 && d <= 15
+    {
+        d + 1
+    }
+    else
+    {
+        if Node_tag(n) == "neg" && count(n) == 1
+            && Node_tag(arg(n, 0)) == "literal" && Node_value(arg(n, 0)) == "1"
+        {
+            0
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn digitBoundary(n: Node, key: Text, closed: Text, open: Text, delta: Int) ->
+    Int
+{
+    if count(n) == 2 && Node_tag(arg(n, 0)) == "var"
+        && Node_value(arg(n, 0)) == key && codeLiteral(arg(n, 1)) > 0
+        && codeLiteral(arg(n, 1)) < 255
+        && (Node_tag(n) == closed || Node_tag(n) == open)
+    {
+        codeLiteral(arg(n, 1)) + if Node_tag(n) == open
+        {
+            delta
+        }
+        else
+        {
+            0
+        }
+    }
+    else
+    {
+        -1
+    }
+}
+
+// Reject unsupported arithmetic even in an unreachable branch. The
+// inclusive endpoints certify the whole subtraction range before use.
+fn digitOutput(n: Node, key: Text, x: Int, lo: Int, hi: Int) -> Int
+{
+    if Node_tag(n) == "-" && count(n) == 2 && Node_tag(arg(n, 0)) == "var"
+        && Node_value(arg(n, 0)) == key && codeLiteral(arg(n, 1)) >= 0
+        && codeLiteral(arg(n, 1)) <= lo && hi - codeLiteral(arg(n, 1)) <= 15
+    {
+        if lo <= x && x <= hi
+        {
+            x - codeLiteral(arg(n, 1)) + 1
+        }
+        else
+        {
+            0
+        }
+    }
+    else
+    {
+        encodedDigit(n)
+    }
+}
+
+fn chooseOutput(x: Int, lo: Int, hi: Int, arm: Int, tail: Int) -> Int
+{
+    if lo <= 0 || hi >= 255 || hi < lo || arm < 0 || tail < 0
+    {
+        -1
+    }
+    else
+    {
+        if lo <= x && x <= hi
+        {
+            arm
+        }
+        else
+        {
+            tail
+        }
+    }
+}
+
+fn decodedArm(n: Node, key: Text, x: Int, lo: Int, hi: Int, tail: Int) -> Int
+{
+    chooseOutput(x, lo, hi, digitOutput(n, key, x, lo, hi), tail)
+}
+
+fn digitAt(n: Node, key: Text, x: Int, left: Int) -> Int
+{
+    if left > 0 && Node_tag(n) == "if" && count(n) == 3 && count(arg(n, 0)) == 2
+        && Node_tag(arg(n, 0)) == "and"
+    {
+        decodedArm(
+            arg(n, 1),
+            key,
+            x,
+            digitBoundary(arg(arg(n, 0), 0), key, ">=", ">", 1),
+            digitBoundary(arg(arg(n, 0), 1), key, "<=", "<", -1),
+            digitAt(arg(n, 2), key, x, left - 1)
+        )
+    }
+    else
+    {
+        encodedDigit(n)
+    }
+}
+
+fn digitTerm(code: Int) -> Term
+{
+    if code < 0 || code > 16
+    {
+        bad()
+    }
+    else
+    {
+        if code == 0
+        {
+            atom("zero")
+        }
+        else
+        {
+            one("succ", digitTerm(code - 1))
+        }
+    }
+}
+
+fn splitNat(i: Int, a: Term, b: Term) -> Term
+{
+    if !good(a) || !good(b)
+    {
+        bad()
+    }
+    else
+    {
+        if Term_tag(a) == "zero" && Term_tag(b) == "zero"
+        {
+            a
+        }
+        else
+        {
+            four("boolElim", abstractBool(atom("Nat")), a, b, variable(i))
+        }
+    }
+}
+
+fn digitTable(n: Node, key: Text, x: Int, width: Int, bits: Int) -> Term
+{
+    if bits == 0
+    {
+        digitTerm(digitAt(n, key, x, 16))
+    }
+    else
+    {
+        splitNat(
+            bits - 1,
+            digitTable(n, key, x, width / 2, bits - 1),
+            digitTable(n, key, x + width / 2, width / 2, bits - 1)
+        )
+    }
+}
+
+fn digitGoal(post: Node, body: Node, key: Text) -> Term
+{
+    if key != "result" && Node_tag(post) == "==" && count(post) == 2
+        && Node_tag(arg(post, 0)) == "var"
+        && Node_value(arg(post, 0)) == "result"
+    {
+        close(
+            8,
+            atom("Nat"),
+            digitTable(body, key, 0, 256, 8),
+            digitTable(arg(post, 1), key, 0, 256, 8)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
 // Multi-input classifiers use equality or disequality. Construct each
 // test as eight bit decisions, then combine ordered trees directly.
 // Unlike the ordinary verifier this never runs the function on tuples.
@@ -803,11 +1004,27 @@ fn simple(n: Node) -> Term
 {
     if count(n) == 4 && Node_tag(arg(n, 0)) == "field" && count(arg(n, 0)) == 1
         && Node_value(arg(arg(n, 0), 0)) == "Int"
-        && Node_tag(arg(n, 1)) == "result" && Node_value(arg(n, 1)) == "Bool"
+        && Node_tag(arg(n, 1)) == "result"
+        && (Node_value(arg(n, 1)) == "Bool" || Node_value(arg(n, 1)) == "Int")
         && Node_tag(arg(n, 2)) == "proves" && count(arg(n, 2)) == 1
         && Node_tag(arg(n, 3)) == "body" && count(arg(n, 3)) == 1
     {
-        classGoal(arg(arg(n, 2), 0), arg(arg(n, 3), 0), Node_value(arg(n, 0)))
+        if Node_value(arg(n, 1)) == "Int"
+        {
+            digitGoal(
+                arg(arg(n, 2), 0),
+                arg(arg(n, 3), 0),
+                Node_value(arg(n, 0))
+            )
+        }
+        else
+        {
+            classGoal(
+                arg(arg(n, 2), 0),
+                arg(arg(n, 3), 0),
+                Node_value(arg(n, 0))
+            )
+        }
     }
     else
     {

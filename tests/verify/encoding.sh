@@ -24,12 +24,13 @@ check() {
 }
 check U "$bytes" 42
 check J "$json" 42
+check H "$json" 42
 check Z "$zip" 42
 
 # Only negative controls get scratch files. Check the diagnostic,
 # the absence of an artifact and the independent kernel verdict.
 reject() {
-    local tag=$1 owner=$2 key=$3 src=$4 change=$5 counterexample=$6
+    local tag=$1 owner=$2 key=$3 src=$4 change=$5 diagnostic=$6
     shift 6
     sed "/^fn $key(/,/^}/$change" "$src" > "$tmp/changed.rs.wvl"
     if "$wvl" web "$owner" "$@" "$tmp/changed.rs.wvl" -o "$tmp/bad.mjs" \
@@ -37,14 +38,38 @@ reject() {
         echo "accepted $owner.$key mutation" >&2; exit 1
     fi
     test ! -e "$tmp/bad.mjs"
-    grep -Fq "proof failed for $counterexample" "$tmp/log" || { cat "$tmp/log"; exit 1; }
+    grep -Fq "$diagnostic" "$tmp/log" || { cat "$tmp/log"; exit 1; }
     check "$tag" "$tmp/changed.rs.wvl" 1
+}
+stripped() {
+    local tag=$1 key=$2 src=$3
     sed "/^fn $key(/,/^}/ {
         /^    proves\$/,/^    }\$/d
     }" "$src" > "$tmp/stripped.rs.wvl"
     check "$tag" "$tmp/stripped.rs.wvl" 1
 }
-reject U ByteView continuation "$bytes" 's/b < 192/b <= 192/' b=192
-reject J JsonStream digit "$json" 's/b <= 57/b <= 58/' b=58 "$bytes"
-reject Z Archive safe "$zip" 's/c == 95 || c == 45/c == 94 || c == 45/' c=94 "$bytes"
-echo '768 public byte cases and kernel table entries passed with six negative controls'
+reject U ByteView continuation "$bytes" 's/b < 192/b <= 192/' "proof failed for b=192"
+reject J JsonStream digit "$json" 's/b <= 57/b <= 58/' "proof failed for b=58" "$bytes"
+reject Z Archive safe "$zip" 's/c == 95 || c == 45/c == 94 || c == 45/' "proof failed for c=94" "$bytes"
+stripped U continuation "$bytes"
+stripped J digit "$json"
+stripped Z safe "$zip"
+stripped H hex "$json"
+reject H JsonStream hex "$json" 's/^            b - 55$/            b - 56/' \
+    'proof failed for b=65' "$bytes"
+reject H JsonStream hex "$json" 's/b >= 97/b >= 98/' \
+    'proof failed for b=97' "$bytes"
+reject H JsonStream hex "$json" 's/^                -1$/                0/' \
+    'proof failed for b=0' "$bytes"
+# Some of these changes affect BOTH the body and the claim. Agreement
+# on bounded representatives is insufficient if signed arithmetic may
+# occur on the tails, or if a branch exceeds the declared digit family.
+for change in 's/^ *-1$/                b - 1/' \
+    's/b >= 97 && b <= 102/b >= 97/' \
+    's/^ *-1$/                -2/' \
+    's/b - 55/b - 54/' \
+    's/b - 55/b * 55/'; do
+    reject H JsonStream hex "$json" "$change" \
+        'proof needs lower and upper Int bounds' "$bytes"
+done
+echo '1,024 public byte cases and kernel table entries passed with 15 negative controls'

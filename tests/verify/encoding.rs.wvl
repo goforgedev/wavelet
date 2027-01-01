@@ -8,6 +8,9 @@ import ByteView (
 import JsonStream (
     start,
     isNumber,
+    isString,
+    textValue,
+    failed,
     done,
     next
 )
@@ -29,6 +32,34 @@ fn oneDigit(b: Int) -> Bool needs { State }
 {
     let token = start(buffer_freeze(buffer_push(buffer_new(), b)));
     isNumber(token) && done(next(token))
+}
+
+// Replace the final hex byte in a JSON Unicode escape. Both valid
+// spellings of digits ten through fifteen have the same low five bits.
+fn escapedDigit(b: Int) -> Bool needs { State }
+{
+    let head = buffer_append(buffer_new(), b"\x22\x5cu000");
+    let token = start(buffer_freeze(buffer_push(buffer_push(head, b), 34)));
+    if (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102)
+    {
+        isString(token) && done(next(token))
+            && textValue(token) == char_text(
+            char_of(
+                if b < 65
+                {
+                    b % 16
+                }
+                else
+                {
+                    b % 32 + 9
+                }
+            )
+        )
+    }
+    else
+    {
+        failed(token)
+    }
 }
 
 // A stored, empty ZIP member. Vary the middle octet of a?b in both
@@ -65,7 +96,7 @@ fn tryBytes(b: Int) -> Bool needs { State }
     b == 256
         || (
         second(b) == (b >= 128 && b < 192)
-            && oneDigit(b) == (b >= 48 && b <= 57)
+            && oneDigit(b) == (b >= 48 && b <= 57) && escapedDigit(b)
             && archiveName(b) == allowed(b) && tryBytes(b + 1)
     )
 }

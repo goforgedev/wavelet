@@ -718,6 +718,74 @@ fn classifier(n: Node, i: Int, keys: Values) -> Bool
     }
 }
 
+// A signed classifier can return -1 or a four-bit digit. Both tails
+// select a constant because every tested interval lies strictly inside
+// 0..255. Subtraction is allowed only inside the matching interval.
+fn digitConstant(n: Node) -> Bool
+{
+    (unaryClause(n, "neg") && constantIs(operand(n, 0), "1"))
+        || (Node_tag(n) == "literal" && constant(n) >= 0 && constant(n) <= 15)
+}
+
+fn digitEdge(n: Node, key: Text, closed: Text, open: Text) -> Bool
+{
+    (pairOp(n, closed) || pairOp(n, open)) && variableIs(operand(n, 0), key)
+        && Node_tag(operand(n, 1)) == "literal" && constant(operand(n, 1)) > 0
+        && constant(operand(n, 1)) < 255
+}
+
+fn digitArm(n: Node, key: Text, lower: Node, upper: Node) -> Bool
+{
+    let lo = constant(operand(lower, 1)) + flag(Node_tag(lower) == ">");
+    let hi = constant(operand(upper, 1)) - flag(Node_tag(upper) == "<");
+    lo <= hi
+        && (
+        digitConstant(n)
+            || (
+            pairOp(n, "-") && variableIs(operand(n, 0), key)
+                && Node_tag(operand(n, 1)) == "literal"
+                && constant(operand(n, 1)) >= 0 && constant(operand(n, 1)) <= lo
+                && hi - constant(operand(n, 1)) <= 15
+        )
+    )
+}
+
+fn digitBranches(n: Node, key: Text, budget: Int) -> Bool
+{
+    if Node_tag(n) == "if" && size(n) == 3 && budget > 0
+    {
+        pairOp(operand(n, 0), "and")
+            && digitEdge(operand(operand(n, 0), 0), key, ">=", ">")
+            && digitEdge(operand(operand(n, 0), 1), key, "<=", "<")
+            && digitArm(
+            operand(n, 1),
+            key,
+            operand(operand(n, 0), 0),
+            operand(operand(n, 0), 1)
+        ) && digitBranches(operand(n, 2), key, budget - 1)
+    }
+    else
+    {
+        digitConstant(n)
+    }
+}
+
+fn digitClassifier(n: Node) -> Bool
+{
+    size(n) == 4 && appendField(operand(n, 0), "Int")
+        && Node_tag(operand(n, 1)) == "result"
+        && Node_value(operand(n, 1)) == "Int"
+        && unaryClause(operand(n, 2), "proves")
+        && unaryClause(operand(n, 3), "body")
+        && pairOp(operand(operand(n, 2), 0), "==")
+        && variableIs(operand(operand(operand(n, 2), 0), 0), "result")
+        && digitBranches(
+        operand(operand(operand(n, 2), 0), 1),
+        Node_value(operand(n, 0)),
+        16
+    ) && digitBranches(operand(operand(n, 3), 0), Node_value(operand(n, 0)), 16)
+}
+
 // Two or three arguments admit equality and disequality only. Each
 // literal in either expression represents itself. All other signed
 // values are interchangeable with zero, which cannot be a literal.
@@ -820,7 +888,8 @@ fn alternatives(
 fn exhaustive(n: Node) -> Verdict
 {
     let w = Witness(Values_empty(), "");
-    if size(n) >= 4 && size(n) <= 6 && classifier(n, 0, Values_empty())
+    if size(n) >= 4 && size(n) <= 6
+        && (classifier(n, 0, Values_empty()) || digitClassifier(n))
     {
         if size(n) == 4
         {

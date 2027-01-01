@@ -708,19 +708,20 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Three private functions carry their contracts in the library itself.
+Four private functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
 | --- | --- | --- |
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
+| [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
 compiler, but cannot itself check these new signed classifier proofs.
 The parser, number grammar and complete path policy remain outside
-these three claims. In particular, the archive reader treats slash as
+these four claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -729,6 +730,47 @@ wvl project . zip
 wvl project . shapes
 bash tests/verify/encoding.sh wvl
 ```
+
+### Signed input to a small digit
+
+[JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) computes an
+integer, so simply recognizing the valid bytes would miss a wrong
+subtraction. Its contract specifies the exact result, using open
+intervals and a different order for the two alphabetic ranges.
+
+```rust
+fn hex(b: Int) -> Int
+    proves {
+        result == (if b > 47 && b < 58 { b - 48 }
+            else { if b > 96 && b < 103 { b - 87 }
+                else { if b > 64 && b < 71 { b - 55 } else { -1 } } })
+    }
+{
+    if b >= 48 && b <= 57 { b - 48 }
+    else { if b >= 65 && b <= 70 { b - 55 }
+        else { if b >= 97 && b <= 102 { b - 87 } else { -1 } } }
+}
+```
+
+Both sides must be chains of at most sixteen interval tests on the
+single input. Each arm uses a nonempty interval with lower and upper
+comparisons to literals from 1 through 254. A branch can return a
+literal from −1 to 15, or subtract a nonnegative constant from the
+input when both endpoints prove a result from 0 through 15. The
+final fallback must be a literal. Thus inputs below zero and above
+255 choose the same fallback as the two endpoint representatives.
+An unguarded subtraction on those tails could overflow even if the
+two expressions agreed for all byte values.
+
+The compiler checks both expression trees before evaluating the
+representatives. Independent replay turns each result into a natural
+number. Zero represents the −1 sentinel and the successor of each
+digit represents that digit. This encoding distinguishes failure
+from a valid zero digit. Kernel conversion compares the two closed
+functions of eight Boolean inputs. The natural encoding and the
+reduction of signed inputs to byte representatives are part of the
+source translation. This rule does not prove general arithmetic,
+UTF-16 pair construction or the entire JSON reader.
 
 ### Operator pairs and comment markers
 
@@ -1220,10 +1262,13 @@ Syntax coverage does not imply runtime vector support on every backend.
 The [classifier gate](../../tests/verify/classifiers.sh) runs the
 [encoding checks](../../tests/verify/encoding.sh) on the actual library
 modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
-octets in each of the three public paths. Independent replay checks
-the same files and normalizes all 768 table entries. Negative controls
-remove each proof or change the body. The ordinary compiler supplies
-counterexamples 192, 58 and 94 for the three altered bodies.
+octets in each of four public paths, including the final byte of a
+JSON Unicode escape. Independent replay checks the same files and
+normalizes all 1,024 table entries. The fifteen negative controls
+include stripping each proof, changing a digit value, leaving a
+hole in an interval and returning zero for invalid input. Even
+matching edits to both sides must fail for unguarded subtraction
+or a result outside the supported digit family.
 
 For the bootstrap library the gate adds only contracts to `Octets.cont`, `blank`, `digit`, `alpha`, `punctuation`,
 `op_pair` and `comment` in scratch. The parser built with those
