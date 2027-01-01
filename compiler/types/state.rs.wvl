@@ -85,6 +85,7 @@ fn start(world: World, effects: Names, calls: Calls) -> Context
         world,
         Globals_empty(),
         Layouts_empty(),
+        NamesByOp_empty(),
         NameSet_empty(),
         NameSet_empty(),
         effects,
@@ -2117,7 +2118,108 @@ fn scalarAlias(c: Context, name: Text, source: Node) -> Context
     }
 }
 
+// A fresh allocation site identifies one owner in this invocation.
+// Distinct sites cannot alias. Do not guess across arbitrary calls or
+// between two parameters supplied by the caller.
+fn sameSite(left: Text, right: Text) -> Text
+{
+    if left == right
+    {
+        left
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn memoryCall(c: Context, n: Node, k: Text) -> Text
+{
+    if k == "arena_new" && Children_len(Node_children(n)) == 1
+    {
+        text_concat(
+            digits(Node_line(n)),
+            text_concat(".", digits(Node_column(n)))
+        )
+    }
+    else
+    {
+        if Children_len(Node_children(n)) > 0
+            && (
+            k == "arena_mark" || k == "arena_write" || k == "arena_end"
+                || k == "arena_commit" || k == "arena_rewind"
+                || k == "arena_leaf" || k == "arena_branch" || k == "arena_left"
+                || k == "arena_right"
+        )
+        {
+            memorySite(c, operand(n, 0))
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn memorySite(c: Context, n: Node) -> Text
+{
+    let k = Node_value(n);
+    let owners = Context_memoryOwners(c);
+    if Node_tag(n) == "var" && NamesByOp_has(owners, k)
+    {
+        NamesByOp_get(owners, k)
+    }
+    else
+    {
+        if Node_tag(n) == "if"
+        {
+            sameSite(memorySite(c, operand(n, 1)), memorySite(c, operand(n, 2)))
+        }
+        else
+        {
+            if Node_tag(n) == "call" && !Globals_has(Context_locals(c), k)
+                && !NamesByOp_has(Calls_links(Context_calls(c)), k)
+                && Globals_has(World_globals(Context_world(c)), k)
+            {
+                memoryCall(c, n, k)
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn memoryBinding(c: Context, item: Node) -> Context
+{
+    let site = memorySite(c, operand(item, 0));
+    if site == ""
+    {
+        c
+    }
+    else
+    {
+        with_Context_memoryOwners(
+            c,
+            NamesByOp_put(Context_memoryOwners(c), Node_value(item), site)
+        )
+    }
+}
+
 fn functionBinding(c: Context, item: Node, t: Ty) -> Context
+{
+    if !bad(c) && (memoryHandle(t) || Ty_name(t) == "ExprId")
+    {
+        memoryBinding(c, item)
+    }
+    else
+    {
+        otherBinding(c, item, t)
+    }
+}
+
+fn otherBinding(c: Context, item: Node, t: Ty) -> Context
 {
     if !bad(c) && Ty_kind(t) == "fn"
     {
@@ -2730,7 +2832,62 @@ fn applyOne(c: Context, n: Node, args: Args, ends: NameSet, i: Int, offset: Int)
     applyStops(checked, n, args, ends, i + 1, offset)
 }
 
+fn distinctSites(a: Text, b: Text) -> Bool
+{
+    a != "" && b != "" && a != b
+}
+
+fn checkSites(c: Context, n: Node, i: Int, count: Int) -> Context
+{
+    let first = memorySite(c, operand(n, i));
+    let second = memorySite(c, operand(n, i + 1));
+    let third = if count == 3
+    {
+        memorySite(c, operand(n, i + 2))
+    }
+    else
+    {
+        ""
+    };
+    if distinctSites(first, second) || distinctSites(first, third)
+        || distinctSites(second, third)
+    {
+        fail_at(c, n, "memory operands belong to different arenas")
+    }
+    else
+    {
+        c
+    }
+}
+
+fn checkedSite(c: Context, n: Node, k: Text, offset: Int) -> Context
+{
+    let count = Children_len(Node_children(n)) - offset;
+    if !NamesByOp_has(Calls_links(Context_calls(c)), k)
+        && (
+        (
+            count == 2
+                && (
+                k == "arena_commit" || k == "arena_rewind" || k == "arena_left"
+                    || k == "arena_right" || k == "arena_value"
+            )
+        ) || (count == 3 && k == "arena_branch")
+    )
+    {
+        checkSites(c, n, offset, count)
+    }
+    else
+    {
+        c
+    }
+}
+
 fn namedCall(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
+{
+    called(checkedSite(c, n, k, offset), n, k, f, offset)
+}
+
+fn called(c: Context, n: Node, k: Text, f: Ty, offset: Int) -> Context
 {
     let calls = Context_calls(c);
     let links = Calls_links(calls);

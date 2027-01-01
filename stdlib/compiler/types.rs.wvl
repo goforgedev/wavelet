@@ -119,6 +119,7 @@ struct Context
     world: World,
     locals: Globals,
     authorities: Layouts,
+    memoryOwners: NamesByOp,
     stopped: NameSet,
     remaining: NameSet,
     allowed: Names,

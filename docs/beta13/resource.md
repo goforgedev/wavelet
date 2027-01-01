@@ -178,10 +178,18 @@ unknown behavior with State permission is treated conservatively.
 [Retirement checks](../../tests/resources/aliases/retirement.sh) cover both
 branches, saved callbacks, nested marks and repeated release attempts.
 
-A checkpoint belongs to a particular runtime arena generation and must
-be closed in stack order. The static checks here track a known token's
-use. They do not prove that the token belongs to its receiver or is the
-topmost active checkpoint. The host still checks those conditions.
+## Matching checkpoints and expression IDs to their owners
+
+The type checker records a local allocation site for each fresh Arena.
+Known uses preserve that site through writes, leaves, branches, reads,
+checkpoint creation and writer completion. It rejects conflicting known
+sites at construction of a branch, child lookup, value lookup, rewind
+and commit. [The owner suite](../../tests/resources/aliases/owners.sh)
+includes ten such compile failures, six accepted flows and a runtime
+control. Direct access using an unrelated ID cannot produce an artifact.
+When a helper takes its Arena and ExprId separately their relation is
+unknown to this pass, so the generated program still checks at runtime.
+Generation and stack order remain host checks.
 
 ## Language features still missing
 
