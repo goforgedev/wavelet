@@ -62,7 +62,8 @@ struct Names
 struct Row
 {
     vars: Scope,
-    definitions: Children
+    definitions: Children,
+    active: Scope
 }
 
 type Codes = Set<Int>
@@ -143,7 +144,8 @@ fn combine(op: Text, x: Term, y: Term) -> Term
 
 // A helper elaborates to a closed function. Its body sees only the
 // formal parameters and local bindings, never the caller's scope.
-// Clearing the declaration list excludes recursion and transitive calls.
+// Only the module's declarations are inherited. The complete reachable
+// call tree is bounded before elaborating any lambdas.
 fn helperResult(n: Node, s: Names, i: Int) -> Term
 {
     let part = arg(n, i);
@@ -207,7 +209,7 @@ fn applyArgs(call: Node, s: Names, i: Int, callee: Term) -> Term
 fn localFunction(call: Node, s: Names, body: Node) -> Term
 {
     let width = count(call);
-    let empty = Names(Scope_empty(), 0, Children_empty());
+    let empty = Names(Scope_empty(), 0, Names_definitions(s));
     if width > 0 && width <= 4 && count(body) >= width + 2
     {
         applyArgs(call, s, 0, formalTerms(body, empty, 0, width))
@@ -1620,6 +1622,83 @@ fn unaryGoal(ns: Children, post: Node, body: Node, key: Text) -> Term
     }
 }
 
+// Account for every occurrence, even calls inside skipped operands.
+// A cycle necessarily exceeds the depth bound. Descend into arguments
+// in the old context and into a declaration with one less level left.
+fn callFree(n: Node, i: Int) -> Bool
+{
+    Node_tag(n) != "call"
+        && (i == count(n) || (callFree(arg(n, i), 0) && callFree(n, i + 1)))
+}
+
+fn nodesLeft(n: Node, i: Int, left: Int) -> Int
+{
+    if left < 0 || i == count(n)
+    {
+        left
+    }
+    else
+    {
+        nodesLeft(n, i + 1, nodesLeft(arg(n, i), 0, left - 1))
+    }
+}
+
+fn callBudget(ns: Children, n: Node, i: Int, depth: Int, left: Int) -> Int
+{
+    if left < 0
+    {
+        -1
+    }
+    else
+    {
+        if i < count(n)
+        {
+            callBudget(
+                ns,
+                n,
+                i + 1,
+                depth,
+                callBudget(ns, arg(n, i), 0, depth, left)
+            )
+        }
+        else
+        {
+            if Node_tag(n) != "call"
+            {
+                left
+            }
+            else
+            {
+                if depth > 0 && left > 0 && count(n) > 0 && count(n) <= 4
+                {
+                    budgetSlot(
+                        ns,
+                        definitionSlot(ns, Node_value(n), 1, -1),
+                        depth - 1,
+                        left - 1
+                    )
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn budgetSlot(ns: Children, i: Int, depth: Int, left: Int) -> Int
+{
+    if i > 0 && nodesLeft(Children_get(ns, i), 0, 127) >= 0
+    {
+        callBudget(ns, Children_get(ns, i), 0, depth, left)
+    }
+    else
+    {
+        -1
+    }
+}
+
 fn simple(n: Node, ns: Children) -> Term
 {
     if count(n) == 4 && Node_tag(arg(n, 0)) == "field" && count(arg(n, 0)) == 1
@@ -1649,7 +1728,18 @@ fn simple(n: Node, ns: Children) -> Term
     }
     else
     {
-        declaration(n, Names(Scope_empty(), 0, ns), 0)
+        if callFree(n, 0)
+            || (
+            Children_len(ns) <= 512 && nodesLeft(n, 0, 127) >= 0
+                && callBudget(ns, n, 0, 4, 128) >= 0
+        )
+        {
+            declaration(n, Names(Scope_empty(), 0, ns), 0)
+        }
+        else
+        {
+            bad()
+        }
     }
 }
 
@@ -2072,8 +2162,21 @@ fn evalCandidate(call: Node, env: Row, ns: Children, i: Int, n: Node) -> Int
     if Node_tag(n) == "fn" && Node_value(n) == Node_value(call)
     {
         if count(n) >= count(call) + 2 && count(call) > 0 && count(call) <= 4
+            && !Scope_has(Row_vars(env), Node_value(call))
+            && Scope_len(Row_active(env)) <= 4
+            && !Scope_has(Row_active(env), Node_value(call))
         {
-            evalArgs(n, call, env, Row(Scope_empty(), Children_empty()), 0)
+            evalArgs(
+                n,
+                call,
+                env,
+                Row(
+                    Scope_empty(),
+                    ns,
+                    Scope_put(Row_active(env), Node_value(call), i)
+                ),
+                0
+            )
         }
         else
         {
@@ -2273,6 +2376,10 @@ fn sourceHolds(parsed: Report, name: Text) -> Bool
     pos > 0
         && (
         !boolFields(Children_get(ns, pos), 0)
-            || auditRows(Children_get(ns, pos), 0, Row(Scope_empty(), ns)) > 0
+            || auditRows(
+            Children_get(ns, pos),
+            0,
+            Row(Scope_empty(), ns, Scope_put(Scope_empty(), name, pos))
+        ) > 0
     )
 }

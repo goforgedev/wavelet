@@ -1,0 +1,30 @@
+module Gate
+
+export
+    pick
+
+fn pick(a: Bool) -> Bool
+    proves
+    {
+        result == a
+    }
+{
+    let first = retain(a);
+    keep(first)
+}
+
+fn retain(y: Bool) -> Bool
+{
+    let no = false;
+    choose(y, no)
+}
+
+fn keep(x: Bool) -> Bool
+{
+    retain(x)
+}
+
+fn choose(x: Bool, y: Bool) -> Bool
+{
+    x && !y
+}
