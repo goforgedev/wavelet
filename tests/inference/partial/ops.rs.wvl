@@ -1,0 +1,22 @@
+module Filters
+
+export
+    choose,
+    project
+
+fn choose(flag: _, a: _, b: _) -> _
+{
+    if flag
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+fn project<A, B>(a: A, b: B, c: A) -> A
+{
+    c
+}

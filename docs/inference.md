@@ -39,16 +39,46 @@ if flag { n } else { 0 }
 
 [Local generalization](../compiler/driver/deduce.rs.wvl) is restricted to
 pure scalar families used in saturated direct calls. The binding can be
-a bare function name or a conditional selecting two such names.
+a bare function name, a conditional selecting two such names, or a
+partial application fixing the first scalar argument.
 A second alias can refer to the first. This works in both explicitly typed
 and inferred function bodies. In an inferred body, aliases are local to
 one activation of the type checker. A recursive alias reuses the active
 type. Ordinary value bindings remain monomorphic. The pass leaves invocation
 arguments in place, including effectful arguments. It never copies a
 computation, a captured value or a linear owner into multiple calls.
-Partial applications, escaped family names and effectful family aliases
-require explicit specialization. The alias pass conservatively declines
+Escaped family names and effectful family aliases need explicit
+specialization. The alias pass conservatively declines
 functions containing contracts, pattern matching or conflicting binders.
+
+## Binding a first argument
+
+The [partial example](../tests/inference/partial) imports the inferred
+`choose` above. The caller can select the first argument once, using
+its own inferred parameter.
+
+```rust
+let pick = choose(flag);
+let ok = pick(true, false);
+let value = pick(x, y);
+```
+
+The binding records one type for the captured expression. Each use
+unifies that shared type with the first input of a fresh instance. For
+example, after `let p = project(a)` with `project<A,B>(a:A,b:B,c:A)->A`,
+`p(true, 9)` and `p(7, 12)` can use different types for `B`. Together
+they force `a` to be an integer. A further `p(3, true)` is invalid.
+
+Specialization leaves the expression at its binding and passes its
+scalar value to each complete call. The [capture test](../tests/inference/capture.rs.wvl)
+checks evaluation order and counts across targets. Only a direct call
+fixing one argument of a pure named family qualifies. It needs at least
+one use and every use must supply all remaining arguments. Bare uses,
+discarded bindings and further partial applications are excluded from
+this rule. An explicitly effectful client can compute the scalar using
+its own effects. The [measured test](../tests/inference/measured.rs.wvl)
+consumes an owner once, audits its value, then uses the selected flag
+with a separately annotated vector-length proof.
 
 ## Choosing a function at runtime
 
@@ -113,6 +143,7 @@ bash tests/inference/check.sh /path/to/wvl
 bash tests/inference/principal.sh /path/to/wvl
 bash tests/inference/imports.sh /path/to/wvl
 bash tests/inference/conditional.sh /path/to/wvl
+bash tests/inference/partial.sh /path/to/wvl
 ```
 
 The [provider](../tests/inference/principal/ops.rs.wvl) is checked alone

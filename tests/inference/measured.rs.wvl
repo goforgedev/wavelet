@@ -1,0 +1,94 @@
+module Measured
+
+import Filters (
+    choose
+)
+
+export
+    main,
+    off
+
+type Rows = Vec<Text>
+
+fn insert(xs: Rows, add: Bool, x: Text) -> Rows
+    proves
+    {
+        Rows_len(result) == (
+            if add
+            {
+                Rows_len(xs) + 1
+            }
+            else
+            {
+                Rows_len(xs)
+            }
+        )
+    }
+{
+    if add
+    {
+        Rows_push(xs, x)
+    }
+    else
+    {
+        xs
+    }
+}
+
+fn audit(active: Bool) -> Bool needs { Console }
+{
+    let printed = print(
+        if active
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    );
+    active
+}
+
+fn trial(active: Bool) -> Int needs { Console }
+{
+    let ticket = linear(active);
+    let pick = choose(audit(consume(ticket)));
+    let input = Rows_empty();
+    let add = pick(true, false);
+    let item = pick("enrolled", "held");
+    let output = insert(input, add, item);
+    let expected = pick(1, 0);
+    if Rows_len(output) == expected
+    {
+        if add
+        {
+            if Rows_get(output, 0) == "enrolled"
+            {
+                42
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            42
+        }
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn main() -> Int needs { Console }
+{
+    trial(true)
+}
+
+fn off() -> Int needs { Console }
+{
+    trial(false)
+}

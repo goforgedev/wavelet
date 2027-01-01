@@ -47,6 +47,13 @@ struct Actuals
     hints: Hints
 }
 
+struct Rewrite
+{
+    base: Text,
+    other: Text,
+    capture: Bool
+}
+
 fn key(owner: Text, name: Text) -> Text
 {
     join(owner, ".", name)
@@ -747,31 +754,28 @@ fn replaceLet(n: Node, k: Text, base: Text) -> Node
     }
 }
 
-fn references(n: Node, k: Text, base: Text, other: Text, i: Int, out: Children)
-    -> Node
+fn references(n: Node, k: Text, rule: Rewrite, i: Int, out: Children) -> Node
 {
     if i == shape(n)
     {
-        conditionalCall(with_Node_children(n, out), k, base, other)
+        applyRule(with_Node_children(n, out), k, rule)
     }
     else
     {
         references(
             n,
             k,
-            base,
-            other,
+            rule,
             i + 1,
             Children_push(
                 out,
-                references(child(n, i), k, base, other, 0, Children_empty())
+                references(child(n, i), k, rule, 0, Children_empty())
             )
         )
     }
 }
 
-fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text, other: Text)
-    -> Node
+fn rewriteTail(n: Node, i: Int, out: Children, k: Text, rule: Rewrite) -> Node
 {
     if i == shape(n)
     {
@@ -784,11 +788,10 @@ fn rewriteTail(n: Node, i: Int, out: Children, k: Text, base: Text, other: Text)
             i + 1,
             Children_push(
                 out,
-                references(child(n, i), k, base, other, 0, Children_empty())
+                references(child(n, i), k, rule, 0, Children_empty())
             ),
             k,
-            base,
-            other
+            rule
         )
     }
 }
@@ -917,6 +920,123 @@ fn selectNode(at: Node, cond: Node, a: Node, b: Node) -> Node
     )
 }
 
+fn applyRule(n: Node, k: Text, rule: Rewrite) -> Node
+{
+    if Rewrite_capture(rule)
+    {
+        if Node_tag(n) == "call" && Node_value(n) == k
+        {
+            prefix(n, k, Rewrite_base(rule))
+        }
+        else
+        {
+            n
+        }
+    }
+    else
+    {
+        conditionalCall(n, k, Rewrite_base(rule), Rewrite_other(rule))
+    }
+}
+
+fn prefix(n: Node, k: Text, base: Text) -> Node
+{
+    let ref = Node("var", k, Node_line(n), Node_column(n), Children_empty());
+    with_Node_children(
+        with_Node_value(n, base),
+        appendArgs(n, 0, Children_push(Children_empty(), ref))
+    )
+}
+
+fn appendArgs(n: Node, i: Int, out: Children) -> Children
+{
+    if i == shape(n)
+    {
+        out
+    }
+    else
+    {
+        appendArgs(n, i + 1, Children_push(out, child(n, i)))
+    }
+}
+
+// A partial binding must have a checked use. Dropping an unused callee
+// would lose the constraint on the captured field. A bare use would
+// expose a scalar in place of a function. Neither rewrite is valid.
+fn checkedUse(n: Node, k: Text, i: Int, count: Int) -> Int
+{
+    if count < 0 || (Node_tag(n) == "var" && Node_value(n) == k)
+    {
+        -1
+    }
+    else
+    {
+        if i == shape(n)
+        {
+            if Node_tag(n) == "call" && Node_value(n) == k
+            {
+                count + 1
+            }
+            else
+            {
+                count
+            }
+        }
+        else
+        {
+            checkedUse(n, k, i + 1, checkedUse(child(n, i), k, 0, count))
+        }
+    }
+}
+
+fn partialLet(
+    fs: Functions,
+    ambient: Table,
+    n: Node,
+    i: Int,
+    out: Children,
+    part: Node,
+    rhs: Node
+) -> Node
+{
+    let k = Node_value(part);
+    let base = Node_value(rhs);
+    let width = schemeWidth(fs, base);
+    if width > 1 && k != "result" && !Table_has(ambient, text_concat("v:", k))
+        && !Table_has(ambient, text_concat("v:", base))
+        && freeIn(n, k, base, i, 0) && safeUse(n, k, width - 1, 0)
+        && checkedUse(n, k, i + 1, 0) > 0 && sameScheme(fs, base, base)
+    {
+        capturedTail(fs, ambient, n, i + 1, out, part, rhs)
+    }
+    else
+    {
+        schemes(fs, ambient, n, i + 1, Children_push(out, part))
+    }
+}
+
+// The bound name now denotes the scalar. Evaluate its expression once at
+// the original let, before intervening operations or effectful arguments.
+fn capturedTail(
+    fs: Functions,
+    ambient: Table,
+    n: Node,
+    i: Int,
+    out: Children,
+    part: Node,
+    rhs: Node
+) -> Node
+{
+    let kept = with_Node_children(
+        part,
+        Children_push(Children_empty(), child(rhs, 0))
+    );
+    let prefixParts = Children_push(out, kept);
+    let rule = Rewrite(Node_value(rhs), "", true);
+    let next = rewriteTail(n, i, prefixParts, Node_value(part), rule);
+    schemes(fs, ambient, next, i, prefixParts)
+}
+
 fn conditionalCall(n: Node, k: Text, a: Text, b: Text) -> Node
 {
     if b == ""
@@ -1007,7 +1127,13 @@ fn guardedTail(
     b: Text
 ) -> Node
 {
-    schemes(fs, ambient, rewriteTail(n, i, out, k, a, b), i, out)
+    schemes(
+        fs,
+        ambient,
+        rewriteTail(n, i, out, k, Rewrite(a, b, false)),
+        i,
+        out
+    )
 }
 
 fn schemes(fs: Functions, ambient: Table, n: Node, i: Int, out: Children) ->
@@ -1040,7 +1166,13 @@ fn schemePart(
         schemes(
             fs,
             ambient,
-            rewriteTail(n, i + 1, out, k, Node_value(child(part, 0)), ""),
+            rewriteTail(
+                n,
+                i + 1,
+                out,
+                k,
+                Rewrite(Node_value(child(part, 0)), "", false)
+            ),
             i,
             out
         )
@@ -1054,7 +1186,16 @@ fn schemePart(
         }
         else
         {
-            schemes(fs, ambient, n, i + 1, Children_push(out, part))
+            if Node_tag(part) == "let" && shape(part) == 1
+                && Node_tag(child(part, 0)) == "call"
+                && shape(child(part, 0)) == 1
+            {
+                partialLet(fs, ambient, n, i, out, part, child(part, 0))
+            }
+            else
+            {
+                schemes(fs, ambient, n, i + 1, Children_push(out, part))
+            }
         }
     }
 }

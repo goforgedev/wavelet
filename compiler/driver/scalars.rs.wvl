@@ -77,7 +77,8 @@ struct Search
     active: Terms,
     locals: Terms,
     aliases: Keys,
-    choices: Definitions
+    choices: Definitions,
+    captures: Terms
 }
 
 struct Scheme
@@ -820,7 +821,8 @@ fn equations(n: Node, defs: Definitions, active: Terms, v: Inferred) -> Inferred
                 Terms_put(active, Node_value(n), t),
                 bindFields(n, t, 0, Terms_empty()),
                 Keys_empty(),
-                Definitions_empty()
+                Definitions_empty(),
+                Terms_empty()
             ),
             Inferred_state(v)
         )
@@ -921,11 +923,63 @@ fn selectedCall(name: Text, env: Search, s: Solver) -> Inferred
 {
     if Definitions_has(Search_choices(env), name)
     {
-        branchPair(Definitions_get(Search_choices(env), name), env, s)
+        selectedScheme(Definitions_get(Search_choices(env), name), env, s)
     }
     else
     {
         callee(sourceName(env, name), env, s)
+    }
+}
+
+fn selectedScheme(rhs: Node, env: Search, s: Solver) -> Inferred
+{
+    if Node_tag(rhs) == "call"
+    {
+        callee(Node_value(rhs), env, s)
+    }
+    else
+    {
+        branchPair(rhs, env, s)
+    }
+}
+
+// Retain the type of the first argument in this lexical frame. Each call
+// gets a fresh arrow but must unify its first field with this same term.
+fn partial(rhs: Node, env: Search) -> Bool
+{
+    let name = Node_value(rhs);
+    Node_tag(rhs) == "call" && shape(rhs) == 1
+        && !Terms_has(Search_locals(env), name)
+        && !Keys_has(Search_aliases(env), name)
+        && !Definitions_has(Search_choices(env), name)
+        && Definitions_has(Search_defs(env), name)
+        && hasSecondField(Definitions_get(Search_defs(env), name))
+}
+
+fn hasSecondField(n: Node) -> Bool
+{
+    shape(n) >= 2 && Node_tag(child(n, 1)) == "field"
+}
+
+fn bindFirst(n: Node, env: Search, s: Solver, i: Int, k: Text, rhs: Node) ->
+    Inferred
+{
+    let v = synth(child(rhs, 0), env, s);
+    let captures = Terms_put(Search_captures(env), k, Inferred_term(v));
+    let choices = Definitions_put(Search_choices(env), k, rhs);
+    let next = with_Search_choices(env, choices);
+    if Solver_error(Inferred_state(v)) != ""
+    {
+        v
+    }
+    else
+    {
+        constraints(
+            n,
+            with_Search_captures(next, captures),
+            Inferred_state(v),
+            i + 1
+        )
     }
 }
 
@@ -957,7 +1011,15 @@ fn inferLet(n: Node, env: Search, s: Solver, i: Int, binding: Node, rhs: Node)
             }
             else
             {
-                nextConstraint(n, env, i, synth(rhs, env, s))
+                if partial(rhs, env) && !Definitions_has(Search_defs(env), k)
+                    && k != "result"
+                {
+                    bindFirst(n, env, s, i, k, rhs)
+                }
+                else
+                {
+                    nextConstraint(n, env, i, synth(rhs, env, s))
+                }
             }
         }
     }
@@ -1025,7 +1087,23 @@ fn synth(n: Node, env: Search, s: Solver) -> Inferred
         }
         else
         {
-            argumentsOf(n, env, s, 0, Types_empty())
+            if k == "call" && Terms_has(Search_captures(env), x)
+            {
+                argumentsOf(
+                    n,
+                    env,
+                    s,
+                    0,
+                    Types_push(
+                        Types_empty(),
+                        Terms_get(Search_captures(env), x)
+                    )
+                )
+            }
+            else
+            {
+                argumentsOf(n, env, s, 0, Types_empty())
+            }
         }
     }
 }

@@ -1,0 +1,30 @@
+module Capture
+
+import Filters (
+    choose
+)
+
+export
+    main
+
+fn marked(i: Int) -> Int needs { Console }
+{
+    let logged = print(i);
+    i
+}
+
+fn main() -> Int needs { Console }
+{
+    let pick = choose(marked(1) == 0);
+    let n = marked(2);
+    let taken = pick(true, false);
+    let next = pick(marked(3), marked(4));
+    if !taken && n == 2 && next == 4
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

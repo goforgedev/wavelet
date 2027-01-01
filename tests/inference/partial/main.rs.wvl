@@ -1,0 +1,61 @@
+module Partial
+
+import Filters (
+    choose,
+    project
+)
+
+export
+    main,
+    reverse
+
+fn route(flag: _, x: _, y: _) -> _
+{
+    let pick = choose(flag);
+    let ok = pick(true, false);
+    let first = pick(x, y);
+    let back = pick(y, x);
+    if ok == flag
+    {
+        first
+    }
+    else
+    {
+        back
+    }
+}
+
+fn pass(a: _, b: _) -> _
+{
+    let select = project(a);
+    let first = select(true, b);
+    select(7, first)
+}
+
+fn score(toggle: Bool) -> Int
+{
+    let pick = choose(toggle);
+    let offset = pick(19, 23);
+    let measure = project(offset);
+    let extra = measure(true, offset);
+    let yes = pick(true, false);
+    if yes == toggle && measure(4, extra) == route(toggle, 19, 23)
+        && pass(9, extra) == extra && pass(false, toggle) == toggle
+    {
+        offset
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    score(true) + score(false)
+}
+
+fn reverse() -> Int
+{
+    score(false) - score(true)
+}
