@@ -215,7 +215,8 @@ wvl run --target wasm demo/app.ml.wvl demo/numbers.rs.wvl
 The compiler normalizes named modules in memory before ordinary import,
 visibility and type checks. [Regression tests](../tests/views/modules.sh)
 check every view, mixed inputs, comments, ambiguous entry points and
-private imports. Browser and project paths can still require `rs` input.
+private imports. A converted project can run directly from its new
+[manifest view](projects.md#converted-projects).
 Include project data and other non-Wavelet files separately. Manifest
 strings, import literals and asset references are preserved.
 
@@ -253,5 +254,5 @@ bash tests/convert/atlas.sh "$work/wvl" /path/to/atlas/wavelet
 ```
 
 The test converts each view back to Rust-like Wavelet, compares the resulting
-files with a direct `rs` conversion and builds the classic page from each
-tree. It writes only to a temporary directory.
+files with a direct `rs` conversion and builds the classic page directly from
+each converted tree, comparing the HTML with the reference. It writes only to a temporary directory.

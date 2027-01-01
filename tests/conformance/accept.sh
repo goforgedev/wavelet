@@ -25,7 +25,7 @@ WVL="$wvl" bash tests/lawspec/formatting/check.sh
 bash tests/lawspec/dialects/unit.sh "$wvl"
 python3 tests/lawspec/dialects/check.py "$wvl"
 bash tests/property/native.sh "$wvl"
-for suite in format/cli verify/check verify/kernel browser/exports/check views/check convert/check lawspec/views/check \
+for suite in format/cli verify/check verify/kernel browser/exports/check views/check views/projects convert/check lawspec/views/check \
     lawspec/refined/check lawspec/examples/check \
     conformance/automatic conformance/check; do
     bash "tests/$suite.sh" "$wvl"

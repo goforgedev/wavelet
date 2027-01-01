@@ -21,6 +21,7 @@ for view in rs logo py ml ex lisp law; do
     else
         "$wvl" convert "$work/$view" --to rs -o "$work/back-$view"
         diff -qr "$work/rs" "$work/back-$view"
-        buildClassic "$work/back-$view" "$work/site-$view"
+        buildClassic "$work/$view" "$work/site-$view"
+        cmp "$work/reference/classic.html" "$work/site-$view/classic.html"
     fi
 done

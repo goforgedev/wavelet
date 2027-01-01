@@ -85,3 +85,30 @@ wvl format --install-hook
 Run `wvl format` without paths to format the current directory recursively. It recognizes structured, Pythonic, ML, Logo, Elixir and Lisp filenames. It skips symlinks, VCS metadata, dependency and Wavelet build directories. Records, imports and enums in the common grammar use vertical lists. Every file ends in a newline. The formatter checks the token stream before saving and checks syntax for the structured bootstrap subset. `--stdout` accepts one file. Check mode exits 1 for pending edits and 2 for rejected source.
 
 Install the hook once per Git checkout from a stable installation of the kit. Git stores hooks outside the tracked tree. If you already have a custom hook, chain `wvl format --staged` from it. The installer preserves other hooks. A partial commit formats the staged snapshot and keeps your unstaged edits intact. `wvl format --remove-hook` removes the installed hook. Use `wvl spec fmt` for standalone LawSpec units.
+
+## Converted projects
+
+A project directory must contain one `wavelet.FORM.wvl` manifest. If
+several are present, pass the specific file. All seven forms share
+the same Project library and target definitions.
+
+```sh
+tmp=$(mktemp -d)
+wvl convert examples/browser --to py -o "$tmp/browser"
+wvl project "$tmp/browser" --list
+wvl project "$tmp/browser/wavelet.py.wvl" counter --out "$tmp/site"
+```
+
+Conversion preserves string literals in the manifest. For a local
+pattern such as `ui/*.rs.wvl` the project runner first tries the
+declared pattern. Only when it matches nothing does it retry the
+suffix of the manifest, such as `ui/*.py.wvl`. For mixed sources,
+use explicit paths or `ui/*.wvl`. An existing partial match never
+pulls in more files from another view.
+
+Keep the original directory layout for relative imports outside
+the project. Copy any data files and LawSpec units separately.
+Standard library paths under `@std/`, assets and specification
+paths are used as written. A LawSpec target can call Wavelet bindings in
+any view. The `.py.wvl` suffix denotes Wavelet and `.py` denotes
+a native Python binding for the Python Hegel adapter.

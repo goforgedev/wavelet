@@ -103,6 +103,7 @@ export
     outcome,
     result,
     sourceView,
+    bindingSource,
     convertUsage,
     specName,
     convertSpec,
@@ -155,12 +156,12 @@ fn usage() -> Text
         "wvl spec test FILE [--engine hegel|standalone] [--target TARGET]\nwvl\
 | spec hegel FILE [--target js|java|go|clr|python|rust|ts] [--bindings FILE]...\
 | [--units DIR] [--seed N] [--count N] [-o DIR]\nwvl spec graph DIR\nwvl spec\
-| test FILE --target browser [--bindings FILE.rs.wvl]...\nUse --units DIR with\
-| check, test, build, emit or generate to resolve imports by unit name.\nwvl\
-| spec generate FILE [--target wavelet] [--module LawModel] [-o\
+| test FILE --target browser [--bindings FILE.VIEW.wvl]...\nUse --units DIR\
+| with check, test, build, emit or generate to resolve imports by unit\
+| name.\nwvl spec generate FILE [--target wavelet] [--module LawModel] [-o\
 | FILE.rs.wvl]\nwvl spec check|test|prove|emit|build FILE [--entry Module.main]\
-| [--target TARGET] [--bindings FILE.rs.wvl]... [--view bindings|inventory|unit\
-||rs|py|ml|logo|ex|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec\
+| [--target TARGET] [--bindings FILE.VIEW.wvl]... [--view bindings|inventory|un\
+|it|rs|py|ml|logo|ex|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec\
 | suite FILE... [--prove] [--seed N] [--count N] [-o REPORT]\nwvl spec fmt\
 | [--check] FILE...\nSupply a .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl\
 | model exports main() -> Text. Use --entry to override it or supply a LawSpec\
@@ -242,6 +243,14 @@ fn selectBinding(o: Options, key: Text, v: Text) -> Options
     }
 }
 
+// Accept only named Wavelet views. A target binding such as .py is
+// host code and cannot enter the Wavelet source loader.
+fn bindingSource(path: Text) -> Bool
+{
+    ending(path, ".wvl")
+        && suffixView(text_slice(path, 0, text_len(path) - 4)) != ""
+}
+
 fn binding(o: Options, v: Text) -> Options
 {
     let n = text_len(v);
@@ -254,7 +263,7 @@ fn binding(o: Options, v: Text) -> Options
     {
         if n <= 3 || text_slice(v, 0, 1) == "-"
             || (
-            !ending(v, ".rs.wvl")
+            !bindingSource(v)
                 && !(
                 Options_verb(o) == "hegel"
                     && (
