@@ -1770,7 +1770,8 @@
       "cloud1",
       "language1",
       "commonLibrary",
-      "operational1"
+      "operational1",
+      "pairedProjects"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task. Language and library 1.0 both require every production dependency.",
     "evidence": "",
@@ -3949,5 +3950,71 @@
       "tests/host/qualification.py"
     ],
     "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "basicSource",
+    "title": "Plain Wavelet programs paired with canonical LawSpec",
+    "needs": [],
+    "note": "Read, run, format and convert file.wvl with LawSpec-style typed functions and grouped arguments. Preserve explicit .law.wvl and distinct .lawspec semantics.",
+    "done": false,
+    "release": "1.0",
+    "start": [
+      "tests/dialects/basic.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "javaSource",
+    "title": "Java-style Wavelet programs",
+    "needs": [],
+    "note": "Read, run, format and convert file.java.wvl with typed static methods, generics, local declarations and explicit return. Reject unsupported conversions. Keep JVM selection independent.",
+    "done": false,
+    "release": "1.0",
+    "start": [
+      "tests/dialects/java.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawSpellings",
+    "title": "Matching LawSpec source views including Java",
+    "needs": [],
+    "note": "Read, format, validate, run and convert all nine LawSpec spellings. Include a real Java-style declaration and law body in .java.lawspec. Keep .law.lawspec and .lawspec distinct.",
+    "done": false,
+    "release": "1.0",
+    "start": [
+      "tests/lawspec/dialects/check.py"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "pairedConversion",
+    "title": "Nine-by-nine conversions of programs and specifications",
+    "needs": [
+      "basicSource",
+      "javaSource",
+      "lawSpellings"
+    ],
+    "note": "Compare restored programs and specifications in all 81 pairs per language. Test formatting, preserved comments, non-mutating checks, collisions and rejection before writing.",
+    "done": false,
+    "release": "1.0",
+    "start": [
+      "tests/dialects/pairs.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "pairedProjects",
+    "title": "Execute matching programs and specifications together",
+    "needs": [
+      "pairedConversion"
+    ],
+    "note": "Check in corresponding programs and laws. Execute them with real external bindings per spelling, detect deliberate mistakes, and exercise infrastructure and mixed-project discovery.",
+    "done": false,
+    "release": "1.0",
+    "start": [
+      "tests/dialects/project.sh"
+    ]
   }
 ]
