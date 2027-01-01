@@ -74,3 +74,11 @@ if bash "$d/sites.sh" "$wvl" "$d/session.rs.wvl" "$tmp/leak.rs.wvl" \
     exit 1
 fi
 grep -F 'producer head must match the durable row' "$tmp/log"
+
+sed 's/amount == reserved/reserved > 0/' "$res/request_identity.rs.wvl" \
+    > "$tmp/forged.rs.wvl"
+if identity "$tmp/forged.rs.wvl" --engine standalone >"$tmp/log" 2>&1; then
+    echo "accepted a different admission amount" >&2
+    exit 1
+fi
+grep -F "failed law Only the exact next admission" "$tmp/log"

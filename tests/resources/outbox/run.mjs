@@ -1,47 +1,16 @@
 import {producerChecks, restoredRequest} from './producer-check.mjs'
 import assert from 'node:assert/strict'
-import {fork} from 'node:child_process'
-import {once} from 'node:events'
+import {live, site} from './workers.mjs'
 import {DatabaseSync} from 'node:sqlite'
 
 let sender = new DatabaseSync('sender.db', {timeout: 0})
 let receiver = new DatabaseSync('receiver.db', {timeout: 0})
-const live = new Set()
 const rows = (db, sql) => db.prepare(sql).all().map(row => Object.values(row))
 const effects = () => rows(receiver, 'SELECT * FROM effects ORDER BY stream,id')
 const accounts = () => rows(sender,
   'SELECT stream,head,balance FROM accounts ORDER BY stream')
 const pending = () => rows(sender,
   'SELECT stream,id,amount FROM jobs WHERE done=0 ORDER BY stream,id')
-
-function site(name, generation = 0, point = '-') {
-  const proc = fork(name === 'producer' ? './producer-site.mjs' : './site.mjs', [name, point, String(generation)], {
-    serialization: 'advanced'
-  })
-  const joined = once(proc, 'close')
-  const api = {
-    async send(...command) {
-      const reply = once(proc, 'message', {signal: AbortSignal.timeout(15000)})
-      proc.send(command)
-      const [value] = await Promise.race([reply, joined.then(() => {
-        throw Error(name + ' exited before reply')
-      })])
-      return name === 'producer' && typeof value === 'object' ? value.slot : value
-    },
-    async kill() {
-      proc.kill('SIGKILL')
-      assert.deepEqual(await joined, [null, 'SIGKILL'])
-      live.delete(api)
-    },
-    async stop() {
-      proc.send(['stop'])
-      assert.deepEqual(await joined, [0, null])
-      live.delete(api)
-    }
-  }
-  live.add(api)
-  return api
-}
 
 const busy = db => assert.throws(() => db.exec('BEGIN IMMEDIATE'), {errcode: 5})
 async function deliver(dest, request, expected) {

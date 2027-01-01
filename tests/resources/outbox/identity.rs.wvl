@@ -1,13 +1,34 @@
 module Bindings
 
 import RequestIdentity (
-    resolveRequest
+    resolveRequest,
+    nextUnsent,
+    canRecordAdmission
 )
 
 export
-    bind_resolve
+    bind_resolve,
+    bind_unsent,
+    bind_checkpoint
 
 fn bind_resolve(t: Int, s: Int, a: Int, h: Int, p: Int, v: Int, i: Int) -> Int
 {
     resolveRequest(t, s, a, h, p, v, i)
+}
+
+fn bind_unsent(sent: Int, head: Int) -> Int
+{
+    nextUnsent(sent, head)
+}
+
+fn bind_checkpoint(
+    sent: Int,
+    head: Int,
+    id: Int,
+    amount: Int,
+    stored: Int,
+    status: Text
+) -> Bool
+{
+    canRecordAdmission(sent, head, id, amount, stored, status)
 }

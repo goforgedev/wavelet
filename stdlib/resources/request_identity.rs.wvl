@@ -1,7 +1,9 @@
 module RequestIdentity
 
 export
-    resolveRequest
+    resolveRequest,
+    nextUnsent,
+    canRecordAdmission
 
 // Call under an exclusive producer transaction. The durable lookup uses
 // only the business token, not the current process or delivery sequence.
@@ -40,4 +42,31 @@ fn resolveRequest(
     {
         0
     }
+}
+
+// A retained reservation can be sent until its exact admission has been
+// confirmed. A stream cannot complete slot N before all of [1,N).
+fn nextUnsent(sent: Int, head: Int) -> Int
+{
+    if sent >= 0 && head > sent
+    {
+        sent + 1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn canRecordAdmission(
+    sent: Int,
+    head: Int,
+    id: Int,
+    amount: Int,
+    reserved: Int,
+    reply: Text
+) -> Bool
+{
+    (reply == "admitted" || reply == "existing") && id > 0
+        && id == nextUnsent(sent, head) && amount > 0 && amount == reserved
 }

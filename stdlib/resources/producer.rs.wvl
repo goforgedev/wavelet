@@ -9,17 +9,35 @@ import ProducerStore (
     storedAmount,
     storedId,
     advanceProducer,
-    recordRequest
+    recordRequest,
+    scanPosition,
+    nextStream,
+    sentThrough,
+    requestAmount,
+    rotateStream,
+    recordAdmission
 )
 import RequestIdentity (
-    resolveRequest
+    resolveRequest,
+    nextUnsent,
+    canRecordAdmission
 )
 import ReceiptWindow (
     currentGeneration
 )
 
 export
-    reserveRequest
+    reserveRequest,
+    Dispatch,
+    recover,
+    settle
+
+struct Dispatch
+{
+    stream: Int,
+    id: Int,
+    amount: Int
+}
 
 type ProducerWriter = linear Bool
 
@@ -96,6 +114,102 @@ fn reserveRequest(generation: Int, token: Int, stream: Int, amount: Int) -> Int
     if beginProducer()
     {
         locked(linear(true), generation, token, stream, amount)
+    }
+    else
+    {
+        -1
+    }
+}
+
+// Rotation is durable, but never a confirmation. Losing a response
+// causes a replay after the other active streams have had their turn.
+fn selectStream(after: Int) -> Int needs { State }
+{
+    let s = nextStream(after);
+    if s == 0 && after > 0
+    {
+        nextStream(0)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn dispatch(writer: ProducerWriter, s: Int) -> Dispatch needs { State }
+{
+    let id = nextUnsent(sentThrough(s), producerHead(s));
+    let amount = requestAmount(s, id);
+    if s > 0 && rotateStream(s)
+    {
+        // A hole is reported as a blocked stream. It never becomes a
+        // fabricated zero-valued job and cannot hide a healthy sibling.
+        Dispatch(finish(writer, true, s), id, amount)
+    }
+    else
+    {
+        Dispatch(finish(writer, false, 0), 0, 0)
+    }
+}
+
+fn scan(writer: ProducerWriter, g: Int) -> Dispatch needs { State }
+{
+    if currentGeneration(g, producerEpoch())
+    {
+        dispatch(writer, selectStream(scanPosition()))
+    }
+    else
+    {
+        Dispatch(finish(writer, false, -2), 0, 0)
+    }
+}
+
+// A negative stream means contention (-1) or an expired owner (-2).
+// Only a positive stream, id and amount together constitute an offer.
+fn recover(g: Int) -> Dispatch needs { State }
+{
+    if beginProducer()
+    {
+        scan(linear(true), g)
+    }
+    else
+    {
+        Dispatch(-1, 0, 0)
+    }
+}
+
+fn checkpoint(
+    writer: ProducerWriter,
+    g: Int,
+    s: Int,
+    id: Int,
+    amount: Int,
+    reply: Text
+) -> Int needs { State }
+{
+    let prior = sentThrough(s);
+    let head = producerHead(s);
+    let saved = requestAmount(s, id);
+    if currentGeneration(g, producerEpoch()) && s > 0
+        && canRecordAdmission(prior, head, id, amount, saved, reply)
+        && recordAdmission(s, prior, id)
+    {
+        finish(writer, true, id)
+    }
+    else
+    {
+        finish(writer, false, 0)
+    }
+}
+
+// Trusted delivery adapter pairs the original request with the status
+// from that call. Never accept a success string from an untrusted peer.
+fn settle(g: Int, s: Int, id: Int, amount: Int, reply: Text) -> Int needs {
+    State }
+{
+    if beginProducer()
+    {
+        checkpoint(linear(true), g, s, id, amount, reply)
     }
     else
     {

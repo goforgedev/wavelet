@@ -479,7 +479,8 @@
     "title": "Portable pool ownership",
     "needs": [
       "slots",
-      "scope"
+      "scope",
+      "portableProducts"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false
@@ -1403,7 +1404,8 @@
       "senderIdentity"
     ],
     "note": "Resume committed reservations without a caller retry. Test interrupted submission, explicit refusal, retained identity and fair progress of other streams.",
-    "done": false
+    "done": true,
+    "evidence": "tests/resources/outbox/check.sh runs 15 identity cases in JS and Chrome. resume.mjs restarts a bounded recovery pass with no client input and checks durable rotation, stale authority, refusals, lost offers, checkpoint crashes and competing claims."
   },
   {
     "group": "Wavelet",
@@ -1566,7 +1568,8 @@
       "catalog",
       "actorRuntime",
       "legacyViews",
-      "proofTargets"
+      "proofTargets",
+      "checkpointFloor"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -1593,5 +1596,63 @@
     "note": "Compile a checked scalar export to a callable OTP module.",
     "done": true,
     "evidence": "tests/targets/beam_library/check.sh calls compiled Erlang exports directly and rejects invalid inputs, hidden, effectful and ownership-bearing signatures."
+  },
+  {
+    "group": "Wavelet",
+    "key": "checkpointFloor",
+    "title": "Fence cleanup on producer confirmation",
+    "needs": [
+      "producerReplay",
+      "twoCuts"
+    ],
+    "note": "Progress the cleanup floor only after the producer has confirmed the accepted prefix. Test a lost admission reply racing downstream collection across restarts.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "proofViews",
+    "title": "Independent proof replay across syntax views",
+    "needs": [
+      "proofTargets",
+      "wvlPairs"
+    ],
+    "note": "Normalize and check the same claim under all seven source views.",
+    "done": true,
+    "evidence": "tests/verify/kernel_views.sh rejects drifted terms, malformed syntax and stale trust roots."
+  },
+  {
+    "group": "Wavelet",
+    "key": "vectorUpdate",
+    "title": "Indexed immutable vector updates",
+    "needs": [
+      "vectorValue",
+      "proofViews"
+    ],
+    "note": "Prove the new read and preservation of a distinct earlier or later index under ordered guards.",
+    "done": true,
+    "evidence": "tests/verify/vector_values.sh and tests/verify/vector_distinct.sh check lengths, both index orders, five payload types and deliberate failures."
+  },
+  {
+    "group": "Wavelet",
+    "key": "portableBits",
+    "title": "Go word operations across the scalar targets",
+    "needs": [
+      "textNumbers"
+    ],
+    "note": "Check bit patterns and integer carry, borrow and wide arithmetic against Go.",
+    "done": true,
+    "evidence": "tests/library/check.sh uses Go comparisons, 27 GoBits signatures and a separate pair of checked halves for each wide result. The two word modules run on nine targets."
+  },
+  {
+    "group": "Wavelet",
+    "key": "portableProducts",
+    "title": "Checked record arguments and local tasks",
+    "needs": [
+      "scope",
+      "slots"
+    ],
+    "note": "Support nested receipt and Key inputs, helper returns and local one-use task invocation in the scalar profiles.",
+    "done": true,
+    "evidence": "tests/resources/portable/check.sh checks strict computed fields, one-use tasks and unsupported product boundaries. General map storage and task arguments remain open."
   }
 ]

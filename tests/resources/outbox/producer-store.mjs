@@ -59,3 +59,22 @@ export function close() {
   assert.equal(db.isTransaction, false)
   db.close()
 }
+
+export const scanPosition = () => read('SELECT last FROM rotation')
+export const nextStream = after => read(`
+  SELECT s.stream FROM streams AS s JOIN sent USING(stream)
+  WHERE s.stream>? AND s.head>sent.prefix ORDER BY s.stream LIMIT 1`, after) ?? 0n
+export const sentThrough = s =>
+  read('SELECT prefix FROM sent WHERE stream=?', s) ?? -1n
+export const requestAmount = (s,i) =>
+  read('SELECT amount FROM requests WHERE stream=? AND id=?', s,i) ?? 0n
+export function rotateStream(s) {
+  assert.ok(db.isTransaction)
+  return db.prepare('UPDATE rotation SET last=?').run(s).changes === 1
+}
+export function recordAdmission(s, prior, id) {
+  assert.ok(db.isTransaction)
+  const save = db.prepare('UPDATE sent SET prefix=? WHERE stream=? AND prefix=?')
+  save.setReadBigInts(true)
+  return save.run(id, s, prior).changes === 1n
+}

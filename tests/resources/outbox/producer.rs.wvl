@@ -9,4 +9,10 @@ foreign ProducerStore "outbox-fixture/producer-store.mjs"
     fn storedId(Int) -> Int
     fn advanceProducer(Int, Int, Int) -> Bool
     fn recordRequest(Int, Int, Int, Int) -> Bool
+    fn scanPosition() -> Int
+    fn nextStream(Int) -> Int
+    fn sentThrough(Int) -> Int
+    fn requestAmount(Int, Int) -> Int
+    fn rotateStream(Int) -> Bool
+    fn recordAdmission(Int, Int, Int) -> Bool
 }

@@ -2,6 +2,8 @@ unit transfer.identity
 
 resolve of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->
   Int64
+unsent of type Int64 -> Int64 -> Int64
+checkpoint of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Text -> Bool
 
 law "|Only a fresh valid request advances a stream| is
   definition:
@@ -32,6 +34,38 @@ law "|A saved token cannot move to a different payload or stream| is
             amount i = 0 and resolve 1 2 amount i 2 (amount + 1) i = 0 and
             resolve 1 2 amount (i - 1) 2 amount i = 0 and resolve 1 2 amount i 2
             amount 0 = 0 and resolve 1 2 amount i 0 0 i = 0
+        end let
+      end let
+    end for all
+  end definition
+end law
+
+law "|Resume only the first unconfirmed slot| is
+  definition:
+    for all (sent :: Int64) (head :: Int64) =>
+      (unsent sent head > 0) = (sent >= 0 and sent < head)
+    end for all
+  end definition
+  expect unsent sent head = slot
+  in table (sent, head, slot):
+    row -1, 1, 0
+    row 0, 2, 1
+    row 1, 2, 2
+    row 9223372036854775806, 9223372036854775807, 9223372036854775807
+    row 9223372036854775807, 9223372036854775807, 0
+  end table
+end law
+
+law "|Only the exact next admission advances recovery| is
+  definition:
+    for all (n :: UInt16) (a :: UInt16) =>
+      let i = prelude.Int64 n + 1 in
+        let p = prelude.Int64 a + 1 in
+          checkpoint (i - 1) i i p p "admitted" and checkpoint (i - 1) (i + 1) i
+            p p "existing" and not (checkpoint (i - 1) i i p p "busy") and not (
+            checkpoint (i - 1) i i p p "refused") and not (checkpoint (i - 1) i
+            i p (p + 1) "existing") and not (checkpoint (i - 1) (i + 1) (i + 1)
+            p p "admitted") and not (checkpoint i (i + 1) i p p "admitted")
         end let
       end let
     end for all

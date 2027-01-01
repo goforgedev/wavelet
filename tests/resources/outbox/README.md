@@ -23,8 +23,7 @@ caller. Retry using the same token. A host must implement the fixed
 [ProducerStore port](producer.rs.wvl) with atomic commit, unique token
 and stream/sequence constraints, and immutable rows. The test adapter
 retains rows indefinitely. Lost source tokens, producer journal loss,
-unfunded reservations that stall later admissions and automatic replay
-of unsent rows need separate handling.
+and permanently unfunded reservations need explicit operator policies.
 
 [Tests](producer-check.mjs) kill a producer after assigning a sequence,
 after insertion and after commit but before reply. Two independent
@@ -33,6 +32,37 @@ the sender commits and again after both downstream stores retire it.
 The fixture tests a conflict, identical amounts on distinct requests,
 a refused insert, a stale generation and signed ID exhaustion. A
 deliberate commit on failed insertion must break the integration test.
+
+## Recovering unsent reservations
+
+A replacement worker calls `recover(generation)` without an event token.
+Each committed scan advances the round-robin position, then returns one
+stream's first unconfirmed reservation. The scan does not advance that
+stream's confirmed prefix. Another worker can observe the same reservation
+after a rotation. A missing payload must block that stream and must never
+be forwarded as a payment. An empty scan returns stream zero, contention
+returns −1 and a stale generation returns −2.
+
+After calling the sender, the trusted adapter passes that same request and
+its reply to `settle`. Only an exact positive amount for the next position
+and a committed or previously admitted result can advance the prefix.
+Checkpoints compare the generation and old prefix inside a fresh writer
+transaction. Losing the reply or crashing before checkpoint commit can
+cause duplicate admission calls. Sender idempotence prevents a second
+debit. The producer does not hold a database lock across the call.
+
+The [recovery test](resume.mjs) kills the reserving process, loses a scan,
+interrupts the sender after commit, kills writers on either side of the
+checkpoint and races two replacements. A bounded restart pass advances
+the funded stream past two refusals on the other. Restoring funds then
+drains the last reservation. The durable rotation assumes a finite set
+of streams with one checkpoint each and an initialized rotation row.
+
+The adapter is trusted to correlate an authentic response. An untrusted
+client cannot be allowed to submit the word `admitted` as evidence.
+The sender must retain a job through producer checkpoint or a lost
+reply can leave a reservation blocked after downstream cleanup. The
+separate cleanup experiment does not yet enforce that dependency.
 
 ## Admitting work
 
