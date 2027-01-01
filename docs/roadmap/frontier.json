@@ -3261,5 +3261,16 @@
     "done": true,
     "note": "Eliminate redundant copies inside the producer while preserving final outputs, marker observations and checks. Keep both frame limits in place.",
     "evidence": "tests/resources/portable/real-delivery.sh checks the 60 final outcomes on nine targets plus deadline and oversize controls. The JS oracle checks intermediate events separately in tests/resources/pool/proof/check.sh. Linux x86-64 used emulation."
+  },
+  {
+    "group": "LawSpec",
+    "key": "drawSpelling",
+    "title": "Keep draw plans consistent through both binder spellings",
+    "needs": [
+      "listExtent"
+    ],
+    "done": true,
+    "note": "Use the same annotation reader for guided sampling and type checking. Explicit harness choices override only the named fields.",
+    "evidence": "tests/property/guards.sh checks byte-identical Hegel manifests for both spellings, then selects start explicitly while stop and focus retain their inferred bounds. The narrow offset law passed standalone at seed 42 and count 32."
   }
 ]

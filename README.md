@@ -19,7 +19,7 @@ check how it uses a resource and write executable laws for its behavior.
 | Market category | Correctness-oriented programming language. |
 | Enterprise category | High-assurance software development. |
 
-The **0.25.0-beta.12** compiler runs structured programs, builds browser
+The **0.25.0-beta.13** compiler runs structured programs, builds browser
 pages and checks specifications with LawSpec. It supports seven syntax
 views. Files ending in `.rs.wvl` use Wavelet’s Rust-like syntax.
 
@@ -52,14 +52,14 @@ See [recursive conversion](docs/lawspec-convert.md) and the
 This release includes [standalone LawSpec project checks](docs/lawspec.md#run-the-compiler-as-a-project), [typed property targets](docs/projects.md#run-a-property), [nine execution profiles](docs/targets.md), and [foreign calls and browser dependency bundling](docs/interop.md). Start with the [bootstrap from beta.12](docs/format.md#bootstrap-from-the-previous-npm-release). Read the [library coverage review](docs/library.md) for the Go baseline, evidence limits and remaining gaps. After publication, install both GoForge packages together to use the matching standalone LawSpec command. The older unscoped lawspec package uses a separate CLI.
 
 ```sh
-npm install --save-dev @goforgedev/wavelet@0.25.0-beta.12 @goforgedev/lawspec@0.25.0-beta.12
+npm install --save-dev @goforgedev/wavelet@0.25.0-beta.13 @goforgedev/lawspec@0.25.0-beta.13
 npx lawspec project --list
 npx lawspec project rules
 ```
 
 ## Run your first program
 
-Use Node 26 and npm. The [public beta](https://github.com/goforgedev/wavelet/releases/tag/v0.25.0-beta.12) was tested on Apple Silicon with macOS. Install [Wavelet from npm](https://www.npmjs.com/package/@goforgedev/wavelet) in a POSIX shell.
+Use Node 26 and npm. The [public beta](https://github.com/goforgedev/wavelet/releases/tag/v0.25.0-beta.13) was tested on Apple Silicon with macOS. Install [Wavelet from npm](https://www.npmjs.com/package/@goforgedev/wavelet) in a POSIX shell.
 
 ```sh
 npm install --global @goforgedev/wavelet
@@ -75,7 +75,7 @@ To keep Wavelet local to an npm project, run `npm install --save-dev @goforgedev
 
 ## Explore the examples
 
-Download [Wavelet-0.25.0-beta.12.zip](https://github.com/goforgedev/wavelet/releases/download/v0.25.0-beta.12/Wavelet-0.25.0-beta.12.zip) for the compiler, sources and two ready-to-open browser demos in `previews/`. Extract the ZIP and enter the extracted directory. Node 26 is required for the compiler. Z3 is optional until the proof step.
+Download [Wavelet-0.25.0-beta.13.zip](https://github.com/goforgedev/wavelet/releases/download/v0.25.0-beta.13/Wavelet-0.25.0-beta.13.zip) for the compiler, sources and two ready-to-open browser demos in `previews/`. Extract the ZIP and enter the extracted directory. Node 26 is required for the compiler. Z3 is optional until the proof step.
 
 ```sh
 shasum -a 256 -c SHA256SUMS

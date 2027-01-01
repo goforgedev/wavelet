@@ -232,7 +232,16 @@ a disposable commit. The ZIP independently ran the catalog, Hegel and
 paired Wasm and BEAM build. Archive `59452f5` passed all 25 groups when
 the qualification run was split across more workers. Archive `232b67c`
 passed all 30 groups, including the separate native Hegel and proof runs.
-Subsequent changes need their own evidence. Linux
+A later run at `f2fe976` caught an adapter regression. The generated
+list equality helper had assumed a local layout for an imported segment.
+The generator now selects the helper after resolving the unit's bindings.
+The [segment test](../../tests/lawspec/examples/check.sh) requires the
+good list and rejects a shortened segment. Automatic comparison proofs
+cover local layouts only. The [guard regression](../../tests/property/guards.sh)
+also requires identical Hegel plans for `::` and `of type`. Specifying the
+first offset in a harness leaves both later bounds in force.
+
+Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication
