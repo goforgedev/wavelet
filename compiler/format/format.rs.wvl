@@ -581,13 +581,17 @@ fn formatView(input: Text, d: Text) -> Formatted
 // ignoring strings and comments. The suffix of a named view always wins.
 fn plainSyntax(t: Tokens, i: Int) -> Text
 {
-    if i == Tokens_size(t) || raw(t, i) == "function"
+    let s = raw(t, i);
+    let lineComment = s == "/" && raw(t, i + 1) == "/"
+        && row(t, i) == row(t, i + 1) && col(t, i) + 1 == col(t, i + 1);
+    if i == Tokens_size(t) || s == "function"
     {
         "law"
     }
     else
     {
-        if raw(t, i) == "fn" && (raw(t, i + 2) == "(" || raw(t, i + 2) == "<")
+        if lineComment
+            || (s == "fn" && (raw(t, i + 2) == "(" || raw(t, i + 2) == "<"))
         {
             "rs"
         }
