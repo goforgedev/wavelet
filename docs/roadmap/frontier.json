@@ -1606,7 +1606,8 @@
       "twoCuts"
     ],
     "note": "Progress the cleanup floor only after the producer has confirmed the accepted prefix. Test a lost admission reply racing downstream collection across restarts.",
-    "done": false
+    "done": true,
+    "evidence": "tests/resources/outbox/check.sh checks lost acknowledgements, stale cross-stream prefixes and a reader blocking COMMIT. tests/resources/restart/proof.sh checks 29 scalar claims and mutations. Trusted checkpoint transport and a monotone producer journal are assumptions."
   },
   {
     "group": "Wavelet",

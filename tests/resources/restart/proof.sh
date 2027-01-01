@@ -52,6 +52,8 @@ rejectAdmission() {
 rejectAdmission 's/head == 1/head >= 1/' 'admission equivalence'
 rejectAdmission 's/amount <= balance/amount > 0/' 'admission equivalence'
 rejectAdmission 's/id <= head/id <= id/' 'retry equivalence'
+rejectAdmission 's/last <= sent/sent >= 0/' 'producer bounds cleanup'
+rejectAdmission 's/producerStream == stream/producerStream > 0/' 'producer bounds cleanup'
 rejectRequest() {
     sed "$1" request_identity.rs.wvl > changed.rs.wvl
     compile receipts.rs.wvl receipt_search.rs.wvl outbox.rs.wvl \

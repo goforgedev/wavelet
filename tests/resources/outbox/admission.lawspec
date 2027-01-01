@@ -1,5 +1,6 @@
 unit transfer.admission
 
+release of type Int64 -> Int64 -> Int64 -> Int64 -> Bool
 admit of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->
   Int64 -> Int64 -> Bool
 resume of type Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 ->
@@ -71,6 +72,20 @@ law "|Cleanup seals older keys but permits the next admission| is
             head amount head head amount) and admit 2 2 1 (head + 1) amount head
             head 0 amount and not (admit 1 2 1 (head + 1) amount head head 0
             amount) and not (admit 2 2 1 (head + 2) amount head head 0 amount)
+        end let
+      end let
+    end for all
+  end definition
+end law
+
+law "|Cleanup stays inside the confirmed producer prefix| is
+  definition:
+    for all (n :: UInt16) (m :: UInt16) =>
+      let s = prelude.Int64 n + 1 in
+        let last = prelude.Int64 m + 1 in
+          release s last s last and release s last s (last + 1) and not (release
+            s last s (last - 1)) and not (release s last (s + 1) last) and not (
+            release 0 last 0 last) and not (release s 0 s last)
         end let
       end let
     end for all

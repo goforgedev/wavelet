@@ -26,6 +26,11 @@ export async function producerChecks(site) {
       CREATE TABLE streams(stream INTEGER PRIMARY KEY, head INTEGER NOT NULL
         CHECK(head>=0)) STRICT;
       INSERT INTO streams VALUES(1,0),(2,0),(3,9223372036854775806);
+      CREATE TABLE sent(stream INTEGER PRIMARY KEY REFERENCES streams(stream),
+        prefix INTEGER NOT NULL CHECK(prefix>=0)) STRICT;
+      INSERT INTO sent VALUES(1,0),(2,0),(3,9223372036854775806);
+      CREATE TABLE rotation(last INTEGER NOT NULL) STRICT;
+      INSERT INTO rotation VALUES(0);
       CREATE TABLE requests(token INTEGER PRIMARY KEY CHECK(token>0),
         stream INTEGER NOT NULL REFERENCES streams(stream),
         amount INTEGER NOT NULL CHECK(amount>0),
@@ -45,6 +50,12 @@ export async function producerChecks(site) {
     for (const bad of [[0n,1n,1n],[1n,5n,1n],[1n,1n,0n]]) {
       assert.equal(await worker.send('reserve', ...bad), 0n)
     }
+    // A reader can block COMMIT even after BEGIN IMMEDIATE succeeds.
+    db.exec("BEGIN")
+    state(0)
+    assert.equal(await worker.send('reserve', ...intent), -1n)
+    db.exec("ROLLBACK")
+    state(0)
     db.exec('CREATE TRIGGER blocked BEFORE INSERT ON requests BEGIN SELECT RAISE(IGNORE); END')
     assert.equal(await worker.send('reserve', ...intent), 0n)
     state(0)

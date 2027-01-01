@@ -12,6 +12,15 @@ const accounts = () => rows(sender,
 const pending = () => rows(sender,
   'SELECT stream,id,amount FROM jobs WHERE done=0 ORDER BY stream,id')
 
+// Exercise the trusted route. A sender may have lost its admission
+// response, yet have finished delivery before the producer can retry.
+async function reconcile(p, sender, job) {
+  const [s,i,amount] = job
+  assert.equal(await p.send('reserve',97100n+i,s,amount),i)
+  const status = await sender.send('admit',...job)
+  assert.equal(status,'existing')
+  assert.equal(await p.send('settle',...job,status),i)
+}
 const busy = db => assert.throws(() => db.exec('BEGIN IMMEDIATE'), {errcode: 5})
 async function deliver(dest, request, expected) {
   const {status, receipt} = await dest.send('deliver', ...request)
@@ -47,6 +56,11 @@ try {
   for (const args of [[1n,2n,10n],[1n,1n,0n],[3n,1n,1n],[1n,1n,151n]]) {
     assert.equal(await old.send('admit', ...args), 'refused')
   }
+  sender.exec('BEGIN')
+  assert.deepEqual(pending(), [])
+  assert.equal(await old.send('admit', ...first), 'busy')
+  sender.exec('ROLLBACK')
+  assert.deepEqual(accounts(), [[1,0,150],[2,0,10]])
   sender.exec(`CREATE TRIGGER blocked BEFORE INSERT ON jobs
     BEGIN SELECT RAISE(IGNORE); END;`)
   assert.equal(await old.send('admit', ...first), 'refused',
@@ -163,12 +177,37 @@ try {
   const fourth = await deliver(dest, await final.send('read', 1n, 4n), 'applied')
   assert.equal(await final.send('ack', 1n, 4n, ...fourth), 'acknowledged')
   const third = await deliver(dest, await final.send('read', 1n, 3n), 'applied')
-  assert.equal(await final.send('release', 1n, 4n), 'gap')
+  // A lost upstream admission confirmation fences downstream cleanup.
+  const origin = site('producer',2)
+  const empty = await origin.send('prefix',1n)
+  assert.deepEqual(empty,[1n,0n])
+  assert.equal(await final.send('release',1n,2n,...empty),'refused',
+    'cleanup requires a committed producer checkpoint')
+  const lostMark = site('producer',2,'before')
+  const status = await final.send('admit',...first)
+  assert.equal(await lostMark.send('settle',...first,status),'before')
+  const unavailable = await origin.send('prefix',1n)
+  assert.deepEqual(unavailable,[1n,-1n])
+  assert.equal(await final.send('release',1n,1n,...unavailable),'refused')
+  await lostMark.kill()
+  assert.deepEqual(await origin.send('prefix',1n),empty)
+  await reconcile(origin,final,first)
+  const low = await origin.send('prefix',1n)
+  assert.deepEqual(low,[1n,1n])
+  await reconcile(origin,final,second)
+  await reconcile(origin,final,third)
+  await reconcile(origin,final,fourth)
+  const upper = await origin.send('prefix',1n)
+  assert.deepEqual(upper,[1n,4n])
+  await origin.stop()
+  assert.equal(await final.send('release',1n,2n,...low),'refused')
+  assert.equal(await final.send('release',2n,1n,...upper),'refused')
+  assert.equal(await final.send('release',1n,4n,...upper),'gap')
   const stale = site('sender', 2)
-  assert.equal(await stale.send('release', 1n, 2n), 'refused')
+  assert.equal(await stale.send('release', 1n, 2n, ...upper), 'refused')
   await stale.stop()
   const forgotten = site('sender', 3, 'after')
-  assert.equal(await forgotten.send('release', 1n, 2n), 'after')
+  assert.equal(await forgotten.send('release', 1n, 2n, ...upper), 'after')
   await forgotten.kill()
   const firstCut = await final.send('cutoff', 1n)
   assert.deepEqual(firstCut, [1n, 2n])
@@ -185,7 +224,7 @@ try {
   assert.deepEqual(rows(receiver, 'SELECT stream,id FROM receipts ORDER BY stream,id'),
     [[1,3],[1,4],[2,1]])
   assert.equal(await final.send('ack', 1n, 3n, ...third), 'acknowledged')
-  assert.equal(await final.send('release', 1n, 4n), 'retired')
+  assert.equal(await final.send('release', 1n, 4n, ...upper), 'retired')
   const cut = await final.send('cutoff', 1n)
   assert.deepEqual(cut, [1n,4n])
   assert.equal(await dest.send('collect', 1n, 5n), 'gap')
@@ -259,7 +298,16 @@ try {
   assert.equal(await fresh.send('admit', ...winner), 'existing')
   assert.deepEqual(pending(), [])
   await deliver(restored, job, 'replay')
-  assert.equal(await rival.send('release', 1n, 5n), 'retired')
+  const upstream = site('producer',2)
+  assert.deepEqual(await upstream.send('prefix',1n),upper)
+  assert.equal(await rival.send('release',1n,5n,...upper),'refused')
+  // Import the already-decided race winner before collecting its row.
+  await reconcile(upstream,fresh,winner)
+  const latest = await upstream.send('prefix',1n)
+  assert.deepEqual(latest,[1n,5n])
+  await upstream.stop()
+  assert.equal(await rival.send('release',1n,5n,...latest),'retired')
+  console.log('Producer checkpoints fenced cleanup through loss and restart')
   const renewed = await fresh.send('cutoff', 1n)
   assert.deepEqual(renewed, [1n,5n])
   assert.equal(await restored.send('collect', ...renewed), 'retired')

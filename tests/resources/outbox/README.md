@@ -60,9 +60,19 @@ of streams with one checkpoint each and an initialized rotation row.
 
 The adapter is trusted to correlate an authentic response. An untrusted
 client cannot be allowed to submit the word `admitted` as evidence.
-The sender must retain a job through producer checkpoint or a lost
-reply can leave a reservation blocked after downstream cleanup. The
-separate cleanup experiment does not yet enforce that dependency.
+Before cleanup, read the producer's committed prefix with
+`confirmedThrough`. The sender requires the same stream and a prefix at
+least as high as the requested cutoff, in addition to its own local
+receipt checks. Busy, stale and missing reads cannot advance the cutoff.
+The producer never rolls back an acknowledged prefix. Authentic messages
+from older snapshots are therefore conservative. The receiver still
+waits for its own receipts and an authenticated sender cutoff.
+
+The host ports distinguish a failed write from a failed attempt to commit
+while another client holds a read lock. On SQLite busy during COMMIT,
+the port rolls back the still-open transaction before returning false.
+Every other storage error aborts the invocation. The tests hold a reader
+through an attempted commit and check that neither journal leaks a row.
 
 ## Admitting work
 
@@ -159,7 +169,10 @@ receipt proof covers the shared prefix check. Eight further checks cover
 producer resolution and admission, including the balance after debit,
 a second attempt after commit, and retirement. Each proof checks that
 its premises are satisfiable before searching for a counterexample.
-These scalar proofs assume a consistent snapshot. SQLite, IPC and
+Five additional claims cover recovery, checkpoint eligibility and
+cleanup, including stale prefix messages. The symbolic checker accepts
+only lowercase ASCII status literals and proves the status comparison
+over arbitrary strings. These scalar proofs assume a consistent snapshot. SQLite, IPC and
 process scheduling are tested separately.
 
 The caller must not issue the same business request under a different

@@ -10,7 +10,8 @@ import Outbox (
 
 export
     mayAdmit,
-    mayResume
+    mayResume,
+    mayRelease
 
 // Load all observations under one sender lock. The per-stream head
 // counts committed admissions, including those below the cleanup floor.
@@ -47,4 +48,11 @@ fn mayResume(
 {
     currentGeneration(generation, active)
         && mayReplay(stream, id, amount, base, prior) && id <= head
+}
+
+// The producer checkpoint is an authenticated, immutable observation.
+// A locally acknowledged job can still have a lost admission response.
+fn mayRelease(stream: Int, last: Int, producerStream: Int, sent: Int) -> Bool
+{
+    stream > 0 && producerStream == stream && last > 0 && last <= sent
 }

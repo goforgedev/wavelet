@@ -29,7 +29,7 @@ for (const {expression:e} of trees.flatMap(tree => tree.body)) {
     fn.type === 'ArrowFunctionExpression' && !fn.async)
   defs.set(k, fn)
 }
-assert.equal(defs.size, 13)
+assert.equal(defs.size, 16)
 let checks, calls, reads, root
 function requireOn(path, predicate) {
   checks.push(term('=>', path, predicate))
@@ -87,6 +87,18 @@ function invoke(key,args,path='true',depth=0) {
       if (op === 'div') requireOn(when,and(term('>=',x,'0'),term('>',y,'0')))
       return term(op,x,y)
     }
+    // The only textual constants in this fragment are lowercase statuses.
+    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression') {
+      const {object, property, computed} = node.callee
+      assert(!computed && object.type === 'Identifier' && object.name === 'String')
+      assert(property.type === 'Identifier' && property.name === 'fromCodePoint')
+      const codes = node.arguments.map(a => {
+        assert(a.type === 'Literal' && Number.isInteger(a.value))
+        assert(a.value >= 97 && a.value <= 122)
+        return a.value
+      })
+      return JSON.stringify(String.fromCodePoint(...codes))
+    }
     assert(node.type === 'CallExpression' && node.callee.type === 'Identifier')
     const args = node.arguments
     if (node.callee.name === 'BigInt') {
@@ -134,7 +146,7 @@ function invoke(key,args,path='true',depth=0) {
 const vars = ['base','id','size','prior','count','lo','hi','last','short',
   'stream','amount','remote','key','payload','generation','active','head','balance']
 const limit = '(ite (> (+ base size) ' + top + ') ' + top + ' (+ base size))'
-const header = ['(set-logic QF_LIA)','(set-option :timeout 5000)',
+const header = ['(set-logic QF_SLIA)','(declare-const response String)','(set-option :timeout 5000)',
   ...vars.map(v => '(declare-const '+v+' Int)\n(assert '+range(v)+')')].join('\n')
 const hits = conditions => conditions.length === 0 ? '0' :
   term('+',...conditions.map(p => term('ite',p,'1','0')))
@@ -228,3 +240,22 @@ prove('after debit the same request can only resume','mayAdmit',debiting,
 prove('retirement cannot resurrect a debit','mayAdmit',debiting,
   '(and (>= base 0) (<= 1 id base head))',
   x => and(term('not',x),term('not',invoke('mayResume',admission))))
+
+// Prefixes are immutable lower bounds on acknowledged reservations.
+// Assume the producer's message is authentic for the claimed stream.
+prove('next unsent is the immediate successor','nextUnsent',
+  ['base','head'],'true',x =>
+    eq(x,'(ite (<= 0 base (- head 1)) (+ base 1) 0)'))
+prove('checkpoint requires an exact admission','canRecordAdmission',
+  ['base','head','id','amount','prior','response'],'true',x =>
+    eq(x, and('(<= 0 base)','(= id (+ base 1))','(<= id head)',
+      '(= amount prior)','(> amount 0)',
+      '(or (= response "admitted") (= response "existing"))')))
+const cleanup = ['stream','last','remote','base']
+prove('producer bounds cleanup','mayRelease',cleanup,'true',x =>
+  eq(x,'(and (> stream 0) (= stream remote) (<= 1 last base))'))
+prove('unconfirmed jobs survive cleanup','mayRelease',cleanup,
+  '(and (<= 0 base) (< base id))',x => term('=>',x,'(< last id)'))
+prove('a stale prefix cannot collect more rows','mayRelease',cleanup,
+  '(<= 0 base head)',x => term('=>',x,
+    invoke('mayRelease',['stream','last','remote','head'])))

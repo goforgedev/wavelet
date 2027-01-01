@@ -14,7 +14,7 @@ process.on('message', ([op, s, i, ...args]) => {
   } else if (sender && op === 'ack') {
     process.send(acknowledge(generation, s, i, ...args))
   } else if (sender && op === 'release') {
-    process.send(releasePrefix(generation, s, i))
+    process.send(releasePrefix(generation, s, i, ...args))
   } else if (sender && op === 'cutoff') {
     process.send([s, floorOf(s)])
   } else if (!sender && op === 'collect') {

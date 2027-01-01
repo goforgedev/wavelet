@@ -51,7 +51,14 @@ export function recordRequest(t, s, a, id) {
 }
 export function finishProducer(save) {
   if (save) halt('before')
-  db.exec(save ? 'COMMIT' : 'ROLLBACK')
+  try {
+    db.exec(save ? 'COMMIT' : 'ROLLBACK')
+  } catch (e) {
+    if (!save || e.errcode !== 5 || !db.isTransaction) throw e
+    db.exec('ROLLBACK')
+    assert.equal(db.isTransaction, false)
+    return false
+  }
   if (save) halt('after')
   return !db.isTransaction
 }

@@ -24,7 +24,8 @@ import ReceiptWindow (
 )
 import OutboxAdmission (
     mayAdmit,
-    mayResume
+    mayResume,
+    mayRelease
 )
 import Outbox (
     mayApply,
@@ -57,7 +58,15 @@ fn publish(lock: Writer, written: Bool, status: Text) -> Text needs { State }
     let held = consume(lock);
     if held && written
     {
-        report(commit(), status)
+        // On contention the port aborts the write before returning false.
+        if commit()
+        {
+            status
+        }
+        else
+        {
+            "busy"
+        }
     }
     else
     {
@@ -199,10 +208,16 @@ fn trim(lock: Writer, s: Int, last: Int) -> Text needs { State }
     }
 }
 
-fn releaseLocked(lock: Writer, g: Int, s: Int, last: Int) -> Text needs { State\
-| }
+fn releaseLocked(
+    lock: Writer,
+    g: Int,
+    s: Int,
+    last: Int,
+    origin: Int,
+    confirmed: Int
+) -> Text needs { State }
 {
-    if currentGeneration(g, epoch())
+    if currentGeneration(g, epoch()) && mayRelease(s, last, origin, confirmed)
     {
         trim(lock, s, last)
     }
@@ -212,11 +227,12 @@ fn releaseLocked(lock: Writer, g: Int, s: Int, last: Int) -> Text needs { State\
     }
 }
 
-fn releasePrefix(g: Int, s: Int, last: Int) -> Text needs { State }
+fn releasePrefix(g: Int, s: Int, last: Int, origin: Int, confirmed: Int) -> Text
+    needs { State }
 {
     if tryBegin()
     {
-        releaseLocked(linear(true), g, s, last)
+        releaseLocked(linear(true), g, s, last, origin, confirmed)
     }
     else
     {

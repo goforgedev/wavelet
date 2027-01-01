@@ -2,12 +2,14 @@ module Bindings
 
 import OutboxAdmission (
     mayAdmit,
-    mayResume
+    mayResume,
+    mayRelease
 )
 
 export
     bind_admit,
-    bind_resume
+    bind_resume,
+    bind_release
 
 fn bind_admit(
     g: Int,
@@ -28,4 +30,9 @@ fn bind_resume(g: Int, h: Int, s: Int, i: Int, a: Int, b: Int, k: Int, p: Int)
     -> Bool
 {
     mayResume(g, h, s, i, a, b, k, p)
+}
+
+fn bind_release(s: Int, last: Int, source: Int, sent: Int) -> Bool
+{
+    mayRelease(s, last, source, sent)
 }

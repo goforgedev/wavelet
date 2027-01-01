@@ -30,7 +30,8 @@ export
     reserveRequest,
     Dispatch,
     recover,
-    settle
+    settle,
+    confirmedThrough
 
 struct Dispatch
 {
@@ -53,7 +54,19 @@ fn checked(ok: Bool, slot: Int) -> Int
 fn finish(writer: ProducerWriter, save: Bool, slot: Int) -> Int needs { State }
 {
     let held = consume(writer);
-    checked(held && finishProducer(save), slot)
+    // The port returns false only after aborting a busy commit.
+    let done = finishProducer(save);
+    checked(
+        held && (done || save),
+        if done
+        {
+            slot
+        }
+        else
+        {
+            -1
+        }
+    )
 }
 
 fn issue(writer: ProducerWriter, token: Int, stream: Int, amount: Int) -> Int
@@ -210,6 +223,32 @@ fn settle(g: Int, s: Int, id: Int, amount: Int, reply: Text) -> Int needs {
     if beginProducer()
     {
         checkpoint(linear(true), g, s, id, amount, reply)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn prefixLocked(writer: ProducerWriter, g: Int, s: Int) -> Int needs { State }
+{
+    if s > 0 && currentGeneration(g, producerEpoch())
+    {
+        finish(writer, false, sentThrough(s))
+    }
+    else
+    {
+        finish(writer, false, -1)
+    }
+}
+
+// The checkpoint is monotone across process generations. Returning a
+// prior committed prefix is safe. Failure must never authorize cleanup.
+fn confirmedThrough(g: Int, s: Int) -> Int needs { State }
+{
+    if beginProducer()
+    {
+        prefixLocked(linear(true), g, s)
     }
     else
     {

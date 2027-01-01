@@ -43,3 +43,7 @@ rejectSession 's/balance - amount/balance/' 'committed job must debit its accoun
 rejectSession 's/appendJob(s, id, amount)/true/' 'failed append must abort admission'
 rejectSession 's/if mayResume(/if id <= base || mayResume(/' \
     'collected admission must stay refused'
+
+rejectPolicy 's/last <= sent/sent >= 0/' 'Cleanup stays inside'
+rejectSession 's/mayRelease(s, last, origin, confirmed)/true/' \
+    'cleanup requires a committed producer checkpoint'

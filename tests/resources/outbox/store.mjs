@@ -36,7 +36,14 @@ export function tryBegin() {
 
 export function commit() {
   barrier('before')
-  db.exec('COMMIT')
+  try {
+    db.exec('COMMIT')
+  } catch (e) {
+    if (e.errcode !== 5 || !db.isTransaction) throw e
+    db.exec('ROLLBACK')
+    assert.equal(db.isTransaction, false)
+    return false
+  }
   barrier('after')
   return !db.isTransaction
 }
