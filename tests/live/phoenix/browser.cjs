@@ -60,6 +60,21 @@ async function test(browser, origin) {
   assert.match(revision, /^[0-9a-f]{64}$/);
   assert.equal(await page.getAttribute("script[type=module]", "src"),
     "/" + revision + "/client.js");
+  // A cursor and an address are separate types in the same script.
+  // Check the actual browser artifact used by the connected hook.
+  assert.deepEqual(await page.evaluate(async rev => {
+    const S = await import("/" + rev + "/session.js");
+    const c = S.begin(S.openChannel(1n, 1n));
+    const a = S.address(c);
+    const rejected = [];
+    for (const value of [c, structuredClone(a), [0, 1n, 1n, 1n]]) {
+      try { S.Address_epoch(value); }
+      catch (e) { rejected.push(e instanceof TypeError && e.message); }
+    }
+    return [S.address.signature.result, S.Address_epoch(a).toString(),
+      S.pending(c), rejected];
+  }, revision), ["LiveSession.Address", "1", true,
+    Array(3).fill("expected Wavelet LiveSession.Address")]);
   for (const bad of [
     {id: 1, epoch: 1, serial: 3, revision: "stale"},
     {id: 2, epoch: 1, serial: 2}, {id: 1, epoch: "1", serial: 3},

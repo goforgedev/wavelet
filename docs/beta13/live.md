@@ -89,14 +89,17 @@ boundary between a complete empty catalog and missing data.
 
 [Fastener.fits](../../examples/live/fit.rs.wvl) is ordinary Wavelet.
 The [test](../../tests/live/phoenix/check.sh) compiles it with
-`wvl web Fastener` and with `wvl build --target beam-lib --entry Fastener.fits`.
+`wvl web Fastener --checked` and with `wvl build --target beam-lib --entry Fastener.fits`.
 There is no second filter implementation in the adapters. Compare
 [LiveView's lifecycle](https://hexdocs.pm/phoenix_live_view/Phoenix.LiveView.html),
 [client bindings](https://hexdocs.pm/phoenix_live_view/bindings.html)
 and [tracking changed assigns](https://hexdocs.pm/phoenix_live_view/assigns-eex.html).
 The Elixir fixture owns the initial render, URL patches, synthetic data
-and socket. Its hook calls the compiled browser functions. The server
-calls the compiled Erlang module directly. No Node process evaluates
+and socket. Its hook calls the compiled browser functions. The session module
+uses [checked exports](../browser.md#checked-javascript-exports) to
+distinguish live cursors from reply addresses. Chrome rejects a cursor,
+a structured clone and a raw array where an address is required. The
+server calls the compiled Erlang module directly. No Node process evaluates
 service requests. The test driver uses Node to control Chrome.
 
 The [placement rule](../../stdlib/live/channel.rs.wvl) takes portability,

@@ -35,9 +35,9 @@ cp "$bundle/alternative.erl" "$work/"
 cp "$bundle"/public/* "$work/public/"
 "$wvl" build --target beam-lib --entry Inventory.available \
     examples/live/inventory.rs.wvl -o "$work/inventory.erl"
-"$wvl" web Fastener examples/live/fit.rs.wvl -o "$work/public/fit.js"
-"$wvl" web LiveChannel stdlib/live/channel.rs.wvl -o "$work/public/channel.js"
-"$wvl" web LiveSession stdlib/live/{channel,session}.rs.wvl \
+"$wvl" web Fastener --checked examples/live/fit.rs.wvl -o "$work/public/fit.js"
+"$wvl" web LiveChannel --checked stdlib/live/channel.rs.wvl -o "$work/public/channel.js"
+"$wvl" web LiveSession --checked stdlib/live/{channel,session}.rs.wvl \
     -o "$work/public/session.js"
 cd "$work"
 npm install --ignore-scripts --no-audit --no-fund --prefix "$work" \
