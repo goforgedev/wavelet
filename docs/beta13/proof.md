@@ -706,6 +706,30 @@ both canonical truth tables. Equivalent spellings can share evidence.
 This rule adds no precondition to the caller and admits no other
 unbounded arithmetic.
 
+### Contracts on the shipped encoding library
+
+Three private functions carry their contracts in the library itself.
+The normal project builds check them before running the callers.
+
+| Function | Checked result | Public use |
+| --- | --- | --- |
+| [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
+| [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
+| [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
+
+Use a matching compiler and library. Beta.12 can bootstrap the new
+compiler, but cannot itself check these new signed classifier proofs.
+The parser, number grammar and complete path policy remain outside
+these three claims. In particular, the archive reader treats slash as
+a separator before it calls `safe`.
+
+```sh
+wvl project . json
+wvl project . zip
+wvl project . shapes
+bash tests/verify/encoding.sh wvl
+```
+
 ### Operator pairs and comment markers
 
 The [parser](../../compiler/parser/reader.rs.wvl) and
@@ -1193,8 +1217,15 @@ All three loop forms and both bounded parameter orders compile in
 seven views, each with a rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
 
-The [classifier gate](../../tests/verify/classifiers.sh) adds only
-contracts to `Octets.cont`, `blank`, `digit`, `alpha`, `punctuation`,
+The [classifier gate](../../tests/verify/classifiers.sh) runs the
+[encoding checks](../../tests/verify/encoding.sh) on the actual library
+modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
+octets in each of the three public paths. Independent replay checks
+the same files and normalizes all 768 table entries. Negative controls
+remove each proof or change the body. The ordinary compiler supplies
+counterexamples 192, 58 and 94 for the three altered bodies.
+
+For the bootstrap library the gate adds only contracts to `Octets.cont`, `blank`, `digit`, `alpha`, `punctuation`,
 `op_pair` and `comment` in scratch. The parser built with those
 definitions replays each one. The gate applies the checked trees at
 concrete indices. Web execution covers −1 through 256 and both signed

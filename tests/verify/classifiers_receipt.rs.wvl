@@ -122,6 +122,105 @@ fn valid(src: Bytes, r: Receipt) -> Bool needs { State }
         && samples(src, "comment", true)
 }
 
+// Full library declarations, read from the same files used in builds.
+// Check all octet representatives against the intended byte sets.
+fn expected(owner: Text, b: Int) -> Bool
+{
+    if owner == "ByteView"
+    {
+        b / 64 == 2
+    }
+    else
+    {
+        if owner == "JsonStream"
+        {
+            b >= 48 && b <= 57
+        }
+        else
+        {
+            (b >= 48 && b <= 57) || (b >= 65 && b <= 90)
+                || (b >= 97 && b <= 122) || b == 45 || b == 46 || b == 95
+        }
+    }
+}
+
+fn fullTable(f: Term, owner: Text, b: Int) -> Bool needs { State }
+{
+    b == 256 || (
+        matches(
+            f,
+            b,
+            if expected(owner, b)
+            {
+                "true"
+            }
+            else
+            {
+                "false"
+            }
+        ) && fullTable(f, owner, b + 1)
+    )
+}
+
+fn sourceName(tag: Int) -> Text
+{
+    if tag == 85
+    {
+        "ByteView"
+    }
+    else
+    {
+        if tag == 74
+        {
+            "JsonStream"
+        }
+        else
+        {
+            if tag == 90
+            {
+                "Archive"
+            }
+            else
+            {
+                "Octets"
+            }
+        }
+    }
+}
+
+fn sourceKey(tag: Int) -> Text
+{
+    if tag == 85
+    {
+        "continuation"
+    }
+    else
+    {
+        if tag == 90
+        {
+            "safe"
+        }
+        else
+        {
+            if tag == 80
+            {
+                "op_pair"
+            }
+            else
+            {
+                if tag == 67
+                {
+                    "comment"
+                }
+                else
+                {
+                    "digit"
+                }
+            }
+        }
+    }
+}
+
 // A one-byte tag selects the declaration for refusal probes.
 fn main() -> Int needs { Input, State }
 {
@@ -130,23 +229,10 @@ fn main() -> Int needs { Input, State }
     let src = utf8(
         logicalText(decode_utf8(byte_slice(input, 1, byte_len(input))))
     );
-    let key = if tag == 80
-    {
-        "op_pair"
-    }
-    else
-    {
-        if tag == 67
-        {
-            "comment"
-        }
-        else
-        {
-            "digit"
-        }
-    };
-    let r = certify(src, "Octets", key);
-    let ok = recheck(r, src, "Octets", key, 500000);
+    let owner = sourceName(tag);
+    let key = sourceKey(tag);
+    let r = certify(src, owner, key);
+    let ok = recheck(r, src, owner, key, 500000);
     if Receipt_trust(r) == "rejected" && !ok
     {
         1
@@ -154,6 +240,10 @@ fn main() -> Int needs { Input, State }
     else
     {
         if ok && (tag != 68 || valid(src, r))
+            && (
+            owner == "Octets"
+                || fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+        )
         {
             42
         }

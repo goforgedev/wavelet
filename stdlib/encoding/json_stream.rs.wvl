@@ -542,6 +542,10 @@ fn quoted(combine: HexStep, s: Stream, c: Cursor, kind: Kind) -> Stream
 }
 
 fn digit(b: Int) -> Bool
+    proves
+    {
+        result == (b > 47 && b < 58)
+    }
 {
     b >= 48 && b <= 57
 }

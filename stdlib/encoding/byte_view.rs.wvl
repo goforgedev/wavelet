@@ -284,6 +284,10 @@ fn ascii(c: Cursor) -> Int
 }
 
 fn continuation(b: Int) -> Bool
+    proves
+    {
+        result == (b > 127 && b <= 191)
+    }
 {
     b >= 128 && b < 192
 }

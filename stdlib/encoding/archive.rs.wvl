@@ -367,6 +367,13 @@ fn path(v: View, i: Int, start: Int) -> Bool
 }
 
 fn safe(c: Int) -> Bool
+    proves
+    {
+        result == (
+            (c > 47 && c < 58) || (c > 64 && c < 91) || (c > 96 && c < 123)
+                || c == 45 || c == 46 || c == 95
+        )
+    }
 {
     (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
         || c == 46 || c == 95 || c == 45

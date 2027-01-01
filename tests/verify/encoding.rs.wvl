@@ -1,0 +1,83 @@
+module EncodingCalls
+
+import ByteView (
+    view,
+    cursor,
+    width
+)
+import JsonStream (
+    start,
+    isNumber,
+    done,
+    next
+)
+import Archive (
+    Index,
+    stored
+)
+
+export
+    main
+
+fn second(b: Int) -> Bool needs { State }
+{
+    let buf = buffer_push(buffer_new(), 194);
+    width(cursor(view(buffer_freeze(buffer_push(buf, b))))) == 2
+}
+
+fn oneDigit(b: Int) -> Bool needs { State }
+{
+    let token = start(buffer_freeze(buffer_push(buffer_new(), b)));
+    isNumber(token) && done(next(token))
+}
+
+// A stored, empty ZIP member. Vary the middle octet of a?b in both
+// copies of the name. A slash separates segments before safe is called.
+fn archiveName(b: Int) -> Bool needs { State }
+{
+    let local = buffer_append(
+        buffer_new(),
+        b"\x50\x4b\x03\x04\x14\x00\x00\x00\x00\x00\x00\x00\x21\x00\x00\x00\x00\\
+|x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x61"
+    );
+    let directory = buffer_append(
+        buffer_push(local, b),
+        b"\x62\x50\x4b\x01\x02\x14\x03\x14\x00\x00\x00\x00\x00\x00\x00\x21\x00\\
+|x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x0\
+|0\x00\x00\x00\x00\x80\x01\x00\x00\x00\x00\x61"
+    );
+    let end = buffer_append(
+        buffer_push(directory, b),
+        b"\x62\x50\x4b\x05\x06\x00\x00\x00\x00\x01\x00\x01\x00\x31\x00\x00\x00\\
+|x21\x00\x00\x00\x00\x00"
+    );
+    Index_error(stored(view(buffer_freeze(end)), 1, 1)) == ""
+}
+
+fn allowed(b: Int) -> Bool
+{
+    (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57)
+        || b == 45 || b == 46 || b == 95 || b == 47
+}
+
+fn tryBytes(b: Int) -> Bool needs { State }
+{
+    b == 256
+        || (
+        second(b) == (b >= 128 && b < 192)
+            && oneDigit(b) == (b >= 48 && b <= 57)
+            && archiveName(b) == allowed(b) && tryBytes(b + 1)
+    )
+}
+
+fn main() -> Int needs { State }
+{
+    if tryBytes(0)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
