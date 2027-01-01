@@ -444,6 +444,7 @@ source "$base/public-worker.sh"
 source "$base/public-handoff.sh"
 source "$base/reference-worker.sh"
 source "$base/observer-boundary.sh"
+source "$base/proved-choices.sh"
 source "$base/queued-pair.sh"
 for target do
     request_probes
@@ -491,6 +492,7 @@ for target do
     handoff_worker_probes
     reference_worker_probes
     observer_boundary_probes
+    choice_probes
     queued_pair_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")

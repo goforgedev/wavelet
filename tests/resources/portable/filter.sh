@@ -38,11 +38,40 @@ done
     echo 'let result=without(xs65,30,0,xs0); Requests_len(result)}'
 } > "$work/over-limit.rs.wvl"
 
+# The unrelated 65 writes still execute and remain visible to a later
+# read. Only the version passed to without bounds the filter itself.
+{
+    echo 'module FilterTrace'
+    echo 'import TicketList (Requests, without)'
+    echo 'export main'
+    echo 'fn check(add:Bool)->Int{let xs0=Requests_empty();'
+    for ((i=1;i<=65;i++)); do
+        echo "let xs$i=Requests_push(xs$((i-1)),$i);"
+    done
+    cat <<'WVL'
+    let a = Requests_push(xs0, 7);
+    let b = if add { Requests_push(a, 5) } else { a };
+    let copy = without(b, 7, 0, xs0);
+    let keep = Requests_get(xs65, 64);
+    let old = Requests_get(a, 0);
+    if keep == 65 && old == 7 { Requests_len(copy) } else { -1 }
+}
+fn main() -> Int
+{
+    if check(false) == 0 && check(true) == 1 { 42 } else { 0 }
+}
+WVL
+} >"$work/filter-branches.rs.wvl"
+
 filter_call() {
     local api="$work/fold-$2.rs.wvl" source="$base/filter.rs.wvl"
     if [[ $2 == large ]]; then
         api="$work/fold-api.rs.wvl"
         source="$work/over-limit.rs.wvl"
+    fi
+    if [[ $2 == branches ]]; then
+        api="$work/fold-api.rs.wvl"
+        source="$work/filter-branches.rs.wvl"
     fi
     if [[ $2 == renamed ]]; then
         api="$work/renamed-fold-api.rs.wvl"
@@ -62,6 +91,7 @@ filter_probes() {
     local bad trap='requires|precondition|unreachable|Wavelet[ _]trap'
     test "$(filter_call main api)" = 42
     test "$(filter_call main renamed)" = 42
+    test "$(filter_call main branches)" = 42
     test "$(filter_call main other)" = 0
     test "$(filter_call skip other)" = 42
     filter_reject main guard "$trap"

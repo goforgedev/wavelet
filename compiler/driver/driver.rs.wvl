@@ -100,6 +100,8 @@ import IRLower (
     Workers,
     indexWorker,
     workerInputs,
+    scalarFormula,
+    lower,
     viewInputs,
     indexView,
     indexTransition,
@@ -693,7 +695,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_transitions(r),
             Records_filters(r),
             Records_views(r),
-            Records_workers(r)
+            Records_workers(r),
+            Records_methods(r)
         )
     }
     else
@@ -728,7 +731,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_transitions(r),
             Records_filters(r),
             Records_views(r),
-            Records_workers(r)
+            Records_workers(r),
+            Records_methods(r)
         )
     }
     else
@@ -1673,6 +1677,44 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     )
     {
         registerReceipt(checkedMaker(r, m, path, n, fields), n, path, sig)
+    }
+    else
+    {
+        if scalarFormula(r, sig, n, path)
+        {
+            methodCandidate(r, m, n, path)
+        }
+        else
+        {
+            r
+        }
+    }
+}
+
+fn methodCandidate(r: Records, m: ModuleInput, n: Node, path: Text) -> Records
+{
+    let w = Interface_world(ModuleInput_symbols(m));
+    let links = ModuleInput_links(m);
+    let c = check_function(w, n, Calls(links, ModuleInput_endings(m), false));
+    let env = Environment(w, Trace_types(Context_trace(c)), true);
+    if Context_error(c) == ""
+    {
+        storeMethod(r, lower(env, n), links, path)
+    }
+    else
+    {
+        r
+    }
+}
+
+fn storeMethod(r: Records, b: Block, links: NamesByOp, path: Text) -> Records
+{
+    if Ops_len(Block_code(b)) <= 128 && validate(b)
+    {
+        with_Records_methods(
+            r,
+            Makers_put(Records_methods(r), path, Maker(b, links, 1))
+        )
     }
     else
     {

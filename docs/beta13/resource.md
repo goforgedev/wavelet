@@ -463,8 +463,8 @@ node tests/resources/portable/inventory.mjs "$out/wvl" wasm --witnesses
 The unchanged module compiles together with the manual consumer.
 That application returns 102 on all nine targets. A compiler can accept a
 declaration as a checked template and reject an unsupported call site.
-This test exercises the manual API. The complete queue consumer still exceeds the scalar planner budget
-in the settlement inside `QueueReference.held`.
+The manual API and the complete FIFO consumer each have a separate
+execution check on all nine targets.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -501,14 +501,52 @@ crosses the portable boundary.
 [Full observer check](../../tests/resources/portable/observer-boundary.sh)
 runs a smaller live case with three absent cancellations before the
 first real grant. Its worker returns 20101 and -20101. The unmodified
-six-function caller also runs. On JS the three request paths give
-22201, 20201, 20211 before expiry and their negatives upon retirement.
-The scalar planner reaches the first settlement after three arrivals
-and a cancellation. The measured temporary plan reached 8,366 operations
-inside the handoff, exceeding the 7,800 limit including copies.
-Nested decisions preserve the first refusal so an exhausted frame
-cannot appear to be a missing report. The test requires an explicit
-budget failure without any partial output or all six correct results.
+six-function caller must also run on all nine targets. The three request
+paths give 22201, 20201 and 20211 before expiry and their negatives
+upon retirement. The first two paths withdraw one of the pending
+requests. The third leaves both waiting. In the measured Wasm plan,
+7,730 temporary operations compacted to 3,830 emitted operations.
+That leaves only 70 operations in each budget. The earlier plan had
+already reached 8,366 temporary operations during the first settlement.
+
+Run the unmodified consumer directly with a rebuilt compiler.
+
+```sh
+for entry in QueueReference.main QueueReference.timed
+do
+    "$out/wvl" run --target wasm --entry "$entry" \
+        stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+        tests/resources/portable/live.rs.wvl
+done
+```
+
+#### Proving transition choices
+
+The compiler retains the condition and evaluates it in the original
+position, including every argument, precondition and arithmetic check.
+It may omit an arm only if the other arm is certain on normal return.
+For example, after shutdown the completion decision can return a slot
+or retire it. Neither result can grant a new request. At runtime the
+code still decides which of the two outcomes applies.
+
+The proof follows lexical scalar bindings and qualified links to pure
+Int and Bool helpers with at most eight arguments, one expression
+body, up to four preconditions and at most 128 checked operations.
+The analysis tracks an exact value or two possible integer values.
+A comparison can exclude an alternative only if the sets are disjoint.
+It recognizes literal comparisons, Boolean operations and conservative
+signed arithmetic. Addition and subtraction require both operands
+within one million of zero. No arithmetic is removed from the program.
+
+A decision may examine 1,024 operations through eight levels of helper
+calls. A local lookup searches at most 1,024 preceding roots. A wide
+call reserves work for later arguments and the callee. Unknown results
+keep both guarded arms. Existing constraints on admissible transitions
+still apply to the entire declaration, even to an unreachable arm.
+[Control cases](../../tests/resources/portable/proved-choices.sh)
+exercise a renamed helper with the opposite predicate, a failing
+precondition, overflow before a known result and short circuiting that
+avoids the same overflow.
 
 [Nested submissions](../../tests/resources/portable/queued-pair.rs.wvl)
 use the same two statements as the original `held` listener. The test
@@ -524,9 +562,9 @@ and is rejected during scalar compilation.
 unchanged queue functions through six paths, checking status, ID, held
 and waiting counts, ticket generation, slot and stopped state. A changed
 search origin makes the grant trap. The identical bad search stays
-inactive when busy, full, closed or invalid. A 20-slot scan that
-previously exhausted the frame now returns the correct ID. The
-35-slot scan still exceeds the limit.
+inactive when busy, full, closed or invalid. The 20-slot and 35-slot
+scans now return the correct ID. A 128-slot scan still exceeds the
+frame budget.
 
 The compiler indexes an acyclic transition from a checked state or
 one-use receipt and selected scalar, lease or vector arguments to
@@ -616,12 +654,18 @@ linked predicate and exercises a trapping predicate on a live item.
 The two functions must alternate, preserve source and key, advance by
 exactly one after each read and append only the observed element. Reads
 use the immutable caller history. Every source element needs at least
-one existing write, so the count of preceding writes bounds the work,
-including conditional snapshots. The compiler guards predicate calls
-by the actual length and refuses more than 64 candidate writes or an
-expansion over 3,900 operations. Even unrelated writes count toward the
-bound. The JS backend keeps ordinary recursion. The other targets reject
-a cycle that skips the end check, a zero increment or a changed source.
+one existing write. The compiler follows prior definitions, version
+constants and their parents through both arms of a conditional snapshot.
+The read can then ignore unrelated writes without renumbering or
+removing any roots. An unknown expression or an exhausted 256-operation
+history walk restores the full scan. The check filters a conditional
+snapshot after 65 unrelated writes and verifies a later read of the
+unrelated vector. Filtering all 65 writes themselves still fails.
+
+The compiler guards predicate calls by the actual length and refuses
+more than 64 candidate writes or an expansion over 3,900 emitted
+operations. JS keeps ordinary recursion. The other targets reject a
+cycle that skips the end check, a zero increment or a changed source.
 
 [Cancellation](../../tests/resources/portable/cancel.rs.wvl) chains
 a real busy-slot submission into withdrawal. A second trace cancels

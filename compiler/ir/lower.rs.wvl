@@ -68,6 +68,7 @@ export
     Workers,
     indexWorker,
     workerInputs,
+    scalarFormula,
     viewInputs,
     indexView,
     indexTransition,
@@ -201,7 +202,44 @@ struct Records
     transitions: Transitions,
     filters: Filters,
     views: Transitions,
-    workers: Workers
+    workers: Workers,
+    methods: Makers
+}
+
+// A known result is conditional on normal return. Every actual
+// precondition, argument and decision is still emitted.
+struct Fact
+{
+    kind: Text,
+    number: Int,
+    other: Int,
+    fuel: Int
+}
+
+type Values = Vec<Fact>
+
+struct Versions
+{
+    keys: NameSet,
+    seen: NameSet,
+    fuel: Int
+}
+
+struct Facts
+{
+    methods: Makers,
+    links: NamesByOp,
+    labels: Names,
+    arguments: Values,
+    roots: Roots,
+    code: Ops,
+    origin: Int
+}
+
+struct Actuals
+{
+    values: Values,
+    fuel: Int
 }
 
 struct ReadGuard
@@ -222,7 +260,8 @@ struct Plan
     aliases: NamesByOp,
     receipts: NameSet,
     guard: ReadGuard,
-    opening: Bool
+    opening: Bool,
+    origin: Int
 }
 
 // Only project from a checked local. In particular, never inline a
@@ -262,7 +301,8 @@ fn noRecords() -> Records
         Transitions_empty(),
         Filters_empty(),
         Transitions_empty(),
-        Workers_empty()
+        Workers_empty(),
+        Makers_empty()
     )
 }
 
@@ -440,7 +480,8 @@ fn lowerPlan(source: Environment, n: Node, r: Records, links: NamesByOp) -> Plan
         NamesByOp_empty(),
         NameSet_empty(),
         ReadGuard("", "", "", ""),
-        false
+        false,
+        0
     );
     if NameSet_len(Records_seals(r)) == 0
     {
@@ -2149,8 +2190,9 @@ fn insertRead(s: State, b: Block, i: Int, prefix: Text) -> State
     let receiver = stampCursor(s);
     let marker = Roots_get(Block_roots(b), i);
     let fallback = Op_value(Ops_get(Block_code(b), Root_register(marker)));
-    let walked = matchingVersion(s, key, receiver, s);
-    let result = lookupValue(s, walked, fallback);
+    let history = readHistory(s, receiver);
+    let walked = matchingVersion(history, key, receiver, s);
+    let result = lookupValue(history, walked, fallback);
     stampRoot(result, expandedName(prefix, Root_name(marker)))
 }
 
@@ -3451,11 +3493,16 @@ fn matchingVersion(s: State, key: Text, name: Text, wanted: State) -> State
     }
 }
 
-fn stampQuery(env: Plan, n: Node, s: State) -> State
+fn stampQuery(env: Plan, n: Node, s: State, history: State) -> State
 {
     let key = text_concat("mq_", localNumber(size(s)));
     let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
-    matchingVersion(s, key, mapName(operand_at(n, 0)), stampRoot(value, key))
+    matchingVersion(
+        history,
+        key,
+        mapName(operand_at(n, 0)),
+        stampRoot(value, key)
+    )
 }
 
 fn stampFound(walked: State) -> State
@@ -3514,7 +3561,8 @@ fn stampReadRange(
     offset: Int
 ) -> State
 {
-    let walked = stampQuery(env, n, s);
+    let history = readHistory(s, mapName(operand_at(n, 0)));
+    let walked = stampQuery(env, n, s, history);
     let found = stampFound(walked);
     let start = if offset < 0
     {
@@ -3527,7 +3575,7 @@ fn stampReadRange(
     let result = if count > 0
     {
         checkedValue(
-            State_roots(s),
+            State_roots(history),
             stampCursor(walked),
             found,
             start,
@@ -3658,7 +3706,12 @@ fn guardPlan(env: Plan, query: Node, cursor: Text) -> Plan
 fn guardedStamp(env: Plan, n: Node, item: Node, s: State) -> State
 {
     let query = operand_at(n, 0);
-    let walked = stampQuery(env, query, s);
+    let walked = stampQuery(
+        env,
+        query,
+        s,
+        readHistory(s, mapName(operand_at(query, 0)))
+    );
     let ready = guardPlan(env, query, stampCursor(walked));
     let yes = lower_expr(
         ready,
@@ -4613,6 +4666,7 @@ fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
     let key = text_concat("mq_", localNumber(size(s)));
     let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
     let wanted = stampRoot(value, key);
+    let history = readHistory(s, base);
     if Plan_opening(env)
     {
         markedBinding(
@@ -4627,8 +4681,8 @@ fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
             env,
             advance(
                 lookupValue(
-                    s,
-                    matchingVersion(s, key, base, wanted),
+                    history,
+                    matchingVersion(history, key, base, wanted),
                     Lookup_fallback(info)
                 ),
                 1
@@ -6242,7 +6296,14 @@ fn transitionWith(env: Plan, x: Node, s: State, label: Text, args: Step) ->
     if Names_len(ps) == Regs_len(Step_inputs(args))
     {
         requireReceipt(
-            executeTransition(child, n, args, ps, label, fields),
+            executeTransition(
+                with_Plan_origin(child, size(Step_state(args))),
+                n,
+                args,
+                ps,
+                label,
+                fields
+            ),
             s,
             label,
             Names_len(fields)
@@ -6454,11 +6515,651 @@ fn nameFlag(s: State, label: Text) -> State
     )
 }
 
+// The helper body is typed and validated independently. Its guards
+// are evaluated at runtime. No fact depends on omitting a guard.
+fn scalarFormula(r: Records, sig: Ty, n: Node, path: Text) -> Bool
+{
+    let args = Ty_args(sig);
+    let count = Args_len(args);
+    NameSet_len(Records_seals(r)) > 0 && NamesByOp_len(Records_maps(r)) > 0
+        && !Makers_has(Records_methods(r), path)
+        && scalarOutput(result_type(sig)) && Names_len(Ty_needs(sig)) == 0
+        && count <= 8 && scalarParams(args, 0) && arity(n) >= count + 2
+        && arity(n) <= count + 6 && Node_tag(operand_at(n, count)) == "result"
+        && formulaParts(n, count + 1)
+}
+
+fn scalarParams(args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        scalarOutput(Args_get(args, i)) && !Ty_once(Args_get(args, i))
+            && scalarParams(args, i + 1)
+    )
+}
+
+fn formulaParts(n: Node, i: Int) -> Bool
+{
+    if i + 1 == arity(n)
+    {
+        Node_tag(operand_at(n, i)) == "body"
+    }
+    else
+    {
+        Node_tag(operand_at(n, i)) == "requires" && formulaParts(n, i + 1)
+    }
+}
+
+fn singleton(k: Text, n: Int, fuel: Int) -> Fact
+{
+    Fact(k, n, n, fuel)
+}
+
+fn unknown(fuel: Int) -> Fact
+{
+    singleton("", 0, fuel)
+}
+
+fn boolFact(x: Bool, fuel: Int) -> Fact
+{
+    singleton(
+        "Bool",
+        if x
+        {
+            1
+        }
+        else
+        {
+            0
+        },
+        fuel
+    )
+}
+
+fn decisionFact(env: Plan, s: State) -> Fact
+{
+    let proof = Facts(
+        Records_methods(Plan_records(env)),
+        Plan_links(env),
+        Names_empty(),
+        Values_empty(),
+        State_roots(s),
+        State_code(s),
+        Plan_origin(env)
+    );
+    factAt(proof, size(s) - 1, Roots_len(State_roots(s)) - 1, 1024, 8)
+}
+
+fn factAt(f: Facts, i: Int, prior: Int, fuel: Int, depth: Int) -> Fact
+{
+    if fuel <= 0 || i < 0
+    {
+        unknown(0)
+    }
+    else
+    {
+        factOp(f, i, prior, Ops_get(Facts_code(f), i), fuel - 1, depth)
+    }
+}
+
+fn factOp(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int) -> Fact
+{
+    let tag = Op_code(op);
+    let k = Op_value(op);
+    if !scalarOutput(Op_ty(op))
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        if tag == "var"
+        {
+            if Names_len(Facts_labels(f)) > 0
+            {
+                factParam(f, k, 0, fuel)
+            }
+            else
+            {
+                factVar(f, k, prior, fuel, depth)
+            }
+        }
+        else
+        {
+            if tag == "const.Bool" && (k == "true" || k == "false")
+            {
+                boolFact(k == "true", fuel)
+            }
+            else
+            {
+                if tag == "const.Int"
+                {
+                    factDigits(k, 0, 0, fuel)
+                }
+                else
+                {
+                    factExpression(f, i, prior, op, fuel, depth)
+                }
+            }
+        }
+    }
+}
+
+fn factDigits(k: Text, i: Int, n: Int, fuel: Int) -> Fact
+{
+    if text_len(k) > 19 || text_len(k) == 0
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        if i == text_len(k)
+        {
+            singleton("Int", n, fuel)
+        }
+        else
+        {
+            factDigit(k, i, n, fuel, boundedCount(text_slice(k, i, i + 1), 0))
+        }
+    }
+}
+
+fn factDigit(k: Text, i: Int, n: Int, fuel: Int, d: Int) -> Fact
+{
+    if d < 0 || d > 9 || n > 922337203685477580
+        || (n == 922337203685477580 && d > 7)
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        factDigits(k, i + 1, n * 10 + d, fuel)
+    }
+}
+
+fn factParam(f: Facts, k: Text, i: Int, fuel: Int) -> Fact
+{
+    if i >= Names_len(Facts_labels(f))
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        if Names_get(Facts_labels(f), i) == k
+        {
+            with_Fact_fuel(Values_get(Facts_arguments(f), i), fuel)
+        }
+        else
+        {
+            factParam(f, k, i + 1, fuel)
+        }
+    }
+}
+
+fn preceding(xs: Roots, i: Int, k: Text, limit: Int) -> Int
+{
+    if i == 0 || limit == 0
+    {
+        -1
+    }
+    else
+    {
+        if Root_name(Roots_get(xs, i - 1)) == k
+            && Root_action(Roots_get(xs, i - 1)) == "let"
+        {
+            i - 1
+        }
+        else
+        {
+            preceding(xs, i - 1, k, limit - 1)
+        }
+    }
+}
+
+fn factVar(f: Facts, k: Text, prior: Int, fuel: Int, depth: Int) -> Fact
+{
+    let i = preceding(Facts_roots(f), prior, k, 1024);
+    if i < 0
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        factAt(f, Root_register(Roots_get(Facts_roots(f), i)), i, fuel, depth)
+    }
+}
+
+fn factExpression(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int)
+    -> Fact
+{
+    let xs = Op_inputs(op);
+    let args = factOperands(
+        f,
+        xs,
+        0,
+        prior,
+        Actuals(Values_empty(), fuel),
+        depth
+    );
+    let values = Actuals_values(args);
+    let next = Actuals_fuel(args);
+    let tag = Op_code(op);
+    if next <= 0 || Values_len(values) != Regs_len(xs)
+    {
+        unknown(next)
+    }
+    else
+    {
+        if tag == "call" || tag == "call0" || tag == "call1" || tag == "call2"
+        {
+            factCall(f, factLink(f, i, Op_value(op)), values, next, depth)
+        }
+        else
+        {
+            factPrimitive(tag, values, next)
+        }
+    }
+}
+
+fn factOperands(
+    f: Facts,
+    xs: Regs,
+    i: Int,
+    prior: Int,
+    args: Actuals,
+    depth: Int
+) -> Actuals
+{
+    if i == Regs_len(xs) || Actuals_fuel(args) <= 0 || Regs_len(xs) > 8
+    {
+        args
+    }
+    else
+    {
+        factOperands(
+            f,
+            xs,
+            i + 1,
+            prior,
+            factPush(
+                args,
+                operandFact(f, xs, i, prior, Actuals_fuel(args), depth)
+            ),
+            depth
+        )
+    }
+}
+
+// Reserve work for the other arguments and the callee of a wide
+// call. Missing information on one argument need not hide a decision
+// made entirely by a later argument.
+fn operandFact(f: Facts, xs: Regs, i: Int, prior: Int, fuel: Int, depth: Int) ->
+    Fact
+{
+    let share = if Regs_len(xs) >= 4
+    {
+        fuel / (Regs_len(xs) - i + 1)
+    }
+    else
+    {
+        fuel
+    };
+    let x = factAt(f, Regs_get(xs, i), prior, share, depth);
+    with_Fact_fuel(x, fuel - share + Fact_fuel(x))
+}
+
+fn factPush(args: Actuals, x: Fact) -> Actuals
+{
+    Actuals(Values_push(Actuals_values(args), x), Fact_fuel(x))
+}
+
+// Only resolve unqualified names in the current declaration's own
+// instructions. Imported or previously expanded code must carry a link.
+fn factLink(f: Facts, i: Int, k: Text) -> Text
+{
+    if text_len(k) > 5 && text_slice(k, 0, 5) == "@via."
+    {
+        text_slice(k, 5, text_len(k))
+    }
+    else
+    {
+        if i >= Facts_origin(f) && NamesByOp_has(Facts_links(f), k)
+        {
+            NamesByOp_get(Facts_links(f), k)
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn factCall(f: Facts, path: Text, args: Values, fuel: Int, depth: Int) -> Fact
+{
+    if depth == 0 || !Makers_has(Facts_methods(f), path)
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        factBody(f, Makers_get(Facts_methods(f), path), args, fuel, depth - 1)
+    }
+}
+
+fn factBody(f: Facts, m: Maker, args: Values, fuel: Int, depth: Int) -> Fact
+{
+    let b = Maker_block(m);
+    let child = Facts(
+        Facts_methods(f),
+        Maker_links(m),
+        Block_params(b),
+        args,
+        Roots_empty(),
+        Block_code(b),
+        0
+    );
+    if Names_len(Block_params(b)) == Values_len(args)
+    {
+        factAt(child, Ops_len(Block_code(b)) - 1, 0, fuel, depth)
+    }
+    else
+    {
+        unknown(fuel)
+    }
+}
+
+fn factPrimitive(tag: Text, xs: Values, fuel: Int) -> Fact
+{
+    if tag == "if" && Values_len(xs) == 3
+    {
+        factChoice(
+            Values_get(xs, 0),
+            Values_get(xs, 1),
+            Values_get(xs, 2),
+            fuel
+        )
+    }
+    else
+    {
+        if Values_len(xs) == 1
+        {
+            factUnary(tag, Values_get(xs, 0), fuel)
+        }
+        else
+        {
+            if Values_len(xs) == 2
+            {
+                factPair(tag, Values_get(xs, 0), Values_get(xs, 1), fuel)
+            }
+            else
+            {
+                unknown(fuel)
+            }
+        }
+    }
+}
+
+fn factChoice(c: Fact, a: Fact, b: Fact, fuel: Int) -> Fact
+{
+    if Fact_kind(c) == "Bool"
+    {
+        with_Fact_fuel(
+            if Fact_number(c) == 1
+            {
+                a
+            }
+            else
+            {
+                b
+            },
+            fuel
+        )
+    }
+    else
+    {
+        if Fact_kind(a) == Fact_kind(b) && Fact_number(a) == Fact_number(b)
+            && Fact_other(a) == Fact_other(b)
+        {
+            with_Fact_fuel(a, fuel)
+        }
+        else
+        {
+            if Fact_kind(a) == "Int" && Fact_kind(b) == "Int"
+            {
+                Fact("Either", Fact_number(a), Fact_number(b), fuel)
+            }
+            else
+            {
+                unknown(fuel)
+            }
+        }
+    }
+}
+
+fn factUnary(tag: Text, x: Fact, fuel: Int) -> Fact
+{
+    if Fact_kind(x) == "Int" && (tag == "zero" || tag == "nonzero")
+    {
+        boolFact((tag == "zero") == (Fact_number(x) == 0), fuel)
+    }
+    else
+    {
+        if Fact_kind(x) == "Int" && (tag == "inc" || tag == "dec")
+        {
+            factInt(
+                if tag == "inc"
+                {
+                    "+"
+                }
+                else
+                {
+                    "-"
+                },
+                Fact_number(x),
+                1,
+                fuel
+            )
+        }
+        else
+        {
+            factOpposite(tag, x, fuel)
+        }
+    }
+}
+
+fn factOpposite(tag: Text, x: Fact, fuel: Int) -> Fact
+{
+    if tag == "not" && Fact_kind(x) == "Bool"
+    {
+        boolFact(Fact_number(x) == 0, fuel)
+    }
+    else
+    {
+        if tag == "neg" && Fact_kind(x) == "Int"
+            && Fact_number(x) >= -9223372036854775807
+        {
+            singleton("Int", -Fact_number(x), fuel)
+        }
+        else
+        {
+            unknown(fuel)
+        }
+    }
+}
+
+fn factBool(x: Fact, n: Int) -> Bool
+{
+    Fact_kind(x) == "Bool" && Fact_number(x) == n
+}
+
+// Two distinct known alternatives may exclude a particular
+// comparison. Never collapse them to a single integer.
+fn factPair(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
+{
+    if Fact_kind(x) == "Either" || Fact_kind(y) == "Either"
+    {
+        if (tag == "==Int" || tag == "!=Int") && Fact_kind(x) != ""
+            && Fact_kind(y) != "" && Fact_number(x) != Fact_number(y)
+            && Fact_number(x) != Fact_other(y)
+            && Fact_other(x) != Fact_number(y) && Fact_other(x) != Fact_other(y)
+        {
+            boolFact(tag == "!=Int", fuel)
+        }
+        else
+        {
+            unknown(fuel)
+        }
+    }
+    else
+    {
+        factSimplePair(tag, x, y, fuel)
+    }
+}
+
+fn factSimplePair(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
+{
+    if tag == "and" && (factBool(x, 0) || factBool(y, 0))
+    {
+        boolFact(false, fuel)
+    }
+    else
+    {
+        if tag == "or" && (factBool(x, 1) || factBool(y, 1))
+        {
+            boolFact(true, fuel)
+        }
+        else
+        {
+            if Fact_kind(x) == "" || Fact_kind(x) != Fact_kind(y)
+            {
+                unknown(fuel)
+            }
+            else
+            {
+                factCompare(
+                    tag,
+                    Fact_kind(x),
+                    Fact_number(x),
+                    Fact_number(y),
+                    fuel
+                )
+            }
+        }
+    }
+}
+
+fn factCompare(tag: Text, k: Text, x: Int, y: Int, fuel: Int) -> Fact
+{
+    if tag == text_concat("==", k)
+    {
+        boolFact(x == y, fuel)
+    }
+    else
+    {
+        if tag == text_concat("!=", k)
+        {
+            boolFact(x != y, fuel)
+        }
+        else
+        {
+            if k == "Bool" && (tag == "and" || tag == "or")
+            {
+                boolFact(tag == "and", fuel)
+            }
+            else
+            {
+                if k == "Int"
+                {
+                    factInt(tag, x, y, fuel)
+                }
+                else
+                {
+                    unknown(fuel)
+                }
+            }
+        }
+    }
+}
+
+fn factInt(tag: Text, x: Int, y: Int, fuel: Int) -> Fact
+{
+    if tag == "<" || tag == "<=" || tag == ">" || tag == ">="
+    {
+        boolFact(
+            (tag == "<" && x < y) || (tag == "<=" && x <= y)
+                || (tag == ">" && x > y) || (tag == ">=" && x >= y),
+            fuel
+        )
+    }
+    else
+    {
+        if x >= -1000000 && x <= 1000000 && y >= -1000000 && y <= 1000000
+            && (tag == "+" || tag == "-")
+        {
+            singleton(
+                "Int",
+                if tag == "+"
+                {
+                    x + y
+                }
+                else
+                {
+                    x - y
+                },
+                fuel
+            )
+        }
+        else
+        {
+            unknown(fuel)
+        }
+    }
+}
+
 fn chooseTransition(env: Plan, x: Node, s: State, label: Text, fields: Names) ->
     State
 {
     let flag = scanName(s, "branch");
     let ready = decisionFlag(env, operand_at(x, 0), s, flag);
+    let known = decisionFact(env, ready);
+    if factBool(known, 1)
+    {
+        advance(
+            transitionBranch(env, operand_at(x, 1), ready, label, fields),
+            transitionSize(operand_at(x, 2), 0) + 1
+        )
+    }
+    else
+    {
+        if factBool(known, 0)
+        {
+            advance(
+                transitionBranch(
+                    env,
+                    operand_at(x, 2),
+                    advance(ready, transitionSize(operand_at(x, 1), 0)),
+                    label,
+                    fields
+                ),
+                1
+            )
+        }
+        else
+        {
+            uncertainTransition(env, x, s, label, fields, flag, ready)
+        }
+    }
+}
+
+fn uncertainTransition(
+    env: Plan,
+    x: Node,
+    s: State,
+    label: Text,
+    fields: Names,
+    flag: Text,
+    ready: State
+) -> State
+{
     let yes = transitionArm(env, operand_at(x, 1), ready, fields, flag, true);
     let no = if failedTransition(yes)
     {
@@ -7165,6 +7866,151 @@ fn saveFilter(r: Records, links: NamesByOp, path: Text, peer: Text, x: Node) ->
     with_Records_filters(r, Filters_put(first, peer, Filter(predicate, true)))
 }
 
+// A dynamic vector may be any of several immutable versions. Trace
+// both arms, including the parent of every reachable write. Inputs
+// are verified generated version columns, never user request IDs.
+// An unknown producer or exhausted proof restores the full history.
+// Only the private read view masks unrelated writes. Never renumber
+// roots or alter the frame executing the expressions.
+fn readHistory(s: State, name: Text) -> State
+{
+    let xs = State_roots(s);
+    let init = Versions(NameSet_empty(), NameSet_empty(), 256);
+    let found = traceName(s, name, Roots_len(xs), init);
+    if Versions_fuel(found) > 0
+    {
+        with_State_roots(s, maskKeys(xs, 0, Versions_keys(found)))
+    }
+    else
+    {
+        s
+    }
+}
+
+fn maskKeys(xs: Roots, i: Int, keys: NameSet) -> Roots
+{
+    if i == Roots_len(xs)
+    {
+        xs
+    }
+    else
+    {
+        if isStamp(xs, i) && !NameSet_has(keys, localNumber(i))
+        {
+            maskKeys(
+                Roots_set(xs, i, with_Root_name(Roots_get(xs, i), "")),
+                i + 1,
+                keys
+            )
+        }
+        else
+        {
+            maskKeys(xs, i + 1, keys)
+        }
+    }
+}
+
+fn traceName(s: State, name: Text, prior: Int, v: Versions) -> Versions
+{
+    let i = preceding(State_roots(s), prior, name, 1024);
+    let k = if i < 0
+    {
+        ""
+    }
+    else
+    {
+        localNumber(i)
+    };
+    if i < 0
+    {
+        with_Versions_fuel(v, 0)
+    }
+    else
+    {
+        if NameSet_has(Versions_seen(v), k)
+        {
+            v
+        }
+        else
+        {
+            traceVersion(
+                s,
+                rootOp(s, i),
+                i,
+                with_Versions_seen(v, NameSet_insert(Versions_seen(v), k))
+            )
+        }
+    }
+}
+
+fn traceVersion(s: State, op: Op, prior: Int, v: Versions) -> Versions
+{
+    let next = with_Versions_fuel(v, Versions_fuel(v) - 1);
+    if Versions_fuel(v) <= 0
+    {
+        v
+    }
+    else
+    {
+        if Op_code(op) == "var"
+        {
+            traceName(s, Op_value(op), prior, next)
+        }
+        else
+        {
+            if Op_code(op) == "const.Int"
+            {
+                traceKey(s, Op_value(op), prior, next)
+            }
+            else
+            {
+                if Op_code(op) == "if" && Regs_len(Op_inputs(op)) == 3
+                {
+                    traceBranches(s, Op_inputs(op), prior, next)
+                }
+                else
+                {
+                    with_Versions_fuel(next, 0)
+                }
+            }
+        }
+    }
+}
+
+fn traceBranches(s: State, args: Regs, prior: Int, next: Versions) -> Versions
+{
+    let a = Ops_get(State_code(s), Regs_get(args, 1));
+    let b = Ops_get(State_code(s), Regs_get(args, 2));
+    traceVersion(s, b, prior, traceVersion(s, a, prior, next))
+}
+
+fn traceKey(s: State, k: Text, prior: Int, v: Versions) -> Versions
+{
+    let id = factDigits(k, 0, 0, 1);
+    let i = Fact_number(id);
+    if k == "0" || NameSet_has(Versions_keys(v), k)
+    {
+        v
+    }
+    else
+    {
+        if Fact_kind(id) == "Int" && i > 0 && i < prior
+            && isStamp(State_roots(s), i) && localNumber(i) == k
+        {
+            traceVersion(
+                s,
+                rootOp(s, i - 1),
+                i - 1,
+                with_Versions_keys(v, NameSet_insert(Versions_keys(v), k))
+            )
+        }
+        else
+        {
+            with_Versions_fuel(v, 0)
+        }
+    }
+}
+
 // Every reachable vector element has a distinct write in the original
 // history. Count those candidate writes once, before any appends.
 // Conditional versions may reduce the runtime length, never increase it.
@@ -7250,8 +8096,9 @@ fn prepareFilter(
     {
         emptyVector(b, seed)
     };
-    let bound = writeBound(State_roots(s), 0, 0);
-    let loop = FilterLoop(s, f, xs, key, start, bound);
+    let history = readHistory(s, mapName(xs));
+    let bound = writeBound(State_roots(history), 0, 0);
+    let loop = FilterLoop(history, f, xs, key, start, bound);
     filterLoop(env, item, loop, seed, filterRange(loop, ready), 0)
 }
 
