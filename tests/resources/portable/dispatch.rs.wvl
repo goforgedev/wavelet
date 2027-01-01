@@ -1,0 +1,194 @@
+module DispatchTrace
+
+import PoolProtocol (
+    nextStamp,
+    granted,
+    handoffDecision,
+    returned,
+    nextHeld,
+    canComplete,
+    mustRetire,
+    keepWaiting
+)
+import PoolScope (
+    Requests,
+    Task,
+    Work,
+    unlockTask,
+    Claims,
+    Claim,
+    samePool,
+    Report,
+    Dispatch,
+    Lease,
+    Key,
+    Scope,
+    Proof,
+    Access,
+    issue,
+    slotOf,
+    generation
+)
+
+export
+    timed,
+    compare,
+    main
+
+// Use the original Report and Dispatch layouts, including the receipt.
+// The caller supplies the current queue counters.
+fn asEvent(r: Report, id: Int, waiting: Int) -> Dispatch
+{
+    Dispatch(
+        Report_status(r),
+        id,
+        waiting,
+        Report_held(r),
+        Report_stopped(r),
+        Report_ticket(r)
+    )
+}
+
+fn inspect(d: Dispatch) -> Int
+{
+    let t = Dispatch_ticket(d);
+    if Dispatch_status(d) == "granted" && !Dispatch_stopped(d)
+        && Dispatch_held(d) == 1 && Dispatch_id(d) == 20
+        && Dispatch_waiting(d) == 0
+    {
+        slotOf(t) + generation(t)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    let key = Key(42, Replay());
+    let t = issue(key, 20, 22);
+    let r = Report("granted", 1, false, t);
+    let d = asEvent(r, 20, 0);
+    let stopped = with_Dispatch_stopped(d, true);
+    let altered = with_Dispatch_status(d, "returned");
+    if inspect(stopped) == 0 && inspect(altered) == 0
+    {
+        inspect(d)
+    }
+    else
+    {
+        0
+    }
+}
+
+// Match the live claim, receipt check and deadline decision. The sign
+// records retirement, the magnitude identifies the handoff.
+fn accepted(d: Dispatch, key: Key, now: Int) -> Int
+    requires
+    {
+        Dispatch_status(d) == "granted"
+    }
+{
+    let deadline = 50;
+    let t = Dispatch_ticket(d);
+    let xs = Claims_empty();
+    let claims = Claims_put(xs, slotOf(t), Claim(generation(t), deadline, 0));
+    let task = bind(unlockTask, linear(t(Resume())));
+    let p = invoke(task, Resume());
+    let slot = Proof_slot(p);
+    let assigned = Claims_has(claims, slot)
+        && Claim_generation(Claims_get(claims, slot)) == generation(t);
+    let n = Dispatch_id(d) * 1000 + generation(t) * 100 + Dispatch_waiting(d) *
+        10 + Dispatch_held(d);
+    let live = Claims_get(claims, slot);
+    let expired = mustRetire(
+        true,
+        Claim_deadline(live),
+        Claim_observed(live),
+        now
+    );
+    if samePool(Proof_pool(p), key) && canComplete(returned(), assigned, true)
+        && Proof_generation(p) == generation(t) && !Dispatch_stopped(d)
+    {
+        if expired
+        {
+            -n
+        }
+        else
+        {
+            n
+        }
+    }
+    else
+    {
+        -1
+    }
+}
+
+// Two bounded copies of keepWaiting mirror the live queue's withdrawal
+// loop for a one-slot queue with two waiting requests.
+fn schedule(now: Int, withdrawn: Int) -> Int needs { State }
+{
+    let empty = Requests_empty();
+    let one = Requests_push(empty, 20);
+    let both = Requests_push(one, 22);
+    let a = Requests_get(both, 0);
+    let b = Requests_get(both, 1);
+    let partial = if !keepWaiting(a, withdrawn)
+    {
+        empty
+    }
+    else
+    {
+        Requests_push(empty, a)
+    };
+    let kept = if !keepWaiting(b, withdrawn)
+    {
+        partial
+    }
+    else
+    {
+        Requests_push(partial, b)
+    };
+    let id = Requests_get(kept, 0);
+    let waiting = Requests_len(kept) - 1;
+    let key = Key(7, Live(fresh_resource()));
+    let first = nextStamp(0, granted());
+    let offered = handoffDecision(first, false, false, waiting + 1);
+    let g = nextStamp(nextStamp(first, returned()), offered);
+    let t = issue(key, 0, g);
+    let status = if offered == granted()
+    {
+        "granted"
+    }
+    else
+    {
+        "returned"
+    };
+    let held = nextHeld(nextHeld(1, returned()), offered);
+    let r = Report(status, held, false, t);
+    let d = asEvent(r, id, waiting);
+    accepted(d, key, now)
+}
+
+fn compare() -> Int needs { State, Console }
+{
+    let first = print(schedule(49, 20));
+    let second = print(schedule(49, 22));
+    schedule(49, 30)
+}
+
+fn timed() -> Int needs { State, Console }
+{
+    let first = print(schedule(50, 20));
+    let second = print(schedule(51, 22));
+    schedule(-1, 30)
+}
+
+// Negative control. This function has the same signature as reveal
+// but changes the generation. Only JS may treat it as a general closure.
+fn change(p: Proof, k: Access) -> Proof
+{
+    Proof(Proof_pool(p), Proof_slot(p), Proof_generation(p) + 1)
+}

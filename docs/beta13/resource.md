@@ -64,9 +64,10 @@ the original ownership and borrow rules first. No public numeric encoding
 of a fresh identity is introduced.
 
 This path accepts up to 16 scalar fields per nested product, including
-single-field wrappers and the optional identity encoding. Leaves must
-lower to Int or ResourceId. Unsupported enum shapes, recursive products,
-and entry signatures with product inputs or outputs stay outside the
+single-field wrappers and the optional identity encoding. Multi-field
+records can hold Int, ResourceId, Bool, Text and verified receipt fields.
+Single-field wrappers still require Int or ResourceId. Unsupported enums,
+recursive products and product entry signatures stay outside the
 scalar ABI. The live queue, indirect task closures, general maps and
 directory and network services are still separate work.
 
@@ -243,7 +244,8 @@ entire queue on the scalar targets.
 
 ## Waiting requests and queue handoff
 
-The [portable trace](../../tests/resources/portable/requests.rs.wvl) uses the
+The [vector trace](../../tests/resources/portable/requests.rs.wvl) and
+[handoff trace](../../tests/resources/portable/dispatch.rs.wvl) use the
 pool's actual `Requests = Vec<Int>` declaration and `PoolProtocol` decisions.
 Two bounded copies apply the same `keepWaiting` rule as `copyNext`. A
 [separate program](../../tests/resources/portable/live.rs.wvl) opens a
@@ -291,6 +293,35 @@ such as concatenation, slicing, indexing, length or character conversion.
 The [negative tests](../../tests/resources/portable/status.sh) compile these
 separately and check that no artifact was written. Comparing text with an
 integer fails type checking on every target. Hosted targets retain strings.
+
+## Completing a grant from a dispatch
+
+[DispatchTrace](../../tests/resources/portable/dispatch.rs.wvl) uses the
+original `Report` and `Dispatch` declarations with their status strings,
+Boolean flags and `Lease` fields. Their definitions and the seal functions
+are extracted from the pool source. Once the compiler verifies a seal body,
+it revisits dependent product declarations. A generated field getter may
+recover a receipt from a local record. The [negative controls](../../tests/resources/portable/dispatch.sh)
+include a same-signature closure that alters the generation. It returns
+43 on JS and fails compilation on the scalar targets. Passing an integer
+for the stopped flag and consuming a task twice fail on every target.
+
+The test compares the complete JS queue to a bounded sequence of portable
+decisions. The queue hands off, claims a task with deadline 50, stops new
+admission, and completes the task. Each portable run reads the granted
+lease out of the event, records its claim, transfers the proof to a one-use
+task, checks identity and generation, and applies the deadline rule.
+Completion at 49 returns the slot in each of three schedules. Completion at
+50, 51 or without a timestamp retires it. The sign of the observation
+records retirement. Its magnitude records the granted ID, generation and
+queue counts. The reference independently checks final shutdown and no
+pending or held work.
+
+This exercises real record layouts and the pool's decision functions.
+The portable test spells out the bounded handoff and claim. It does not
+compile the full recursive queue and callback-driven `Owner` on native
+targets. Native dispatch tests require stack-passed arguments since even
+a single dispatch contains nine scalar fields after flattening.
 
 ## Retaining an independent mutable sibling
 

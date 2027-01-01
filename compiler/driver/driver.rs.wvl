@@ -707,7 +707,16 @@ fn fillField(
 {
     let ty = Args_get(args, i);
     let parts = productFields(r, ty);
-    let scalar = scalarPayload(recordValue(r, ty));
+    let t = recordValue(r, ty);
+    let scalar = if Ty_kind(t) == "name"
+        && (Ty_name(t) == "Bool" || Ty_name(t) == "Text")
+    {
+        Ty_name(t)
+    }
+    else
+    {
+        scalarPayload(t)
+    };
     let name = join(Node_value(n), "_", Node_value(child(n, i)));
     let next = FlagsByName_put(
         offsets,
@@ -1452,7 +1461,19 @@ fn resolvedMakers(
     entry: Text
 ) -> Records
 {
-    let next = makers(files, units, ends, 0, r, entry);
+    // A verified identity closure can unlock records containing that
+    // receipt. Revisit dependent layouts only when a new seal appears.
+    let found = makers(files, units, ends, 0, r, entry);
+    let next = if NameSet_len(Records_seals(r)) < NameSet_len(
+        Records_seals(found)
+    )
+    {
+        resolvedRecords(files, units, found)
+    }
+    else
+    {
+        found
+    };
     if Makers_len(Records_makers(r)) == Makers_len(Records_makers(next))
     {
         next

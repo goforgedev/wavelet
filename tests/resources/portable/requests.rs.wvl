@@ -1,10 +1,6 @@
 module RequestTrace
 
 import PoolProtocol (
-    handoffDecision,
-    nextStamp,
-    nextHeld,
-    returned,
     keepWaiting,
     freshRequest,
     admissionDecision,
@@ -17,7 +13,6 @@ import PoolScope (
 )
 
 export
-    compare,
     main,
     branch,
     update,
@@ -189,44 +184,4 @@ fn skipped() -> Int
     };
     let size = Requests_len(other);
     42 - size
-}
-
-// Compare three complete handoff observations against QueueReference.
-// Two bounded copies use the same keepWaiting test as pool.copyNext.
-fn history(withdrawn: Int) -> Int
-{
-    let empty = Requests_empty();
-    let one = Requests_push(empty, 20);
-    let both = Requests_push(one, 22);
-    let a = Requests_get(both, 0);
-    let b = Requests_get(both, 1);
-    let partial = if !keepWaiting(a, withdrawn)
-    {
-        empty
-    }
-    else
-    {
-        Requests_push(empty, a)
-    };
-    let kept = if !keepWaiting(b, withdrawn)
-    {
-        partial
-    }
-    else
-    {
-        Requests_push(partial, b)
-    };
-    let id = Requests_get(kept, 0);
-    let first = nextStamp(0, granted());
-    let offered = handoffDecision(first, false, false, Requests_len(kept));
-    let generation = nextStamp(nextStamp(first, returned()), offered);
-    let held = nextHeld(nextHeld(1, returned()), offered);
-    id * 1000 + generation * 100 + (Requests_len(kept) - 1) * 10 + held
-}
-
-fn compare() -> Int needs { Console }
-{
-    let first = print(history(20));
-    let second = print(history(22));
-    history(30)
 }

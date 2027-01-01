@@ -296,7 +296,7 @@ fn receiptSource(env: Plan, n: Node, locals: NameSet) -> Bool
         }
         else
         {
-            boundSeal(env, n)
+            boundSeal(env, n) || fieldReceipt(env, n)
                 || (
                 Node_tag(n) == "call" && NamesByOp_has(links, k)
                     && Makers_has(
@@ -306,6 +306,17 @@ fn receiptSource(env: Plan, n: Node, locals: NameSet) -> Bool
             )
         }
     }
+}
+
+// A generated field projection can recover a seal from a verified
+// product. Other helpers with that result still need a checked maker.
+fn fieldReceipt(env: Plan, n: Node) -> Bool
+{
+    arity(n) == 1 && selector(env, n) >= 0
+        && receiptType(
+        Plan_records(env),
+        result_type(Globals_get(World_globals(Plan_world(env)), Node_value(n)))
+    )
 }
 
 fn receiptCall(env: Plan, n: Node, path: Text) -> Bool

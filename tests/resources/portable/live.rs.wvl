@@ -1,6 +1,9 @@
 module QueueReference
 
 import ResourcePool (
+    Task,
+    claimUntil,
+    completeAt,
     Owner,
     Lease,
     Dispatch,
@@ -15,20 +18,47 @@ import ResourcePool (
 )
 
 export
+    timed,
     main
 
 // Each result packs request number, generation, waiting and held.
 // Drain the successor before inspecting the final report.
-fn handed(previous: Lease, o: Owner, e: Dispatch) -> Int needs { State }
+fn handed(now: Int, previous: Lease, o: Owner, e: Dispatch) -> Int needs {\
+| State }
+{
+    claimUntil(o, 50, worker(now, previous, e))
+}
+
+fn worker(now: Int, previous: Lease, e: Dispatch, o: Owner, task: Task) -> Int
+    needs { State }
 {
     let current = Dispatch_ticket(e);
-    let final = finishQueue(stopQueue(settle(stopQueue(o), current, false)));
+    let final = finishQueue(completeAt(stopQueue(o), task, true, now));
+    let n = Dispatch_id(e) * 1000 + generation(current) * 100 +\
+| Dispatch_waiting(
+        e
+    ) * 10 + Dispatch_held(e);
+    let status = Dispatch_status(final);
     if Dispatch_status(e) == "granted"
         && generation(current) == generation(previous) + 1
-        && Dispatch_status(final) == "closed" && Dispatch_held(final) == 0
+        && Dispatch_stopped(final) && Dispatch_held(final) == 0
+        && Dispatch_waiting(final) == 0
     {
-        Dispatch_id(e) * 1000 + generation(current) * 100 + Dispatch_waiting(e)
-            * 10 + Dispatch_held(e)
+        if status == "returned"
+        {
+            n
+        }
+        else
+        {
+            if status == "retired"
+            {
+                -n
+            }
+            else
+            {
+                0
+            }
+        }
     }
     else
     {
@@ -36,23 +66,30 @@ fn handed(previous: Lease, o: Owner, e: Dispatch) -> Int needs { State }
     }
 }
 
-fn held(withdrawn: Int, o: Owner, e: Dispatch) -> Int needs { State }
+fn held(now: Int, withdrawn: Int, o: Owner, e: Dispatch) -> Int needs { State }
 {
     let first = Dispatch_ticket(e);
     let pending = submit(submit(o, 20), 22);
     let remaining = cancel(pending, withdrawn);
-    inspectQueue(settle(remaining, first, false), handed(first))
+    inspectQueue(settle(remaining, first, false), handed(now, first))
 }
 
-fn schedule(withdrawn: Int) -> Int needs { State }
+fn schedule(now: Int, withdrawn: Int) -> Int needs { State }
 {
     let o = openQueue(7, 1, 2);
-    inspectQueue(submit(o, 1), held(withdrawn))
+    inspectQueue(submit(o, 1), held(now, withdrawn))
 }
 
 fn main() -> Int needs { State, Console }
 {
-    let first = print(schedule(20));
-    let second = print(schedule(22));
-    schedule(30)
+    let first = print(schedule(49, 20));
+    let second = print(schedule(49, 22));
+    schedule(49, 30)
+}
+
+fn timed() -> Int needs { State, Console }
+{
+    let first = print(schedule(50, 20));
+    let second = print(schedule(51, 22));
+    schedule(-1, 30)
 }

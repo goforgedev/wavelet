@@ -214,9 +214,9 @@ fn main()->Int needs {Console}{
     let map=Table_put(xs,1,42);
     if Table_has(map,key()){Table_get(map,key())}else{0}
 }'
-fixture productVariant 'struct Pair{key:Int,other:Bool}
+fixture productVariant 'struct Pair{key:Int,other:Char}
 fn get(p:Pair)->Int{Pair_key(p)}
-fn main()->Int{get(Pair(42,true))}'
+fn main()->Int{get(Pair(42,char_of(65)))}'
 fixture borrowed 'struct Pair{key:Int, other:Int}
 type Ref=borrow Pair
 fn get(r:Ref)->Int {Pair_key(read(r))}
@@ -250,14 +250,15 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
    echo 'module PoolScope'
    echo 'import PoolProtocol (sameIdentity)'
-   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask, Claim, Claims, Stamps'
+   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask, Claim, Claims, Stamps, Report, Dispatch, Requests'
    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
        /^enum Access$/,/^}$/p; /^type Lease =/p; /^fn reveal(/,/^}$/p;
        /^fn issue(/,/^}$/p; /^fn generation(/,/^}$/p;
        /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p;
        /^type Task =/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p;
-       /^struct Claim$/,/^}$/p; /^type Claims = Map</,+1p;
+       /^struct Report$/,/^}$/p; /^struct Dispatch$/,/^}$/p;
+       /^type Requests = /p; /^struct Claim$/,/^}$/p; /^type Claims = Map</,+1p;
        /^type Stamps = Map</,+1p' "$pool"
 } > "$work/lease-api.rs.wvl"
 
@@ -399,9 +400,11 @@ task_reject() {
 }
 source "$base/requests.sh"
 source "$base/status.sh"
+source "$base/dispatch.sh"
 for target do
     request_probes
     status_probes
+    dispatch_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

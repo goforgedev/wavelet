@@ -7,21 +7,6 @@
 
 request_api=("$base/../../../stdlib/resources/pool_protocol.rs.wvl"
     "$work/requests-api.rs.wvl")
-# Use the actual queue to check withdrawal of the first, second and an
-# absent request. Stop the queue before settling the remaining holder.
-"$compiler" exec QueueReference.main "${request_api[0]}" "$pool" \
-    "$base/live.rs.wvl" >"$work/queue"
-printf '22201\n20201\n20211\n' >"$work/expected"
-diff -u "$work/expected" "$work/queue"
-
-# Selecting the last waiter only changes the third observation.
-sed 's/Requests_get(kept, 0)/Requests_get(kept, Requests_len(kept)-1)/' \
-    "$base/requests.rs.wvl" >"$work/reversed.rs.wvl"
-"$compiler" exec RequestTrace.compare "${request_api[@]}" \
-    "$work/reversed.rs.wvl" >"$work/reversed"
-printf '22201\n20201\n22211\n' >"$work/expected"
-diff -u "$work/expected" "$work/reversed"
-
 fixture boolVector 'type Flags=Vec<Bool>
 fn main()->Int{
     let start=Flags_empty();
@@ -73,8 +58,6 @@ request_probes() {
     request_trace main >"$work/out"
     printf '20\n22\n0\n1\n22\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
-    request_trace compare >"$work/out"
-    diff -u "$work/queue" "$work/out"
     request_trace branch >"$work/out"
     printf '1\n22\n2\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
