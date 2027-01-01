@@ -106,7 +106,8 @@ import IRLower (
     indexLookup,
     vectorProjection,
     replacingVector,
-    assignmentShape
+    assignmentShape,
+    resetShape
 )
 import IRValidate (
     validate
@@ -1597,7 +1598,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
                 && !localArgument(r, Ty_args(sig), 0)
         ) || readOnly || replacingVector(r, sig) || assignmentShape(r, n, sig)
-            || transitionInputs(r, n, sig)
+            || resetShape(r, n, sig) || transitionInputs(r, n, sig)
             || lexicalSeal(r, n, sig, ModuleInput_links(m))
             || (
             contains(fields, "@snapshot", 0)

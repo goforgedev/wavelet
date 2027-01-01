@@ -1,0 +1,81 @@
+module StopQueueTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Dispatch,
+    Requests,
+    modelQueue,
+    modelPool,
+    seal,
+    assign,
+    event,
+    dispatch,
+    pending,
+    stamp,
+    stopQueue,
+    finishQueue
+)
+
+export
+    main,
+    active,
+    badMode
+
+fn active() -> Int
+{
+    let owner = modelQueue(7, 2, 3);
+    let s = invoke(owner, Resume());
+    let granted = assign(s, 1);
+    let held = invoke(granted, Resume());
+    let before = stamp(held, 1);
+    let xs = pending(held);
+    let one = Requests_push(xs, 4);
+    let both = Requests_push(one, 9);
+    let queued = event(held, 9, both);
+    let live = seal(queued);
+    let closed = stopQueue(live);
+    let after = invoke(closed, Resume());
+    let report = dispatch(after);
+    let current = stamp(after, 1);
+    let old = Requests_get(both, 1);
+    if Dispatch_status(report) == "draining" && Dispatch_id(report) == 0
+        && Dispatch_waiting(report) == 0 && Dispatch_held(report) == 1
+        && Dispatch_stopped(report) && old == 9 && current == before
+        && before != 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    let owner = modelQueue(7, 2, 3);
+    let closed = stopQueue(owner);
+    let again = stopQueue(closed);
+    let d = finishQueue(again);
+    if Dispatch_status(d) == "closed" && Dispatch_held(d) == 0
+        && Dispatch_stopped(d) && active() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn badMode() -> Int
+{
+    let owner = modelPool(7, 2);
+    let refused = stopQueue(owner);
+    let d = finishQueue(refused);
+    Dispatch_held(d)
+}

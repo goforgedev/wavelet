@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 46 of the 61 slices. The unchanged module
-first fails at `ResourcePool.stopped` with an unsupported signature.
+Wasm now accepts at least 48 of the 61 slices. The unchanged module
+first fails at `ResourcePool.quarantine` with an unsupported signature.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -466,7 +466,7 @@ first fails at `ResourcePool.stopped` with an unsupported signature.
 | Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
-| Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
+| Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue`, `stopped`, `stopQueue` |
 
 [Admission](../../tests/resources/portable/admission.rs.wvl) runs the
 unchanged queue functions through six paths, checking status, ID, held
@@ -523,8 +523,15 @@ current lexical frame. A changed read index changes the selected
 waiter, and empty input or an invalid slot traps. The scalar backends
 refuse an unbound vector expression as the third argument.
 
+[Queue shutdown](../../tests/resources/portable/closequeue.rs.wvl)
+distinguishes draining from closed. The checked reset reads the old
+held count, binds an empty vector and seals the updated report. Tests
+preserve live stamps and the prior vector, run shutdown twice, reject
+manual owners and change both the stopped flag and the new vector.
+Only an explicit empty constructor is eligible for the reset.
+
 State parameters, arbitrary returned snapshots, general callbacks,
-queue shutdown and the full ownership API still require more
+retirement and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
 ## Passing a report and an owner to a receiver

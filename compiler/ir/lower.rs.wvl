@@ -70,7 +70,8 @@ export
     indexLookup,
     vectorProjection,
     replacingVector,
-    assignmentShape
+    assignmentShape,
+    resetShape
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -979,7 +980,7 @@ fn valueArgument(env: Plan, n: Node, i: Int, s: State) -> State
     else
     {
         if Plan_opening(env) && Node_tag(arg) == "call" && arity(arg) == 0
-            && initialConstructor(env, n)
+            && (initialConstructor(env, n) || (i == 2 && resetVector(env, n)))
         {
             initialValue(env, arg, s)
         }
@@ -7450,6 +7451,59 @@ fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
 // A pure owner update may project a field, construct its replacement
 // and seal the updated record. The field cannot contain lexical links.
 // A same-shaped ordinary helper is never treated as a generated update.
+// A reset may observe the prior state, replace a vector with a
+// genuinely empty history and then update one ordinary product before
+// sealing. Only a checked local projection and the explicit empty
+// constructor may introduce those two bindings.
+fn resetShape(r: Records, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let out = result_type(sig);
+    Args_len(args) == 2 && arity(n) == 6 && Names_len(Ty_needs(sig)) == 0
+        && Ty_once(out) && receiptType(r, out)
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && Ty_name(Args_get(args, 0)) == Ty_name(result_type(out))
+        && plainInputs(r, args, 1) && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, 3)) == "let"
+        && Node_tag(operand_at(n, 4)) == "let"
+        && Node_tag(operand_at(n, 5)) == "body"
+}
+
+fn resetVector(env: Plan, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && arity(x) == 3 && NamesByOp_has(links, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+        && replacingVector(
+        Plan_records(env),
+        Globals_get(World_globals(Plan_world(env)), k)
+    ) && arity(operand_at(x, 2)) == 0
+        && stampOperation(env, operand_at(x, 2)) == "vector"
+}
+
+fn resetsOwner(env: Plan, n: Node) -> Bool
+{
+    let arg = operand_at(n, 0);
+    let getter = operand_at(operand_at(n, 3), 0);
+    let change = operand_at(operand_at(n, 4), 0);
+    let body = operand_at(operand_at(n, 5), 0);
+    directArmCall(n, getter) && directArmCall(n, change)
+        && directArmCall(n, body) && projectionPath(env, getter, arg, 0) >= 0
+        && arity(getter) == 1
+        && scalarOutput(
+        result_type(
+            Globals_get(World_globals(Plan_world(env)), Node_value(getter))
+        )
+    ) && resetVector(env, change) && sameLocal(operand_at(change, 0), arg)
+        && safeWritePart(env, operand_at(change, 1))
+        && registeredArm(env, n, body) && arity(body) == 1
+        && canRenew(env, operand_at(n, 4), operand_at(body, 0))
+}
+
 fn ownerUpdate(env: Plan, n: Node, sig: Ty) -> Bool
 {
     let count = Args_len(Ty_args(sig));
@@ -8950,6 +9004,7 @@ fn producer(
                         && (openingBody(n, 0) || ownerUpdate(env, n, sig))
                 ) || checkedRenewal(env, n, sig)
                     || assignmentShape(records, n, sig)
+                    || (resetShape(records, n, sig) && resetsOwner(env, n))
             )
             {
                 openingMaker(env, n, sig, fields)
