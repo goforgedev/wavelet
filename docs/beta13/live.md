@@ -268,7 +268,7 @@ reply authority. Its answer remains provisional until the bridge commits.
    The transmitted data has no address or reusable key. A fresh opening
    number disambiguates restarts. A strictly increasing serial identifies
    a request within that opening.
-3. The [same policy](../../stdlib/pi/link.rs.wvl) runs as an Erlang module
+3. The [same window policy](../../stdlib/pi/link.rs.wvl) runs as an Erlang module
    and as import-free Wasm. Each side measures its own deadline. A peer
    cannot set the local tick. The Node host creates a one-use return
    channel for each admission. [ReplyDelivery](../../stdlib/pi/deliver.rs.wvl)
@@ -285,12 +285,28 @@ bytes. Each has a one-byte operation and signed 64-bit big-endian
 opening and serial. Requests add a millisecond budget and six arguments.
 Replies carry one integer. The [tests](../../tests/live/bridge/check.sh)
 cover cancelled, late, duplicate, reordered and stale messages, a killed
-owner, forced Node exit during a call, and a fresh connection. Six laws
-include explicit examples at the exact deadline. Four incorrect policies
+owner, forced Node exit during a call, and a fresh connection. Nine laws
+include explicit examples at the exact deadline. Seven incorrect policies
 must fail.
+
+One port can have multiple calculations in flight. The default is one.
+`bridge:start(2)` admits two, with a configured maximum of eight.
+Control messages on the pipe are serialized. A serial has to exceed
+the last admission before the port can reserve an unused slot.
+Completions and cancellations look up that specific serial, so finishing
+the second job first cannot retire the first. The OTP owner holds a
+separate alias service and rotated key per live job. Only the calculation
+inputs and the protocol fields cross the pipe.
+
+The two-slot check opens two jobs, rejects a third, commits the second,
+reuses capacity and revokes an older right. It also checks that a timed-out
+job cannot consume a neighbor's answer and that killing the owner closes
+both outstanding rights. The Node host joins cancelled workers before
+reusing capacity. Collecting a slow result still occupies the control
+loop until that computation settles.
 
 Peer identity relies on the local inherited pipe and trusted OTP and Node
 adapters. Opening and serial numbers serve ordering only. This evidence
-covers a single outstanding call per local connection. Network peer
+covers local pipes with one and two outstanding calls. Network peer
 authentication, arbitrary remote code, and exactly-once external effects
 are outside this profile.

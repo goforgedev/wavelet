@@ -895,7 +895,8 @@
     "title": "W2 · Host audit",
     "needs": [
       "beta",
-      "sourceReview"
+      "sourceReview",
+      "seedGuard"
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
@@ -2014,5 +2015,29 @@
     "note": "Count locally only with the complete view. Recheck public counts at their service and revoke stale availability.",
     "done": true,
     "evidence": "tests/live/check.sh checks placement on nine targets with a partial-count mutation. tests/live/phoenix/browser.cjs verifies a two-row window, duplicate IDs, lost connection and absent or invalid Wasm. The service still owns the catalog."
+  },
+  {
+    "group": "Wavelet",
+    "key": "replyWindow",
+    "title": "Concurrent reply reservations across OTP and Node",
+    "needs": [
+      "distributedPorts",
+      "workerIsolation"
+    ],
+    "note": "Keep one monotonic opening serial and an independent one-use reply per in-flight calculation. Enforce both admission limits and expiry.",
+    "done": true,
+    "evidence": "tests/live/bridge/check.sh uses the same Wavelet policy on BEAM and Wasm. Actual two-slot tests cover reordered commit, full rejection, cancellation, expiration and owner loss. Nine laws and seven mutations. Local trusted connection only."
+  },
+  {
+    "group": "Wavelet",
+    "key": "seedGuard",
+    "title": "Bootstrap provenance and CLI resolution",
+    "needs": [
+      "publish12",
+      "sourceReview"
+    ],
+    "note": "Pin both distributed seed copies and check the runtime ABI before staging. Identify shadowed Wavelet and LawSpec commands without invoking them.",
+    "done": true,
+    "evidence": "tests/host/bootstrap.sh refuses seed, runtime and ABI drift. tests/host/doctor.sh rejects a shadow executable, an unrelated package, a different version and a second compiler copy. These checks assume a trusted checkout and Node runtime."
   }
 ]

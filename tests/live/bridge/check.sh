@@ -25,7 +25,10 @@ mutate 's/epoch != incoming/epoch != epoch/'
 mutate 's/!peer/false/'
 mutate 's/serial > latest/serial >= latest/'
 mutate 's/remaining > 0/remaining >= 0/g'
-"$wvl" build --target live --entry ReplyLink.permit "$src" -o "$tmp/link_policy"
+mutate 's/used == capacity/used > capacity/'
+mutate 's/reserved <= latest/reserved == latest/'
+mutate 's/used > 0/used >= 0/'
+"$wvl" build --target live --entry ReplyLink.window "$src" -o "$tmp/link_policy"
 cp "$tmp/link_policy/link_policy.erl" "$tmp/"
 cp "$tmp/link_policy/public/link_policy.wasm" "$tmp/link.wasm"
 cp "$tmp/link_policy/public/scalar.mjs" tools/targets/isolate.mjs "$tmp/"

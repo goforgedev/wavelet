@@ -1,7 +1,8 @@
 module ReplyLink
 
 export
-    permit
+    permit,
+    window
 
 // The owner supplies peer identity from its transport and measures its
 // own remaining duration. A message cannot select either observation.
@@ -31,6 +32,60 @@ fn permit(
         {
             active && serial == latest
                 && (command == 3 || (command == 2 && remaining > 0))
+        }
+    }
+}
+
+// An opening has one monotonic high-water mark. Completion is scoped
+// to a reserved slot, so earlier jobs may finish after a later one.
+// The host looks up the reserved serial in its table. It supplies zero
+// on a miss and measures capacity and time locally.
+fn window(
+    command: Int,
+    peer: Bool,
+    epoch: Int,
+    incoming: Int,
+    latest: Int,
+    serial: Int,
+    reserved: Int,
+    remaining: Int,
+    used: Int,
+    capacity: Int
+) -> Bool
+{
+    if capacity < 1 || capacity > 8 || used < 0 || used > capacity
+    {
+        false
+    }
+    else
+    {
+        if command == 1
+        {
+            reserved == 0
+                && permit(
+                command,
+                used == capacity,
+                peer,
+                epoch,
+                incoming,
+                latest,
+                serial,
+                remaining
+            )
+        }
+        else
+        {
+            used > 0 && reserved <= latest
+                && permit(
+                command,
+                reserved > 0,
+                peer,
+                epoch,
+                incoming,
+                reserved,
+                serial,
+                remaining
+            )
         }
     }
 }

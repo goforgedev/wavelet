@@ -1,11 +1,13 @@
 module Bindings
 
 import ReplyLink (
-    permit
+    permit,
+    window
 )
 
 export
-    bind_allowed
+    bind_allowed,
+    bind_window
 
 fn bind_allowed(
     op: Int,
@@ -19,4 +21,17 @@ fn bind_allowed(
 ) -> Bool
 {
     permit(op, active, peer, epoch, incoming, base, serial, time)
+}
+
+fn bind_window(
+    op: Int,
+    latest: Int,
+    serial: Int,
+    held: Int,
+    remaining: Int,
+    used: Int,
+    limit: Int
+) -> Bool
+{
+    window(op, true, 1, 1, latest, serial, held, remaining, used, limit)
 }

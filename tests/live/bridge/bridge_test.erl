@@ -109,6 +109,65 @@ late(S) ->
     denied = gen_server:call(S,{send,K,42}),
     quiet().
 
+reserve(S,B={Pid,_},Input,Budget) ->
+    Address = alias([reply]),
+    {Control,Key} = gen_server:call(S,{open,Address}),
+    moved = gen_server:call(S,{move,Key,Pid}),
+    {bridge:call(B,{open,Input,Budget}),Control}.
+
+concurrent(S) ->
+    {ok,T} = reply_port:start_link(self()),
+    {ok,U} = reply_port:start_link(self()),
+    receive {ready,T} -> ok end,
+    receive {ready,U} -> ok end,
+    B={Pid,_} = bridge:start(2),
+    No = [8,1,12,6,1,12],
+    {{opened,1},A} = reserve(S,B,values(),8000),
+    {{opened,2},B2} = reserve(T,B,No,8000),
+    {denied,Full} = reserve(U,B,No,8000),
+    abandoned = outcome(Full),
+    denied = bridge:call(B,collect),
+    denied = bridge:call(B,{collect,3}),
+    sent = bridge:call(B,{collect,2}),
+    {ok,0} = outcome(B2),
+    denied = bridge:call(B,{collect,2}),
+    {{opened,3},C} = reserve(U,B,No,8000),
+    sent = bridge:call(B,{collect,1}),
+    {ok,1} = outcome(A),
+    revoked = bridge:call(B,{revoke,3}),
+    abandoned = outcome(C),
+    denied = bridge:call(B,{collect,3}),
+    {{opened,4},D} = reserve(S,B,values(),1),
+    {{opened,5},E} = reserve(T,B,No,8000),
+    sent = bridge:call(B,{collect,5}),
+    {ok,0} = outcome(E),
+    expired = bridge:call(B,{collect,4}),
+    abandoned = outcome(D),
+    {{opened,6},F} = reserve(S,B,values(),8000),
+    {{opened,7},G} = reserve(T,B,No,8000),
+    exit(Pid,kill),
+    {owner_down,killed} = outcome(F),
+    {owner_down,killed} = outcome(G),
+    gen_server:stop(T),
+    gen_server:stop(U),
+    quiet(),
+    io:format("Concurrent decisions, capacity, reordering, expiry and monitor fan-out passed~n").
+
+wire_window() ->
+    P = bridge:connect(18,2),
+    {1,0} = bridge:exchange(P,1,18,1,5000,values()),
+    {1,0} = bridge:exchange(P,1,18,2,5000,[6,1,12,8,1,12]),
+    {0,0} = bridge:exchange(P,1,18,3,5000,values()),
+    {0,0} = bridge:exchange(P,3,17,1,0,[]),
+    {2,0} = bridge:exchange(P,2,18,2,0,[]),
+    {0,0} = bridge:exchange(P,1,18,2,5000,values()),
+    {0,0} = bridge:exchange(P,2,18,2,0,[]),
+    {1,0} = bridge:exchange(P,1,18,3,5000,values()),
+    {3,0} = bridge:exchange(P,3,18,1,0,[]),
+    {2,1} = bridge:exchange(P,2,18,3,0,[]),
+    true = port_close(P),
+    ok.
+
 run() ->
     {ok,S} = reply_port:start_link(self()),
     receive {ready,S} -> ok end,
@@ -116,5 +175,7 @@ run() ->
     expiry(S),
     late(S),
     replay(),
+    concurrent(S),
+    wire_window(),
     gen_server:stop(S),
     ok.
