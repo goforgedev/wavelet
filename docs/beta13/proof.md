@@ -441,8 +441,11 @@ element types, higher-order or effectful calls, unsupported guards and
 multiple postconditions. It also checks that rejection emits no file.
 The next two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). The view gate replays the same receipts
-in both directions for all seven views. It rejects false declarations
-and checks that independently valid changes invalidate old receipts.
+in both directions for all seven views. It covers Boolean, vector
+and scalar results. It rejects false declarations and checks that
+independently valid changes invalidate old receipts. In particular,
+replacing `i != j` with `i < j` proves a new scalar read claim with
+a narrower domain.
 The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls on vector results and eight on scalar reads
 for bounds, empty guards, index identity, unrelated vectors, unsupported
