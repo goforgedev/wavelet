@@ -1,0 +1,101 @@
+module CancelTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Dispatch,
+    Requests,
+    modelQueue,
+    modelPool,
+    seal,
+    assign,
+    pending,
+    event,
+    dispatch,
+    finishQueue,
+    submit,
+    cancel,
+    generation,
+    slotOf
+)
+
+export
+    main,
+    cycle,
+    repeat,
+    badMode
+
+fn cycle() -> Int
+{
+    let owner = modelQueue(9, 1, 3);
+    let s = invoke(owner, Resume());
+    let held = assign(s, 0);
+    let added = submit(held, 8);
+    let gone = cancel(added, 8);
+    let d = finishQueue(gone);
+    if Dispatch_status(d) == "cancelled" && Dispatch_waiting(d) == 0
+        && Dispatch_held(d) == 1 && Dispatch_id(d) == 8 && !Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn repeat() -> Int
+{
+    let owner = modelQueue(9, 1, 3);
+    let s = invoke(owner, Resume());
+    let held = assign(s, 0);
+    let busy = invoke(held, Resume());
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 3);
+    let b = Requests_push(a, 8);
+    let all = Requests_push(b, 13);
+    let seen = event(busy, 13, all);
+    let q = seal(seen);
+    let removed = cancel(q, 8);
+    let again = cancel(removed, 8);
+    let done = invoke(again, Resume());
+    let d = dispatch(done);
+    let old = Requests_get(all, 1);
+    let kept = pending(done);
+    let first = Requests_get(kept, 0);
+    let next = Requests_get(kept, 1);
+    if Dispatch_status(d) == "absent" && Dispatch_waiting(d) == 2
+        && Dispatch_held(d) == 1 && Dispatch_id(d) == 8 && first == 3
+        && next == 13 && old == 8
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn badMode() -> Int
+{
+    let owner = modelPool(9, 1);
+    let refused = cancel(owner, 1);
+    let d = finishQueue(refused);
+    Dispatch_id(d)
+}
+
+fn main() -> Int
+{
+    if cycle() == 42 && repeat() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

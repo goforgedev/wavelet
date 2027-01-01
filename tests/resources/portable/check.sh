@@ -429,6 +429,7 @@ source "$base/queue-report.sh"
 source "$base/listener.sh"
 source "$base/admission.sh"
 source "$base/filter.sh"
+source "$base/cancel.sh"
 for target do
     request_probes
     status_probes
@@ -460,6 +461,7 @@ for target do
     listen_probes
     admit_probes
     filter_probes
+    cancel_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

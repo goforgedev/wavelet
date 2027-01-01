@@ -5062,8 +5062,10 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
         && Names_len(Ty_needs(sig)) == 0
         && Node_tag(operand_at(n, 2)) == "result"
         && Node_tag(operand_at(n, arity(n) - 1)) == "body"
-        && Node_tag(operand_at(operand_at(n, arity(n) - 1), 0)) == "if"
-        && Ty_once(out) && receiptType(r, out)
+        && (
+        Node_tag(operand_at(operand_at(n, arity(n) - 1), 0)) == "if"
+            || Filters_len(Records_filters(r)) > 0
+    ) && Ty_once(out) && receiptType(r, out)
         && contains(productFields(r, out), "@snapshot", 0)
         && Ty_kind(Args_get(args, 1)) == "name"
         && Ty_name(Args_get(args, 1)) == "Int"
@@ -5098,7 +5100,7 @@ fn indexTransition(
             n,
             links,
             path,
-            transitionDepth(env, n, body, 3)
+            joinDepth(transitionDepth(env, n, body, 3), filterDepth(env, n, 3))
         )
     }
     else
@@ -5143,6 +5145,46 @@ fn transitionLets(env: Plan, n: Node, i: Int) -> Bool
     )
 }
 
+// A local filter consumes the same expansion budget as a tail
+// transition or scan. A merged choice never duplicates the filter.
+fn filterDepth(env: Plan, n: Node, i: Int) -> Int
+{
+    if i + 1 == arity(n)
+    {
+        0
+    }
+    else
+    {
+        joinDepth(
+            if filterTarget(env, operand_at(operand_at(n, i), 0))
+            {
+                1
+            }
+            else
+            {
+                0
+            },
+            filterDepth(env, n, i + 1)
+        )
+    }
+}
+
+fn localFilterCall(env: Plan, x: Node) -> Bool
+{
+    filterTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+        && Node_tag(operand_at(x, 2)) == "literal"
+        && arity(operand_at(x, 3)) == 0
+        && stampOperation(env, operand_at(x, 3)) == "vector"
+}
+
+fn localDecision(env: Plan, x: Node) -> Bool
+{
+    Node_tag(x) == "if" && transitionValue(env, operand_at(x, 0))
+        && Node_tag(operand_at(x, 1)) == "literal"
+        && Node_tag(operand_at(x, 2)) == "literal"
+}
+
 fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
 {
     directArmCall(n, x)
@@ -5150,6 +5192,7 @@ fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
         transitionValue(env, x) || localVectorPath(env, x)
             || (i == 3 && forwardsReceipt(env, n, x))
             || nestedReplacement(env, x) || transitionVector(env, n, x)
+            || localFilterCall(env, x) || localDecision(env, x)
     )
 }
 
@@ -5178,6 +5221,7 @@ fn transitionVector(env: Plan, n: Node, x: Node) -> Bool
         && (
         localVectorPath(env, operand_at(x, 2))
             || strictAppend(env, operand_at(x, 2))
+            || Node_tag(operand_at(x, 2)) == "var"
     )
 }
 
@@ -5388,6 +5432,7 @@ fn transitionColumn(env: Plan, x: Node, s: State) -> State
     let links = Plan_links(env);
     let k = Node_value(x);
     if localVectorPath(env, x) || strictAppend(env, x)
+        || (Node_tag(x) == "var" && vectorLocal(s, x))
     {
         collectionStatement(env, x, transitionItem(x, s), s)
     }

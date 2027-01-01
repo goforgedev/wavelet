@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 44 of the 61 slices. The unchanged module
-first fails at `ResourcePool.cancel` with an unsupported signature.
+Wasm now accepts at least 45 of the 61 slices. The unchanged module
+first fails at `ResourcePool.stopped` with an unsupported signature.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,7 +462,7 @@ first fails at `ResourcePool.cancel` with an unsupported signature.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
-| Stable filtering | `without`, `copyNext` |
+| Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
@@ -507,8 +507,17 @@ expansion over 3,900 operations. Even unrelated writes count toward the
 bound. The JS backend keeps ordinary recursion. The other targets reject
 a cycle that skips the end check, a zero increment or a changed source.
 
+[Cancellation](../../tests/resources/portable/cancel.rs.wvl) chains
+a real busy-slot submission into withdrawal. A second trace cancels
+one request twice, checking the original and remaining IDs in order.
+The tests change the status literal and present a manual owner to
+the queue guard. Those paths return a different status and trap,
+respectively. These consumers used 2,889 and 3,201 native slots on
+Apple Silicon. One local filter counts toward the same expansion
+budget as a scan or transition.
+
 State parameters, arbitrary returned snapshots, general callbacks,
-recursive cancellation and the full ownership API still require more
+queue shutdown and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
 ## Passing a report and an owner to a receiver
