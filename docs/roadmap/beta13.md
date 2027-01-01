@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) cross a module boundary. The checker checks every instance, including unused definitions. | One type parameter over Int, Bool and Char. No type classes. |
 | Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call and [the minimum signed Int](../../tests/targets/signed.sh). | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
@@ -94,7 +95,12 @@ leave recorded project values and linked references open.
   classifiers, including the negative JSON hex sentinel. Checks also cover
   [byte order](../../tests/verify/words.sh) and [UTF-8 assembly](../../tests/verify/utf8.sh). The Idris 2 and
   Lean 4 comparison concerns specific proof rules, with arbitrary dependent
-  families still open.
+  families still open. [Signed affine claims](../../tests/verify/affine.sh)
+  cover hexadecimal sizing and restoring the sign of a decoded word.
+* Go, Erlang/OTP and BloodLang informed the [log delivery checks](../../tests/library/log/grant/check.sh).
+  One cooperative caller writes bounded records through a named writer,
+  checks cancellation and reports how many bytes were written. Durability
+  and concurrent delivery remain open.
 
 ## Converted application evidence
 

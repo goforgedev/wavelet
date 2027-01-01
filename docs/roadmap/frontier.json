@@ -485,7 +485,8 @@
       "framePages",
       "queueEvent",
       "slotSearch",
-      "poolAdmission"
+      "poolAdmission",
+      "poolShutdown"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -890,7 +891,8 @@
       "kernelCommand",
       "digitReplay",
       "byteRadix",
-      "byteDecode"
+      "byteDecode",
+      "signedAffine"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -1460,7 +1462,8 @@
       "goStrings",
       "urlRoutes",
       "durationText",
-      "goRunes"
+      "goRunes",
+      "grantLog"
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
@@ -2312,7 +2315,8 @@
     "title": "Infer and specialize generic functions across modules",
     "needs": [
       "modules",
-      "record"
+      "record",
+      "scalarFamilies"
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
@@ -2408,5 +2412,49 @@
     "done": true,
     "note": "Check authority and completion independently at both ends of the OTP port. Withhold one reply until cancellation and prove another can finish first.",
     "evidence": "tests/live/bridge/check.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "signedAffine",
+    "title": "Replay bounded affine functions on a signed domain",
+    "needs": [
+      "byteDecode"
+    ],
+    "done": true,
+    "note": "Split comparison guards into bounded cells and recheck both shipped claims. Keep the source translation in the trust boundary.",
+    "evidence": "tests/verify/affine.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolShutdown",
+    "title": "Preserve held leases while cancelling queued requests",
+    "needs": [
+      "poolAdmission"
+    ],
+    "done": true,
+    "note": "Check handoff order and shutdown of a checked slice on all nine targets.",
+    "evidence": "tests/resources/portable/cancel.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "grantLog",
+    "title": "Write redacted records through bounded grants",
+    "needs": [
+      "urlRoutes"
+    ],
+    "done": true,
+    "note": "Exercise partial writes, occupied, closed and revoked writers. Compare the structured records to Go.",
+    "evidence": "tests/library/log/grant/check.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "scalarFamilies",
+    "title": "Check scalar function families at module boundaries",
+    "needs": [
+      "modules"
+    ],
+    "done": true,
+    "note": "Expand one scalar parameter at Int, Bool and Char before checking every variant, including unused bodies and latent effects.",
+    "evidence": "tests/targets/scalars.sh"
   }
 ]
