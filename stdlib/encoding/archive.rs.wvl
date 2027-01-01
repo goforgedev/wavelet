@@ -31,7 +31,8 @@ export
     crc32Koopman,
     gzipDeclaredSize,
     gunzip,
-    crc32Update
+    crc32Update,
+    inflateBounded
 
 // Strict ZIP32 profile for deterministic bundles of binary assets.
 // Store or DEFLATE, contiguous local records in directory order, safe
@@ -1337,17 +1338,40 @@ fn bytesOf(o: Output, i: Int, n: Int, b: Buffer) -> Buffer needs { State }
 
 fn inflate(v: View, n: Int) -> View needs { State }
 {
+    decoded(v, n, true)
+}
+
+// Consume a complete raw DEFLATE stream when the wrapper provides a
+// checksum but no output length. The caller validates the wrapper. ZIP
+// and gzip keep their exact output size checks through inflate.
+fn inflateBounded(v: View, maxBytes: Int) -> View needs { State }
+{
+    if !valid(v) || View_length(v) > 1114112 || maxBytes < 0
+        || maxBytes > 1048576
+    {
+        window(v, 0, -1)
+    }
+    else
+    {
+        decoded(v, maxBytes, false)
+    }
+}
+
+fn decoded(v: View, n: Int, exact: Bool) -> View needs { State }
+{
     let out = Output(Chunks_empty(), Table_empty(), 0, 0, false);
     let result = blocks(Stream(v, n), out, View_length(v));
-    if !Output_done(result) || Output_size(result) != n
-        || Output_pos(result) < 0
+    if !Output_done(result) || Output_size(result) > n
+        || (exact && Output_size(result) != n) || Output_pos(result) < 0
         || (Output_pos(result) + 7) / 8 != View_length(v)
     {
         window(v, 0, -1)
     }
     else
     {
-        view(buffer_freeze(bytesOf(result, 0, n, buffer_new())))
+        view(
+            buffer_freeze(bytesOf(result, 0, Output_size(result), buffer_new()))
+        )
     }
 }
 

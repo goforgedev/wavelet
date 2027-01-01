@@ -1,0 +1,75 @@
+module Bindings
+
+import ByteView (
+    view,
+    window
+)
+import Zlib (
+    header,
+    storedSize,
+    adler32,
+    adler32Update
+)
+
+export
+    bind_basics,
+    bind_badState,
+    bind_checkSplit,
+    bind_fcheck,
+    bind_dict,
+    bind_boundaries,
+    bind_sizes
+
+fn bind_basics() -> Bool
+{
+    adler32(view(b"")) == 1 && adler32(view(b"Wikipedia")) == 300286872
+        && adler32(window(view(b"!Wikipedia?"), 1, 9)) == 300286872
+}
+
+fn bind_badState() -> Bool
+{
+    let v = view(b"");
+    adler32Update(-1, v) == -1 && adler32Update(65521, v) == -1
+        && adler32Update(65521 * 65536, v) == -1
+        && adler32Update(65520 * 65537, v) == 65520 * 65537
+        && adler32(window(v, 0, 1)) == -1
+}
+
+fn bind_checkSplit(a: Text, b: Text) -> Bool
+{
+    let left = adler32(view(utf8(a)));
+    adler32Update(left, view(utf8(b))) == adler32(view(utf8(text_concat(a, b))))
+}
+
+fn bind_fcheck() -> Bool
+{
+    header(view(b"\x78\x01")) && header(view(b"\x78\x5e"))
+        && header(view(b"\x78\x9c")) && header(view(b"\x78\xda"))
+        && !header(view(b"\x78")) && !header(view(b"\x78\x00"))
+        && !header(view(b"\x79\x18"))
+}
+
+fn bind_dict() -> Bool
+{
+    !header(view(b"\x78\x20")) && !header(view(b"\x78\xbb"))
+        && !header(view(b"\x68\x05"))
+}
+
+fn bind_boundaries() -> Bool
+{
+    storedSize(0) == 11 && storedSize(1) == 12 && storedSize(65535) == 65546
+        && storedSize(65536) == 65552 && storedSize(1048576) == 1048667
+        && storedSize(1048577) == -1
+}
+
+fn bind_sizes(n: Int) -> Bool
+{
+    if n < 0 || n > 1048576
+    {
+        storedSize(n) == -1
+    }
+    else
+    {
+        storedSize(n) >= n + 11 && storedSize(n) <= n + 91
+    }
+}

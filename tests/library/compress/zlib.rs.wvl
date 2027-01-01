@@ -1,0 +1,112 @@
+module ZlibProbe
+
+import ByteView (
+    View,
+    view,
+    window
+)
+import Archive (
+    Packed
+)
+import Zlib (
+    adler32,
+    adler32Update,
+    header,
+    storedSize,
+    encode,
+    decode
+)
+
+export
+    main,
+    compressed,
+    unpacked,
+    refused,
+    short,
+    prefix,
+    length,
+    checksum,
+    joined
+
+fn length(n: Int) -> Int
+{
+    storedSize(n)
+}
+
+fn prefix(raw: Bytes) -> Bool
+{
+    header(view(raw))
+}
+
+fn checksum(raw: Bytes) -> Int
+{
+    adler32(view(raw))
+}
+
+fn joined(raw: Bytes, split: Int) -> Int
+{
+    let v = view(raw);
+    let first = adler32(window(v, 0, split));
+    adler32Update(first, window(v, split, byte_len(raw) - split))
+}
+
+fn inner(raw: Bytes) -> View
+{
+    window(view(raw), 1, byte_len(raw) - 2)
+}
+
+fn failed(p: Packed) -> Bool
+{
+    Packed_error(p) != "" && byte_len(Packed_data(p)) == 0
+}
+
+fn compressed(raw: Bytes, max: Int) -> Bytes needs { State }
+{
+    Packed_data(encode(inner(raw), max))
+}
+
+fn unpacked(raw: Bytes, max: Int) -> Bytes needs { State }
+{
+    let p = decode(inner(raw), max);
+    if Packed_error(p) != ""
+    {
+        b"failed to decode"
+    }
+    else
+    {
+        Packed_data(p)
+    }
+}
+
+fn refused(raw: Bytes, max: Int) -> Bool needs { State }
+{
+    failed(decode(inner(raw), max))
+}
+
+fn short(raw: Bytes, max: Int) -> Bool needs { State }
+{
+    failed(encode(inner(raw), max))
+}
+
+fn main() -> Int needs { State }
+{
+    let p = encode(view(b"Wikipedia"), 20);
+    let data = Packed_data(p);
+    let decoded = decode(view(data), 9);
+    let invalid = window(view(b"abc"), 2, 4);
+    let empty = encode(view(b""), 11);
+    if byte_len(data) == 20 && Packed_error(decoded) == ""
+        && decode_utf8(Packed_data(decoded)) == "Wikipedia"
+        && checksum(b"Wikipedia") == 300286872 && failed(decode(view(data), 8))
+        && failed(encode(view(b"Wikipedia"), 19)) && failed(decode(invalid, 32))
+        && failed(encode(invalid, 32))
+        && Packed_error(decode(view(Packed_data(empty)), 0)) == ""
+        && failed(decode(view(b"\x78\x01\x03\x00\x00\x00\x00\x02"), 8))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

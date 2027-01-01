@@ -129,6 +129,32 @@ value of 0. Each returned checksum is ready for the next update.
 An invalid view or word returns −1. See the [streaming example](beta13/library.md#incremental-crc-32)
 for two more polynomials and the real Reader check.
 
+## Read and write zlib streams
+
+Include ByteView, Archive and [Zlib](../stdlib/compress/zlib.rs.wvl) on
+JS. Call `decode(v, maxBytes)` for a complete RFC 1950 stream. The
+maximum decoded size must be between 0 and 1,048,576 bytes. Input may
+contain up to 1,114,112 bytes. The reader accepts DEFLATE with a
+32 KiB history window and no preset dictionary. It verifies the header,
+the final block, the exact input span and the big-endian Adler-32.
+`header(v)` checks only the two-byte header.
+
+For writing, `storedSize(n)` reports the exact size for 0 through
+1,048,576 input bytes and returns −1 outside that range.
+`encode(v, maxBytes)` checks that size against the output budget before
+building a stream of uncompressed DEFLATE blocks. This guarantees
+interoperability without reducing file size. Both operations require
+State and return Archive.Packed. On failure `Packed_error` is nonempty
+and `Packed_data` contains zero bytes. Successful empty input is valid.
+
+Use `adler32(v)` directly or begin at 1 and call
+`adler32Update(previous, v)` on successive windows. Either returns −1
+for an invalid window. Updates also reject a prior state unless each
+16-bit half is in the range 0 through 65,520. Adler-32 detects data
+corruption and supplies no authenticity guarantee.
+[Go interoperability checks](beta13/library.md#bounded-zlib-streams)
+cover both directions.
+
 ## Read a single gzip member
 
 Call `Archive.gunzip(view, maxBytes)` with `{State}`. An empty

@@ -1,0 +1,57 @@
+unit library.zlib
+
+basics of type () -> Bool
+badState of type () -> Bool
+checkSplit of type Text -> Text -> Bool
+fcheck of type () -> Bool
+dict of type () -> Bool
+boundaries of type () -> Bool
+sizes of type Int32 -> Bool
+
+law "|Adler starts at one and sees only the byte window| is
+  definition:
+    basics ()
+  end definition
+end law
+
+law "|Invalid residues fail even with no new input| is
+  definition:
+    badState ()
+  end definition
+end law
+
+law "|Adler resumes at the previous checksum| is
+  definition:
+    for all (a of type Text) (b of type Text) =>
+      checkSplit "a" "b" and checkSplit a b
+    end for all
+  end definition
+end law
+
+law "|Header check bits protect the compression method| is
+  definition:
+    fcheck ()
+  end definition
+end law
+
+law "|Dictionary headers and smaller windows are refused| is
+  definition:
+    dict ()
+  end definition
+end law
+
+law "|Stored blocks split immediately after 65535 bytes| is
+  definition:
+    boundaries ()
+  end definition
+end law
+
+law "|The size planner includes every block header| is
+  definition:
+    for all (n of type Int32) =>
+      sizes n
+    end for all
+  end definition
+end law
+
+end unit

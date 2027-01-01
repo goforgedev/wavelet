@@ -1,0 +1,190 @@
+module Zlib
+
+import ByteView (
+    View,
+    Word,
+    valid,
+    view,
+    window,
+    octet,
+    u32be
+)
+import Archive (
+    Packed,
+    inflateBounded
+)
+
+export
+    adler32,
+    adler32Update,
+    header,
+    storedSize,
+    encode,
+    decode
+
+fn checksumStep(current: Int, b: Int) -> Int
+{
+    let low = (current % 65536 + b) % 65521;
+    let high = (current / 65536 + low) % 65521;
+    high * 65536 + low
+}
+
+fn fold(v: View, i: Int, n: Int, current: Int) -> Int
+{
+    let mid = n / 2;
+    if n == 0
+    {
+        current
+    }
+    else
+    {
+        if n <= 32
+        {
+            fold(v, i + 1, n - 1, checksumStep(current, octet(v, i)))
+        }
+        else
+        {
+            fold(v, i + mid, n - mid, fold(v, i, mid, current))
+        }
+    }
+}
+
+// The initial checksum is 1. Only pairs of reduced residues are valid.
+fn adler32Update(previous: Int, v: View) -> Int
+{
+    if !valid(v) || previous < 0 || previous / 65536 >= 65521
+        || previous % 65536 >= 65521
+    {
+        -1
+    }
+    else
+    {
+        fold(v, 0, View_length(v), previous)
+    }
+}
+
+fn adler32(v: View) -> Int
+{
+    adler32Update(1, v)
+}
+
+// RFC 1950, DEFLATE with the full 32 KiB window and no dictionary.
+// Check only the two-byte header here. Do not trust the payload yet.
+fn header(v: View) -> Bool
+{
+    valid(v) && View_length(v) >= 2 && octet(v, 0) == 120
+        && octet(v, 1) % 64 < 32 && (30720 + octet(v, 1)) % 31 == 0
+}
+
+fn unpack(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    let end = View_length(v) - 4;
+    let result = inflateBounded(window(v, 2, end - 2), maxBytes);
+    if !valid(result)
+    {
+        Packed(b"", "invalid or oversized zlib payload")
+    }
+    else
+    {
+        if adler32(result) != Word_value(u32be(v, end))
+        {
+            Packed(b"", "Adler-32 mismatch")
+        }
+        else
+        {
+            Packed(View_bytes(result), "")
+        }
+    }
+}
+
+fn decode(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    if !header(v) || View_length(v) < 8
+    {
+        Packed(b"", "invalid or unsupported zlib header")
+    }
+    else
+    {
+        if maxBytes < 0 || maxBytes > 1048576 || View_length(v) > 1114112
+        {
+            Packed(b"", "zlib size limit")
+        }
+        else
+        {
+            unpack(v, maxBytes)
+        }
+    }
+}
+
+// For stored DEFLATE every block takes a full flag byte plus LEN and
+// NLEN. Even empty input has one final block.
+fn storedSize(n: Int) -> Int
+{
+    if n < 0 || n > 1048576
+    {
+        -1
+    }
+    else
+    {
+        if n == 0
+        {
+            11
+        }
+        else
+        {
+            6 + n + 5 * ((n + 65534) / 65535)
+        }
+    }
+}
+
+fn le(out: Buffer, n: Int) -> Buffer needs { State }
+{
+    buffer_push(buffer_push(out, n % 256), n / 256)
+}
+
+fn be(out: Buffer, n: Int) -> Buffer needs { State }
+{
+    buffer_push(buffer_push(out, n / 256), n % 256)
+}
+
+fn block(b: Buffer, v: View, i: Int, n: Int, last: Int) -> Buffer needs { State\
+| }
+{
+    let prefix = le(le(buffer_push(b, last), n), 65535 - n);
+    let pos = View_start(v) + i;
+    buffer_append(prefix, byte_slice(View_bytes(v), pos, pos + n))
+}
+
+fn blocks(out: Buffer, v: View, i: Int, left: Int) -> Buffer needs { State }
+{
+    if left <= 65535
+    {
+        block(out, v, i, left, 1)
+    }
+    else
+    {
+        blocks(block(out, v, i, 65535, 0), v, i + 65535, left - 65535)
+    }
+}
+
+fn stored(v: View) -> Packed needs { State }
+{
+    let sum = adler32(v);
+    let prefix = be(buffer_new(), 30721);
+    let body = blocks(prefix, v, 0, View_length(v));
+    let complete = be(be(body, sum / 65536), sum % 65536);
+    Packed(buffer_freeze(complete), "")
+}
+
+fn encode(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    let size = storedSize(View_length(v));
+    if !valid(v) || size < 0 || size > maxBytes
+    {
+        Packed(b"", "invalid or oversized zlib input")
+    }
+    else
+    {
+        stored(v)
+    }
+}

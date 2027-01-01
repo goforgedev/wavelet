@@ -180,6 +180,15 @@ verify() {
         reject_mutation js 'Indentation preserves final whitespace and prefixes nested lines' \
             "${law[@]}" --bindings "$lost"
         "$wvl" web JsonProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Zlib ]]; then
+        local old="$work/old-checksum.rs.wvl" dictionary="$work/dictionary.rs.wvl"
+        sed 's/fold(v, 0, View_length(v), previous)/fold(v, 0, View_length(v), if View_length(v) == 0 { previous } else { 1 })/' "$src" >"$old"
+        reject_mutation js 'Adler resumes at the previous checksum' \
+            "${law[@]}" --bindings "$old"
+        sed 's/octet(v, 1) % 64 < 32/true/' "$src" >"$dictionary"
+        reject_mutation js 'Dictionary headers and smaller windows are refused' \
+            "${law[@]}" --bindings "$dictionary"
+        "$wvl" web ZlibProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == Tar ]]; then
         local ignored="$work/ignored.rs.wvl"
         sed 's/field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)/true/' "$src" >"$ignored"
@@ -200,7 +209,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -509,6 +518,10 @@ for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
 verify encoding json_format JsonFormat 's/n > Write_room(w)/n > Write_room(w) + 1/' \
     'The output budget counts the four bytes of a scalar' stdlib/encoding/{byte_view,json_stream}.rs.wvl
 bash "$d/encoding/json_lines/check.sh" "$wvl" "$work/oracle"
+verify compress zlib Zlib 's/n + 65534/n + 65535/' \
+    'Stored blocks split immediately after 65535 bytes' \
+    stdlib/encoding/{byte_view,archive}.rs.wvl
+go run "$d/compress/zlib/check.go" "$work/zlib.mjs"
 verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
     'Both member and payload budgets are enforced' stdlib/encoding/{byte_view,archive}.rs.wvl
 bash "$d/encoding/gzip/check.sh" "$wvl"
