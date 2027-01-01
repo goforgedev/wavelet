@@ -6159,7 +6159,7 @@ fn updateResult(p: Selection, step: Step, label: Text) -> State
 
 fn transitionBindings(env: Plan, n: Node, i: Int, s: State) -> State
 {
-    if i + 1 == arity(n)
+    if i + 1 == arity(n) || failedTransition(s)
     {
         s
     }
@@ -6271,7 +6271,43 @@ fn transitionNames(ps: Names, n: Node, vector: Bool) -> Names
     }
 }
 
+// A failed producer has no columns. Propagate its diagnostic across
+// choices and nested calls before looking up a missing receipt or
+// appending any further operations from the enclosing continuation.
+fn failedTransition(s: State) -> Bool
+{
+    size(s) > 3900 + 3900
+        || (
+        size(s) > 0
+            && Op_code(Ops_get(State_code(s), size(s) - 1)) == "reject.scan"
+    )
+}
+
+fn transitionFailure(s: State) -> Text
+{
+    if size(s) > 3900 + 3900
+    {
+        "transition planner exceeded the 3900-operation frame and copy budgets"
+    }
+    else
+    {
+        Op_value(Ops_get(State_code(s), size(s) - 1))
+    }
+}
+
 fn requireReceipt(out: State, s: State, label: Text, width: Int) -> State
+{
+    if failedTransition(out)
+    {
+        plannerFailure(s, transitionFailure(out))
+    }
+    else
+    {
+        completeReceipt(out, s, label, width)
+    }
+}
+
+fn completeReceipt(out: State, s: State, label: Text, width: Int) -> State
 {
     let xs = State_roots(out);
     if width > 0 && Roots_len(xs) >= Roots_len(State_roots(s)) + width
@@ -6303,7 +6339,14 @@ fn executeTransition(
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let s = transitionBindings(env, n, Args_len(Ty_args(sig)) + 1, frame);
     let x = operand_at(operand_at(n, arity(n) - 1), 0);
-    let out = transitionBranch(env, x, s, label, fields);
+    let out = if failedTransition(s)
+    {
+        plannerFailure(base, transitionFailure(s))
+    }
+    else
+    {
+        transitionBranch(env, x, s, label, fields)
+    };
     let code = copyOps(
         State_code(out),
         Plan_links(env),
@@ -6347,7 +6390,14 @@ fn transitionArm(
 {
     let label = text_concat("flow:", text_concat(localNumber(size(s)), "_arm"));
     let expanded = transitionBranch(env, x, s, label, fields);
-    shieldRoots(expanded, Roots_len(State_roots(s)), left, s, flag)
+    if failedTransition(expanded)
+    {
+        plannerFailure(s, transitionFailure(expanded))
+    }
+    else
+    {
+        shieldRoots(expanded, Roots_len(State_roots(s)), left, s, flag)
+    }
 }
 
 // Preserve a checked short circuit inside the correct arm. A claim
@@ -6410,7 +6460,34 @@ fn chooseTransition(env: Plan, x: Node, s: State, label: Text, fields: Names) ->
     let flag = scanName(s, "branch");
     let ready = decisionFlag(env, operand_at(x, 0), s, flag);
     let yes = transitionArm(env, operand_at(x, 1), ready, fields, flag, true);
-    let no = transitionArm(env, operand_at(x, 2), yes, fields, flag, false);
+    let no = if failedTransition(yes)
+    {
+        yes
+    }
+    else
+    {
+        transitionArm(env, operand_at(x, 2), yes, fields, flag, false)
+    };
+    if failedTransition(no)
+    {
+        plannerFailure(s, transitionFailure(no))
+    }
+    else
+    {
+        checkedMerge(s, ready, yes, no, flag, fields, label)
+    }
+}
+
+fn checkedMerge(
+    s: State,
+    ready: State,
+    yes: State,
+    no: State,
+    flag: Text,
+    fields: Names,
+    label: Text
+) -> State
+{
     let w = Names_len(fields);
     if Roots_len(State_roots(yes)) >= Roots_len(State_roots(ready)) + w
         && Roots_len(State_roots(no)) >= Roots_len(State_roots(yes)) + w
@@ -6616,7 +6693,7 @@ fn compactFrame(s: State, ps: Names) -> State
     {
         if size(s) > 3900 + 3900
         {
-            workerFailure(
+            plannerFailure(
                 s,
                 "planner exceeded the 3900-operation frame and copy budgets"
             )
@@ -6652,7 +6729,7 @@ fn enforceFrame(s: State) -> State
 {
     if size(s) > 3900
     {
-        workerFailure(
+        plannerFailure(
             s,
             "planner exceeded the 3900-operation emitted frame budget"
         )
@@ -6876,35 +6953,48 @@ fn runTransition(env: Plan, n: Node, item: Node, call: Node, s: State) -> State
     {
         transitionCallSite(env, call, s, Node_value(item))
     };
-    if frameExceeded(next)
+    if failedTransition(next)
     {
-        // The call has already consumed its type trace. Keep its roots
-        // available for diagnostics in the caller without advancing twice.
-        stampRoot(
-            stampNode(
-                next,
-                size(next),
-                "reject.scan",
-                "transition planner exceeded the 3900-operation frame budget",
-                "Int"
-            ),
-            scanName(next, "overflow")
+        rejectScan(
+            env,
+            item,
+            advance(s, transitionSize(call, 0) - 1),
+            transitionFailure(next)
         )
     }
     else
     {
-        if size(next) == size(s)
+        if frameExceeded(next)
         {
-            rejectScan(
-                env,
-                item,
-                advance(s, transitionSize(call, 0) - 1),
-                "unsupported transition arguments"
+            // The call has already consumed its type trace. Keep its roots
+            // available for diagnostics in the caller without advancing twice.
+            stampRoot(
+                stampNode(
+                    next,
+                    size(next),
+                    "reject.scan",
+                    "transition planner exceeded the 3900-operation frame\
+| budget",
+                    "Int"
+                ),
+                scanName(next, "overflow")
             )
         }
         else
         {
-            next
+            if size(next) == size(s)
+            {
+                rejectScan(
+                    env,
+                    item,
+                    advance(s, transitionSize(call, 0) - 1),
+                    "unsupported transition arguments"
+                )
+            }
+            else
+            {
+                next
+            }
         }
     }
 }
@@ -7606,7 +7696,7 @@ fn workerRelay(r: Records, args: Args, count: Int) -> Bool
 
 fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
 {
-    (arity(n) == count + 3 || arity(n) == count + 4)
+    (arity(n) == count + 3 || arity(n) == count + 4 || arity(n) == count + 6)
         && receiverProducts(r, args, count - 2)
         && workerPrefix(r, args, count - 2)
 }
@@ -7615,12 +7705,31 @@ fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
 // receipt then connects to a registered tail listener, never itself.
 fn observedListener(env: Plan, n: Node, x: Node, k: Int) -> Bool
 {
-    arity(n) == k + 4 && localBindings(n, k + 2)
+    (arity(n) == k + 4 || arity(n) == k + 6) && localBindings(n, k + 2)
         && fieldReceipt(env, letExpr(n, k + 2))
         && directArmCall(n, letExpr(n, k + 2))
         && sameLocal(operand_at(letExpr(n, k + 2), 0), operand_at(n, k - 1))
-        && workerBridge(env, n, k + 3, x)
+        && workerBridge(env, n, arity(n) - 1, x)
+        && (arity(n) == k + 4 || observerUpdates(env, n, x, k))
         && workerName(env, Node_value(operand_at(x, 1)), "listener")
+}
+
+// A bounded pair of bindings may advance the owner between two
+// inspections. Require a single path, with no arbitrary helper or
+// effectful argument on the continuation.
+fn observerUpdates(env: Plan, n: Node, x: Node, k: Int) -> Bool
+{
+    let a = letExpr(n, k + 3);
+    let b = letExpr(n, k + 4);
+    let last = operand_at(x, 0);
+    transitionTarget(env, a) && directArmCall(n, a) && strictSteps(env, a, 2)
+        && transitionTarget(env, operand_at(a, 0))
+        && sameLocal(operand_at(operand_at(a, 0), 0), operand_at(n, k - 2))
+        && transitionTarget(env, b) && directArmCall(n, b)
+        && strictSteps(env, b, 1)
+        && sameLocal(operand_at(b, 0), operand_at(n, k + 3))
+        && transitionTarget(env, last)
+        && sameLocal(operand_at(last, 0), operand_at(n, k + 4))
 }
 
 fn listenerBody(env: Plan, n: Node, x: Node, count: Int) -> Bool
@@ -7924,7 +8033,7 @@ fn applyWorker(env: Plan, item: Node, n: Node, i: Int, x: Node, s: State) ->
     }
 }
 
-fn workerFailure(s: State, message: Text) -> State
+fn plannerFailure(s: State, message: Text) -> State
 {
     stampRoot(
         stampNode(s, size(s), "reject.scan", message, "Int"),
@@ -7991,7 +8100,7 @@ fn workerFrame(r: Records, w: WorkerEntry, sink: WorkerEntry, args: Step) ->
     }
     else
     {
-        workerFailure(base, "unsupported worker arguments")
+        plannerFailure(base, "unsupported worker arguments")
     }
 }
 
@@ -8069,7 +8178,7 @@ fn workerDelivery(env: Plan, x: Node, sink: WorkerEntry, s: State) -> State
     }
     else
     {
-        workerFailure(given, "unsupported worker transfer")
+        plannerFailure(given, "unsupported worker transfer")
     }
 }
 
@@ -8125,7 +8234,7 @@ fn workerStart(env: Plan, item: Node, x: Node, s: State, first: Node, cb: Node)
     );
     if frameExceeded(next)
     {
-        workerFailure(
+        plannerFailure(
             next,
             "worker planner exceeded the 3900-operation frame budget"
         )
@@ -8385,22 +8494,51 @@ fn launchWorker(env: Plan, item: Node, x: Node, s: State) -> State
     let parts = Names_len(
         productFields(Plan_records(env), Args_get(args, arity(cb) + 1))
     );
-    if (Node_tag(source) == "var" || size(base) > size(s))
-        && Maker_width(guard) == width
-        && Names_len(Block_params(Maker_block(guard))) == width
-        && Maker_width(view) == parts
-        && Names_len(Block_params(Maker_block(view))) == width
-    {
-        listenerStart(env, item, source, name, fields, guard, view, cb, base)
-    }
-    else
+    if failedTransition(base) || frameExceeded(base)
     {
         rejectScan(
             env,
             item,
             advance(s, transitionSize(x, 0) - 1),
-            "unsupported listener owner or report"
+            if failedTransition(base)
+            {
+                transitionFailure(base)
+            }
+            else
+            {
+                "listener transfer exceeded the 3900-operation frame budget"
+            }
         )
+    }
+    else
+    {
+        if (Node_tag(source) == "var" || size(base) > size(s))
+            && Maker_width(guard) == width
+            && Names_len(Block_params(Maker_block(guard))) == width
+            && Maker_width(view) == parts
+            && Names_len(Block_params(Maker_block(view))) == width
+        {
+            listenerStart(
+                env,
+                item,
+                source,
+                name,
+                fields,
+                guard,
+                view,
+                cb,
+                base
+            )
+        }
+        else
+        {
+            rejectScan(
+                env,
+                item,
+                advance(s, transitionSize(x, 0) - 1),
+                "unsupported listener owner or report"
+            )
+        }
     }
 }
 
@@ -9334,7 +9472,7 @@ fn chainStep(env: Plan, x: Node, s: State, label: Text, inner: State) -> State
     {
         if frameExceeded(inner)
         {
-            workerFailure(
+            plannerFailure(
                 inner,
                 "owner chain exceeded the 3900-operation frame budget"
             )

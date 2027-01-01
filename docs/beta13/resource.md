@@ -463,8 +463,8 @@ node tests/resources/portable/inventory.mjs "$out/wvl" wasm --witnesses
 The unchanged module compiles together with the manual consumer.
 That application returns 102 on all nine targets. A compiler can accept a
 declaration as a checked template and reject an unsupported call site.
-This test exercises the manual API. The complete queue consumer still fails at `QueueReference.held`,
-which combines two submissions with cancellation and settlement.
+This test exercises the manual API. The complete queue consumer still exceeds the scalar planner budget
+in the settlement inside `QueueReference.held`.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -497,6 +497,18 @@ receiver with two linear receipts, one completion and a final report.
 They statically link the receiver and verify the relay and delegation
 bodies, preserving the original preconditions. No function pointer
 crosses the portable boundary.
+
+[Full observer check](../../tests/resources/portable/observer-boundary.sh)
+runs a smaller live case with three absent cancellations before the
+first real grant. Its worker returns 20101 and -20101. The unmodified
+six-function caller also runs. On JS the three request paths give
+22201, 20201, 20211 before expiry and their negatives upon retirement.
+The scalar planner reaches the first settlement after three arrivals
+and a cancellation. The measured temporary plan reached 8,366 operations
+inside the handoff, exceeding the 7,800 limit including copies.
+Nested decisions preserve the first refusal so an exhausted frame
+cannot appear to be a missing report. The test requires an explicit
+budget failure without any partial output or all six correct results.
 
 [Nested submissions](../../tests/resources/portable/queued-pair.rs.wvl)
 use the same two statements as the original `held` listener. The test
