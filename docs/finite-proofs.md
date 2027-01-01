@@ -59,9 +59,17 @@ allowed in the guard, local bindings, body and claimed result. The
 caller and each helper take one to four Boolean parameters and return
 a Boolean. The caller can have one guard and must have one proof.
 The compiler checks up to 128 syntax nodes per declaration and up to
-512 module entries on this path. Each helper must be a pure local
-definition with no contract or further calls. Calls may be nested in
-the caller's expressions.
+512 module entries on this path. Helpers may call other pure functions in
+the same module. Each helper must have no contracts or declared effects.
+Calls to imported functions, recursion and unsupported expressions fail
+even in a branch that never runs.
+
+A [chain of calls](../tests/verify/transitive.rs.wvl) can follow four
+edges from the caller. The compiler and kernel each count calls before
+evaluating any inputs. Together the caller and all expanded helper bodies
+may use at most 128 calls. Two uses of the same helper each count, along
+with the calls in that helper. In `f(f(x))` both invocations belong to
+the caller. Neither makes `f` recursive.
 
 ```sh
 wvl check tests/verify/calls.rs.wvl
@@ -75,7 +83,23 @@ applications in the claim. The source audit evaluates formal parameters
 by name. [The mutation test](../tests/verify/calls.sh) reverses the
 argument order in the elaborator and supplies an incorrect caller.
 The generated proof passes the kernel but fails the source audit.
-Even an equivalent helper with a different body requires fresh evidence.
+Changing the operator order in a leaf can preserve its truth table and
+still require a fresh proof. Replay compares the elaborated terms.
+
+The [seed library check](../tests/verify/seed_calls.sh) appends a temporary
+theorem to a copy of [seed.bool](../stdlib/seed/bool.rs.wvl). Two local
+wrappers use the original `both`, `either` and `implies` definitions to
+check Boolean equality against mutual implication and the complement of
+exclusive disjunction. The test verifies `seed.bool.same` in seven views
+and exercises `seed.testing`, `seed.integer` and `seed.text` through an
+executable and a web module. The theorem exists only in the test copy.
+The three consumers exercise the library at runtime. Their bodies are
+outside this proof.
+
+```sh
+bash tests/verify/finite_calls.sh /path/to/wvl
+bash tests/verify/calls.sh /path/to/wvl
+```
 
 Use [kernelcheck](kernelcheck.md) to replay closed terms from JSON.
 

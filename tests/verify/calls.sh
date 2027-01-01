@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB=$PWD/stdlib WVL_REFERENCE=$tmp/absent
+seed="$PWD/tests/verify/seed_calls.sh"
 impl=compiler/kernel/boolean.rs.wvl
 build() {
     "$wvl" compile SourceRows.main stdlib/compiler/bytes.rs.wvl \
@@ -108,3 +109,4 @@ sed 's/{result!=x} {three(x)}/{result!=x} {four(x)}/' levels.rs.wvl > deep.rs.wv
 test "$(node clean.cjs <levels.rs.wvl)" = 42
 test "$(node clean.cjs <deep.rs.wvl)" = 1
 echo 'Transitive helpers replayed. The source audit detected a wrong inner edge.'
+bash "$seed" "$wvl"
