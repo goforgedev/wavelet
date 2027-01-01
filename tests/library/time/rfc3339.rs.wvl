@@ -1,0 +1,32 @@
+module CivilTimeProbe
+
+import Rfc3339 (
+    valid,
+    unixSeconds,
+    nanosecond,
+    offsetMinutes,
+    format,
+    formatNano,
+    normalize
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let date = "1969-12-31T23:59:59.999999999Z";
+    if valid(date) && unixSeconds(date, 42) == -1
+        && nanosecond(date, 0) == 999999999 && offsetMinutes(date, 1) == 0
+        && formatNano(-1, 999999999, 0) == date
+        && format(0, -210) == "1969-12-31T20:30:00-03:30"
+        && normalize("1970-01-01T00:00:00.000+00:00") == "1970-01-01T00:00:00Z"
+        && !valid("1900-02-29T00:00:00Z")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

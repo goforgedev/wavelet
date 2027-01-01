@@ -10,6 +10,7 @@ functions. Word operations, [varint octets](beta13/library.md#variable-length-in
 [Gregorian dates](beta13/library.md#gregorian-dates)
 and [signed durations](beta13/library.md#signed-durations)
 run across the nine-target profile. The six text targets support
+[fixed-offset timestamps](beta13/library.md#fixed-offset-timestamps),
 [duration text](beta13/library.md#duration-text), signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
 [Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)

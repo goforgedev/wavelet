@@ -1,0 +1,64 @@
+unit library.rfc3339
+
+epoch of type () -> Bool
+zones of type () -> Bool
+unknown of type () -> Bool
+precision of type () -> Bool
+dates of type () -> Bool
+bounds of type () -> Bool
+roundTrip of type Int32 -> Int32 -> Int32 -> Bool
+reject of type Text -> Bool
+
+law "|Pre-epoch seconds retain a positive nanosecond part| is
+  definition:
+    epoch ()
+  end definition
+end law
+
+law "|The local offset is subtracted to obtain UTC seconds| is
+  definition:
+    zones ()
+  end definition
+end law
+
+law "|An unknown local offset must not silently become UTC| is
+  definition:
+    unknown ()
+  end definition
+end law
+
+law "|Fractional seconds never discard significant digits| is
+  definition:
+    precision ()
+  end definition
+end law
+
+law "|Impossible dates and malformed clocks are rejected| is
+  definition:
+    dates ()
+  end definition
+end law
+
+law "|Both year boundaries apply after the offset shift| is
+  definition:
+    bounds ()
+  end definition
+end law
+
+law "|Rendering preserves the instant and its fixed offset| is
+  definition:
+    for all (n of type Int32) (f of type Int32) (z of type Int32) =>
+      roundTrip n f z
+    end for all
+  end definition
+end law
+
+law "|An invalid timestamp has no partial conversion| is
+  definition:
+    for all (s of type Text) =>
+      reject s
+    end for all
+  end definition
+end law
+
+end unit

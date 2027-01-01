@@ -141,6 +141,12 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Rfc3339 ]]; then
+        local unknownZone="$work/unknown-zone.rs.wvl"
+        sed 's/offset(s, i) != 0/true/' "$src" >"$unknownZone"
+        reject_mutation js 'An unknown local offset must not silently become UTC' \
+            "${law[@]}" --bindings "$unknownZone"
+        "$wvl" web Rfc3339 "$@" "$src" -o "$web"
     elif [[ "$module" == DurationText ]]; then
         local lost="$work/micro.rs.wvl"
         sed 's/ || tag == "μs"//' "$src" >"$lost"
@@ -319,6 +325,9 @@ verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify time calendar Calendar 's/y % 400 == 0/false/' \
     'Century years need a four hundred year boundary'
+verify time rfc3339 Rfc3339 's/ - offset(s, zone(s))/ + offset(s, zone(s))/' \
+    'The local offset is subtracted to obtain UTC seconds' \
+    stdlib/time/calendar.rs.wvl stdlib/text/strconv.rs.wvl
 verify time duration Duration 's/if near < far/if near <= far/' \
     'An exact tie moves away from zero'
 verify time duration_text DurationText 's/workerTimeoutMs(parseExact(s, -1))/0/' \

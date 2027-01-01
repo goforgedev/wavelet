@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 29 public package paths to
-45 of the 47 in-memory modules exercised here. IntRange and RangeCursor track
+46 of the 48 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -162,6 +162,7 @@ in this suite only.
 | [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
 | [Calendar](../../stdlib/time/calendar.rs.wvl) dayIndex, calendarYear, calendarMonth, monthDay, yearDay, weekday | [Go Date](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1722-L1790), [calendar fields](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L810-L918) and [month lengths](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1289-L1301) | Gregorian civil dates for years 0000 through 9999 on nine scalar targets. |
+| [Rfc3339](../../stdlib/time/rfc3339.rs.wvl) format, formatNano, unixSeconds, nanosecond, offsetMinutes and normalize | [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6), [Go formatting](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L18-L80) and [parsing](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L82-L154) | Exact fixed offsets, dates and fractional seconds on the six Text profiles. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
 | [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
@@ -1388,6 +1389,38 @@ Set `WVL_LIBRARY_CALENDAR_CYCLE=1` to exercise six extra comparisons
 on each of 146,097 days in a complete 400-year Gregorian cycle.
 That raises the Calendar check from 6,662 to 883,244 comparisons.
 
+### Fixed-offset timestamps
+
+Include [Rfc3339](../../stdlib/time/rfc3339.rs.wvl) with Calendar and
+Strconv. `valid(s)` checks the full timestamp. The three readers
+`unixSeconds(s, fallback)`, `nanosecond(s, fallback)` and
+`offsetMinutes(s, fallback)` return their respective fallback on any
+failure. The offset is in minutes east of UTC. The seconds are signed
+and the fraction is always nonnegative. For example,
+`1969-12-31T23:59:59.000000001Z` has seconds −1 and fraction 1.
+
+Pass both parts to `formatNano(seconds, nanos, offset)`.
+`format(seconds, offset)` represents whole seconds.
+`normalize(s)` preserves the instant and its fixed offset, removing
+trailing fractional zeros and spelling a zero offset as Z.
+All three return empty text on failure. The four-digit year restriction
+applies after the offset shift. A local date near either limit can be
+valid even when the same instant cannot be displayed in UTC.
+
+This profile requires uppercase T and Z, two-digit clock fields and a
+known zone. It accepts offsets from −23:59 through +23:59 and a decimal
+point followed by one through nine digits when the fraction is present.
+It rejects the [unknown local offset](https://www.rfc-editor.org/rfc/rfc3339#section-4.3)
+`-00:00`, leap seconds, comma fractions and excess precision. The Go
+fallback parser accepts some of these forms and may truncate fractions.
+This module does not read a clock or convert named zones.
+
+The [Go oracle](../../tests/library/oracle/rfc3339.go) compares all
+2,879 minute offsets against time.Parse and Time.Format, exercises
+both year boundaries, pre-epoch timestamps, every truncated prefix
+of a full-length timestamp and a changed character in each position.
+It marks stricter rejections independently.
+
 ### Signed durations
 
 Use [Duration](../../stdlib/time/duration.rs.wvl) for intervals in signed
@@ -1595,7 +1628,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 47 modules have 294 laws and 561,538 direct comparisons altogether.
+The 48 modules have 302 laws and 582,223 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1672,8 +1705,8 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 47 | 294 |
-| TS, Go, JVM, CLR and BEAM, each | 19 | 111 |
+| JS | 48 | 302 |
+| TS, Go, JVM, CLR and BEAM, each | 20 | 119 |
 | Wasm, arm64-macos and x86_64-linux, each | 6 | 34 |
 
 Go differential comparisons exercise the web export of each module.
@@ -1724,6 +1757,7 @@ Target counts include IntRange, Duration, Calendar and three word modules on eve
 | DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
 | Calendar | [6 laws](../../tests/library/time/calendar.lawspec) | Drop the four-hundred-year leap correction | [6,662](../../tests/library/oracle/calendar.go) |
+| Rfc3339 | [8 laws](../../tests/library/time/rfc3339.lawspec) | Reverse the UTC adjustment or treat an unknown offset as UTC | [20,685](../../tests/library/oracle/rfc3339.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
 | Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |

@@ -1,0 +1,92 @@
+module Bindings
+
+import Rfc3339 (
+    valid,
+    unixSeconds,
+    nanosecond,
+    offsetMinutes,
+    format,
+    formatNano,
+    normalize
+)
+
+export
+    bind_epoch,
+    bind_zones,
+    bind_unknown,
+    bind_precision,
+    bind_dates,
+    bind_bounds,
+    bind_roundTrip,
+    bind_reject
+
+fn bad(s: Text) -> Bool
+{
+    !valid(s) && unixSeconds(s, 55) == 55 && nanosecond(s, -1) == -1
+        && offsetMinutes(s, 2000) == 2000 && normalize(s) == ""
+}
+
+fn bind_epoch() -> Bool
+{
+    let s = "1969-12-31T23:59:59.000000001Z";
+    unixSeconds(s, 42) == -1 && nanosecond(s, 0) == 1
+        && formatNano(-1, 1, 0) == s && format(-1, 0) == "1969-12-31T23:59:59Z"
+}
+
+fn bind_zones() -> Bool
+{
+    let s = "1970-01-01T05:45:00+05:45";
+    let p = "1969-12-31T20:30:00-03:30";
+    offsetMinutes(s, 0) == 345 && offsetMinutes(p, 0) == -210
+        && unixSeconds(s, 42) == 0 && unixSeconds(p, 42) == 0
+        && format(0, 345) == s && format(0, -210) == p
+}
+
+fn bind_unknown() -> Bool
+{
+    bad("1970-01-01T00:00:00-00:00")
+        && normalize("1970-01-01T00:00:00+00:00") == "1970-01-01T00:00:00Z"
+}
+
+fn bind_precision() -> Bool
+{
+    nanosecond("1970-01-01T00:00:00.0010200Z", 0) == 1020000
+        && formatNano(0, 1020000, 0) == "1970-01-01T00:00:00.00102Z"
+        && bad("1970-01-01T00:00:00.1234567891Z")
+        && bad("1970-01-01T00:00:00.Z") && bad("1970-01-01T00:00:00,123Z")
+}
+
+fn bind_dates() -> Bool
+{
+    valid("2000-02-29T12:00:00Z") && bad("1900-02-29T12:00:00Z")
+        && bad("2024-06-31T12:00:00Z") && bad("2024-06-30T24:00:00Z")
+        && bad("2024-06-30T23:59:60Z") && bad("2024-06-30T12:00:00+24:00")
+        && bad("2024-06-30T12:00:00+12:60") && bad("2024-06-30T12:00:00")
+}
+
+fn bind_bounds() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -hi - 1;
+    format(-62167305540, 1439) == "0000-01-01T00:00:00+23:59"
+        && format(-62167305541, 1439) == ""
+        && format(253402387139, -1439) == "9999-12-31T23:59:59-23:59"
+        && format(253402387140, -1439) == "" && format(lo, 0) == ""
+        && format(hi, 0) == "" && format(0, lo) == ""
+        && formatNano(0, -1, 0) == "" && formatNano(0, 1000000000, 0) == ""
+}
+
+fn bind_roundTrip(n: Int, f: Int, z: Int) -> Bool
+{
+    let sec = n * 28;
+    let ns = (f % 1000000000 + 1000000000) % 1000000000;
+    let minutes = z % 1440;
+    let s = formatNano(sec, ns, minutes);
+    valid(s) && unixSeconds(s, sec + 1) == sec && nanosecond(s, -1) == ns
+        && offsetMinutes(s, 2000) == minutes && normalize(s) == s
+}
+
+fn bind_reject(s: Text) -> Bool
+{
+    bad(text_concat("!", s)) && bad(text_concat("2024-02-29T02:30:00.Z", s))
+}

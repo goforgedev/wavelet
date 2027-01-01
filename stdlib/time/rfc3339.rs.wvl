@@ -1,0 +1,329 @@
+module Rfc3339
+
+import Calendar (
+    dayIndex,
+    calendarYear,
+    calendarMonth,
+    monthDay,
+    unixEpoch
+)
+import Strconv (
+    itoa
+)
+
+export
+    valid,
+    unixSeconds,
+    nanosecond,
+    offsetMinutes,
+    format,
+    formatNano,
+    normalize
+
+// Parse a strict scalar profile. A fractional part has one through nine
+// digits. The offset must be known, in whole minutes east of UTC.
+fn digits(s: Text, i: Int, end: Int, acc: Int) -> Int
+{
+    if i == end
+    {
+        acc
+    }
+    else
+    {
+        digit(s, i, end, acc, char_code(text_at(s, i)) - 48)
+    }
+}
+
+fn digit(s: Text, i: Int, end: Int, acc: Int, d: Int) -> Int
+{
+    if d < 0 || d > 9
+    {
+        -1
+    }
+    else
+    {
+        digits(s, i + 1, end, acc * 10 + d)
+    }
+}
+
+fn pair(s: Text, i: Int) -> Int
+{
+    digits(s, i, i + 2, 0)
+}
+
+fn index(s: Text) -> Int
+{
+    dayIndex(digits(s, 0, 4, 0), pair(s, 5), pair(s, 8))
+}
+
+fn validField(n: Int, max: Int) -> Bool
+{
+    n >= 0 && n <= max
+}
+
+fn prefix(s: Text) -> Bool
+{
+    text_at(s, 4) == '-' && text_at(s, 7) == '-' && text_at(s, 10) == 'T'
+        && text_at(s, 13) == ':' && text_at(s, 16) == ':' && index(s) >= 0
+        && validField(pair(s, 11), 23) && validField(pair(s, 14), 59)
+        && validField(pair(s, 17), 59)
+}
+
+fn zone(s: Text) -> Int
+{
+    let n = text_len(s);
+    if text_at(s, n - 1) == 'Z'
+    {
+        n - 1
+    }
+    else
+    {
+        n - 6
+    }
+}
+
+fn offset(s: Text, i: Int) -> Int
+{
+    if text_at(s, i) == 'Z'
+    {
+        0
+    }
+    else
+    {
+        (pair(s, i + 1) * 60 + pair(s, i + 4)) * if text_at(s, i) == '-'
+        {
+            -1
+        }
+        else
+        {
+            1
+        }
+    }
+}
+
+// RFC 3339 -00:00 marks an unknown local offset. Do not equate it
+// with the explicit UTC representations Z and +00:00.
+fn validZone(s: Text, i: Int) -> Bool
+{
+    i == text_len(s) - 1
+        || (
+        (text_at(s, i) == '+' || text_at(s, i) == '-')
+            && text_at(s, i + 3) == ':' && validField(pair(s, i + 1), 23)
+            && validField(pair(s, i + 4), 59)
+            && (text_at(s, i) != '-' || offset(s, i) != 0)
+    )
+}
+
+fn suffix(s: Text, i: Int) -> Bool
+{
+    (
+        i == 19
+            || (
+            i >= 21 && i <= 29 && text_at(s, 19) == '.'
+                && digits(s, 20, i, 0) >= 0
+        )
+    ) && validZone(s, i)
+}
+
+fn valid(s: Text) -> Bool
+{
+    text_len(s) >= 20 && text_len(s) <= 35 && prefix(s) && suffix(s, zone(s))
+}
+
+fn offsetMinutes(s: Text, fallback: Int) -> Int
+{
+    if valid(s)
+    {
+        offset(s, zone(s))
+    }
+    else
+    {
+        fallback
+    }
+}
+
+fn nanos(n: Int, left: Int) -> Int
+{
+    if left == 0
+    {
+        n
+    }
+    else
+    {
+        nanos(n * 10, left - 1)
+    }
+}
+
+fn subsecond(s: Text, i: Int) -> Int
+{
+    if i == 19
+    {
+        0
+    }
+    else
+    {
+        nanos(digits(s, 20, i, 0), 29 - i)
+    }
+}
+
+fn nanosecond(s: Text, fallback: Int) -> Int
+{
+    if valid(s)
+    {
+        subsecond(s, zone(s))
+    }
+    else
+    {
+        fallback
+    }
+}
+
+fn seconds(s: Text) -> Int
+{
+    let days = index(s) - unixEpoch();
+    let minutes = pair(s, 11) * 60 + pair(s, 14) - offset(s, zone(s));
+    days * 86400 + minutes * 60 + pair(s, 17)
+}
+
+// The nanosecond part is always nonnegative, including before 1970.
+fn unixSeconds(s: Text, fallback: Int) -> Int
+{
+    if valid(s)
+    {
+        seconds(s)
+    }
+    else
+    {
+        fallback
+    }
+}
+
+fn concat(a: Text, b: Text, c: Text) -> Text
+{
+    text_concat(a, text_concat(b, c))
+}
+
+fn two(n: Int) -> Text
+{
+    text_slice(itoa(100 + n), 1, 3)
+}
+
+fn date(i: Int) -> Text
+{
+    let year = text_slice(itoa(calendarYear(i) + 10000), 1, 5);
+    let head = concat(year, "-", two(calendarMonth(i)));
+    concat(head, "-", two(monthDay(i)))
+}
+
+fn clock(n: Int) -> Text
+{
+    let head = concat(two(n / 3600), ":", two(n / 60 % 60));
+    concat(head, ":", two(n % 60))
+}
+
+fn zoneText(offset: Int) -> Text
+{
+    let magnitude = if offset < 0
+    {
+        -offset
+    }
+    else
+    {
+        offset
+    };
+    let sign = if offset < 0
+    {
+        "-"
+    }
+    else
+    {
+        "+"
+    };
+    if offset == 0
+    {
+        "Z"
+    }
+    else
+    {
+        text_concat(sign, concat(two(magnitude / 60), ":", two(magnitude % 60)))
+    }
+}
+
+fn fraction(n: Int) -> Text
+{
+    let value = itoa(n);
+    if n % 10 == 0
+    {
+        fraction(n / 10)
+    }
+    else
+    {
+        text_concat(".", text_slice(value, 1, text_len(value)))
+    }
+}
+
+fn suffixText(ns: Int, minutes: Int) -> Text
+{
+    let frac = if ns == 0
+    {
+        ""
+    }
+    else
+    {
+        fraction(ns + 1000000000)
+    };
+    text_concat(frac, zoneText(minutes))
+}
+
+// Shift the epoch to day zero before dividing, so negative Unix seconds
+// split correctly across day boundaries with truncating integer division.
+fn stamp(sec: Int, ns: Int, minutes: Int) -> Text
+{
+    let shifted = sec + minutes * 60 + unixEpoch() * 86400;
+    let i = shifted / 86400;
+    if shifted < 0 || calendarYear(i) < 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(
+            concat(date(i), "T", clock(shifted % 86400)),
+            suffixText(ns, minutes)
+        )
+    }
+}
+
+fn formatNano(sec: Int, ns: Int, minutes: Int) -> Text
+{
+    // Check an outer bound with one day on either side before adding
+    // the requested offset. The exact civil day is checked in stamp.
+    let first = -(unixEpoch() + 1) * 86400;
+    let end = (dayIndex(9999, 12, 31) - unixEpoch() + 2) * 86400;
+    if sec < first || sec >= end || minutes < -1439 || minutes > 1439 || ns < 0
+        || ns >= 1000000000
+    {
+        ""
+    }
+    else
+    {
+        stamp(sec, ns, minutes)
+    }
+}
+
+fn format(sec: Int, minutes: Int) -> Text
+{
+    formatNano(sec, 0, minutes)
+}
+
+fn normalize(s: Text) -> Text
+{
+    if valid(s)
+    {
+        formatNano(seconds(s), subsecond(s, zone(s)), offset(s, zone(s)))
+    }
+    else
+    {
+        ""
+    }
+}
