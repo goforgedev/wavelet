@@ -998,7 +998,7 @@
       "tests/lawspec/algebra/truth.sh",
       "tests/lawspec/singleton/check.sh"
     ],
-    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete. a964d5e. The standalone suite now shrinks only to concrete mismatches. Originally undefined cases remain incomplete. Tests cover zero and midpoint overflow and reject replay with a changed filter."
+    "evidence": "99a65a5. Four quantified matching laws passed on JS and Chrome with four mutation controls and eight input refusals. 3ef8ba5, b5ace19 and 35b0db6. Projection covers grouped bindings, case arms, records and adjacent SQL strings. The pinned currying file passed 7 laws on JS and Chrome with three faulty implementations and eleven rejected applications. The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete. a964d5e. The standalone suite now shrinks only to concrete mismatches. Originally undefined cases remain incomplete. Tests cover zero and midpoint overflow and reject replay with a changed filter."
   },
   {
     "group": "Wavelet",
@@ -1034,7 +1034,7 @@
     "needs": [],
     "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens. Atlas d7639d86a added corpus containers under 23 original laws, 7,168 Rust comparisons and 512 heading encodings. Broader type coverage remains open. Private Atlas 17bd7b8a9. Chronology passed 47 pinned laws, three Rust tests, 3,077 original cases, 2,016 canonical comparisons and 48 serialization cases. Unplaced spans and general row decoding remain outside this gate."
+    "evidence": "Atlas d213de01e. Emphasis checks replayed 6480 Rust cases and ten original laws. Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens. Atlas d7639d86a added corpus containers under 23 original laws, 7,168 Rust comparisons and 512 heading encodings. Broader type coverage remains open. Private Atlas 17bd7b8a9. Chronology passed 47 pinned laws, three Rust tests, 3,077 original cases, 2,016 canonical comparisons and 48 serialization cases. Unplaced spans and general row decoding remain outside this gate."
   },
   {
     "group": "Atlas",
@@ -1065,7 +1065,7 @@
     ],
     "note": "Rebuild admitted inputs offline and compare provenance, counts and rejected records.",
     "done": false,
-    "evidence": "Atlas 28889e58f. All 377,973 KJV rows match the shared columns of the expanded snapshot. A changed verse and relabelled schema fail. Raw admission remains open."
+    "evidence": "Atlas d8f3c6be5. OSIS ingestion replayed 660 comparisons over 66 books. Full raw input and other importers remain open. Atlas 28889e58f. All 377,973 KJV rows match the shared columns of the expanded snapshot. A changed verse and relabelled schema fail. Raw admission remains open."
   },
   {
     "group": "Atlas",
@@ -1090,7 +1090,7 @@
     ],
     "note": "Rebuild the persisted graph and compare queries, indexes and publication metadata.",
     "done": false,
-    "evidence": "Atlas d7639d86a matched 2,048 admission decisions with disposable inputs. No live graph rebuild or service delivery in that test."
+    "evidence": "Atlas 50caa51b4. The emphasis projection matched 845 examples and six original laws. Atlas d7639d86a matched 2,048 admission decisions with disposable inputs. No live graph rebuild or service delivery in that test."
   },
   {
     "group": "Atlas",
@@ -1534,7 +1534,7 @@
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check. WorkerData.read requires TaskData. Direct and indirect calls, the primitive, callbacks and 17 refusal controls run under tests/resources/effects/check.sh. Arbitrary foreign code remains trusted.",
+    "evidence": "9cfef39 and 8eefafe. The Node ReplyHost requires HttpReply and the owned sender consumes its claim. Checked 38 requests, 23 refusals and a cleanup mutation. The expanded inventory indexes 284 signatures. inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check. WorkerData.read requires TaskData. Direct and indirect calls, the primitive, callbacks and 17 refusal controls run under tests/resources/effects/check.sh. Arbitrary foreign code remains trusted.",
     "stage": 0,
     "start": [
       "tests/resources/inventory/check.sh",
@@ -1565,7 +1565,7 @@
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
-    "evidence": "1015e75. Eight Utf8Bytes operations passed 38,853 Go comparisons, six laws and three mutations on JS. Other targets and broader library coverage remain open.",
+    "evidence": "88cc1eb. Immutable HTTP headers passed six laws and 14,998 comparisons with Go. Raw foreign handlers are still trusted. 1015e75. Eight Utf8Bytes operations passed 38,853 Go comparisons, six laws and three mutations on JS. Other targets and broader library coverage remain open.",
     "stage": 0,
     "start": [
       "tests/targets/go/check.sh"
@@ -3627,7 +3627,7 @@
     ],
     "note": "Separate target, account and named environment. Support preview, direct deployment of the reviewed plan, isolated locked state, import, idempotent repeat, drift, partial failure recovery, rollback and scoped teardown. Refuse unexpected replacements and unapproved cost or deletion.",
     "done": false,
-    "evidence": "Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open. Reviewed local creation and additive changes now preserve pending orders, refuse stale plans and replacements, and roll back an injected failure between topology and receipt.",
+    "evidence": "d516d79. The cloud-scope tool pins the destination and isolates local state. Six mock plans passed with 36 refusals. No apply or remote state. Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open. Reviewed local creation and additive changes now preserve pending orders, refuse stale plans and replacements, and roll back an injected failure between topology and receipt.",
     "start": [
       "tests/cloud/providers.sh",
       "tests/cloud/state.py",
@@ -3701,7 +3701,7 @@
     ],
     "note": "Run one application-independent conformance suite locally and on each provider. Include capability grants, interruption, cancellation, persistent state, delivery semantics, cost bounds, no leaked resources and audited provider-specific extensions.",
     "done": false,
-    "evidence": "",
+    "evidence": "AWS, GCP and Azure exports passed scoped OpenTofu schema validation and mock plans. Live gates remain open.",
     "start": [
       "tests/cloud/check.py"
     ],
@@ -3735,7 +3735,7 @@
     ],
     "note": "Implement principal schemes, unification with occurs check, let generalization, fresh instantiation, recursive groups and independent inference across module boundaries. Test polymorphic reuse, ambiguous constraints, value restriction for effects, ownership and annotations at dependent boundaries.",
     "done": false,
-    "evidence": "Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md. Runtime choices between matching pure scalar families now generalize at a local binding. Seven views, nine targets, one compiled mutation, evaluation order and 18 refusal checks passed.",
+    "evidence": "69daa8f. tests/inference/partial.sh checks residual scalar schemes across nine views and targets, capture order, consumption and 20 refusals. Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md. Runtime choices between matching pure scalar families now generalize at a local binding. Seven views, nine targets, one compiled mutation, evaluation order and 18 refusal checks passed.",
     "start": [
       "tests/targets/scalars.sh",
       "tests/targets/constrained.sh",
@@ -3886,7 +3886,7 @@
     ],
     "note": "Classify every pinned language topic, library and method as supported with evidence, partial, missing or deliberately different with rationale. Record tests and diagnostic behavior by backend. Reassess on each upstream pin change. Inventory counts cannot pass this gate.",
     "done": false,
-    "evidence": "59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv. 1015e75 adds a separate verified UTF-8 comparison supplement. Combined coverage now records 706,874 comparisons for 60 modules, 87 partial references and 7,782 outside the report.",
+    "evidence": "88cc1eb. Header comparisons extend the inventory to 61 modules, 195 target programs and 721,872 comparisons. The reference ledgers retain unmapped items. Previously 59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv. 1015e75 adds a separate verified UTF-8 comparison supplement. Combined coverage now records 706,874 comparisons for 60 modules, 87 partial references and 7,782 outside the report.",
     "start": [
       "tests/frontier.py",
       "tests/library/evidence.py"
@@ -3913,7 +3913,7 @@
     ],
     "note": "Check all views, targets, proofs, capabilities, concurrency, tool and interoperability contracts together on independently built programs. Publish residual assumptions and disagreements with references.",
     "done": false,
-    "evidence": "",
+    "evidence": "The frozen integration entry check passed. Scalar schemes and typed reply ownership remain separate subsets. See docs/roadmap/beta15-frontier.md.",
     "start": [
       "tests/frontier.py"
     ],
@@ -3929,7 +3929,7 @@
     ],
     "note": "Pass every workload in docs/roadmap/library.tsv on each applicable target from clean installs. Account for all Go and XGo reference entries. Publish support and portability limits, explicit refusals, tested examples, failure and performance evidence for every row.",
     "done": false,
-    "evidence": "",
+    "evidence": "Six groups verified 61 modules against their expected lists. Workload and portability acceptance remain open. See docs/roadmap/beta15-frontier.md.",
     "start": [
       "tests/library/check.sh"
     ],
