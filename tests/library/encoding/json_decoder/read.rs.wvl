@@ -1,0 +1,89 @@
+module ReplyRecords
+grants
+
+import GrantJson (
+    Packet,
+    begin,
+    advance
+)
+import JsonDecoder (
+    Message,
+    inputOffset,
+    ready
+)
+import JsonFormat (
+    Formatted,
+    compact
+)
+import Strconv (
+    itoa
+)
+
+export
+    main
+
+struct Report
+{
+    count: Int,
+    offset: Int,
+    error: Text
+}
+
+fn save(w: Writer, s: Text) -> Bool needs { Streams }
+{
+    let data = utf8(text_concat(s, "\n"));
+    write_all(w, data) == byte_len(data)
+}
+
+fn deliver(w: Writer, p: Packet) -> Bool needs { Streams }
+{
+    let line = compact(Message_raw(Packet_item(p)), 4096);
+    Formatted_error(line) == "" && save(w, Formatted_text(line))
+}
+
+fn advanceRow(r: Reader, w: Writer, p: Packet, i: Int, prior: Int) -> Report
+    needs { Streams, State }
+{
+    let m = Packet_item(p);
+    if !ready(m)
+    {
+        Report(i, inputOffset(m), Message_error(m))
+    }
+    else
+    {
+        if i >= 64
+        {
+            Report(i, prior, "too many values")
+        }
+        else
+        {
+            if !deliver(w, p)
+            {
+                Report(i, prior, "write failure")
+            }
+            else
+            {
+                advanceRow(r, w, advance(r, p), i + 1, inputOffset(m))
+            }
+        }
+    }
+}
+
+fn describe(out: Report) -> Text
+{
+    let count = itoa(Report_count(out));
+    let position = itoa(Report_offset(out));
+    let head = text_concat(count, text_concat("/", position));
+    text_concat(head, text_concat("/", Report_error(out)))
+}
+
+fn main() -> Text needs { State, Streams }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let p = begin(r, 4096, 16384, 4096);
+    let report = advanceRow(r, w, p, 0, 0);
+    let inputDone = close_reader(r);
+    let outputDone = close_writer(w);
+    describe(report)
+}

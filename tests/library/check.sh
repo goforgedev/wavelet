@@ -835,7 +835,8 @@ verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
 bash "$d/net/routes/check.sh" "$wvl" "$work"
-bash "$d/log/grant/check.sh" "$wvl" "$work/router-live/replies.ndjson"
+bash "$d/encoding/json_decoder/check.sh" "$wvl" "$work/router-live" "$work/replayed.ndjson"
+bash "$d/log/grant/check.sh" "$wvl" "$work/replayed.ndjson"
 verify net local_route LocalRoute 's/b != 47/true/' \
     'Escaped separators cannot change a route boundary' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \

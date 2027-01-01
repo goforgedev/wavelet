@@ -399,6 +399,28 @@ Require valid UTF-8, paired surrogate escapes and a maximum nesting
 depth of 10,000. A view retains its backing bytes. See the
 [Go comparison](beta13/library.md#iterating-json-values).
 
+## Iterate values from a JSON Reader
+
+Use [GrantJson](../stdlib/encoding/grant_json.rs.wvl) with ByteView,
+JsonStream and JsonDecoder on the JS grants profile. The caller supplies
+a Reader, Streams and State. `begin(r, maxValue, maxInput, chunk)`
+returns a Packet. Inspect `Packet_item(p)` using the same JsonDecoder
+operations as for a byte view. Each raw view holds just that value.
+After a successful value call `advance(r, p)` using the same grant.
+A Packet already at EOF or in error stays terminal. Close the Reader
+when finished, even if stopping early. The API does not check that a
+caller used the same Reader for successive calls.
+
+The value budget is 0–1,048,576 bytes. The total budget is
+0–33,554,432 bytes and includes whitespace. The requested transfer size
+is 1–65,536 bytes. A Reader may return fewer bytes. The decoder can
+read ahead by a chunk, up to one byte past the total budget to detect
+extra input. Do not interleave unrelated reads. The reported offset
+is logical and excludes trailing whitespace. Keep the Packet to retain
+unconsumed bytes, including numeric lookahead. A malformed record
+exposes no partial data. The [reply example](beta13/library.md#reading-adjacent-json-from-grants)
+compares the accepted prefix and logical offsets with Go.
+
 ## Read JSON Lines on granted streams
 
 Include ByteView, JsonStream, JsonFormat, Bufio, GrantLines and

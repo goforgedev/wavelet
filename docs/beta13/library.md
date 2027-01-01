@@ -138,6 +138,7 @@ in this suite only.
 | [JsonMarshal](../../stdlib/encoding/json_marshal.rs.wvl) put, marshal and JsonWrite.quoteHTML | [Go Marshal](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L205-L221), [map ordering](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L765-L808) and [string escaping](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L999-L1055) | Nested typed values on JS. String keys must be unique. Integer and decimal tokens preserve precision. |
 | [JsonFormat](../../stdlib/encoding/json_format.rs.wvl) compact, indent, validJson | [Go Compact and Indent](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/indent.go#L39-L188) and [scanner tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/scanner_test.go#L31-L128) | Strict scalar JSON over a ByteView on JS. Preserve token bytes and duplicate keys. Limit output bytes and nesting. |
 | [JsonDecoder](../../stdlib/encoding/json_decoder.rs.wvl) decodeAt, ready, exhausted, inputOffset | [Go Decode](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L51-L149), [InputOffset](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L507-L515) and [RawMessage](https://pkg.go.dev/encoding/json#RawMessage) | Bounded multi-value iteration over byte windows. Preserve raw spans and require valid Unicode scalars. |
+| [GrantJson](../../stdlib/encoding/grant_json.rs.wvl) begin and advance | [Go Decoder buffered reads](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/stream.go#L87-L170), [RawMessage](https://pkg.go.dev/encoding/json#RawMessage) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Caller-owned Reader, separate value and input limits, checked read-ahead, byte offsets and delivery. |
 | [JsonLines](../../stdlib/encoding/json_lines.rs.wvl) begin, advance, ready, done, copyLines | [JSON Lines](https://jsonlines.org/), [Go ScanLines](https://pkg.go.dev/bufio#ScanLines) and [Compact](https://pkg.go.dev/encoding/json#Compact) | Bounded one-value-per-line reads on JS using the same strict scalar checks as JsonFormat. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
@@ -616,6 +617,41 @@ invalid positions and an oversized number.
 ```sh
 WVL_LIBRARY_GROUP=service WVL_LIBRARY_TARGETS=js WVL_LIBRARY_JSON_LARGE=1 \
   bash tests/library/check.sh /absolute/path/to/wvl
+```
+
+### Reading adjacent JSON from grants
+
+[GrantJson](../encoding.md#iterate-values-from-a-json-reader) supplies
+successive chunks to JsonDecoder and keeps the unread suffix for the
+next call. A [Wavelet program](../../tests/library/encoding/json_decoder/read.rs.wvl)
+takes a Reader and Writer. It sends one compact line per valid value,
+with a 4,096-byte value limit, a 16,384-byte input limit and a
+64-record limit. It reports the delivered count, last accepted
+InputOffset and issue. A bad record ends delivery without retracting
+earlier records. Both handles close explicitly.
+
+The [Go test](../../tests/library/encoding/json_decoder/check.go)
+takes 21 ordinary and 21 typed problem responses from the local
+HTTP routes. It indents each response and removes the separators
+between alternating roots. Decoding and compacting must reproduce
+each original response byte for byte, including escaped text. The
+service gate sends the verified ordinary replies to its existing
+[structured log check](../../tests/library/log/grant/check.sh).
+Other cases cover empty input, adjacent numbers, strings split within
+UTF-8, a malformed middle record, truncated UTF-8, unpaired surrogate
+escapes, and the exact and over-limit cases for all three budgets.
+The 21 inputs each run with 1-, 7- and 4,096-byte transfers. The
+63 runs are additional to the in-memory comparison totals.
+
+The gate checks all output bytes, counts, offsets, errors and handle
+closure. A mutation that drops unread bytes must fail on the first
+set of HTTP replies. Four programs with a closed or revoked Reader
+or Writer must fail compilation without producing a runnable file.
+Run independently to build the same local routes and exercise both
+reply formats.
+
+```sh
+bash tests/library/encoding/json_decoder/check.sh /absolute/path/to/wvl
 ```
 
 ### JSON Lines on granted streams

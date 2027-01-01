@@ -1,0 +1,208 @@
+module GrantJson
+grants
+
+import JsonDecoder (
+    Message,
+    Boundary,
+    initial,
+    feed,
+    stopped,
+    finish,
+    ready,
+    inputOffset
+)
+import ByteView (
+    View,
+    view,
+    valid,
+    window
+)
+
+export
+    Packet,
+    begin,
+    advance
+
+// A Packet retains read-ahead for the next top-level value. Continue
+// with the same caller-owned Reader until EOF or the first error.
+struct Packet
+{
+    item: Message,
+    pending: View,
+    eof: Bool,
+    limit: Int,
+    total: Int,
+    chunk: Int
+}
+
+struct Scan
+{
+    step: Boundary,
+    tail: View,
+    ended: Bool
+}
+
+fn appendSpan(out: Buffer, v: View, i: Int, j: Int) -> Buffer needs { State }
+{
+    let start = View_start(v);
+    if j <= i
+    {
+        out
+    }
+    else
+    {
+        buffer_append(out, byte_slice(View_bytes(v), start + i, start + j))
+    }
+}
+
+// Consume only this value. Retain any numerical lookahead or later
+// values without copying them to the accumulator.
+fn transfer(out: Buffer, b: Boundary, v: View, eof: Bool) -> Scan needs { State\
+| }
+{
+    let next = feed(b, v);
+    let start = Boundary_start(next);
+    let base = Boundary_position(b);
+    let n = Boundary_position(next) - base;
+    let i = if start < 0
+    {
+        n
+    }
+    else
+    {
+        if start < base
+        {
+            0
+        }
+        else
+        {
+            start - base
+        }
+    };
+    let kept = appendSpan(out, v, i, n);
+    Scan(next, window(v, n, View_length(v) - n), eof)
+}
+
+// Permit a single byte of lookahead at the total input limit so that
+// an exact EOF is distinguishable from excess input.
+fn refill(r: Reader, out: Buffer, b: Boundary, p: Packet) -> Scan needs { State,
+    Streams }
+{
+    let next = Packet_total(p) - Boundary_position(b) + 1;
+    let chunk = Packet_chunk(p);
+    let data = read_some(
+        r,
+        if next < chunk
+        {
+            next
+        }
+        else
+        {
+            chunk
+        }
+    );
+    transfer(out, b, view(data), byte_len(data) == 0)
+}
+
+// Balanced traversal still processes transfers in order if the Reader
+// returns a single byte on every call.
+fn gather(r: Reader, out: Buffer, s: Scan, p: Packet, n: Int) -> Scan needs {
+    State, Streams }
+{
+    let b = Scan_step(s);
+    if Scan_ended(s) || stopped(b) || Boundary_position(b) > Packet_total(p)
+    {
+        s
+    }
+    else
+    {
+        if n == 1
+        {
+            refill(r, out, b, p)
+        }
+        else
+        {
+            gather(r, out, gather(r, out, s, p, n / 2), p, n - n / 2)
+        }
+    }
+}
+
+fn result(b: Boundary, raw: Bytes, prior: Int, total: Int) -> Message
+{
+    if Boundary_position(b) > total
+    {
+        Message(-1, prior, view(b""), "JSON input too large")
+    }
+    else
+    {
+        finish(b, view(raw), prior)
+    }
+}
+
+fn permitted(p: Packet) -> Bool
+{
+    let position = inputOffset(Packet_item(p));
+    let total = Packet_total(p);
+    let pending = Packet_pending(p);
+    Packet_limit(p) >= 0 && Packet_limit(p) <= 1048576 && total >= 0
+        && total <= 33554432 && position >= 0 && position <= total
+        && Packet_chunk(p) >= 1 && Packet_chunk(p) <= 65536 && valid(pending)
+        && View_length(pending) <= Packet_chunk(p)
+        && View_length(pending) <= total - position + 1
+}
+
+fn readNext(r: Reader, p: Packet) -> Packet needs { State, Streams }
+    requires
+    {
+        permitted(p)
+    }
+{
+    let prior = inputOffset(Packet_item(p));
+    let b = initial(prior, Packet_limit(p));
+    let out = buffer_new();
+    let first = transfer(out, b, Packet_pending(p), Packet_eof(p));
+    let last = gather(r, out, first, p, Packet_total(p) - prior + 2);
+    let m = result(Scan_step(last), buffer_freeze(out), prior, Packet_total(p));
+    Packet(
+        m,
+        Scan_tail(last),
+        Scan_ended(last),
+        Packet_limit(p),
+        Packet_total(p),
+        Packet_chunk(p)
+    )
+}
+
+fn begin(r: Reader, maxValue: Int, maxInput: Int, chunk: Int) -> Packet needs {
+    State, Streams }
+{
+    let data = view(b"");
+    let first = Packet(
+        Message(-1, 0, data, ""),
+        data,
+        false,
+        maxValue,
+        maxInput,
+        chunk
+    );
+    if !permitted(first)
+    {
+        with_Packet_item(first, Message(-1, 0, data, "invalid JSON limits"))
+    }
+    else
+    {
+        readNext(r, first)
+    }
+}
+
+fn advance(r: Reader, p: Packet) -> Packet needs { State, Streams }
+{
+    if ready(Packet_item(p))
+    {
+        readNext(r, p)
+    }
+    else
+    {
+        p
+    }
+}
