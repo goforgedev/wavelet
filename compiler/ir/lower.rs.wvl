@@ -86,7 +86,8 @@ struct Records
     makers: Makers,
     maps: NamesByOp,
     seals: NameSet,
-    lookups: Lookups
+    lookups: Lookups,
+    bridges: FlagsByName
 }
 
 struct ReadGuard
@@ -140,7 +141,8 @@ fn noRecords() -> Records
         Makers_empty(),
         NamesByOp_empty(),
         NameSet_empty(),
-        Lookups_empty()
+        Lookups_empty(),
+        FlagsByName_empty()
     )
 }
 
@@ -165,13 +167,25 @@ fn receiptDefinition(r: Records, n: Node, sig: Ty) -> Bool
 
 fn registerReceipt(r: Records, n: Node, path: Text, sig: Ty) -> Records
 {
-    if Makers_has(Records_makers(r), path) && receiptDefinition(r, n, sig)
+    let all = Records_makers(r);
+    if Makers_has(all, path) && receiptDefinition(r, n, sig)
     {
         receiptBody(r, path, sig)
     }
     else
     {
-        r
+        if Makers_has(all, path) && Args_len(Ty_args(sig)) == 1
+            && lexicalSeal(r, n, sig, Maker_links(Makers_get(all, path)))
+        {
+            with_Records_seals(
+                r,
+                NameSet_insert(Records_seals(r), text_concat("+", path))
+            )
+        }
+        else
+        {
+            r
+        }
     }
 }
 
@@ -3946,6 +3960,100 @@ fn indexLookup(r: Records, n: Node, w: World, links: NamesByOp, path: Text) ->
     }
     else
     {
+        indexBridge(r, n, w, links, path)
+    }
+}
+
+// A direct observer transfers its owner into the callback exactly
+// once, accompanied by a generated field of the very same record.
+// Keep only the field offset. No closure enters a target signature.
+fn indexBridge(r: Records, n: Node, w: World, links: NamesByOp, path: Text) ->
+    Records
+{
+    if (arity(n) == 5 || arity(n) == 6) && Node_tag(operand_at(n, 0)) == "field"
+        && Node_tag(operand_at(n, 1)) == "field"
+        && Node_tag(operand_at(n, 2)) == "result"
+        && (arity(n) == 5 || Node_tag(operand_at(n, 3)) == "effect")
+        && Node_tag(operand_at(n, arity(n) - 2)) == "let"
+        && Node_tag(operand_at(n, arity(n) - 1)) == "body"
+        && bridgeSignature(r, Globals_get(World_globals(w), Node_value(n)))
+    {
+        bridgeBody(
+            lowerPlan(Environment(w, Args_empty(), true), n, r, links),
+            n,
+            path
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn bridgeSignature(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 2 && scalarOutput(result_type(sig))
+        && Ty_once(Args_get(args, 0)) && receiptType(r, Args_get(args, 0))
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && Ty_kind(Args_get(args, 1)) == "fn" && !Ty_once(Args_get(args, 1))
+        && observerSignature(r, Args_get(args, 1))
+}
+
+fn observerSignature(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 2 && scalarOutput(result_type(sig))
+        && Ty_once(Args_get(args, 0)) && receiptType(r, Args_get(args, 0))
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Names_len(productFields(r, Args_get(args, 1))) > 0
+        && !contains(productFields(r, Args_get(args, 1)), "@snapshot", 0)
+}
+
+fn bridgeBody(env: Plan, n: Node, path: Text) -> Records
+{
+    let s = operand_at(n, arity(n) - 2);
+    let opened = operand_at(s, 0);
+    let next = operand_at(operand_at(n, arity(n) - 1), 0);
+    if explicitTask(opened, "invoke")
+        && sameLocal(operand_at(opened, 0), operand_at(n, 0))
+        && accessToken(env, operand_at(opened, 1)) && Node_tag(next) == "call"
+        && arity(next) == 2 && Node_value(next) == Node_value(operand_at(n, 1))
+        && Node_value(next) != Node_value(s)
+        && !shadowed(n, arity(n) - 1, Node_value(operand_at(next, 0)))
+        && !shadowed(n, arity(n) - 1, Node_value(operand_at(next, 1)))
+    {
+        bridgeField(env, path, s, operand_at(next, 0), operand_at(next, 1))
+    }
+    else
+    {
+        Plan_records(env)
+    }
+}
+
+fn bridgeField(env: Plan, path: Text, s: Node, seal: Node, getter: Node) ->
+    Records
+{
+    let r = Plan_records(env);
+    let k = Node_value(seal);
+    let links = Plan_links(env);
+    let field = selector(env, getter);
+    if field >= 0 && arity(getter) == 1 && sameLocal(operand_at(getter, 0), s)
+        && Node_tag(seal) == "call" && arity(seal) == 1
+        && sameLocal(operand_at(seal, 0), s) && NamesByOp_has(links, k)
+        && NameSet_has(
+        Records_seals(r),
+        text_concat("+", NamesByOp_get(links, k))
+    )
+    {
+        with_Records_bridges(
+            r,
+            FlagsByName_put(Records_bridges(r), path, field)
+        )
+    }
+    else
+    {
         r
     }
 }
@@ -4135,6 +4243,122 @@ fn statement(env: Plan, n: Node, i: Int, s: State) -> State
 }
 
 fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    let item = operand_at(n, i);
+    let call = operand_at(item, 0);
+    if (Node_tag(item) == "body" || Node_tag(item) == "let")
+        && FlagsByName_len(Records_bridges(Plan_records(env))) > 0
+        && directBridge(env, n, i, call)
+    {
+        applyBridge(env, item, call, s)
+    }
+    else
+    {
+        ordinaryStatement(env, n, i, s)
+    }
+}
+
+fn directBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    Node_tag(x) == "call" && arity(x) == 2 && !shadowed(n, i, k)
+        && NamesByOp_has(links, k)
+        && FlagsByName_has(
+        Records_bridges(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && Node_tag(operand_at(x, 0)) == "var"
+        && NameSet_has(Plan_receipts(env), Node_value(operand_at(x, 0)))
+        && Node_tag(operand_at(x, 1)) == "var"
+        && !shadowed(n, i, Node_value(operand_at(x, 1)))
+        && directObserver(env, Node_value(operand_at(x, 1)))
+}
+
+fn directObserver(env: Plan, k: Text) -> Bool
+{
+    let links = Plan_links(env);
+    let g = World_globals(Plan_world(env));
+    NamesByOp_has(links, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && Globals_has(g, k)
+        && observerSignature(Plan_records(env), Globals_get(g, k))
+}
+
+fn applyBridge(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let links = Plan_links(env);
+    let r = Plan_records(env);
+    let callback = Node_value(operand_at(x, 1));
+    let sig = Globals_get(World_globals(Plan_world(env)), callback);
+    let width = Names_len(productFields(r, Args_get(Ty_args(sig), 1)));
+    let offset = FlagsByName_get(
+        Records_bridges(r),
+        NamesByOp_get(links, Node_value(x))
+    );
+    let value = lower_expr(env, operand_at(x, 0), s);
+    let regs = operandsSince(
+        State_code(value),
+        size(s),
+        size(value),
+        Regs_empty()
+    );
+    let maker = Makers_get(Records_makers(r), NamesByOp_get(links, callback));
+    if offset + width <= Regs_len(regs) && Maker_width(maker) == 1
+        && Names_len(Block_params(Maker_block(maker))) == Regs_len(regs) + width
+    {
+        transferBridge(
+            env,
+            item,
+            maker,
+            appendReport(value, regs, offset, width),
+            size(s)
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn appendReport(s: State, regs: Regs, i: Int, count: Int) -> State
+{
+    if count == 0
+    {
+        s
+    }
+    else
+    {
+        appendReport(
+            moveTree(State_code(s), Regs_get(regs, i), s),
+            regs,
+            i + 1,
+            count - 1
+        )
+    }
+}
+
+fn transferBridge(env: Plan, item: Node, maker: Maker, s: State, start: Int) ->
+    State
+{
+    let inputs = operandsSince(State_code(s), start, size(s), Regs_empty());
+    let expanded = expandMaker(advance(s, 1), maker, inputs, ":observation_");
+    let xs = State_roots(expanded);
+    let i = Roots_len(xs) - 1;
+    let k = if Node_tag(item) == "let"
+    {
+        scalarLocal(env, Node_value(item))
+    }
+    else
+    {
+        ""
+    };
+    let result = Root(Node_tag(item), k, Root_register(Roots_get(xs, i)));
+    with_State_roots(expanded, Roots_set(xs, i, result))
+}
+
+fn ordinaryStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
     let call = operand_at(item, 0);
@@ -5394,6 +5618,54 @@ fn openingMaker(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
 }
 
+// A receiver may discharge its owner and observe the accompanying
+// product directly. Reject history-dependent helpers, raw callbacks
+// and captures even when their machine widths happen to match.
+fn observerBody(env: Plan, n: Node, i: Int) -> Bool
+{
+    if i == arity(n)
+    {
+        true
+    }
+    else
+    {
+        observerItem(env, n, i, operand_at(n, i))
+    }
+}
+
+fn observerItem(env: Plan, n: Node, i: Int, item: Node) -> Bool
+{
+    let tag = Node_tag(item);
+    (
+        tag == "field" || tag == "effect" || tag == "result"
+            || (
+            (tag == "let" || tag == "body")
+                && safeWritePart(env, operand_at(item, 0))
+                && directArmCall(n, operand_at(item, 0))
+        )
+    ) && observerBody(env, n, i + 1)
+}
+
+fn checkedReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    if Ty_once(Args_get(Ty_args(sig), 0))
+    {
+        if observerSignature(Plan_records(env), sig) && plainBody(n, 0)
+            && observerBody(env, n, 0)
+        {
+            makerBlock(env, n, fields)
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
+    }
+    else
+    {
+        snapshotReader(env, n, sig, fields)
+    }
+}
+
 fn producer(
     source: Environment,
     n: Node,
@@ -5408,7 +5680,7 @@ fn producer(
         && !lexicalSeal(records, n, sig, links);
     if scalarOutput(result_type(sig))
     {
-        snapshotReader(env, n, sig, fields)
+        checkedReader(env, n, sig, fields)
     }
     else
     {

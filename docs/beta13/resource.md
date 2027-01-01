@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 30 of the 61 slices. The unchanged module
-first fails at `ResourcePool.inspect` with an unsupported signature.
-It transfers the owner and an observation into a callback.
+Wasm now accepts at least 32 of the 61 slices. The unchanged module
+first fails at `ResourcePool.inspectOnce` with an unsupported signature.
+It transfers the owner and an observation into a one-use callback.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -463,12 +463,29 @@ It transfers the owner and an observation into a callback.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe` |
+| Observers | `inspect`, `inspectState` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
 
-State parameters, arbitrary returned snapshots, callback dispatch,
+State parameters, arbitrary returned snapshots, general callbacks,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Passing a report and an owner to a receiver
+
+[ObserveTrace](../../tests/resources/portable/observe.rs.wvl) passes
+a local owner to the unchanged direct and stateful observers. Each
+receiver closes the owner and checks the report. The stateful receiver
+also allocates two distinct resource identities. All targets reject
+a receiver that closes its owner twice.
+
+The eight scalar profiles recognize the exact opening, resealing and
+field selection applied to the same state. They inline a checked named
+receiver at a strict binding or final expression. Each argument stays
+in that frame. The [controls](../../tests/resources/portable/observe.sh)
+change the resealing function, capture a value or route the receiver
+through another function. JS supports all three and observes the
+changed report. The scalar profiles reject each of these cases.
 
 ## Probing a receipt without consuming its slot
 

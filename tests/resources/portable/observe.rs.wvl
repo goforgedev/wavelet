@@ -1,0 +1,58 @@
+module ObserveTrace
+
+import ResourcePool (
+    Owner,
+    Report,
+    finish,
+    openPool,
+    inspect,
+    inspectState
+)
+
+export
+    main
+
+fn quiet(o: Owner, r: Report) -> Int
+{
+    let done = finish(o);
+    if Report_held(done) == Report_held(r)
+        && Report_status(done) == Report_status(r)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn stateful(o: Owner, r: Report) -> Int needs { State }
+{
+    let done = finish(o);
+    let x = fresh_resource();
+    let y = fresh_resource();
+    if x != y && Report_status(done) == Report_status(r)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State }
+{
+    let a = openPool(7, 1);
+    let x = inspect(a, quiet);
+    let b = openPool(7, 1);
+    let y = inspectState(b, stateful);
+    if x == 42 && y == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
