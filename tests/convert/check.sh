@@ -82,3 +82,4 @@ WVL
 grep -Fq 'minus(make("42"), 1)' "$work/painted/paint.rs.wvl"
 
 node "$base/tests/convert/comments.mjs" "$wvl" "$work/comments"
+node "$base/tests/convert/matrix.mjs" "$wvl"

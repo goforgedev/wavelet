@@ -1,0 +1,26 @@
+; Query the read-only database granted as theatre by the Node launcher.
+module SeatReport
+
+import SqlRows (
+    RowView,
+    withRows,
+    size,
+    value
+)
+import HttpHost (
+    queryValue
+)
+
+export
+    serve
+; The callback can inspect a result without retaining the row owner.
+(defn display [rows: RowView] -> Text
+  (if (= (size rows) 1) (value rows 0 0) "null"))
+
+; The room name is bound as a parameter, never appended to SQL text.
+(defn serve [method: Text path: Text query: Text] -> Text
+  (let [room (queryValue query "room")
+        sql "SELECT 3 * (capacity - taken) FROM theatre.rooms WHERE name=?1"]
+    (if (and (= method "GET") (= path "/seats"))
+      (withRows sql room "" display "null")
+      "null")))

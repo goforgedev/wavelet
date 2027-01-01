@@ -1,0 +1,32 @@
+; Read one byte per reservation from the caller's named input.
+module Seats
+grants
+
+export
+    main,
+    remaining
+; Moving a batch gives up the right to settle that batch again.
+type Batch = linear Int
+type CountView = borrow Int
+; Every permitted input preserves the capacity equation.
+(defn remaining [capacity: Int taken: Int] -> Int
+  (requires (and (>= capacity 1) (<= capacity 16)))
+  (requires (and (and (>= taken 0) (< taken 16)) (<= taken capacity)))
+  (proves (and (>= result 0) (<= result capacity)))
+  (proves (= (+ result taken) capacity))
+  (- capacity taken))
+
+; Inspect a borrowed count before consuming the batch.
+(defn settle [view: CountView batch: Batch] -> Int
+  (let [expected (read view)
+        actual (consume batch)]
+    (if (and (= expected actual) (< actual 16)) (remaining 16 actual) 0)))
+
+; Report the value of the remaining seats at three credits each.
+(defn main [] -> Int
+  (needs Streams)
+  (let [input (reader "taken")
+        taken (byte_len (read_all_bytes input))
+        closed (close_reader input)
+        available (settle (borrow taken) (linear taken))]
+    (* available 3)))

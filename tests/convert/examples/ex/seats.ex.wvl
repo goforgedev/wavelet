@@ -1,0 +1,35 @@
+# Read one byte per reservation from the caller's named input.
+module Seats
+grants
+
+export
+    main,
+    remaining
+# Moving a batch gives up the right to settle that batch again.
+type Batch = linear Int
+type CountView = borrow Int
+# Every permitted input preserves the capacity equation.
+def remaining(capacity: Int, taken: Int) -> Int do
+  requires ((capacity >= 1) && (capacity <= 16))
+  requires (((taken >= 0) && (taken < 16)) && (taken <= capacity))
+  proves ((result >= 0) && (result <= capacity))
+  proves ((result + taken) == capacity)
+  (capacity - taken)
+end
+
+# Inspect a borrowed count before consuming the batch.
+def settle(view: CountView, batch: Batch) -> Int do
+  expected = read(view)
+  actual = consume(batch)
+  (if ((expected == actual) && (actual < 16)) do remaining(16, actual) else 0\
+| end)
+end
+
+# Report the value of the remaining seats at three credits each.
+def main() -> Int needs Streams do
+  input = reader("taken")
+  taken = byte_len(read_all_bytes(input))
+  closed = close_reader(input)
+  available = settle(borrow(taken), linear(taken))
+  (available * 3)
+end

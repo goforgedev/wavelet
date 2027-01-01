@@ -75,6 +75,61 @@ Option patterns and a stack transition. A `.law.wvl` file uses Wavelet's type
 system and common module header. Standalone LawSpec units keep their
 `.lawspec` extension and use the LawSpec commands.
 
+## Run the same examples in seven views
+
+Use a rebuilt compiler from the
+[Wavelet repository](https://github.com/goforgedev/wavelet).
+The [examples](../tests/convert/examples) are grouped by source form.
+Each directory contains the same three programs. Select each entry by
+filename because two of the programs export a function called `main`.
+
+| Python-like example | What executes |
+| --- | --- |
+| [seats](../tests/convert/examples/py/seats.py.wvl) | Read a granted stream, borrow a count, consume a linear batch and prove bounded seating arithmetic. |
+| [index](../tests/convert/examples/py/index.py.wvl) | Use the dependent kernel to accept an empty vector at length zero and reject it at length one. |
+| [report](../tests/convert/examples/py/report.py.wvl) | Query a read-only SQLite database by room name through a borrowed row view. |
+
+For example, count two reserved seats. The bounded proof checks the
+remaining capacity and the equation that relates it to the count. The
+fourteen open seats are worth three credits each.
+
+```sh
+out=$(mktemp -d)
+src=tests/convert/examples/py
+wvl build --target js --entry Seats.main "$src/seats.py.wvl" -o "$out/seats.cjs"
+printf xx > "$out/tickets"
+printf '%s\n' '{"version":1,"readers":{"taken":"tickets"}}' > "$out/grants.json"
+(cd "$out" && node seats.cjs --grants grants.json --audit-grants)
+```
+
+Expect `42` and an audit showing one opened and one closed reader, with
+zero active resources. To try the vector example, run the following
+from the repository root. Its successful result is also `42`.
+
+```sh
+wvl run tests/convert/examples/py/index.py.wvl compiler/kernel/term.rs.wvl \
+    compiler/kernel/reduce.rs.wvl compiler/kernel/infer.rs.wvl
+```
+
+The vector example builds terms for the kernel at runtime. General
+value-indexed types in function signatures remain outside the source
+language. See the [proof limits](finite-proofs.md).
+
+Run the [matrix](../tests/convert/matrix.mjs) with Node 26 and the compiler
+path to exercise every example, including a disposable SQLite database.
+
+```sh
+node tests/convert/matrix.mjs /absolute/path/to/wvl
+```
+
+Each of the 49 source and destination pairs converts all three files,
+converts back and compares both outputs with the corresponding examples.
+Each pair also builds the destination's `Seats.main` and runs it with a
+known reservation count. Each destination checks the vector witness and
+three room queries, including an SQL-looking value that must match no row.
+Negative controls deny the reader grant, break the capacity proof and
+attempt to consume the batch twice.
+
 ## File handling
 
 The command walks directories recursively in sorted order. It preserves

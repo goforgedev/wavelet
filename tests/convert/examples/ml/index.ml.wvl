@@ -1,0 +1,30 @@
+-- An empty boolean row has a length index of zero.
+module RowIndex
+
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two
+)
+import Kernel (
+    Answer,
+    check
+)
+
+export
+    main
+-- Build terms in the dependent kernel and check them with bounded fuel.
+accepts : Term -> Bool needs State
+accepts index =
+  let flag = (atom "Bool") in
+  let emptyRow = (one "nil" flag) in
+  let row = (two "Vec" flag index) in
+  ((Answer_error (check emptyRow row 4000)) == "")
+
+  -- The same constructor must fail when a one-element row is expected.
+main : Int needs State
+main =
+  let zero = (atom "zero") in
+  let successor = (one "succ" zero) in
+  (if ((accepts zero) and (not (accepts successor))) then 42 else 0)
