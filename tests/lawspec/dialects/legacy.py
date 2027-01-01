@@ -201,3 +201,43 @@ end unit
     call('test', live, '--engine', 'standalone', bad=True)
     live.write_text(single.replace('an "example"', 'an\\titem'))
     assert 'unsupported escape' in call('check', live, bad=True)
+
+    steps = '''workflow submit :: Job -> Either _ Reply is
+  stage :: Job -> Either Error Job
+    retry exponential 100ms 2 3 max 1s jitter full when accepts
+    timeout 200ms else TimedOut
+    rateLimit tokenBucket 2 1s wait max 10ms
+    circuitBreaker 2 100us cooldown 30us
+    bulkhead 1 reject
+    compensate undo
+    hedge 50ms max 3
+    cache 4611686018426999us
+  all accumulate
+    then left
+    >>= right
+  end all combine keepFirst
+  >>= check
+  <$> project
+  ensure valid else invalid
+  ?? fallbackValue
+end workflow
+'''
+    whole = header + steps + trivial
+    unsupported(roundtrip('workflow', whole), 'workflow')
+    for d in views:
+        shown = tmp / ('workflow-' + d) / ('workflow' + suffix(d))
+        for op in ('>>= right', '>>= check', '<$> project', '?? fallbackValue'):
+            assert op in shown.read_text(), (d, op)
+    malformed(whole, [
+        ('stage :: Job -> Either Error Job', 'stage :: Job -> Either Error'),
+        ('100ms 2 3', '100ms 2'), ('jitter full', 'jitter never'),
+        ('timeout 200ms', 'timeout 2'), ('wait max 10ms', 'wait max'),
+        ('cooldown 30us', 'cooldown'), ('bulkhead 1 reject', 'bulkhead 1'),
+        ('compensate undo', 'compensate'), ('50ms max 3', '50ms max'),
+        ('4611686018426999us', '4611686018427000us'),
+        ('>>= right', '> >= right'), ('then left','then'), ('end all combine keepFirst','end all'),
+        ('>>= check', '> >= check'), ('ensure valid else invalid','ensure valid'),
+        ('?? fallbackValue','??'), ('end workflow','end model'),
+        (steps, 'workflow a :: Job -> Job is timeout 15ms end workflow\n'),
+    ])
+    print('Workflows, parallel stages and bounded policy syntax passed')

@@ -2,6 +2,8 @@ module LawFormat
 
 import LegacySyntax (
     mappingRow,
+    workflowOp,
+    flowMember,
     signatureHead,
     propertyHeader,
     reference,
@@ -734,8 +736,8 @@ fn mainBlock(key: Text) -> Bool
     key == "function" || key == "type" || key == "law" || key == "refinement"
         || key == "wrapper" || key == "ability" || key == "handler"
         || key == "procedure" || key == "mapping" || key == "property"
-        || key == "model" || key == "laws" || key == "handlers"
-        || key == "harness" || key == "resource"
+        || key == "workflow" || key == "model" || key == "laws"
+        || key == "handlers" || key == "harness" || key == "resource"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -770,8 +772,9 @@ fn complete(d: Draft) -> Bool
         {
             k == "definition" || k == "example" || documentary(k)
                 || (k == "resource" && s >= 3) || (lifecycleKey(k) && s == 2)
-                || ((k == "mapping" || k == "property") && s >= 2)
-                || (k == "model" && s >= 5) || (k == "table" && s == 1)
+                || (
+                (k == "workflow" || k == "mapping" || k == "property") && s >= 2
+            ) || (k == "model" && s >= 5) || (k == "table" && s == 1)
         }
     };
     done
@@ -859,7 +862,10 @@ fn startDecl(d: Draft, t: Tokens, i: Int) -> Draft
     let after = following(t, i);
     // "model" can still name an ordinary typed adapter.
     let block = mainBlock(x)
-        && !(x == "model" && (after == "::" || after == "of"));
+        && !(
+        (x == "model" || x == "mapping" || x == "property" || x == "workflow")
+            && (after == "::" || after == "of")
+    );
     let valid = if x == "law" || x == "property"
     {
         namedTitle(after) || (startsWord(after) && after != "is")
@@ -2069,13 +2075,23 @@ fn single(d: Draft, t: Tokens, i: Int) -> Draft
 
 fn processToken(d: Draft, t: Tokens, i: Int) -> Draft
 {
-    let end = groupEnd(t, i);
+    // Inside an all-group the bind operator is still a single lexeme.
+    let bindOp = kind(d) == "workflow" && i <= Draft_through(d)
+        && raw(t, i) == ">" && raw(t, i + 1) == ">=";
+    let end = if bindOp
+    {
+        i + 1
+    }
+    else
+    {
+        groupEnd(t, i)
+    };
     let word = groupWord(t, i, end);
     // A view must resolve its set sigil before canonical layout.
     // Never accept a different spelling by separating its punctuation.
     let badSet = raw(t, i + 1) == "S" && raw(t, i + 2) == "{"
         && (raw(t, i) == "@" || (raw(t, i) == "#" && !adjacent(t, i)));
-    if Token_invalid(pieceAt(t, i)) || badSet
+    if Token_invalid(pieceAt(t, i)) || badSet || (bindOp && !adjacent(t, i))
     {
         rejected(d, t, i, "invalid or unterminated token")
     }
@@ -2501,9 +2517,9 @@ fn lifecycleKey(k: Text) -> Bool
 
 fn strictMember(k: Text) -> Bool
 {
-    k == "model" || k == "laws" || k == "handlers" || k == "resource"
-        || lifecycleKey(k) || k == "for law" || k == "for laws"
-        || k == "harness"
+    k == "workflow" || k == "model" || k == "laws" || k == "handlers"
+        || k == "resource" || lifecycleKey(k) || k == "for law"
+        || k == "for laws" || k == "harness"
 }
 
 fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
@@ -2527,6 +2543,18 @@ fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
 }
 
 fn otherCheckedMember(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
+{
+    if k == "workflow"
+    {
+        flowToken(d, t, i)
+    }
+    else
+    {
+        normalMember(d, t, i, k)
+    }
+}
+
+fn normalMember(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
 {
     if k == "model"
     {
@@ -2801,5 +2829,53 @@ fn extraDeclaration(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
     else
     {
         with_Draft_through(state(prefix, next), stop - 1)
+    }
+}
+
+fn flowToken(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let s = phase(d);
+    let stop = flowMember(t, i, s);
+    let op = workflowOp(t, i);
+    let begin = if s == 0
+    {
+        written(d, raw(t, i), 0)
+    }
+    else
+    {
+        if op > i
+        {
+            with_Draft_groupedThrough(
+                written(breakBefore(d, 1), groupWord(t, i, op - 1), 2),
+                op - 1
+            )
+        }
+        else
+        {
+            written(breakBefore(d, 1), raw(t, i), 2)
+        }
+    };
+    let tight = op == i
+        || (adjacent(t, i) && (op == i + 2 || adjacent(t, i + 1)));
+    if stop <= i || !tight
+    {
+        rejected(d, t, i, "invalid workflow stage or policy")
+    }
+    else
+    {
+        with_Draft_through(
+            state(
+                begin,
+                if s == 0
+                {
+                    1
+                }
+                else
+                {
+                    2
+                }
+            ),
+            stop - 1
+        )
     }
 }

@@ -756,11 +756,24 @@ fn lawPart(x: Text, d: Text) -> Text
 
 fn legacyBlock(k: Text) -> Bool
 {
-    k == "mapping" || k == "property" || k == "handlers" || k == "resource"
-        || k == "acquire" || k == "release" || k == "reset" || k == "benchmark"
+    k == "workflow" || k == "mapping" || k == "property" || k == "handlers"
+        || k == "resource" || k == "acquire" || k == "release" || k == "reset"
+        || k == "benchmark"
 }
 
 fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == "unit" && isHeader(x, "workflow", d)
+    {
+        "workflow"
+    }
+    else
+    {
+        moreOpening(x, context, d)
+    }
+}
+
+fn moreOpening(x: Text, context: Text, d: Text) -> Text
 {
     if context == "unit" && isHeader(x, "mapping", d)
     {
