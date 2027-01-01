@@ -1,0 +1,113 @@
+module QueueReturn
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Dispatch,
+    Requests,
+    modelQueue,
+    assign,
+    event,
+    dispatch,
+    pending,
+    stamp,
+    generation,
+    give
+)
+import PoolProtocol (
+    retirementStamp
+)
+
+export
+    main,
+    next,
+    idle,
+    lose
+
+fn next() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let xs = pending(active);
+    let waiting = Requests_push(xs, 8);
+    let before = event(active, 8, waiting);
+    let passed = give(before, t, false);
+    let done = invoke(passed, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    let prior = stamp(before, 0);
+    let v = Dispatch_ticket(d);
+    if Dispatch_status(d) == "granted" && Dispatch_held(d) == 1
+        && Dispatch_waiting(d) == 0 && Dispatch_id(d) == 8 && generation(v) == 2
+        && prior == 1 && actual == 2
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn idle() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let returned = give(active, t, false);
+    let done = invoke(returned, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    if Dispatch_status(d) == "returned" && Dispatch_held(d) == 0
+        && !Dispatch_stopped(d) && actual == 0 - 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn lose() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let retired = give(active, t, true);
+    let done = invoke(retired, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    if Dispatch_status(d) == "retired" && Dispatch_held(d) == 0
+        && Dispatch_stopped(d) && actual == retirementStamp()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    if idle() == 42 && next() == 42 && lose() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

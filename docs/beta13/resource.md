@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 49 of the 61 slices. The unchanged module
-first fails at `ResourcePool.give` with an unsupported signature.
+Wasm now accepts at least 50 of the 61 slices. The unchanged module
+first fails at `ResourcePool.claimed` with an unsupported signature.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,7 +462,7 @@ first fails at `ResourcePool.give` with an unsupported signature.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
-| Retirement | `quarantine` |
+| Returning a slot | `quarantine`, `give` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
@@ -477,14 +477,15 @@ inactive when busy, full, closed or invalid. The two-slot successful
 consumer used 2,289 native frame slots on Apple Silicon.
 
 The compiler indexes an acyclic transition from a checked state or
-one-use receipt and an integer to another receipt. Arguments and local
-bindings run once in declaration order under the original lexical links.
-A stage can have up to four leaves with **one** scan or **one** previously
-checked continuation across the entire choice. Depth is capped at three
-stages. This bounds the number of expanded branches linearly in depth.
-Source shape, binding identity and signature checks reject a second
-continuation, even on an inactive path. The backend keeps computed
-operations and preconditions inside the selected branches, then merges
+one-use receipt and selected scalar, lease or vector arguments to
+another receipt. Arguments and local bindings run once in declaration
+order under the original lexical links. A choice has at most four leaves.
+One search, filter or projected write costs one unit. A call costs
+one plus the cost of its checked destination, capped at four total.
+When two branches both call another transition, both destinations
+must be distinct terminal stages of cost one. This rule rejects a
+duplicated continuation even on an inactive path. The backend keeps
+computed operations and preconditions inside the selected branches, then merges
 the resulting record fields. Each stage still requires local snapshots
 and a proven scan bound. A transition past 3,900 IR operations is refused.
 The native frame limit also applies to operations following a transition.
@@ -537,6 +538,12 @@ neighbor. Retiring the last slot closes the queue and clears pending
 IDs. A changed write key affects the observed slot, a zero generation
 traps and a second unchecked write is refused. One direct projected
 write consumes the same transition budget as one filter.
+
+[Return decisions](../../tests/resources/portable/give.rs.wvl) run
+the unchanged release, grant and retirement paths. A granted waiter
+takes generation two, with the old generation still observable in its
+original snapshot. A bad read in the handoff branch only traps when a
+waiter is granted. The busiest test uses 2,512 native slots.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 settlement and the full ownership API still require more

@@ -5055,12 +5055,12 @@ fn endScan(env: Plan, item: Node, s: State, index: Text, flag: Text) -> State
 
 // An acyclic transition keeps its checked source and lexical links.
 // Its strict local bindings run in the caller. A bounded choice may
-// contain a single search or a single shorter transition, never both.
+// contain one search, one shorter transition or two distinct leaves.
 fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     let out = result_type(sig);
-    (Args_len(args) == 2 || vectorTransition(r, args))
+    (Args_len(args) == 2 || vectorTransition(r, args) || boolTransition(args))
         && arity(n) >= Args_len(args) + 4 && arity(n) <= 16
         && Names_len(Ty_needs(sig)) == 0
         && Node_tag(operand_at(n, Args_len(args))) == "result"
@@ -5076,10 +5076,18 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
                 && Ty_name(Args_get(args, 1)) == "Int"
         )
             || (
-            Args_len(args) == 2 && receiptType(r, Args_get(args, 1))
+            (Args_len(args) == 2 || boolTransition(args))
+                && receiptType(r, Args_get(args, 1))
                 && !Ty_once(Args_get(args, 1)) && plainInputs(r, args, 1)
         )
     ) && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
+}
+
+fn boolTransition(args: Args) -> Bool
+{
+    Args_len(args) == 3 && Ty_kind(Args_get(args, 0)) == "name"
+        && Ty_kind(Args_get(args, 2)) == "name"
+        && Ty_name(Args_get(args, 2)) == "Bool"
 }
 
 fn vectorTransition(r: Records, args: Args) -> Bool
@@ -5140,7 +5148,7 @@ fn storeTransition(
     d: Int
 ) -> Records
 {
-    if d > 0 && d <= 3
+    if d > 0 && d <= 4
     {
         with_Records_transitions(
             r,
@@ -5217,7 +5225,18 @@ fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
             || nestedReplacement(env, x) || transitionVector(env, n, x)
             || localFilterCall(env, x) || localDecision(env, x)
             || checkedElement(env, x) || localWrite(env, n, x)
+            || priorChange(env, n, x)
     )
+}
+
+// An already verified writer may precede a choice. Its single
+// relocatable update runs before the test, exactly once.
+fn priorChange(env: Plan, n: Node, x: Node) -> Bool
+{
+    arity(x) > 1 && registeredArm(env, n, x)
+        && sameLocal(operand_at(x, 0), operand_at(n, 0))
+        && markedRoots(Block_roots(Maker_block(armBuilder(env, x))), 0)
+        && safeChildren(env, x, 1)
 }
 
 fn localWrite(env: Plan, n: Node, x: Node) -> Bool
@@ -5334,7 +5353,9 @@ fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
     {
         if Node_tag(x) == "if" && transitionValue(env, operand_at(x, 0))
         {
-            joinDepth(
+            choiceCost(
+                env,
+                x,
                 transitionDepth(env, n, operand_at(x, 1), left - 1),
                 transitionDepth(env, n, operand_at(x, 2), left - 1)
             )
@@ -5342,6 +5363,47 @@ fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
         else
         {
             transitionLeaf(env, n, x)
+        }
+    }
+}
+
+// Only sibling leaves with different destinations may both expand.
+// Each leaf costs one call plus one local operation. More deeply
+// nested branches cannot duplicate work under the same bound.
+fn choiceCost(env: Plan, x: Node, a: Int, b: Int) -> Int
+{
+    if a == 2 && b == 2
+        && branchName(env, operand_at(x, 1)) != branchName(
+        env,
+        operand_at(x, 2)
+    )
+    {
+        4
+    }
+    else
+    {
+        joinDepth(a, b)
+    }
+}
+
+fn branchName(env: Plan, x: Node) -> Text
+{
+    if Node_tag(x) == "if"
+    {
+        text_concat(
+            branchName(env, operand_at(x, 1)),
+            branchName(env, operand_at(x, 2))
+        )
+    }
+    else
+    {
+        if transitionTarget(env, x)
+        {
+            NamesByOp_get(Plan_links(env), Node_value(x))
+        }
+        else
+        {
+            ""
         }
     }
 }
@@ -5380,11 +5442,28 @@ fn transitionFor(env: Plan, x: Node) -> Transition
 
 fn transitionLeaf(env: Plan, n: Node, x: Node) -> Int
 {
-    if transitionTarget(env, x) && arity(x) == 2
-        && Node_tag(operand_at(x, 0)) == "var"
-        && Node_tag(operand_at(x, 1)) == "var"
+    if transitionTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
+        && transitionValue(env, operand_at(x, 1))
+        && (arity(x) == 2 || Node_tag(operand_at(x, 2)) == "var")
     {
         1 + Transition_depth(transitionFor(env, x))
+    }
+    else
+    {
+        simpleLeaf(env, n, x)
+    }
+}
+
+fn simpleLeaf(env: Plan, n: Node, x: Node) -> Int
+{
+    if registeredArm(env, n, x) && arity(x) == 1
+        && Node_tag(operand_at(x, 0)) == "var"
+        && NameSet_has(
+        Records_seals(Plan_records(env)),
+        text_concat("+", NamesByOp_get(Plan_links(env), Node_value(x)))
+    )
+    {
+        0
     }
     else
     {
@@ -5654,10 +5733,20 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
             Globals_get(World_globals(Plan_world(child)), Node_value(n))
         )
     );
-    let ps = transitionNames(params(child, n, 0, Names_empty()), n, arity(x));
+    let sig = Globals_get(World_globals(Plan_world(child)), Node_value(n));
+    let ps = transitionNames(
+        params(child, n, 0, Names_empty()),
+        n,
+        vectorTransition(Plan_records(env), Ty_args(sig))
+    );
     if Names_len(ps) == Regs_len(Step_inputs(args))
     {
-        executeTransition(child, n, args, ps, label, fields)
+        requireReceipt(
+            executeTransition(child, n, args, ps, label, fields),
+            s,
+            label,
+            Names_len(fields)
+        )
     }
     else
     {
@@ -5667,9 +5756,9 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
 
 // Only a local version and its length cross this lexical call.
 // No caller-owned collection becomes a backend ABI parameter.
-fn transitionNames(ps: Names, n: Node, count: Int) -> Names
+fn transitionNames(ps: Names, n: Node, vector: Bool) -> Names
 {
-    if count == 3
+    if vector
     {
         Names_push(
             Names_set(ps, Names_len(ps) - 1, mapName(operand_at(n, 2))),
@@ -5679,6 +5768,23 @@ fn transitionNames(ps: Names, n: Node, count: Int) -> Names
     else
     {
         ps
+    }
+}
+
+fn requireReceipt(out: State, s: State, label: Text, width: Int) -> State
+{
+    let xs = State_roots(out);
+    if width > 0 && Roots_len(xs) >= Roots_len(State_roots(s)) + width
+        && Root_name(Roots_get(xs, Roots_len(xs) - 1)) == makerLane(
+        label,
+        width - 1
+    )
+    {
+        out
+    }
+    else
+    {
+        s
     }
 }
 
