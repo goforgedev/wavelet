@@ -1,0 +1,16 @@
+{
+  "schema": "wavelet.kernel.1",
+  "trust": "kernel-checked",
+  "declarations": [
+    {
+      "source": "examples/kernel/append.json",
+      "term": "ef8799916aabdcbd1953038b6d8974e12d545fb80c7842411bdae0fffc10be84",
+      "type": "01bac9bb7c4b436d2e9954c4407655d9d0068ce69510f59db9f1d031a23518c8"
+    },
+    {
+      "source": "examples/kernel/involution.json",
+      "term": "02bdf8ba65ad3bd7be088cce07b338c4a0e5d53aa6f1b2c04cba7292beaa9383",
+      "type": "8bc87160d58c8340c218dffba4ad9c7f1ab7b19a53adb94e566686027a8dc003"
+    }
+  ]
+}
