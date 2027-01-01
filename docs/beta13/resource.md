@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 40 of the 61 slices. The unchanged module
-first fails at `ResourcePool.admit` with an unsupported signature.
-It combines the free-slot scan with a conditional assignment or enqueue.
+Wasm now accepts at least 42 of the 61 slices. The unchanged module
+first fails at `ResourcePool.without` with an unsupported signature.
+That recursive filter depends on its mutually recursive copy step.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -463,9 +463,30 @@ It combines the free-slot scan with a conditional assignment or enqueue.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
+| Queue admission | `admit`, `submit` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
+
+[Admission](../../tests/resources/portable/admission.rs.wvl) runs the
+unchanged queue functions through six paths, checking status, ID, held
+and waiting counts, ticket generation, slot and stopped state. A changed
+search origin makes the grant trap. The identical bad search stays
+inactive when busy, full, closed or invalid. The two-slot successful
+consumer used 2,289 native frame slots on Apple Silicon.
+
+The compiler indexes an acyclic transition from a checked state or
+one-use receipt and an integer to another receipt. Arguments and local
+bindings run once in declaration order under the original lexical links.
+A stage can have up to four leaves with **one** scan or **one** previously
+checked continuation across the entire choice. Depth is capped at three
+stages. This bounds the number of expanded branches linearly in depth.
+Source shape, binding identity and signature checks reject a second
+continuation, even on an inactive path. The backend keeps computed
+operations and preconditions inside the selected branches, then merges
+the resulting record fields. Each stage still requires local snapshots
+and a proven scan bound. A transition past 3,900 IR operations is refused.
+The native frame limit also applies to operations following a transition.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 recursive cancellation and the full ownership API still require more

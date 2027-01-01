@@ -1,0 +1,165 @@
+module Admission
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Report,
+    Dispatch,
+    Requests,
+    modelQueue,
+    seal,
+    assign,
+    pending,
+    event,
+    dispatch,
+    finishQueue,
+    admit,
+    submit,
+    generation,
+    slotOf
+)
+
+export
+    main,
+    first,
+    refused
+
+fn first() -> Int
+{
+    let owner = modelQueue(7, 2, 2);
+    let a = submit(owner, 1);
+    let d = finishQueue(a);
+    let t = Dispatch_ticket(d);
+    if Dispatch_status(d) == "granted" && Dispatch_id(d) == 1
+        && Dispatch_waiting(d) == 0 && Dispatch_held(d) == 1
+        && generation(t) == 1 && slotOf(t) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn take() -> Int
+{
+    let owner = modelQueue(7, 2, 2);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    let seen = event(s, 1, xs);
+    let a = admit(seen, 1);
+    let d = finishQueue(a);
+    if Dispatch_status(d) == "granted" && Dispatch_id(d) == 1
+        && Dispatch_held(d) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn wait() -> Int
+{
+    let owner = modelQueue(7, 1, 1);
+    let s = invoke(owner, Resume());
+    let busy = assign(s, 0);
+    let a = submit(busy, 8);
+    let state = invoke(a, Resume());
+    let xs = pending(state);
+    let value = Requests_get(xs, 0);
+    let d = dispatch(state);
+    if value == 8 && Dispatch_status(d) == "queued" && Dispatch_id(d) == 8
+        && Dispatch_held(d) == 1 && Dispatch_waiting(d) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn full() -> Int
+{
+    let owner = modelQueue(7, 1, 0);
+    let s = invoke(owner, Resume());
+    let busy = assign(s, 0);
+    let a = submit(busy, 8);
+    let d = finishQueue(a);
+    if Dispatch_status(d) == "full" && Dispatch_id(d) == 8
+        && Dispatch_held(d) == 1 && Dispatch_waiting(d) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn invalid() -> Int
+{
+    let owner = modelQueue(7, 2, 1);
+    let a = submit(owner, 0);
+    let d = finishQueue(a);
+    if Dispatch_status(d) == "invalid" && Dispatch_id(d) == 0
+        && Dispatch_held(d) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn closed() -> Int
+{
+    let owner = modelQueue(7, 1, 1);
+    let s = invoke(owner, Resume());
+    let r = State_last(s);
+    let sealed = with_Report_stopped(r, true);
+    let stopped = with_State_last(s, sealed);
+    let ended = seal(stopped);
+    let a = submit(ended, 8);
+    let d = finishQueue(a);
+    if Dispatch_status(d) == "closed" && Dispatch_id(d) == 8
+        && Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn refused() -> Int
+{
+    if wait() == 42 && full() == 42 && invalid() == 42 && closed() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    if first() == 42 && take() == 42
+    {
+        refused()
+    }
+    else
+    {
+        0
+    }
+}

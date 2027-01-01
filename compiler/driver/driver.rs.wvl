@@ -92,6 +92,9 @@ import IRLower (
     Bridges,
     Scan,
     Scans,
+    Transitions,
+    transitionInputs,
+    indexTransition,
     scanInputs,
     scanPlan,
     scanError,
@@ -673,7 +676,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_lookups(r),
             Records_bridges(r),
             Records_flows(r),
-            Records_scans(r)
+            Records_scans(r),
+            Records_transitions(r)
         )
     }
     else
@@ -704,7 +708,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_lookups(r),
             Records_bridges(r),
             Records_flows(r),
-            Records_scans(r)
+            Records_scans(r),
+            Records_transitions(r)
         )
     }
     else
@@ -1292,6 +1297,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
         || Bridges_has(Records_bridges(Output_records(out)), key)
         || Flows_has(Records_flows(Output_records(out)), key)
         || Scans_has(Records_scans(Output_records(out)), key)
+        || Transitions_has(Records_transitions(Output_records(out)), key)
         || vectorProjection(Output_records(out), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)
     {
@@ -1439,13 +1445,28 @@ fn checkedScan(
         World_globals(Interface_world(ModuleInput_symbols(m))),
         Node_value(n)
     );
+    let candidate = if transitionInputs(r, n, sig)
+    {
+        indexTransition(r, env, n, links, path)
+    }
+    else
+    {
+        r
+    };
     if scanInputs(r, n, sig)
     {
         storeScan(r, path, scanPlan(env, n, r, links))
     }
     else
     {
-        checkedFlow(r, m, path, fields, env, n, links)
+        if Transitions_has(Records_transitions(candidate), path)
+        {
+            candidate
+        }
+        else
+        {
+            checkedFlow(r, m, path, fields, env, n, links)
+        }
     }
 }
 
@@ -1562,11 +1583,13 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         && !Makers_has(Records_makers(r), path)
         && !Flows_has(Records_flows(r), path)
         && !Scans_has(Records_scans(r), path)
+        && !Transitions_has(Records_transitions(r), path)
         && (
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
                 && !localArgument(r, Ty_args(sig), 0)
         ) || readOnly || replacingVector(r, sig) || assignmentShape(r, n, sig)
+            || transitionInputs(r, n, sig)
             || lexicalSeal(r, n, sig, ModuleInput_links(m))
             || (
             contains(fields, "@snapshot", 0)
@@ -1703,6 +1726,10 @@ fn resolvedMakers(
     };
     if Makers_len(Records_makers(r)) == Makers_len(Records_makers(next))
         && Flows_len(Records_flows(r)) == Flows_len(Records_flows(next))
+        && Scans_len(Records_scans(r)) == Scans_len(Records_scans(next))
+        && Transitions_len(Records_transitions(r)) == Transitions_len(
+        Records_transitions(next)
+    )
     {
         next
     }

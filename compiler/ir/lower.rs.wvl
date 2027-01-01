@@ -56,6 +56,9 @@ export
     Bridges,
     Scan,
     Scans,
+    Transitions,
+    transitionInputs,
+    indexTransition,
     scanInputs,
     scanPlan,
     scanError,
@@ -123,6 +126,17 @@ struct Scan
 type Scans = Map<Text,
     Scan>
 
+struct Transition
+{
+    source: Environment,
+    function: Node,
+    links: NamesByOp,
+    depth: Int
+}
+
+type Transitions = Map<Text,
+    Transition>
+
 struct Records
 {
     carriers: NamesByOp,
@@ -136,7 +150,8 @@ struct Records
     lookups: Lookups,
     bridges: Bridges,
     flows: Flows,
-    scans: Scans
+    scans: Scans,
+    transitions: Transitions
 }
 
 struct ReadGuard
@@ -193,7 +208,8 @@ fn noRecords() -> Records
         Lookups_empty(),
         Bridges_empty(),
         Flows_empty(),
-        Scans_empty()
+        Scans_empty(),
+        Transitions_empty()
     )
 }
 
@@ -441,9 +457,15 @@ fn receiptSource(env: Plan, n: Node, locals: NameSet) -> Bool
             boundSeal(env, n) || fieldReceipt(env, n)
                 || (
                 Node_tag(n) == "call" && NamesByOp_has(links, k)
-                    && Makers_has(
-                    Records_makers(Plan_records(env)),
-                    NamesByOp_get(links, k)
+                    && (
+                    Makers_has(
+                        Records_makers(Plan_records(env)),
+                        NamesByOp_get(links, k)
+                    )
+                        || Transitions_has(
+                        Records_transitions(Plan_records(env)),
+                        NamesByOp_get(links, k)
+                    )
                 ) && receiptCall(env, n, NamesByOp_get(links, k))
             )
         }
@@ -5005,6 +5027,783 @@ fn endScan(env: Plan, item: Node, s: State, index: Text, flag: Text) -> State
     singleRoot(env, advance(stampVar(checked, index), 1), item)
 }
 
+// An acyclic transition keeps its checked source and lexical links.
+// Its strict local bindings run in the caller. A bounded choice may
+// contain a single search or a single shorter transition, never both.
+fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let out = result_type(sig);
+    Args_len(args) == 2 && arity(n) >= 6 && arity(n) <= 16
+        && Names_len(Ty_needs(sig)) == 0
+        && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, arity(n) - 1)) == "body"
+        && Node_tag(operand_at(operand_at(n, arity(n) - 1), 0)) == "if"
+        && Ty_once(out) && receiptType(r, out)
+        && contains(productFields(r, out), "@snapshot", 0)
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Ty_name(Args_get(args, 1)) == "Int"
+        && transitionSource(r, Args_get(args, 0), Ty_name(result_type(out)))
+}
+
+fn transitionSource(r: Records, t: Ty, output: Text) -> Bool
+{
+    (Ty_kind(t) == "name" && Ty_name(t) == output)
+        || (
+        Ty_once(t) && receiptType(r, t) && Ty_name(result_type(t)) == output
+    )
+}
+
+fn indexTransition(
+    r: Records,
+    source: Environment,
+    n: Node,
+    links: NamesByOp,
+    path: Text
+) -> Records
+{
+    let env = lowerPlan(source, n, r, links);
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let body = operand_at(operand_at(n, arity(n) - 1), 0);
+    if transitionInputs(r, n, sig) && transitionLets(env, n, 3)
+        && directArmCall(n, body)
+    {
+        storeTransition(
+            r,
+            source,
+            n,
+            links,
+            path,
+            transitionDepth(env, n, body, 3)
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn storeTransition(
+    r: Records,
+    source: Environment,
+    n: Node,
+    links: NamesByOp,
+    path: Text,
+    d: Int
+) -> Records
+{
+    if d > 0 && d <= 3
+    {
+        with_Records_transitions(
+            r,
+            Transitions_put(
+                Records_transitions(r),
+                path,
+                Transition(source, n, links, d)
+            )
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn transitionLets(env: Plan, n: Node, i: Int) -> Bool
+{
+    let item = operand_at(n, i);
+    i + 1 == arity(n)
+        || (
+        Node_tag(item) == "let" && transitionLet(env, n, i, operand_at(item, 0))
+            && transitionLets(env, n, i + 1)
+    )
+}
+
+fn transitionLet(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    directArmCall(n, x)
+        && (
+        transitionValue(env, x) || localVectorPath(env, x)
+            || (i == 3 && forwardsReceipt(env, n, x))
+            || nestedReplacement(env, x) || transitionVector(env, n, x)
+    )
+}
+
+fn nestedReplacement(env: Plan, x: Node) -> Bool
+{
+    arity(x) == 2 && selector(env, x) >= 0
+        && Node_tag(operand_at(x, 0)) == "var"
+        && simpleReplacement(env, operand_at(x, 1))
+}
+
+fn simpleReplacement(env: Plan, x: Node) -> Bool
+{
+    arity(x) == 2 && selector(env, x) >= 0
+        && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+}
+
+fn transitionVector(env: Plan, n: Node, x: Node) -> Bool
+{
+    registeredArm(env, n, x) && arity(x) == 3
+        && replacingVector(
+        Plan_records(env),
+        Globals_get(World_globals(Plan_world(env)), Node_value(x))
+    ) && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+        && (
+        localVectorPath(env, operand_at(x, 2))
+            || strictAppend(env, operand_at(x, 2))
+    )
+}
+
+fn strictAppend(env: Plan, x: Node) -> Bool
+{
+    arity(x) == 2 && stampOperation(env, x) == "push"
+        && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+}
+
+fn transitionValue(env: Plan, x: Node) -> Bool
+{
+    let tag = Node_tag(x);
+    tag == "var" || tag == "literal"
+        || (
+        (tag == "not" || tag == "==" || transitionCall(env, x))
+            && transitionChildren(env, x, 0)
+    )
+}
+
+fn transitionCall(env: Plan, x: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(x);
+    Node_tag(x) == "call"
+        && (
+        (arity(x) == 1 && selector(env, x) >= 0)
+            || (arity(x) == 1 && stampOperation(env, x) == "length")
+            || (
+            Globals_has(g, k) && NamesByOp_has(Plan_links(env), k)
+                && scalarOutput(result_type(Globals_get(g, k)))
+                && arity(x) == Args_len(Ty_args(Globals_get(g, k)))
+                && Names_len(Ty_needs(Globals_get(g, k))) == 0
+                && plainInputs(Plan_records(env), Ty_args(Globals_get(g, k)), 0)
+        )
+    )
+}
+
+fn transitionChildren(env: Plan, x: Node, i: Int) -> Bool
+{
+    i == arity(x)
+        || (
+        transitionValue(env, operand_at(x, i))
+            && transitionChildren(env, x, i + 1)
+    )
+}
+
+fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
+{
+    if left == 0
+    {
+        -1
+    }
+    else
+    {
+        if Node_tag(x) == "if" && transitionValue(env, operand_at(x, 0))
+        {
+            joinDepth(
+                transitionDepth(env, n, operand_at(x, 1), left - 1),
+                transitionDepth(env, n, operand_at(x, 2), left - 1)
+            )
+        }
+        else
+        {
+            transitionLeaf(env, n, x)
+        }
+    }
+}
+
+fn joinDepth(a: Int, b: Int) -> Int
+{
+    if a < 0 || b < 0 || (a > 0 && b > 0)
+    {
+        -1
+    }
+    else
+    {
+        a + b
+    }
+}
+
+fn transitionTarget(env: Plan, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && arity(x) == 2 && NamesByOp_has(links, k)
+        && Transitions_has(
+        Records_transitions(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+}
+
+fn transitionFor(env: Plan, x: Node) -> Transition
+{
+    Transitions_get(
+        Records_transitions(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    )
+}
+
+fn transitionLeaf(env: Plan, n: Node, x: Node) -> Int
+{
+    if transitionTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
+        && Node_tag(operand_at(x, 1)) == "var"
+    {
+        1 + Transition_depth(transitionFor(env, x))
+    }
+    else
+    {
+        if registeredArm(env, n, x) && arity(x) == 2
+            && receiptCall(
+            env,
+            x,
+            NamesByOp_get(Plan_links(env), Node_value(x))
+        )
+        {
+            leafInputs(env, n, operand_at(x, 0), operand_at(x, 1))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn leafInputs(env: Plan, n: Node, base: Node, value: Node) -> Int
+{
+    if Node_tag(base) == "var" && scanCall(env, n, arity(n) - 1, value)
+        && sameLocal(operand_at(value, 0), base)
+        && Node_tag(operand_at(value, 1)) == "literal"
+    {
+        1
+    }
+    else
+    {
+        if (Node_tag(base) == "var" || transitionVector(env, n, base))
+            && (Node_tag(value) == "var" || Node_tag(value) == "literal")
+        {
+            0
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+// Strict arguments are evaluated in source order. Save their local
+// columns by index, including any nested vector edit or scalar scan,
+// before reading them back for one checked producer invocation.
+fn transitionArgs(env: Plan, x: Node, i: Int, step: Step) -> Step
+{
+    if i == arity(x)
+    {
+        step
+    }
+    else
+    {
+        transitionArg(
+            env,
+            x,
+            i,
+            step,
+            transitionColumn(env, operand_at(x, i), Step_state(step))
+        )
+    }
+}
+
+fn transitionArg(env: Plan, x: Node, i: Int, step: Step, next: State) -> Step
+{
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(x))
+    );
+    let width = width(Plan_records(env), Args_get(args, i));
+    let end = Roots_len(State_roots(next));
+    if end >= Roots_len(State_roots(Step_state(step))) + width
+    {
+        transitionArgs(
+            env,
+            x,
+            i + 1,
+            Step(
+                next,
+                latest(Step_inputs(step), end - width, end),
+                Tests_empty()
+            )
+        )
+    }
+    else
+    {
+        Step(Step_state(step), Regs_empty(), Tests_empty())
+    }
+}
+
+fn transitionItem(x: Node, s: State) -> Node
+{
+    let label = text_concat("flow:", text_concat(localNumber(size(s)), "_arg"));
+    Node(
+        "let",
+        label,
+        Node_line(x),
+        Node_column(x),
+        Children_push(Children_empty(), x)
+    )
+}
+
+fn transitionColumn(env: Plan, x: Node, s: State) -> State
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    if localVectorPath(env, x) || strictAppend(env, x)
+    {
+        collectionStatement(env, x, transitionItem(x, s), s)
+    }
+    else
+    {
+        if Node_tag(x) == "call" && NamesByOp_has(links, k)
+            && Scans_has(
+            Records_scans(Plan_records(env)),
+            NamesByOp_get(links, k)
+        )
+        {
+            applyScan(env, transitionItem(x, s), x, s)
+        }
+        else
+        {
+            nestedColumn(env, x, s)
+        }
+    }
+}
+
+fn nestedColumn(env: Plan, x: Node, s: State) -> State
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    if Node_tag(x) == "call" && NamesByOp_has(links, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+    {
+        transitionProducer(env, x, s, text_concat(temporary(s), "nested_"))
+    }
+    else
+    {
+        if simpleReplacement(env, x)
+        {
+            updateColumn(s, updateArguments(env, x, s))
+        }
+        else
+        {
+            ordinaryColumn(env, x, s)
+        }
+    }
+}
+
+fn updateColumn(s: State, step: Step) -> State
+{
+    holdColumns(Step_state(step), Step_inputs(step), temporary(s), 0)
+}
+
+fn transitionProducer(env: Plan, x: Node, s: State, label: Text) -> State
+{
+    let maker = armBuilder(env, x);
+    let step = transitionArgs(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        preparedCall(Step_state(step), maker, Step_inputs(step), label)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn transitionUpdate(env: Plan, x: Node, s: State, label: Text) -> State
+{
+    let p = selection(env, x, selector(env, x), 1, 0);
+    let step = transitionArgs(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Regs_len(Step_inputs(step)) == Selection_receiver(p) + Selection_change(
+        p
+    )
+    {
+        updateResult(p, step, label)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn updateResult(p: Selection, step: Step, label: Text) -> State
+{
+    let base = Step_state(step);
+    let args = readColumns(base, Step_inputs(step), 0);
+    let regs = operandsSince(
+        State_code(args),
+        size(base),
+        size(args),
+        Regs_empty()
+    );
+    let values = selectedValues(p, args, regs);
+    bindLanes(
+        values,
+        label,
+        operandsSince(
+            State_code(values),
+            size(args),
+            size(values),
+            Regs_empty()
+        ),
+        0
+    )
+}
+
+fn transitionBindings(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    if i + 1 == arity(n)
+    {
+        s
+    }
+    else
+    {
+        transitionBindings(
+            env,
+            n,
+            i + 1,
+            transitionBinding(env, n, i, s, operand_at(n, i))
+        )
+    }
+}
+
+fn transitionBinding(env: Plan, n: Node, i: Int, s: State, item: Node) -> State
+{
+    let x = operand_at(item, 0);
+    if nestedReplacement(env, x)
+    {
+        transitionUpdate(env, x, s, Node_value(item))
+    }
+    else
+    {
+        if transitionVector(env, n, x)
+        {
+            transitionProducer(env, x, s, Node_value(item))
+        }
+        else
+        {
+            statement(env, n, i, s)
+        }
+    }
+}
+
+// An expansion receives a new namespace and the exact declaration
+// environment, then returns to the original caller's type cursor.
+fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
+{
+    let t = transitionFor(env, x);
+    let raw = Transition_function(t);
+    let prefix = text_concat("flow:", text_concat(localNumber(size(s)), "_"));
+    let n = renameFlow(raw, raw, prefix);
+    let child = lowerPlan(
+        Transition_source(t),
+        n,
+        Plan_records(env),
+        Transition_links(t)
+    );
+    let args = operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    let fields = productFields(
+        Plan_records(env),
+        result_type(
+            Globals_get(World_globals(Plan_world(child)), Node_value(n))
+        )
+    );
+    let ps = params(child, n, 0, Names_empty());
+    if Names_len(ps) == Regs_len(Step_inputs(args))
+    {
+        executeTransition(child, n, args, ps, label, fields)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn executeTransition(
+    env: Plan,
+    n: Node,
+    args: Step,
+    ps: Names,
+    label: Text,
+    fields: Names
+) -> State
+{
+    let base = Step_state(args);
+    let roots = argLets(ps, Step_inputs(args), "", 0, State_roots(base));
+    let frame = State(State_code(base), 0, roots);
+    let s = transitionBindings(env, n, 3, frame);
+    let x = operand_at(operand_at(n, arity(n) - 1), 0);
+    let out = transitionBranch(env, x, s, label, fields);
+    let code = copyOps(
+        State_code(out),
+        Plan_links(env),
+        "",
+        0,
+        size(base),
+        size(out),
+        State_code(base)
+    );
+    State(code, State_cursor(base) + 1, State_roots(out))
+}
+
+fn transitionBranch(env: Plan, x: Node, s: State, label: Text, fields: Names) ->
+    State
+{
+    if Node_tag(x) == "if"
+    {
+        chooseTransition(env, x, s, label, fields)
+    }
+    else
+    {
+        if transitionTarget(env, x)
+        {
+            transitionCallSite(env, x, s, label)
+        }
+        else
+        {
+            transitionProducer(env, x, s, label)
+        }
+    }
+}
+
+fn transitionArm(
+    env: Plan,
+    x: Node,
+    s: State,
+    fields: Names,
+    flag: Text,
+    left: Bool
+) -> State
+{
+    let label = text_concat("flow:", text_concat(localNumber(size(s)), "_arm"));
+    let expanded = transitionBranch(env, x, s, label, fields);
+    shieldRoots(expanded, Roots_len(State_roots(s)), left, s, flag)
+}
+
+fn chooseTransition(env: Plan, x: Node, s: State, label: Text, fields: Names) ->
+    State
+{
+    let flag = scanName(s, "branch");
+    let ready = stampRoot(lower_expr(env, operand_at(x, 0), s), flag);
+    let yes = transitionArm(env, operand_at(x, 1), ready, fields, flag, true);
+    let no = transitionArm(env, operand_at(x, 2), yes, fields, flag, false);
+    let w = Names_len(fields);
+    if Roots_len(State_roots(yes)) >= Roots_len(State_roots(ready)) + w
+        && Roots_len(State_roots(no)) >= Roots_len(State_roots(yes)) + w
+    {
+        mergeTransition(
+            no,
+            flag,
+            Roots_len(State_roots(yes)) - w,
+            Roots_len(State_roots(no)) - w,
+            fields,
+            label
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
+fn mergeTransition(
+    s: State,
+    flag: Text,
+    a: Int,
+    b: Int,
+    fields: Names,
+    label: Text
+) -> State
+{
+    let selected = transitionFields(s, flag, a, b, fields, 0);
+    let regs = operandsSince(
+        State_code(selected),
+        size(s),
+        size(selected),
+        Regs_empty()
+    );
+    bindLanes(advance(selected, 1), label, regs, 0)
+}
+
+fn transitionFields(s: State, flag: Text, a: Int, b: Int, fields: Names, i: Int)
+    -> State
+{
+    if i == Names_len(fields)
+    {
+        s
+    }
+    else
+    {
+        transitionFields(
+            transitionField(s, flag, a + i, b + i, localLane(fields, i)),
+            flag,
+            a,
+            b,
+            fields,
+            i + 1
+        )
+    }
+}
+
+fn transitionField(s: State, flag: Text, a: Int, b: Int, ty: Text) -> State
+{
+    let yes = readColumn(flagValue(s, flag), Roots_get(State_roots(s), a));
+    let no = readColumn(yes, Roots_get(State_roots(s), b));
+    stampNode(no, size(s), "if", "", ty)
+}
+
+// Source-inaccessible labels stay distinct during map history
+// reconstruction. Translate them only after all roots are complete.
+fn exportTransition(r: Records, s: State) -> State
+{
+    if Transitions_len(Records_transitions(r)) == 0
+    {
+        s
+    }
+    else
+    {
+        State(
+            exportCode(State_code(s), 0, Ops_empty()),
+            State_cursor(s),
+            exportRoots(State_roots(s), 0, Roots_empty())
+        )
+    }
+}
+
+fn exportLabel(k: Text, i: Int) -> Text
+{
+    if i == text_len(k)
+    {
+        k
+    }
+    else
+    {
+        if text_slice(k, i, i + 1) == ":"
+        {
+            text_concat(
+                "ft_",
+                text_concat(
+                    text_slice(k, 0, i),
+                    text_concat("_", text_slice(k, i + 1, text_len(k)))
+                )
+            )
+        }
+        else
+        {
+            exportLabel(k, i + 1)
+        }
+    }
+}
+
+fn exportCode(ops: Ops, i: Int, out: Ops) -> Ops
+{
+    if i == Ops_len(ops)
+    {
+        out
+    }
+    else
+    {
+        exportCode(ops, i + 1, Ops_push(out, exportOp(Ops_get(ops, i))))
+    }
+}
+
+fn exportOp(op: Op) -> Op
+{
+    if Op_code(op) == "var"
+    {
+        with_Op_value(op, exportLabel(Op_value(op), 0))
+    }
+    else
+    {
+        op
+    }
+}
+
+fn exportRoots(xs: Roots, i: Int, out: Roots) -> Roots
+{
+    if i == Roots_len(xs)
+    {
+        out
+    }
+    else
+    {
+        exportRoots(xs, i + 1, Roots_push(out, exportRoot(Roots_get(xs, i))))
+    }
+}
+
+fn exportRoot(r: Root) -> Root
+{
+    with_Root_name(r, exportLabel(Root_name(r), 0))
+}
+
+fn runTransition(env: Plan, item: Node, call: Node, s: State) -> State
+{
+    let next = transitionCallSite(env, call, s, Node_value(item));
+    if size(next) > 3900
+    {
+        // The call has already consumed its type trace. Keep its roots
+        // available for diagnostics in the caller without advancing twice.
+        stampRoot(
+            stampNode(
+                next,
+                size(next),
+                "reject.scan",
+                "transition planner exceeded the 3900-operation frame budget",
+                "Int"
+            ),
+            scanName(next, "overflow")
+        )
+    }
+    else
+    {
+        if size(next) == size(s)
+        {
+            rejectScan(
+                env,
+                item,
+                advance(s, transitionSize(call, 0) - 1),
+                "unsupported transition arguments"
+            )
+        }
+        else
+        {
+            next
+        }
+    }
+}
+
+fn transitionSize(n: Node, i: Int) -> Int
+{
+    if i == arity(n)
+    {
+        1
+    }
+    else
+    {
+        transitionSize(operand_at(n, i), 0) + transitionSize(n, i + 1)
+    }
+}
+
 fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
@@ -5017,7 +5816,15 @@ fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
     }
     else
     {
-        otherStatement(env, n, i, item, call, s)
+        if Node_tag(item) == "let" && transitionTarget(env, call)
+            && !shadowed(n, i, Node_value(call))
+        {
+            runTransition(env, item, call, s)
+        }
+        else
+        {
+            otherStatement(env, n, i, item, call, s)
+        }
     }
 }
 
@@ -7637,7 +8444,7 @@ fn lowerRecords(
     let pre = phase(env, n, "requires", 0, initial);
     let assignments = phase(env, n, "let", 0, pre);
     let body = phase(env, n, "body", 0, assignments);
-    let post = phase(env, n, "ensures", 0, body);
+    let post = exportTransition(records, phase(env, n, "ensures", 0, body));
     Block(
         Node_value(n),
         params(env, n, 0, Names_empty()),
