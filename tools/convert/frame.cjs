@@ -16,7 +16,7 @@ const end = text.indexOf('  if(args[0]==="release")', start)
 if (start < 0 || end < start) throw Error('missing conversion transport')
 swap(text.slice(start, end), read('convert'))
 swap("function hegelTransport(opts,job,invoke){", "function hegelTransport(opts,job,invoke,unit=''){")
-insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString()+'\n'+nativeLayout.toString()+'\n'+dispatchHegel.toString())
+insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString()+'\n'+nativeLayout.toString()+'\n'+structuredSuite.toString()+'\n'+dispatchHegel.toString())
 insert("  const opts=M['LawCommand.plan'](args);", `
   let engine;
   const index=args.indexOf('--engine');
@@ -119,7 +119,7 @@ fs.writeFileSync(output, text, {flag:'wx',mode:0o755})
 
 // Native Python and Rust share the compiler's checked native projection.
 // The driver returns the single external name and a fully closed expression.
-function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, target}) {
+function unaryHegel({projection, unit, dir, code, laws, bindings, seed, count, put, emit, target}) {
   const fs = require('node:fs')
   const py = target === 'python'
   const api = py ? 'PythonHegel' : 'RustHegel'
@@ -135,7 +135,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const simple = ints && draws.length === 1 && M['UnaryBridge.project'](code, py)
   const scalar = !!simple
   const parameters = ints && !scalar
-  const result = simple || (unit && (parameters
+  const result = projection || simple || (unit && (parameters
     ? M['UnaryBridge.parameters'](unit, code, py)
     : M['UnaryBridge.structured'](unit, code, py)))
   if (!result) fail()
@@ -161,6 +161,12 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
       if (!py && ['_', 'self', 'Self', 'super', 'crate'].includes(id)) fail()
     }
     link = M['UnaryBridge.implementation'](name,parameters ? kind : type,layout.argument,py)
+    if(py && value.startsWith('bindings.lawDraw_')) {
+      link=link.replace('    value = ', '    handle = '+value+'\n'+
+        '    if not isinstance(handle, bindings.'+type+'):\n'+
+        '        error("wrong draw type")\n    value = ')
+        .replace('('+value+')','(handle)')
+    }
     put(py ? 'bindings.py' : 'src/bindings.rs', fs.readFileSync(bindings[0]))
   }
   const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
@@ -197,7 +203,55 @@ function nativeLayout(fields, value, target) {
   return {parts, width, maximum, domain, argument, paired:tails===2}
 }
 
+// The parent directory is private until every law has passed projection.
+// Each project invokes the binding through its own native toolchain.
+function structuredSuite(job) {
+  const {unit, code, laws, target, dir, put, seed, count} = job
+  const cache = new Map()
+  const steps = ['#!/usr/bin/env bash','set -euo pipefail',
+    'cd "$(dirname "$0")"','selected=${WVL_LAW:-}',
+    'if [[ -z "$selected" && ( -n ${WVL_CASE:-} || -n ${WVL_REPLAY:-} ) ]]; then',
+    '  echo "select WVL_LAW for replay" >&2; exit 2','fi','matched=no']
+  for (const [i,law] of laws.entries()) {
+    const key = 'lawCase'+(i+1)
+    if (law.key !== key || law.types.length !== 1)
+      throw Error('expected one structured input per law')
+    const projection=M['UnaryBridge.structuredLaw'](unit,code,target,key)
+    if(!projection) throw Error('unsupported native projection for '+key)
+    const sub=require('node:path').join(dir,key)
+    require('node:fs').mkdirSync(sub)
+    const emit=(part,entry)=>{
+      if(!cache.has(entry)) cache.set(entry,job.emit(part,entry))
+      const template=cache.get(entry).replaceAll('lawCase1',key)
+      // A shared Cargo target directory must not reuse another law's
+      // executable when generation gives both sources the same timestamp.
+      if (entry==='RustHegel.manifest')
+        return template.replace('name = "wavelet-hegel"', 'name = "wavelet-hegel-case'+(i+1)+'"')
+      return template
+    }
+    const write=(file,data,mode)=>put(key+'/'+file,
+      file==='README.md'?data.replaceAll('lawCase1',key):data,mode)
+    dispatchHegel({...job,projection,laws:[law],dir:sub,emit,put:write})
+    const run=target==='python'?'"${PYTHON:-python3}" -B runner.py':
+      target==='rust'?'cargo run --quiet':'bash test.sh'
+    steps.push('if [[ -z "$selected" || "$selected" == '+key+' ]]; then',
+      '  matched=yes','  echo "Checking '+key+'"',
+      '  (cd '+key+'; export WVL_LAW='+key+'; '+run+')','fi')
+  }
+  steps.push('if [[ $matched == no ]]; then echo "unknown WVL_LAW" >&2; exit 2; fi')
+  put('laws.json',JSON.stringify({laws,seed:Number(seed),count:Number(count)},null,2)+'\n')
+  put('test.sh',steps.join('\n')+'\n',0o755)
+  put('README.md','# Native structured properties\n\nRun `bash test.sh` for every law. '+
+    'Use `WVL_LAW=lawCase2 bash test.sh` to select the second project. '+
+    'Select one law for counterexample replay. Each directory is independently runnable.\n')
+}
+
 function dispatchHegel(job) {
+  if (job.laws.length>1 && ['java','go','rust','python','clr'].includes(job.target)
+      && job.laws.every(l=>l.types.length===1 &&
+        !/^(Bool|Text|U?Int(8|16|32|64))$/.test(l.types[0]))) {
+    return structuredSuite(job)
+  }
   const one = job.laws.length === 1 && job.laws[0]
   const selected = one && one.types.length === 1 ? one.types[0] : ''
   const isList = selected.startsWith('List_Int32:seq~')
@@ -251,7 +305,7 @@ function dispatchHegel(job) {
     return nativeHegel(job)
   const type=laws[0].types[0]
   if(/^(Bool|Text|U?Int(8|16|32|64))$/.test(type))return nativeHegel(job)
-  const projected=M['UnaryBridge.structuredFor'](unit,code,target)
+  const projected=job.projection || M['UnaryBridge.structuredFor'](unit,code,target)
   if(!projected||bindings.length!==1)
     throw Error('expected one binding and one comparison on a List Int32 or Int32 record')
   const [header,expression,record,checks,classes]=projected.split('\n')
@@ -279,6 +333,7 @@ function dispatchHegel(job) {
       .replace('@KIND@',list?'int[]':'global::@'+type)
       .replace('@CLASS@',file.slice(0,-3)).replace('@METHOD@',name)
       .replace('@VALUE@',value).replace('@VALIDATE@',checks)
+      .replaceAll('@BINDINGS@',file.slice(0,-3))
       .replaceAll('@WIDTH@',String(width))
       .replaceAll('@MAXIMUM@',String(maximum))
       .replace('@EXPRESSION@',expression))
@@ -317,6 +372,7 @@ function dispatchHegel(job) {
     .replace('@DOMAIN@',list?kind:domain)
     .replace('@VALIDATE@',validate)
     .replace('@CALL@',impl+'.'+name+'('+value+')')
+    .replaceAll('@BINDINGS@',impl)
     .replace('@EXPRESSION@',expression))
   put('NativeLawCheck.java',emit('java','JavaHegel.direct'))
   put('pom.xml',emit('java','JavaHegel.manifest'))

@@ -10,7 +10,7 @@ const abi = 'dcb8a64f4b66f16d4a94723ff39a8684dbf8b2fa53866eb1b747d39cb4156c82'
 // The seed has its own full-file identity. Current self-rebuilds may
 // replace generated Wavelet only. Pin the entire Node transport, including
 // the code outside the SEED declaration that implements process and file I/O.
-const transport = '5b8d6bba523cb9ec0a0beaddd913c6e27734a332daa5ba4f18391bbe0345a23b'
+const transport = 'cf245a3966b5b89a1d0496ed52a4bbc3065f87358ee1ed7c342b536a33e70c7b'
 function frame(bytes, current) {
   const text = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes)
   const [head, rest, extra] = text.split('\n// WAVELET-BEGIN\n')

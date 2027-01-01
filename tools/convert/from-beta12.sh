@@ -66,6 +66,7 @@ updated=updated.replace(lint,'  wvl doctor [--check] [--json]\\n'+lint)
 updated=updated.replace(lint,'  wvl verify --entry Module.function [--vector Alias] [--against FILE] FILE\\n'+lint)
 updated=require('./tools/host/reference.cjs')(updated)
 updated=require('./tools/host/harness.cjs')(updated)
+updated=require("./tools/host/selfhost.cjs")(updated)
 updated=updated.replace('wvl web MODULE|bundle FILES... -o FILE',
   'wvl web MODULE|bundle [--checked] FILES... -o FILE')
 updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|suite|fmt FILE ...',

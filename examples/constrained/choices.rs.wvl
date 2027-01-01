@@ -33,12 +33,12 @@ fn redeem(x: Amount) -> Int
     consume(x)
 }
 
-fn move < T: Amount or Token > (x: T) -> T
+fn move<T: Amount or Token>(x: T) -> T
 {
     x
 }
 
-fn pass < T: Part or Goods > (x: T) -> T
+fn pass<T: Part or Goods>(x: T) -> T
 {
     x
 }
