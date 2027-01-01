@@ -34,3 +34,11 @@ jobs:
           bash tests/verify/calls.sh "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/workflows/check.py "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/workflows/views.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/lawspec/algebra/closed.py "$RUNNER_TEMP/wvl"
+          bash tests/lawspec/algebra/truth.sh "$RUNNER_TEMP/wvl"
+      - name: Check page teardown and exclusive WebGL ownership in Chrome
+        run: |
+          export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          bash tests/resources/page/check.sh "$RUNNER_TEMP/wvl"
+          bash tests/resources/gpu/boundary.sh "$RUNNER_TEMP/wvl"
+          bash tests/resources/gpu/check.sh "$RUNNER_TEMP/wvl"

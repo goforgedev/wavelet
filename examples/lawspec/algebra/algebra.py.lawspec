@@ -1,0 +1,186 @@
+spec example.algebra:
+  # Integer denotes mathematical integers. Adapter results must remain exact.
+
+  add :: Integer -> Integer -> Integer
+  multiply :: Integer -> Integer -> Integer
+  negateValue :: Integer -> Integer
+  maximumValue :: Integer -> Integer -> Integer
+  subtractValue :: Integer -> Integer -> Integer
+  divideLeft :: Integer -> Integer -> Integer
+  divideRight :: Integer -> Integer -> Integer
+
+  property "addition is commutative":
+    check:
+      apply law "|commutative| add
+    example "3 plus 5 and 5 plus 3 both produce 8":
+      x = 3 y = 5
+      expect add x y == 8
+      expect add y x == 8
+    example "addition exceeds the Int32 maximum without wrapping":
+      x = 2147483647 y = 1
+      expect add x y == 2147483648
+      expect add y x == 2147483648
+    example "addition remains exact beyond machine and safe-number bounds":
+      x = 18446744073709551615 y = 2
+      expect add x y == 18446744073709551617
+      expect add y x == 18446744073709551617
+
+  property "addition is associative":
+    check:
+      apply law "|associative| add
+    example "both groupings of 3 plus 5 plus 7 produce 15":
+      x = 3 y = 5 z = 7
+      expect add (add x y) z == 15
+      expect add x (add y z) == 15
+
+  property "zero is left identity for addition":
+    check:
+      apply law "|left identity| add 0
+    example "adding zero on left preserves 3":
+      x = 3
+      expect add 0 x == 3
+
+  property "zero is right identity for addition":
+    check:
+      apply law "|right identity| add 0
+    example "adding zero on right preserves 3":
+      x = 3
+      expect add x 0 == 3
+
+  property "zero is two-sided identity for addition":
+    check:
+      apply law "|identity| add 0
+    example "adding zero on both sides preserves 3":
+      x = 3
+      expect add 0 x == 3
+      expect add x 0 == 3
+
+  property "zero absorbs multiplication left":
+    check:
+      apply law "|left absorbing element| multiply 0
+    example "zero on left of multiplication produces zero":
+      x = 3
+      expect multiply 0 x == 0
+
+  property "zero absorbs multiplication right":
+    check:
+      apply law "|right absorbing element| multiply 0
+    example "zero on right of multiplication produces zero":
+      x = 3
+      expect multiply x 0 == 0
+
+  property "zero absorbs multiplication on both sides":
+    check:
+      apply law "|absorbing element| multiply 0
+    example "zero on both sides of multiplication produces zero":
+      x = 3
+      expect multiply 0 x == 0
+      expect multiply x 0 == 0
+
+  property "multiplication distributes over addition left":
+    check:
+      apply law "|left distributive| multiply add
+    example "left distribution produces 36":
+      x = 3 y = 5 z = 7
+      expect multiply x (add y z) == 36
+      expect add (multiply x y) (multiply x z) == 36
+    example "multiplication preserves products outside Int32":
+      x = 2147483647 y = 2147483647 z = 1
+      expect multiply x y == 4611686014132420609
+      expect multiply x (add y z) == 4611686016279904256
+
+  property "multiplication distributes over addition right":
+    check:
+      apply law "|right distributive| multiply add
+    example "right distribution produces 56":
+      x = 3 y = 5 z = 7
+      expect multiply (add x y) z == 56
+      expect add (multiply x z) (multiply y z) == 56
+
+  property "multiplication distributes over addition on both sides":
+    check:
+      apply law "|distributive| multiply add
+    example "left distribution produces 36; right distribution produces 56":
+      x = 3 y = 5 z = 7
+      expect multiply x (add y z) == 36
+      expect add (multiply x y) (multiply x z) == 36
+      expect multiply (add x y) z == 56
+      expect add (multiply x z) (multiply y z) == 56
+
+  property "maximum is an idempotent operation":
+    check:
+      apply law "|idempotent operation| maximumValue
+    example "the maximum of 3 and itself is 3":
+      x = 3
+      expect maximumValue x x == 3
+
+  property "negation supplies left additive inverses":
+    check:
+      apply law "|left inverse element| add negateValue 0
+    example "3 has inverse -3; the left inverse equation produces zero":
+      x = 3
+      expect negateValue x == -3
+      expect add (negateValue x) x == 0
+
+  property "negation supplies right additive inverses":
+    check:
+      apply law "|right inverse element| add negateValue 0
+    example "3 has inverse -3; the right inverse equation produces zero":
+      x = 3
+      expect negateValue x == -3
+      expect add x (negateValue x) == 0
+
+  property "negation supplies both additive inverses":
+    check:
+      apply law "|invertible| add negateValue 0
+    example "3 has inverse -3; the left and right inverse equation produces\
+| zero":
+      x = 3
+      expect negateValue x == -3
+      expect add (negateValue x) x == 0
+      expect add x (negateValue x) == 0
+
+  property "subtraction has left division":
+    check:
+      apply law "|left division| subtractValue divideLeft
+    example "left solution is -2 since 3 - (-2) = 5; reversing the operation\
+| recovers 5":
+      x = 3 y = 5
+      expect divideLeft x y == -2
+      expect subtractValue x (divideLeft x y) == 5
+      expect divideLeft x (subtractValue x y) == 5
+
+  property "subtraction has right division":
+    check:
+      apply law "|right division| subtractValue divideRight
+    example "right solution is 8 since 8 - 5 = 3; reversing the operation\
+| recovers 3":
+      x = 3 y = 5
+      expect divideRight x y == 8
+      expect subtractValue (divideRight x y) y == 3
+      expect divideRight (subtractValue x y) y == 3
+
+  property "subtraction has divisible":
+    check:
+      apply law "|divisible| subtractValue divideLeft divideRight
+    example "left solution is -2; right solution is 8; both recovery directions\
+| hold":
+      x = 3 y = 5
+      expect divideLeft x y == -2
+      expect subtractValue x (divideLeft x y) == 5
+      expect divideLeft x (subtractValue x y) == 5
+      expect divideRight x y == 8
+      expect subtractValue (divideRight x y) y == 3
+      expect divideRight (subtractValue x y) y == 3
+
+  property "negation is an involution":
+    check:
+      apply law "|involution| negateValue
+    example "negating -3 twice restores -3":
+      x = -3
+      expect negateValue x == 3
+      expect negateValue (negateValue x) == -3
+    example "negating the Int32 minimum produces a positive integer":
+      x = -2147483648
+      expect negateValue x == 2147483648
+      expect negateValue (negateValue x) == -2147483648
