@@ -23,6 +23,7 @@ for unit in applications collections; do
 done
 bash tests/verify/rejoin.sh "$wvl" "$tmp/collections.rs.wvl"
 bash tests/verify/paired.sh "$wvl" "$tmp"
+bash tests/verify/predicate.sh "$wvl" "$tmp/applications.rs.wvl"
 # A handle is supplied by the binding author. Reuse the signed law
 # with an opaque Counter payload and check the unannotated fallback.
 {

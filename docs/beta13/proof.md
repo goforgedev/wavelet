@@ -445,6 +445,78 @@ the element layouts described above.
 bash tests/verify/paired.sh wvl
 ```
 
+### Guarded any and all
+
+The [application model](../../tests/lawspec/units/applications.lawspec)
+compares a captured switch with each switch in a list. The generated
+`any` and `all` loops require a signed cursor in the inclusive range
+from zero to the length. They stop before a read at the end. The
+recursive step has `i < len(xs)`, so the read is valid and adding
+one stays in range. A true `any` or false `all` requires at least
+one remaining item. With shorter names, the `any` declaration reads
+
+```rust
+fn some(v: Item, xs: Items, i: Int) -> Bool
+    requires { 0 <= i && i <= Items_len(xs) }
+    proves { !result || i < Items_len(xs) }
+{
+    if i == Items_len(xs)
+    {
+        false
+    }
+    else
+    {
+        test(v, Items_get(xs, i)) || some(v, xs, i + 1)
+    }
+}
+```
+
+The compiler and independent reader check the same local, pure
+binary predicate, unchanged capture, exact read and recursive call.
+The proof interprets the cursor as the length of an omitted prefix.
+It runs a vector fold on the remaining suffix. An empty vector
+reduces to false for `any` and true for `all`. On a nonempty suffix
+the kernel checks the short circuit and the head implication against
+all four combinations of the first and remaining predicate results.
+The first hit forces `any`. If `all` returns true, the head matched.
+
+A programmer can request the head property explicitly. On `some`
+the following clause checks instead of the compact postcondition.
+
+```rust
+    proves
+    {
+        if i == Items_len(xs)
+        {
+            !result
+        }
+        else
+        {
+            !test(v, Items_get(xs, i)) || result
+        }
+    }
+```
+
+Runtime contract checks execute the expression again. The generator
+therefore emits the shorter clause and replay checks the additional
+head property independently. The [test](../../tests/verify/predicate.sh)
+uses a scratch copy for the explicit clauses and checks that receipts
+cannot cross between the two versions. It compares the generated
+result and exact read order with a separate reference on every list
+of up to six switches, every legal initial cursor and both captures.
+Out-of-range starting positions fail the runtime precondition.
+
+These obligations do not characterize every item of an arbitrary
+suffix or establish that the predicate terminates. The source match
+and the translation of signed bounds remain trusted. The generator
+limits these contracts to models without handles and eligible
+same-type, two-argument local predicates. Other signatures retain
+the unannotated path. Replay requires a supported element layout.
+
+```sh
+bash tests/verify/predicate.sh wvl
+```
+
 ## A return length equal to a bounded argument
 
 [Lexer.trim](../../compiler/scanner/lex.rs.wvl) reduces the indentation

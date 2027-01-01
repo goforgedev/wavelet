@@ -2804,6 +2804,130 @@ fn pairedProof(c: Context, n: Node, ns: Children) -> Bool
         && pairedClaim(c, n, ns, Node_value(operand(operand(n, 0), 0)))
 }
 
+// For a list predicate, compare the same captured value with the
+// current item in both the claim and the implementation. This rule
+// uses a local pure predicate, never an unknown callback or adapter.
+fn testedItem(v: Vector, n: Node, name: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && size(n) == 2
+        && variableIs(operand(n, 0), Vector_other(v))
+        && guardedRead(v, operand(n, 1), Vector_origin(v))
+}
+
+fn atLimit(v: Vector, n: Node) -> Bool
+{
+    Node_tag(n) == "if" && size(n) == 3 && pairOp(operand(n, 0), "==")
+        && variableIs(operand(operand(n, 0), 0), Vector_point(v))
+        && lengthOfName(v, operand(operand(n, 0), 1), Vector_origin(v))
+}
+
+fn firstClaim(v: Vector, name: Text, empty: Node, step: Node, any: Bool) -> Bool
+{
+    let left = operand(operand(step, 0), 0);
+    let right = operand(step, 1);
+    if any
+    {
+        unaryClause(empty, "not") && variableIs(operand(empty, 0), "result")
+            && testedItem(v, left, name) && variableIs(right, "result")
+    }
+    else
+    {
+        variableIs(empty, "result") && variableIs(left, "result")
+            && testedItem(v, right, name)
+    }
+}
+
+fn observedResult(v: Vector, name: Text, n: Node, any: Bool) -> Bool
+{
+    if pairOp(n, "or") && pairOp(operand(n, 1), "<")
+    {
+        variableIs(operand(operand(n, 1), 0), Vector_point(v))
+            && lengthOfName(v, operand(operand(n, 1), 1), Vector_origin(v))
+            && (
+            if any
+            {
+                unaryClause(operand(n, 0), "not")
+                    && variableIs(operand(operand(n, 0), 0), "result")
+            }
+            else
+            {
+                variableIs(operand(n, 0), "result")
+            }
+        )
+    }
+    else
+    {
+        atLimit(v, n) && pairOp(operand(n, 2), "or")
+            && unaryClause(operand(operand(n, 2), 0), "not")
+            && firstClaim(v, name, operand(n, 1), operand(n, 2), any)
+    }
+}
+
+fn testRest(v: Vector, name: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && size(n) == 3 && Node_value(n) == name
+        && name != Vector_point(v) && name != Vector_other(v)
+        && name != Vector_origin(v)
+        && variableIs(operand(n, 0), Vector_other(v))
+        && variableIs(operand(n, 1), Vector_origin(v))
+        && pairOp(operand(n, 2), "+")
+        && variableIs(operand(operand(n, 2), 0), Vector_point(v))
+        && constantIs(operand(operand(n, 2), 1), "1")
+}
+
+fn listDecision(v: Vector, ns: Children, n: Node, claim: Node, body: Node) ->
+    Bool
+{
+    let init = operand(body, 1);
+    let step = operand(body, 2);
+    let test = operand(step, 0);
+    let name = Node_value(test);
+    let any = Node_tag(step) == "or";
+    let f = Children_get(ns, byteLocal(ns, name, 1, 0));
+    (
+        (any && (constantIs(init, "false") || constantIs(init, "False")))
+            || (
+            Node_tag(step) == "and"
+                && (constantIs(init, "true") || constantIs(init, "True"))
+        )
+    ) && localComparison(v, ns, test)
+        && appendField(operand(n, 0), Node_value(operand(operand(f, 0), 0)))
+        && testedItem(v, test, name)
+        && testRest(v, Node_value(n), operand(step, 1))
+        && observedResult(v, name, claim, any)
+}
+
+fn listBounds(c: Context, ns: Children, n: Node, alias: Text) -> Bool
+{
+    let t = elementOf(World_globals(Context_world(c)), alias);
+    let x = Node_value(operand(n, 1));
+    let i = Node_value(operand(n, 2));
+    let item = Node_value(operand(n, 0));
+    let v = Vector(alias, Indices_empty(), t, NamesByOp_empty(), x, i, item);
+    let bounds = operand(operand(n, 4), 0);
+    let claim = operand(operand(n, 5), 0);
+    let body = operand(operand(n, 6), 0);
+    t != ""
+        && (elementType(t) || Layouts_has(World_layouts(Context_world(c)), t))
+        && i != item && i != x && item != x && !shadowed(c, alias)
+        && appendField(operand(n, 1), alias) && pairOp(bounds, "and")
+        && cursorBounds(v, operand(bounds, 0), operand(bounds, 1))
+        && atLimit(v, body) && size(operand(body, 2)) == 2
+        && listDecision(v, ns, n, claim, body)
+}
+
+fn predicateProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 7 && Children_len(ns) > 0 && size(operand(n, 1)) == 1
+        && appendField(operand(n, 2), "Int")
+        && Node_tag(operand(n, 3)) == "result"
+        && Node_value(operand(n, 3)) == "Bool"
+        && unaryClause(operand(n, 4), "requires")
+        && unaryClause(operand(n, 5), "proves")
+        && unaryClause(operand(n, 6), "body")
+        && listBounds(c, ns, n, Node_value(operand(operand(n, 1), 0)))
+}
+
 fn indexed(c: Context, n: Node, i: Int, ns: Children) -> Context
 {
     let globals = World_globals(Context_world(c));
@@ -4208,6 +4332,7 @@ fn obligation(c: Context, n: Node, i: Int, ns: Children, affine: Text) ->
             {
                 if byteProof(c, n, ns) || trimProof(c, n, ns)
                     || rangeProof(n, ns) || pairedProof(c, n, ns)
+                    || predicateProof(c, n, ns)
                 {
                     c
                 }

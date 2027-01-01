@@ -408,6 +408,7 @@ fn mapSupport(c: Cursor, s: Signature, a: Text, key: Text, op: Text) -> Cursor
     {
         predicateLoop(
             ready,
+            predicateResult(c, s, xs, op == "any"),
             key,
             args,
             before,
@@ -432,8 +433,40 @@ fn mapSupport(c: Cursor, s: Signature, a: Text, key: Text, op: Text) -> Cursor
     }
 }
 
+// The first argument is captured unchanged. The second argument
+// is the indexed list item. Keep adapters and other arities on
+// their ordinary unannotated path.
+fn predicateResult(c: Cursor, s: Signature, xs: Text, any: Bool) -> Text
+{
+    let fs = Signature_args(s);
+    let len = cat(xs, "_len(xs)");
+    let bound = join("Bool requires { 0 <= i && i <= ", len, " }");
+    // Runtime postconditions must not invoke the predicate twice.
+    let result = if any
+    {
+        "!result"
+    }
+    else
+    {
+        "result"
+    };
+    let evidence = join(result, " || i < ", len);
+    if Fields_len(fs) == 2
+        && Field_ty(Fields_get(fs, 0)) == Field_ty(Fields_get(fs, 1))
+        && prefix(Signature_target(s), "model_") && provableList(c, xs)
+        && !contains(Cursor_helpers(c), "handles", 0)
+    {
+        join(bound, " proves { ", cat(evidence, " }"))
+    }
+    else
+    {
+        "Bool"
+    }
+}
+
 fn predicateLoop(
     c: Cursor,
+    resultType: Text,
     key: Text,
     args: Text,
     before: Text,
@@ -463,7 +496,7 @@ fn predicateLoop(
         more
     );
     let body = join(before, cat(base, " } else { "), cat(result, " }"));
-    support(c, key, generated(key, args, "Bool", body))
+    support(c, key, generated(key, args, resultType, body))
 }
 
 fn letList(

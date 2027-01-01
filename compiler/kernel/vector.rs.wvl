@@ -2934,6 +2934,286 @@ fn pairedHeader(alias: Text, n: Node) -> Bool
         && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
 }
 
+// A bounded cursor partitions the input into an unused prefix and
+// an arbitrary suffix in traversal order. Interpret the actual fold
+// on the suffix, quantifying over both the capture and each possible
+// binary predicate. Nil and cons receive separate kernel obligations.
+fn scanBase(any: Bool) -> Term
+{
+    if any
+    {
+        atom("false")
+    }
+    else
+    {
+        atom("true")
+    }
+}
+
+fn decision(any: Bool, hit: Term, more: Term) -> Term
+{
+    if any
+    {
+        four("boolElim", lam(bit(), bit()), more, atom("true"), hit)
+    }
+    else
+    {
+        four("boolElim", lam(bit(), bit()), atom("false"), more, hit)
+    }
+}
+
+fn headClaim(any: Bool, hit: Term, resultValue: Term) -> Term
+{
+    if any
+    {
+        successClaim(resultValue, hit)
+    }
+    else
+    {
+        successClaim(hit, resultValue)
+    }
+}
+
+fn firstOutcome(any: Bool, hit: Term, more: Term) -> Term
+{
+    headClaim(any, hit, decision(any, hit, more))
+}
+
+// All four combinations of the current and remaining tests. Both
+// eliminator motives depend on the observation being split.
+fn scanTable(any: Bool) -> Term
+{
+    let yes = atom("true");
+    let no = atom("false");
+    let refl = two("refl", bit(), yes);
+    let whenFalse = lam(bit(), firstOutcome(any, no, variable(0)));
+    let whenTrue = lam(bit(), firstOutcome(any, yes, variable(0)));
+    let goal = lam(bit(), firstOutcome(any, variable(0), variable(1)));
+    let left = four("boolElim", whenFalse, refl, refl, variable(0));
+    let right = four("boolElim", whenTrue, refl, refl, variable(0));
+    lam(bit(), lam(bit(), four("boolElim", goal, left, right, variable(1))))
+}
+
+// A, predicate and captured argument are consecutive binders.
+fn testSuffix(any: Bool, depth: Int, n: Term, xs: Term) -> Term
+{
+    let nat = atom("Nat");
+    let a = variable(depth + 2);
+    let motive = lam(nat, lam(family(variable(depth + 3), variable(0)), bit()));
+    let test = ap(ap(variable(depth + 5), variable(depth + 4)), variable(2));
+    let step = lam(
+        nat,
+        lam(
+            variable(depth + 3),
+            lam(
+                family(variable(depth + 4), variable(1)),
+                lam(bit(), decision(any, test, variable(0)))
+            )
+        )
+    );
+    six("vecElim", a, motive, scanBase(any), step, n, xs)
+}
+
+fn predicateInputs(d: Derivation) -> Derivation
+{
+    let cmp = pi_ty(variable(0), pi_ty(variable(1), bit()));
+    quantify(universe(0), quantify(cmp, quantify(variable(1), d)))
+}
+
+fn atEnd(any: Bool) -> Derivation
+{
+    let base = scanBase(any);
+    let end = testSuffix(any, 0, atom("zero"), one("nil", variable(2)));
+    predicateInputs(
+        derived(two("refl", bit(), base), three("Eq", bit(), end, base))
+    )
+}
+
+fn remainingIndex(full: Term) -> Derivation
+{
+    let yes = atom("true");
+    let p = two("refl", bit(), yes);
+    let goal = lam(bit(), successClaim(yes, variable(0)));
+    derived(four("boolElim", goal, p, p, full), successClaim(yes, full))
+}
+
+fn withHead(any: Bool, bound: Bool) -> Derivation
+{
+    let n = variable(2);
+    let x = variable(1);
+    let xs = variable(0);
+    let hit = ap(ap(variable(4), variable(3)), x);
+    let tail = testSuffix(any, 3, n, xs);
+    let full = testSuffix(
+        any,
+        3,
+        successor(n),
+        four("cons", variable(5), n, x, xs)
+    );
+    let witness = ap(ap(scanTable(any), hit), tail);
+    let goal = if bound
+    {
+        remainingIndex(full)
+    }
+    else
+    {
+        derived(witness, headClaim(any, hit, full))
+    };
+    let inputs = quantify(
+        variable(3),
+        quantify(family(variable(4), variable(1)), goal)
+    );
+    predicateInputs(quantify(atom("Nat"), inputs))
+}
+
+fn testWitness(kind: Text, any: Bool, compact: Bool) -> Derivation
+{
+    let tag = if any
+    {
+        "/any"
+    }
+    else
+    {
+        "/all"
+    };
+    // When the emitted postcondition checks only the remaining
+    // length, still check the head consequence independently.
+    let step = withHead(any, false);
+    let facts = if compact
+    {
+        regionCase(1, step, withHead(any, true))
+    }
+    else
+    {
+        step
+    };
+    with_Derivation_payload(
+        regionCase(1, facts, atEnd(any)),
+        text_concat(kind, tag)
+    )
+}
+
+fn scanHeader(alias: Text, n: Node) -> Bool
+{
+    count(n) == 7 && hasType(arg(n, 1), alias) && hasType(arg(n, 2), "Int")
+        && Node_tag(arg(n, 3)) == "result" && Node_value(arg(n, 3)) == "Bool"
+        && Node_tag(arg(n, 4)) == "requires" && count(arg(n, 4)) == 1
+        && Node_tag(arg(n, 5)) == "proves" && count(arg(n, 5)) == 1
+        && Node_tag(arg(n, 6)) == "body" && count(arg(n, 6)) == 1
+}
+
+fn listHeader(alias: Text, n: Node) -> Bool
+{
+    pairedHeader(alias, n) || scanHeader(alias, n)
+}
+
+fn atCursor(s: Scope, n: Node, cmp: Text, item: Text) -> Bool
+{
+    Node_tag(n) == "call" && count(n) == 2 && Node_value(n) == cmp
+        && sameVar(arg(n, 0), item) && reads(s, arg(n, 1), Scope_last(s))
+}
+
+fn scanEnd(s: Scope, n: Node) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3 && equals(arg(n, 0))
+        && sameVar(arg(arg(n, 0), 0), Scope_point(s))
+        && lengthIs(s, arg(arg(n, 0), 1), Scope_last(s))
+}
+
+fn negated(n: Node) -> Bool
+{
+    Node_tag(n) == "not" && count(n) == 1
+}
+
+fn pickedClaim(
+    s: Scope,
+    empty: Node,
+    step: Node,
+    cmp: Text,
+    item: Text,
+    any: Bool
+) -> Bool
+{
+    let negative = arg(arg(step, 0), 0);
+    let positive = arg(step, 1);
+    if any
+    {
+        negated(empty) && sameVar(arg(empty, 0), "result")
+            && atCursor(s, negative, cmp, item) && sameVar(positive, "result")
+    }
+    else
+    {
+        sameVar(empty, "result") && sameVar(negative, "result")
+            && atCursor(s, positive, cmp, item)
+    }
+}
+
+fn testPost(s: Scope, n: Node, cmp: Text, item: Text, any: Bool) -> Bool
+{
+    if Node_tag(n) == "or" && count(n) == 2
+    {
+        Node_tag(arg(n, 1)) == "<" && count(arg(n, 1)) == 2
+            && sameVar(arg(arg(n, 1), 0), Scope_point(s))
+            && lengthIs(s, arg(arg(n, 1), 1), Scope_last(s))
+            && (
+            (any && negated(arg(n, 0)) && sameVar(arg(arg(n, 0), 0), "result"))
+                || (!any && sameVar(arg(n, 0), "result"))
+        )
+    }
+    else
+    {
+        scanEnd(s, n) && Node_tag(arg(n, 2)) == "or" && count(arg(n, 2)) == 2
+            && negated(arg(arg(n, 2), 0))
+            && pickedClaim(s, arg(n, 1), arg(n, 2), cmp, item, any)
+    }
+}
+
+fn predicateCases(ns: Children, s: Scope, n: Node, post: Node, body: Node) ->
+    Derivation
+{
+    let step = arg(body, 2);
+    let test = arg(step, 0);
+    let rest = arg(step, 1);
+    let item = Node_value(arg(n, 0));
+    let cmp = Node_value(test);
+    let any = Node_tag(step) == "or";
+    if (any || Node_tag(step) == "and") && Node_tag(arg(body, 1)) == "literal"
+        && Term_tag(flag(s, arg(body, 1))) == Term_tag(scanBase(any))
+        && localPredicate(ns, s, test, item, Scope_last(s))
+        && atCursor(s, test, cmp, item)
+        && pairCall(rest, Node_value(n), item, Scope_last(s))
+        && nextCursor(s, arg(rest, 2)) && testPost(s, post, cmp, item, any)
+    {
+        testWitness(Scope_payload(s), any, Node_tag(post) == "or")
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn predicateModule(ns: Children, s: Scope, n: Node) -> Derivation
+{
+    let x = Scope_last(s);
+    let i = Scope_point(s);
+    let item = Node_value(arg(n, 0));
+    let guard = arg(arg(n, 4), 0);
+    let post = arg(arg(n, 5), 0);
+    let body = arg(arg(n, 6), 0);
+    if x != i && item != i && x != item && i != Node_value(n) && fresh(s, i)
+        && fresh(s, x) && fresh(s, item) && hasType(arg(n, 0), Scope_payload(s))
+        && Node_tag(guard) == "and" && count(guard) == 2
+        && cursorBound(s, x, arg(guard, 0), arg(guard, 1)) && scanEnd(s, body)
+        && count(arg(body, 2)) == 2
+    {
+        predicateCases(ns, s, n, post, body)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
 {
     if pairedHeader(alias, n)
@@ -2942,7 +3222,25 @@ fn moduleProof(ns: Children, alias: Text, kind: Text, n: Node) -> Derivation
     }
     else
     {
-        vectorModule(ns, alias, kind, n)
+        if scanHeader(alias, n)
+        {
+            predicateModule(
+                ns,
+                Scope(
+                    alias,
+                    Node_value(arg(n, 2)),
+                    Node_value(arg(n, 1)),
+                    kind,
+                    Slots_empty(),
+                    0
+                ),
+                n
+            )
+        }
+        else
+        {
+            vectorModule(ns, alias, kind, n)
+        }
     }
 }
 
@@ -4615,7 +4913,7 @@ fn localWalk(ns: Children, alias: Text, entry: Node, table: ProofNames) ->
 fn localSelection(ns: Children, name: Text, alias: Text) -> Derivation
 {
     let entry = Children_get(ns, sliceLocal(ns, name, 1, 0));
-    if Node_tag(entry) == "fn" && pairedHeader(alias, entry)
+    if Node_tag(entry) == "fn" && listHeader(alias, entry)
     {
         localWalk(
             ns,
@@ -4669,7 +4967,7 @@ fn importedBody(
     }
     else
     {
-        if pairedHeader(alias, entry)
+        if listHeader(alias, entry)
         {
             providerLayout(
                 closedWalk(ns, alias, kind, entry, pair),
