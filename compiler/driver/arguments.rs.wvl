@@ -21,7 +21,7 @@ import Syntax (
     Children,
     Node,
     one,
-    two,
+    normalizeSign,
     empty,
     attach
 )
@@ -110,34 +110,12 @@ fn integer(s: Text, negative: Bool, i: Int) -> Node
     {
         if negative
         {
-            negativeValue(s, i)
+            normalizeSign(Node("neg", "", 0, i, one(literal(s, i))))
         }
         else
         {
             literal(s, i)
         }
-    }
-}
-
-// The minimum signed value has no positive representable magnitude.
-fn negativeValue(s: Text, i: Int) -> Node
-{
-    if s == "9223372036854775808"
-    {
-        Node(
-            "-",
-            "",
-            0,
-            i,
-            two(
-                Node("neg", "", 0, i, one(literal("9223372036854775807", i))),
-                literal("1", i)
-            )
-        )
-    }
-    else
-    {
-        Node("neg", "", 0, i, one(literal(s, i)))
     }
 }
 

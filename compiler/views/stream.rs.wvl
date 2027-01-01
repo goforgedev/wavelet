@@ -9,6 +9,7 @@ import TokenTree (
 import Syntax (
     Node,
     Children,
+    normalizeSign,
     attach,
     one,
     two,
@@ -202,7 +203,7 @@ fn node(p: Read) -> Node
 
 fn tree(c: Pos, tag: Text, value: Text, children: Children) -> Node
 {
-    Node(tag, value, row(c), column(c), children)
+    normalizeSign(Node(tag, value, row(c), column(c), children))
 }
 
 fn leaf(c: Pos, tag: Text) -> Node

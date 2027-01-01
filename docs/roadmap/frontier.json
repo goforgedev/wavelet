@@ -928,7 +928,8 @@
     "title": "G2 · Seven syntax views",
     "needs": [
       "modules",
-      "projectViews"
+      "projectViews",
+      "signedMinimum"
     ],
     "note": "Regenerate parsers and printers and test direct execution plus identity-preserving round trips.",
     "done": false
@@ -2383,5 +2384,16 @@
     "done": true,
     "note": "Check Unicode scalar arguments, bad calls, surrogate rejection and comparison against Go.",
     "evidence": "tests/targets/go/check.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "signedMinimum",
+    "title": "Read the minimum signed Int without a positive intermediate",
+    "needs": [
+      "typedArguments"
+    ],
+    "done": true,
+    "note": "Share signed literal construction across source views and argument decoding. Reject oversized tokens, positive overflow and double negation of the minimum.",
+    "evidence": "tests/targets/signed.sh"
   }
 ]

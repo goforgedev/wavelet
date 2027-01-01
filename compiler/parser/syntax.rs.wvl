@@ -11,6 +11,7 @@ export
     Node,
     Children,
     Parse,
+    normalizeSign,
     leaf,
     tree,
     node,
@@ -64,7 +65,7 @@ fn rest(p: Parse) -> Cursor
 
 fn tree(c: Cursor, tag: Text, value: Text, children: Children) -> Node
 {
-    Node(tag, value, row(c), column(c), children)
+    normalizeSign(Node(tag, value, row(c), column(c), children))
 }
 
 fn leaf(c: Cursor, tag: Text) -> Node
@@ -74,5 +75,38 @@ fn leaf(c: Cursor, tag: Text) -> Node
 
 fn attach(n: Node, child: Node) -> Node
 {
-    with_Node_children(n, Children_push(Node_children(n), child))
+    normalizeSign(with_Node_children(n, Children_push(Node_children(n), child)))
+}
+
+// Represent the signed minimum without an overflowing positive literal.
+// Prefix forms may build the operand list incrementally via attach.
+fn normalizeSign(n: Node) -> Node
+{
+    if Node_tag(n) == "neg" && Children_len(Node_children(n)) == 1
+    {
+        signedOperand(n, Children_get(Node_children(n), 0))
+    }
+    else
+    {
+        n
+    }
+}
+
+fn signedOperand(n: Node, x: Node) -> Node
+{
+    if Node_tag(x) == "literal" && Node_value(x) == "9223372036854775808"
+    {
+        minimumValue(n, x)
+    }
+    else
+    {
+        n
+    }
+}
+
+fn minimumValue(n: Node, x: Node) -> Node
+{
+    let high = with_Node_value(x, "9223372036854775807");
+    let args = two(with_Node_children(n, one(high)), with_Node_value(x, "1"));
+    Node("-", "", Node_line(n), Node_column(n), args)
 }
