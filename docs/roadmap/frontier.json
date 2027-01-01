@@ -1758,9 +1758,13 @@
       "registry13",
       "genericFunctions",
       "dynamicTypes",
-      "law"
+      "law",
+      "cloud1",
+      "language1",
+      "commonLibrary",
+      "operational1"
     ],
-    "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
+    "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task. Language and library 1.0 both require every production dependency.",
     "evidence": "",
     "done": false,
     "start": [
@@ -3517,5 +3521,402 @@
     "start": [
       "tests/lawspec/algebra/truth.sh"
     ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraLocal",
+    "title": "Infrastructure-only local topics and subscriptions",
+    "needs": [
+      "modules",
+      "views"
+    ],
+    "note": "Start a typed topology without an app. Exercise a non-Wavelet client, contention, process loss and shutdown.",
+    "done": true,
+    "evidence": "Python and separate Go clients against three independent subscriber processes. Seven views, two topics, isolated binary delivery, capacity refusal before fan-out, restart, crash and cleanup passed. Memory only.",
+    "start": [
+      "tests/cloud/check.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraExport",
+    "title": "Portable messaging configuration for OpenTofu",
+    "needs": [
+      "infraLocal"
+    ],
+    "note": "Export deterministic AWS, GCP and Azure configurations without credentials. Reject ambiguous projects and existing output. Validate schemas.",
+    "done": true,
+    "evidence": "OpenTofu 1.13.1 init -backend=false and validate passed on all three emitted projects. No account plan or apply was performed.",
+    "start": [
+      "tests/cloud/providers.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "phaseEffects",
+    "title": "Infrastructure phases and least-authority runtime bindings",
+    "needs": [
+      "infraLocal",
+      "pureHandlers",
+      "grantReads"
+    ],
+    "note": "Separate provisioning values from runtime handles. Reject undeclared captures and authority escalation, derive minimal identity policies, rotate grants and prove cross-stack isolation using hostile and expired inputs.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/check.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "portableResources",
+    "title": "Portable services and infrastructure-only provisioning",
+    "needs": [
+      "infraLocal"
+    ],
+    "note": "Compile independently deployable network, identity, object store, queue, topic, database, secret reference, schedule, HTTP endpoint, function and long-running service definitions. Exercise local persistence, retries, restart and explicit provider differences. No app image required for substrate provisioning.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/check.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "foreignWorkloads",
+    "title": "Language-neutral service contracts and placement",
+    "needs": [
+      "infraLocal",
+      "typedWire",
+      "liveClosure"
+    ],
+    "note": "Publish versioned endpoints, schema and nonsecret binding metadata. Use unmodified foreign-language clients and independently built containers or VM binaries. Exercise denied access, protocol upgrades, application replacement and infrastructure reuse.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/check.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraLifecycle",
+    "title": "Reviewed deployment lifecycle and state",
+    "needs": [
+      "infraExport"
+    ],
+    "note": "Separate target, account and named environment. Support preview, direct deployment of the reviewed plan, isolated locked state, import, idempotent repeat, drift, partial failure recovery, rollback and scoped teardown. Refuse unexpected replacements and unapproved cost or deletion.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/providers.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraAws",
+    "title": "AWS live infrastructure qualification",
+    "needs": [
+      "phaseEffects",
+      "portableResources",
+      "foreignWorkloads",
+      "infraLifecycle"
+    ],
+    "note": "Provision ECS cluster and service placement plus EC2 instances and VM workloads. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/providers.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraGcp",
+    "title": "Google Cloud live infrastructure qualification",
+    "needs": [
+      "phaseEffects",
+      "portableResources",
+      "foreignWorkloads",
+      "infraLifecycle"
+    ],
+    "note": "Provision Cloud Run and Compute Engine, with GKE for the Kubernetes path. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/providers.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "infraAzure",
+    "title": "Azure live infrastructure qualification",
+    "needs": [
+      "phaseEffects",
+      "portableResources",
+      "foreignWorkloads",
+      "infraLifecycle"
+    ],
+    "note": "Provision AKS clusters, workload identity and non-Wavelet containers. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/providers.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "cloud1",
+    "title": "Wing-inspired distributed infrastructure for 1.0",
+    "needs": [
+      "infraAws",
+      "infraGcp",
+      "infraAzure",
+      "infraLocal"
+    ],
+    "note": "Run one application-independent conformance suite locally and on each provider. Include capability grants, interruption, cancellation, persistent state, delivery semantics, cost bounds, no leaked resources and audited provider-specific extensions.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/cloud/check.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lambdaCore",
+    "title": "Lambda calculus and closures",
+    "needs": [
+      "kernelClaims",
+      "kernelHelperChain"
+    ],
+    "note": "Check lexical scope, capture-avoiding substitution, alpha equivalence, typed beta reduction and valid eta laws in the pure fragment. Compare evaluation order, sharing, divergence bounds and linear capture refusal across compiled targets.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/verify/kernel.sh",
+      "tests/resources/callbacks/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "principalTypes",
+    "title": "Hindley–Milner inference",
+    "needs": [
+      "scalarInference",
+      "genericFunctions"
+    ],
+    "note": "Implement principal schemes, unification with occurs check, let generalization, fresh instantiation, recursive groups and independent inference across module boundaries. Test polymorphic reuse, ambiguous constraints, value restriction for effects, ownership and annotations at dependent boundaries.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/targets/scalars.sh",
+      "tests/targets/constrained.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "piCore",
+    "title": "π-calculus and communicating processes",
+    "needs": [
+      "ports",
+      "staticPorts",
+      "distributedPorts"
+    ],
+    "note": "Test fresh channel restriction, scope extrusion, name passing, parallel composition, choice, recursion and observational equivalence on bounded traces. Reject use after handoff. Replay cancellation, partial delivery and interleavings against real processes.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/live/bridge/check.sh",
+      "tests/live/actor/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "otpElixir",
+    "title": "Erlang/OTP and Elixir application semantics",
+    "needs": [
+      "actorRuntime",
+      "beamLibrary",
+      "liveRestart"
+    ],
+    "note": "Exercise pattern matching and guards, protocols, immutable transforms, streams, mailbox selection, links and monitors, OTP behaviours, supervision strategies, releases, node reconnection, hot replacement and LiveView recovery. Run Elixir and Erlang consumers against the generated artifacts.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/targets/beam_library/check.sh",
+      "tests/live/actor/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "leanEvidence",
+    "title": "Lean 4 proof authoring and kernel independence",
+    "needs": [
+      "kernelCommand",
+      "proofViews"
+    ],
+    "note": "Require universes, inductives, recursors, equality transport, termination, explicit assumptions, tactics and automation with independently checked terms. Reject bad universe, stale imports, false goals and altered proof output.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/host/kernelcheck.sh",
+      "tests/verify/append.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "idrisQuantities",
+    "title": "Idris 2 dependent and quantitative typing",
+    "needs": [
+      "conditionalIndex",
+      "fullpool"
+    ],
+    "note": "Exercise dependent pattern matching, indexed families, totality, interfaces, erased evidence, zero/one/unrestricted use, borrowing and state transitions. Reject holes and incomplete, duplicate or erased runtime uses. Compare erased target behavior.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/verify/vector_audit.sh",
+      "tests/resources/rows/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "bloodEffects",
+    "title": "Blood-inspired effects, memory and execution",
+    "needs": [
+      "pureHandlers",
+      "workerIsolation"
+    ],
+    "note": "Cover effect polymorphism, resumptions, cancellation, region escape, generation checks, typed failure, concurrent execution and controlled FFI. Show cleanup under normal, refused and interrupted operations.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/resources/inventory/check.sh",
+      "tests/resources/failure/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "rattleRefinement",
+    "title": "Rattle-inspired refinement to target behavior",
+    "needs": [
+      "affineEvidence",
+      "proofTargets"
+    ],
+    "note": "Track totality, refined values, external assumptions and machine semantics from source through each lowering. Compare checked and actual results including overflow, invalid inputs, unsupported contracts and foreign boundaries.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/verify/affine.sh",
+      "tests/targets/adversarial.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "unisonPlacement",
+    "title": "Unison-style content identity and distributed computation",
+    "needs": [
+      "digestJobs",
+      "liveClosure",
+      "liveVersion"
+    ],
+    "note": "Resolve definitions and dependency closures by stable content identity, handle names and conflicts, replicate and execute permitted code on another host, pin updates, reject tampered dependencies and replay interrupted migrations.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/targets/live/closure.sh",
+      "tests/live/phoenix/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "referenceDisposition",
+    "title": "Reference-by-reference language and library accounting",
+    "needs": [
+      "views"
+    ],
+    "note": "Classify every pinned language topic, library and method as supported with evidence, partial, missing or deliberately different with rationale. Record tests and diagnostic behavior by backend. Reassess on each upstream pin change. Inventory counts cannot pass this gate.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/frontier.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "language1",
+    "title": "Language foundations and integrated application acceptance",
+    "needs": [
+      "lambdaCore",
+      "principalTypes",
+      "piCore",
+      "otpElixir",
+      "leanEvidence",
+      "idrisQuantities",
+      "bloodEffects",
+      "rattleRefinement",
+      "unisonPlacement",
+      "referenceDisposition",
+      "generalProof",
+      "ioCoverage"
+    ],
+    "note": "Check all views, targets, proofs, capabilities, concurrency, tool and interoperability contracts together on independently built programs. Publish residual assumptions and disagreements with references.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/frontier.py"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "commonLibrary",
+    "title": "Everyday standard library for 1.0",
+    "needs": [
+      "sdk",
+      "ioCoverage"
+    ],
+    "note": "Pass every workload in docs/roadmap/library.tsv on each applicable target from clean installs. Account for all Go and XGo reference entries. Publish support and portability limits, explicit refusals, tested examples, failure and performance evidence for every row.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/library/check.sh"
+    ],
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "operational1",
+    "title": "Production operations and support",
+    "needs": [
+      "host"
+    ],
+    "note": "Require reproducible builds, stable ABI and migration tests, signed distribution and dependency provenance, bounded memory and latency budgets, endurance tests, failure drills, observability, incident handling, rollback and version support windows.",
+    "done": false,
+    "evidence": "",
+    "start": [
+      "tests/host/doctor.sh",
+      "tests/host/bootstrap.sh",
+      "tests/host/qualification.py"
+    ],
+    "release": "1.0"
   }
 ]

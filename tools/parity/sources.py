@@ -61,6 +61,12 @@ def reference_lines(cache):
         'erlang': [
             ('library', r'(?:lib/[^/]+|erts/(?:preloaded|etc))/src/.+\.erl'),
             ('language', r'system/doc/reference_manual/.+\.md')],
+        'elixir': [
+            ('language', r'lib/elixir/pages/(?:getting-started|meta-programming|mix-and-otp|references)/.+\.md'),
+            ('library', r'lib/(?:elixir|ex_unit|iex|logger|mix|eex)/lib/.+\.ex')],
+        'wing': [
+            ('language', r'docs/docs/0[23]-.+/.+\.md'),
+            ('library', r'packages/@winglang/sdk/src/cloud/(?!index\.)[^/]+\.ts')],
         'xgo': [
             ('library', r'(?:builtin|x|test|dql|tpl)/.+(?<!_test)\.go'),
             ('language', r'(?:cl/_test[^/]+/[^/]+/in\.(?:xgo|gop)|doc/[^/]+\.md)')],

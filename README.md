@@ -33,13 +33,22 @@ The [acceptance tests](docs/conformance.md) specify the language and standard
 library behavior checked by this tree. See [writing laws in seven views](docs/lawspec.md#write-laws-in-any-wavelet-view)
 and [distributing programs](docs/distribution.md).
 
+## Infrastructure without an app
+
+The [development CLI](docs/infrastructure.md) starts local messaging
+with `wvl up --local` from [examples/cloud](examples/cloud). Any HTTP
+client can use it. Export OpenTofu JSON with
+`wvl up --env aws --emit out-aws`, substituting `gcp` or `azure` for
+the other providers. Live cloud rollout and compute remain
+[1.0 requirements](docs/roadmap/README.md#production-requirements-for-10).
+
 ## LawSpec and Wavelet
 
 See the [beta.13 development record](docs/roadmap/beta13.md) for
 [examples in Python syntax](examples/lawspec/views/py/),
 [calculation placement with Phoenix LiveView](docs/beta13/live.md)
 and [proof coverage](docs/beta13/proof.md). The
-[feature review](docs/roadmap/reference/features.md) groups the eight
+[feature review](docs/roadmap/reference/features.md) groups ten
 source projects by behavior and lists remaining acceptance tests.
 
 Use [Hegel](docs/hegel.md) for property testing. Run `lawspec hegel FILE -o DIR` to

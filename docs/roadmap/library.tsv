@@ -1,0 +1,22 @@
+workload	entry_evidence	remaining_acceptance
+Text and Unicode	tests/library/text/pipeline/check.sh	Normalize, segment graphemes, case-fold, search, regex and format multilingual text with explicit byte and scalar offsets.
+Collections and iteration	tests/library/text/order/scale.mjs	Exercise lists, vectors, maps, sets, queues, heaps, stable sorting, lazy streams, iterator invalidation and comparator laws.
+Numbers and units	tests/lawspec/algebra/integer.rs.wvl	Compare arbitrary integers, decimals, rounding, floating point, bit operations, currency and unit conversions with independent implementations.
+Dates and clocks	tests/library/time/calendar.lawspec	Check parsing, calendar arithmetic, time zones, daylight transitions, monotonic clocks, deadlines, durations and injected test time.
+Structured data	tests/library/encoding/json_decoder/check.sh	Round-trip JSON, delimited text, XML, YAML, TOML and typed configuration, rejecting duplicates, malformed encodings and excessive nesting.
+Binary data and streams	tests/library/encoding/binary_page.rs.wvl	Test buffering, seek, partial reads and writes, framing, endianness, UTF-8, hex, base64, checksums, cancellation and memory bounds.
+Files and paths	tests/resources/inventory/check.sh	Exercise scoped file and directory APIs, paths, globbing, temporary files, atomic replace, watching, cleanup and permission refusal.
+Compression and archives	tests/library/encoding/gzip/check.sh	Round-trip ZIP, TAR, gzip and zlib with entry, size and extraction path limits.
+HTTP and URLs	tests/library/net/routes/check.sh	Run clients and servers, headers, cookies, streaming bodies, forms, multipart uploads, redirects, proxies, WebSockets, retry and timeout policies.
+Networking and transport	tests/live/bridge/check.sh	Exercise DNS, TCP, UDP, local sockets, established TLS libraries, certificate validation, connection reuse and graceful shutdown.
+Identity and credentials	tests/resources/inventory/requests.mjs	Integrate standard credential providers, secure random identifiers, signed requests, secret references, rotation and redaction.
+Databases and pools	tests/library/database/pages/check.sh	Exercise parameterized queries, typed rows, transactions, cancellation, migrations and bounded physical SQL pools on SQLite and a remote database.
+Concurrency and supervision	tests/resources/outbox/check.sh	Test cancellation, structured tasks, synchronization, mailboxes, queues, bounded work, supervision and process restarts.
+System and CLI	tests/host/doctor.sh	Exercise flags, configuration, environment, subprocesses, signals, terminal I/O, exit status and platform-specific paths using named grants.
+Logging and operations	tests/library/log/grant/check.sh	Test structured logs, metrics, traces, profiling, overload, redaction and controlled shutdown while sinks are unavailable.
+Testing and fixtures	tests/property/check.sh	Exercise unit, integration, snapshot, fuzz, property, benchmark and replay tools including generators, shrinking, fixtures and failure persistence.
+Browser and UI	tests/resources/page/check.sh	Test DOM, accessibility, forms, navigation, workers, fetch, storage, graphics, user events and disposal across qualified browsers.
+Images and media	tests/library/image/png/compare.mjs	Decode, transform and encode common raster formats with dimension, memory and corrupt-input checks.
+RPC and service discovery	tests/live/check.sh	Exercise schemas, compatibility, typed clients, streaming, discovery, backpressure, tracing, peer loss and rolling upgrades.
+Cloud and queues	tests/cloud/check.py	Use language-neutral clients, durable queues, topic fan-out, object storage, schedules, function bindings and idempotent retry across four environments.
+Packaging and foreign APIs	tests/targets/go/check.sh	Install versioned dependencies cleanly, call host libraries, validate ABI mapping and document portable alternatives or explicit refusals.

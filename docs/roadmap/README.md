@@ -12,6 +12,44 @@ See [current resource, type and proof checks](../guarantees.md) for the executab
 
 A separate development archive tagged `last-bootstrapped-commit` holds the 0.23 implementation, original graph, test harnesses and evidence. Its 92 recorded completions out of 100 are historical. The Wavelet-only tree must requalify those results. T2 accepts Podman with x86-64 emulation for development. R1 still requires physical Linux x86-64.
 
+## Production requirements for 1.0
+
+The active release root is `prodEvidence`. It blocks both language and
+standard library 1.0. Use the following commands in the checkout.
+
+```sh
+python3 -B tools/frontier.py --release
+python3 -B tools/frontier.py --starts
+python3 -B tools/frontier.py --start infraLocal --wvl "$WVL"
+python3 -B tools/frontier.py --start infraExport --wvl "$WVL"
+```
+
+The release report returns nonzero until every required dependency has
+evidence. The CLI also refuses to build or check stable versions from
+1.0 onward while qualification is open. It reads the graph without
+running project code. [Tests](../../tests/host/qualification.py) compare
+the CLI's blockers against the graph and inject missing and circular
+dependencies. Prereleases stay available. The cloud export test installs
+pinned OpenTofu providers and validates schemas without an account.
+
+| Gate | Required acceptance |
+| --- | --- |
+| [Infrastructure](../infrastructure.md) | Provision locally and on AWS, GCP and Azure without an application. Attach a separate workload, verify rights and run the whole lifecycle from direct deployment and exported plans. Qualify ECS, EC2, AKS, GKE, Cloud Run and Compute Engine. |
+| Language foundations | Compare lambda terms with compiled closures, infer principal schemes in the Hindley–Milner fragment, and replay π-calculus reductions against communicating processes. Specify where effects, dependent indices and linear use require explicit types or restrict reductions. |
+| Processes and distribution | Exercise Erlang/OTP and Elixir protocols, supervision, upgrades and LiveView recovery. Verify Unison-style dependency identity, placement and migration across hosts. |
+| Proof and ownership | Check Lean 4-style proof terms independently, Idris 2-style quantities and erasure, Blood-inspired effects and Rattle-inspired refinement through machine behavior. Include negative controls and state the trusted boundary. |
+| [Everyday library](library.tsv) | Cover each workload with common operations, failure paths, interoperability, bounds, examples and diagnostics. The linked entry evidence is a starting point. A test of one operation leaves the wider workload open. |
+| [Reference accounting](reference/features.md) | Track the ten source trees including Go and Go+/XGo. Require a disposition for every inventory entry, with a test or a documented difference. Counts alone earn no parity credit. |
+| Operations | Reproduce builds, upgrades, provenance and rollback. Enforce measured resource and latency budgets, incident drills, support windows and clean installation on qualified hardware. |
+
+For each library row, record which targets support the operation directly,
+which require an explicitly granted adapter, and which must reject it.
+Test successful use, refused input, exhaustion and recovery wherever
+applicable. Check normal and adversarial fixtures against independent
+implementations and retain the compiler and environment identities.
+Applications and service owners should add missing recurring workflows
+to the matrix as they exercise the language.
+
 ## Starting work before all dependencies finish
 
 `python3 -B tools/frontier.py --starts` lists every open node, its entry
@@ -102,7 +140,7 @@ Build a mixed package from a clean workspace. Reproduce test and proof receipts 
 
 ### R2 · Language 1.0
 
-Depends on R1.
+Depends on R1 and `prodEvidence`.
 
 No unresolved release blockers. Independently reproduce the candidate on all nine runners. Publish upgrade examples, versioned binaries and conformance reports.
 
@@ -114,7 +152,7 @@ From an empty workspace, install the pinned kit and run a typed CLI, a file pipe
 
 ### R4 · Standard library 1.0
 
-Depends on R2, R3, H31.
+Depends on R2, R3, H31 and `prodEvidence`.
 
 Repeat candidate tests using the exact released compiler. Confirm every mandatory module, target and evidence requirement passes. Document optional host rights and versioning.
 

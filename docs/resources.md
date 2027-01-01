@@ -11,6 +11,11 @@ the seed schema. The compiler uses node:module to strip types from
 its generated TypeScript when emitting a JavaScript Hegel project. Binding
 code runs when the user executes the generated project.
 
+The [infrastructure host](infrastructure.md) uses Node events to wait
+for the loopback listener. It spawns the compiler and local workers.
+Workers communicate over IPC and hold bounded, volatile queues. Provider
+export writes a new directory. The CLI makes no cloud API calls.
+
 Run from the repository with Node and the matching packaged compiler.
 
 ```sh

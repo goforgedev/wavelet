@@ -68,6 +68,8 @@ updated=require('./tools/host/reference.cjs')(updated)
 updated=require('./tools/host/harness.cjs')(updated)
 updated=require("./tools/host/selfhost.cjs")(updated)
 updated=require("./tools/host/kernelcheck.cjs")(updated)
+updated=require('./tools/host/cloud.cjs')(updated)
+updated=require('./tools/host/qualification.cjs')(updated)
 updated=updated.replace('wvl web MODULE|bundle FILES... -o FILE',
   'wvl web MODULE|bundle [--checked] FILES... -o FILE')
 updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|suite|fmt FILE ...',

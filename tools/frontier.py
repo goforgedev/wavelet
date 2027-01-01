@@ -1,5 +1,6 @@
 """Check dependencies and report the next ready items from the release graph."""
 import argparse
+import csv
 import json
 import os
 import subprocess
@@ -27,6 +28,8 @@ if checked - eligible:
 ready = eligible - checked
 parser = argparse.ArgumentParser(description=__doc__)
 group = parser.add_mutually_exclusive_group()
+group.add_argument('--release', action='store_true',
+                   help='list all unmet production dependencies and fail while 1.0 is blocked')
 group.add_argument('--starts', action='store_true',
                    help='show independent checks and remaining exit dependencies')
 group.add_argument('--start', nargs='+', metavar='KEY',
@@ -48,9 +51,46 @@ for key in index:
     for path in scripts(key):
         if Path(path).suffix not in (".sh", ".py") or not (root / path).is_file():
             raise ValueError(('missing entry check', key, path))
+def dependencies(key):
+    found = set()
+    todo = [key]
+    while todo:
+        name = todo.pop()
+        if name not in found:
+            found.add(name)
+            todo.extend(index[name]['needs'])
+    return found
+
+
+def workloads():
+    path = root / 'docs/roadmap/library.tsv'
+    with path.open() as source:
+        matrix = list(csv.DictReader(source, delimiter='\t'))
+    if not matrix or len({row['workload'] for row in matrix}) != len(matrix):
+        raise ValueError('missing or duplicate standard library workload')
+    for row in matrix:
+        point = (root / row['entry_evidence']).resolve()
+        if (not row['workload'] or not row['remaining_acceptance'] or
+                not point.is_file() or not point.is_relative_to(root / 'tests')):
+            raise ValueError(('invalid workload evidence', row))
+    return matrix
+
+
+release = dependencies('prodEvidence')
+required = {t['key'] for t in tasks if t.get('release') == '1.0'}
+if required - release:
+    raise ValueError(('detached 1.0 requirements', sorted(required - release)))
+matrix = workloads()
 print(validate(), flush=True)
 print(len(checked), 'checked,', len(ready), 'ready,', len(index) - len(eligible), 'waiting')
-if args.starts:
+if args.release:
+    pending = release - checked
+    print(len(matrix), 'library workloads,', len(pending), 'open 1.0 gates')
+    for key in sorted(pending):
+        missing = sorted(set(index[key]['needs']) - checked)
+        print(key, index[key]['title'], ','.join(missing) or 'ready', sep='\t')
+    sys.exit(int(bool(pending)))
+elif args.starts:
     for key in sorted(index.keys() - checked):
         pending = sorted(set(index[key]['needs']) - checked)
         steps = ['atlas'] if atlas(key) else scripts(key)

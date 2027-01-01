@@ -1,0 +1,16 @@
+module CloudEntry
+
+import Infrastructure (
+    stack
+)
+import Cloud (
+    describe
+)
+
+export
+    main
+
+fn main() -> Text
+{
+    describe(stack())
+}

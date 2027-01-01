@@ -44,6 +44,7 @@ browser	host	text_slice	c("Text","Int","Int"),"Text"
 browser	host	utf8	a("Text"),"Bytes"
 compiler	node-module	child_process
 compiler	node-module	crypto
+compiler	node-module	events
 compiler	node-module	fs
 compiler	node-module	http
 compiler	node-module	module

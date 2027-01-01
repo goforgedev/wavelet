@@ -1,0 +1,186 @@
+module Cloud
+
+export
+    Topology,
+    Topic,
+    emptyStack,
+    addTopic,
+    subscribe,
+    describe
+
+struct Topic
+{
+    name: Text
+}
+
+struct Subscription
+{
+    source: Topic,
+    name: Text
+}
+
+type Topics = Vec<Topic>
+type Links = Vec<Subscription>
+
+struct Topology
+{
+    name: Text,
+    topics: Topics,
+    links: Links
+}
+
+fn emptyStack(name: Text) -> Topology
+{
+    Topology(name, Topics_empty(), Links_empty())
+}
+
+fn addTopic(s: Topology, topic: Topic) -> Topology
+{
+    Topology(
+        Topology_name(s),
+        Topics_push(Topology_topics(s), topic),
+        Topology_links(s)
+    )
+}
+
+fn subscribe(s: Topology, topic: Topic, name: Text) -> Topology
+{
+    let edge = Subscription(topic, name);
+    Topology(
+        Topology_name(s),
+        Topology_topics(s),
+        Links_push(Topology_links(s), edge)
+    )
+}
+
+fn validChars(name: Text, i: Int) -> Bool
+{
+    if i >= text_len(name)
+    {
+        true
+    }
+    else
+    {
+        validChar(char_code(text_at(name, i)), i) && validChars(name, i + 1)
+    }
+}
+
+fn validChar(c: Int, i: Int) -> Bool
+{
+    let letter = c >= 97 && c <= 122;
+    let digit = i > 0 && c >= 48 && c <= 57;
+    letter || digit
+}
+
+fn valid(name: Text) -> Bool
+{
+    text_len(name) >= 1 && text_len(name) <= 20 && validChars(name, 0)
+}
+
+fn hasTopic(ts: Topics, name: Text, stop: Int) -> Bool
+{
+    stop > 0
+        && (
+        Topic_name(Topics_get(ts, stop - 1)) == name
+            || hasTopic(ts, name, stop - 1)
+    )
+}
+
+fn bound(xs: Links, name: Text, stop: Int) -> Bool
+{
+    stop > 0
+        && (
+        Subscription_name(Links_get(xs, stop - 1)) == name
+            || bound(xs, name, stop - 1)
+    )
+}
+
+fn join(a: Text, b: Text, c: Text) -> Text
+{
+    text_concat(a, text_concat(b, c))
+}
+
+fn consumers(ts: Topics, xs: Links, i: Int, out: Text) -> Text
+{
+    if i >= Links_len(xs)
+    {
+        out
+    }
+    else
+    {
+        oneLink(ts, xs, i, out)
+    }
+}
+
+fn oneLink(ts: Topics, xs: Links, i: Int, out: Text) -> Text
+{
+    let item = Links_get(xs, i);
+    let name = Subscription_name(item);
+    let source = Topic_name(Subscription_source(item));
+    let row = join("\nsubscription\t", name, text_concat("\t", source));
+    if !hasTopic(ts, source, Topics_len(ts))
+    {
+        "error: undeclared topic"
+    }
+    else
+    {
+        if !valid(name) || bound(xs, name, i)
+        {
+            "error: invalid or duplicate subscription"
+        }
+        else
+        {
+            consumers(ts, xs, i + 1, text_concat(out, row))
+        }
+    }
+}
+
+fn declarations(ts: Topics, xs: Links, i: Int, out: Text) -> Text
+{
+    if i >= Topics_len(ts)
+    {
+        consumers(ts, xs, 0, out)
+    }
+    else
+    {
+        oneTopic(ts, xs, i, out, Topic_name(Topics_get(ts, i)))
+    }
+}
+
+fn oneTopic(ts: Topics, xs: Links, i: Int, out: Text, name: Text) -> Text
+{
+    if !valid(name) || hasTopic(ts, name, i)
+    {
+        "error: invalid or duplicate topic"
+    }
+    else
+    {
+        declarations(ts, xs, i + 1, join(out, "\ntopic\t", name))
+    }
+}
+
+// One portable profile bounds the local process count and cloud fan-out.
+// Names are literal identifiers in the output, never host expressions.
+fn describe(s: Topology) -> Text
+{
+    let name = Topology_name(s);
+    let ts = Topology_topics(s);
+    let xs = Topology_links(s);
+    if !valid(name) || text_len(name) < 3
+        || (text_len(name) >= 4 && text_slice(name, 0, 4) == "goog")
+    {
+        "error: invalid stack name"
+    }
+    else
+    {
+        if Topics_len(ts) < 1 || Topics_len(ts) > 16 || Links_len(xs) < 1
+            || Links_len(xs) > 16
+        {
+            "error: expected 1 to 16 topics and subscriptions"
+        }
+        else
+        {
+            declarations(ts, xs, 0, text_concat("wavelet.cloud.1\t", name))
+        }
+    }
+}

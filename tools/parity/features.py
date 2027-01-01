@@ -8,7 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/roadmap/reference"
 LANGS = dict(blood="BloodLang", rattle="Rattle", idris="Idris 2", lean="Lean 4",
-             unison="Unison", erlang="Erlang/OTP", go="Go", xgo="Go+/XGo")
+             unison="Unison", erlang="Erlang/OTP", elixir="Elixir",
+             wing="Wing", go="Go", xgo="Go+/XGo")
 
 
 def source_table(rows, pins, families):

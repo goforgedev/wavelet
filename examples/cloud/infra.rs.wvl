@@ -1,0 +1,22 @@
+module Infrastructure
+
+import Cloud (
+    Topology,
+    Topic,
+    emptyStack,
+    addTopic,
+    subscribe
+)
+
+export
+    stack
+
+fn stack() -> Topology
+{
+    let orders = Topic("orders");
+    let refunds = Topic("refunds");
+    let shop = addTopic(addTopic(emptyStack("shop"), orders), refunds);
+    let bill = subscribe(shop, orders, "billing");
+    let stock = subscribe(bill, orders, "stock");
+    subscribe(stock, refunds, "returns")
+}

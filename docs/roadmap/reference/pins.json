@@ -3,6 +3,10 @@
     "anomalyco/blood",
     "6cf9b95ccea5392d61a1a9df3d43ad2382a6389b"
   ],
+  "elixir": [
+    "elixir-lang/elixir",
+    "b884ab34b9d188fd3b7dbe20d6d935fc1097c083"
+  ],
   "erlang": [
     "erlang/otp",
     "550d7b7898706c7822362c42e7b93120c1d1f29a"
@@ -26,6 +30,10 @@
   "unison": [
     "unisonweb/unison",
     "eb79dddcaf5c3902c6ab872d43323fe4c5213876"
+  ],
+  "wing": [
+    "winglang/wing",
+    "bedcb175ec26bff18ce80ce3f11221bd6f6da43f"
   ],
   "xgo": [
     "goplus/xgo",

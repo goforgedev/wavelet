@@ -22,6 +22,7 @@ jobs:
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           python3 tools/frontier.py
           python3 -B tests/frontier.py
+          python3 -B tests/host/qualification.py "$RUNNER_TEMP/wvl"
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
           python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"
@@ -37,9 +38,15 @@ jobs:
           python3 -B tests/lawspec/workflows/views.py "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/algebra/closed.py "$RUNNER_TEMP/wvl"
           bash tests/lawspec/algebra/truth.sh "$RUNNER_TEMP/wvl"
+      - name: Verify infrastructure-only messaging and cloud exports
+        run: |
+          export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          python3 -B tests/cloud/check.py "$RUNNER_TEMP/wvl" --go
       - name: Check page teardown and exclusive WebGL ownership in Chrome
         run: |
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          export WVL_CHROME="$(command -v google-chrome)"
+          "$WVL_CHROME" --version
           bash tests/resources/page/check.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/gpu/boundary.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/gpu/check.sh "$RUNNER_TEMP/wvl"

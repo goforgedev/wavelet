@@ -33,6 +33,8 @@ python3 tools/frontier.py
 | [Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library) | Library source excluding third-party trees, language and trust references. |
 | [Idris 2](https://github.com/idris-lang/Idris2/tree/8a3ddca5853fd8b7dadbb504eec6d277fef1dc31/libs) | Prelude, base, linear, network, contrib and test modules plus tutorial, application, reference, FFI and proof chapters. |
 | [Lean 4](https://github.com/leanprover/lean4/tree/0360e8e4725ef0b44c469bdcc0ae0703706a0927/src) | Init, Std, Lean and dedicated syntax parsers. The elaborator and proof tooling themselves contribute to this count. |
+| [Elixir](https://github.com/elixir-lang/elixir/tree/b884ab34b9d188fd3b7dbe20d6d935fc1097c083/lib) | Getting started, metaprogramming, Mix and OTP, references and library modules from Elixir, ExUnit, IEx, Logger, Mix and EEx. |
+| [Wing](https://github.com/winglang/wing/tree/bedcb175ec26bff18ce80ce3f11221bd6f6da43f) | Phase, application, simulator and platform documentation and the cloud SDK resource modules. |
 | [Erlang/OTP](https://github.com/erlang/otp/tree/550d7b7898706c7822362c42e7b93120c1d1f29a/lib) | OTP application Erlang source, runtime preloads and reference manual chapters. |
 | [Unison](https://github.com/unisonweb/unison/blob/eb79dddcaf5c3902c6ab872d43323fe4c5213876/unison-src/transcripts-using-base/all-base-hashes.output.md) | Named declarations from the bundled base transcript and selected language tests and transcripts. This is a snapshot of base. |
 | [Go](https://github.com/golang/go/tree/c19862e5f8415b4f24b189d065ed739517c548ba) | Go specification headings and public packages enumerated by the pinned macOS Arm64 toolchain. |

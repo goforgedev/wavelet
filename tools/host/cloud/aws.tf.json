@@ -1,0 +1,64 @@
+{
+  "terraform": {
+    "required_version": ">= 1.8.0",
+    "required_providers": {
+      "aws": {
+        "source": "hashicorp/aws",
+        "version": "= 6.75.0"
+      }
+    }
+  },
+  "variable": {
+    "region": {
+      "type": "string",
+      "description": "AWS region"
+    }
+  },
+  "provider": {
+    "aws": {
+      "region": "${var.region}"
+    }
+  },
+  "resource": {
+    "aws_sns_topic": {
+      "items": {
+        "for_each": "${local.topics}",
+        "name": "${local.stack}-${each.key}"
+      }
+    },
+    "aws_sqs_queue": {
+      "items": {
+        "for_each": "${local.links}",
+        "name": "${local.stack}-${each.key}",
+        "sqs_managed_sse_enabled": true
+      }
+    },
+    "aws_sqs_queue_policy": {
+      "items": {
+        "for_each": "${local.links}",
+        "queue_url": "${aws_sqs_queue.items[each.key].id}",
+        "policy": "${jsonencode({Version=\"2012-10-17\",Statement=[{Effect=\"Allow\",Principal={Service=\"sns.amazonaws.com\"},Action=\"sqs:SendMessage\",Resource=aws_sqs_queue.items[each.key].arn,Condition={ArnEquals={\"aws:SourceArn\"=aws_sns_topic.items[each.value].arn}}}]})}"
+      }
+    },
+    "aws_sns_topic_subscription": {
+      "items": {
+        "for_each": "${local.links}",
+        "topic_arn": "${aws_sns_topic.items[each.value].arn}",
+        "protocol": "sqs",
+        "endpoint": "${aws_sqs_queue.items[each.key].arn}",
+        "raw_message_delivery": true,
+        "depends_on": [
+          "aws_sqs_queue_policy.items"
+        ]
+      }
+    }
+  },
+  "output": {
+    "topics": {
+      "value": "${{for k,t in aws_sns_topic.items : k => t.arn}}"
+    },
+    "subscriptions": {
+      "value": "${{for k,q in aws_sqs_queue.items : k => q.url}}"
+    }
+  }
+}

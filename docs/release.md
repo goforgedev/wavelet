@@ -2,6 +2,16 @@
 
 Use the matching npm compiler or [bootstrap from beta.12](format.md#bootstrap-from-the-previous-npm-release) to pick up typed Hegel selection before rebuilding this tree. Use Node 26, npm, Git, tar, zip, unzip, shasum, Z3, Chrome and an authenticated GitHub CLI. The tested build host is macOS on Apple Silicon.
 
+## Production qualification
+
+Run `python3 -B tools/frontier.py --release` for the [1.0 requirements](roadmap/README.md#production-requirements-for-10).
+It returns a nonzero status while requirements remain. The development
+CLI refuses to build or check a stable 1.0 or later release when
+`prodEvidence` or any dependency is open. Prereleases can still be
+tested and packaged. The graph records evidence. Running a release
+command does not execute the cloud lifecycle tests or grant approval
+to publish.
+
 ## Prepare the source
 
 Use a clean clone of [goforgedev/wavelet](https://github.com/goforgedev/wavelet) with the changes for release already committed. Install the formatting hook once per clone with `wvl format --install-hook`. Run each block from the repository root and stop on any error.

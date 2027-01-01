@@ -20,6 +20,24 @@ def run(*args, status=0):
     return result.stdout
 
 
+# Preserve every mandatory branch even if a metadata edit drops an edge.
+required = set("""cloud1 language1 commonLibrary operational1
+    infraLocal infraExport phaseEffects portableResources foreignWorkloads
+    infraLifecycle infraAws infraGcp infraAzure lambdaCore principalTypes
+    piCore otpElixir leanEvidence idrisQuantities bloodEffects rattleRefinement
+    unisonPlacement referenceDisposition""".split())
+assert all(nodes[k].get("release") == "1.0" for k in required)
+reachable = {"prodEvidence"}
+while True:
+    extra = {d for k in reachable for d in nodes[k]["needs"]} - reachable
+    if not extra:
+        break
+    reachable.update(extra)
+assert required <= reachable
+blocked = {k for k in reachable if not nodes[k]["done"]}
+report = run("--release", status=int(bool(blocked)))
+assert {line.split("\t")[0] for line in report.splitlines() if "\t" in line} == blocked
+assert not any(nodes[k]["done"] and not nodes[k].get("evidence") for k in required)
 listing = run("--starts")
 rows = [line.split("\t") for line in listing.splitlines() if "\t" in line]
 assert {key for key, _, _ in rows} == {k for k, v in nodes.items() if not v["done"]}
