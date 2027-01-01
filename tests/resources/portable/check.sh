@@ -195,9 +195,10 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
     echo 'module PoolScope'
     echo 'import PoolProtocol (sameIdentity)'
-    echo 'export Scope, sameScope, Key, Proof, samePool'
+    echo 'export Scope, sameScope, Key, Proof, samePool, Access, Work, unlockTask'
     sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
-        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p' "$pool"
+        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
+        /^enum Access$/,/^}$/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p' "$pool"
 } > "$work/actual.rs.wvl"
 
 enumScope='enum Scope{Replay, Live(token:ResourceId)}'
@@ -244,6 +245,18 @@ reject() {
         exit 1
     fi
     grep -Fq "$expected" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    test ! -e "$work/bad"
+}
+task_reject() {
+    local change=$1 expected=$2
+    sed "$change" "$base/tasks.rs.wvl" >"$work/task.rs.wvl"
+    if "$compiler" build --target "$target" --entry TaskTrace.main \
+        "${products[0]}" "${products[1]}" "$work/task.rs.wvl" \
+        -o "$work/bad" >"$work/log" 2>&1; then
+        echo "$target accepted task mutation $change" >&2
+        exit 1
+    fi
+    grep -Fq "$expected" "$work/log" || { cat "$work/log"; exit 1; }
     test ! -e "$work/bad"
 }
 for target do
@@ -323,6 +336,17 @@ for target do
         "$base/returns.rs.wvl" >"$work/out"
     printf '11\n11\n21\n23\n20\n22\n42\n' >"$work/expected"
     diff -u "$work/expected" "$work/out"
+    "$compiler" run --target "$target" --entry TaskTrace.main \
+        "${products[0]}" "${products[1]}" "$base/tasks.rs.wvl" >"$work/out"
+    printf '20\n33\n44\n45\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    task_reject 's/let receipt =/let twice=invoke(task,Resume());let receipt =/' \
+        'duplicate linear use'
+    task_reject 's/invoke(task, Resume())/p/' 'unconsumed linear values'
+    task_reject 's/invoke(task, Resume())/if true {invoke(task,Resume())} else {p}/' \
+        'branches consume different linear values'
+    task_reject 's/invoke(task, Resume())/invoke(task, 0)/' 'expected PoolScope.Access'
+    task_reject 's/bind(unlockTask, linear(p))/bind(unlockTask, p)/' 'expected'
     reject resultEffect 'undeclared effects'
     for id in borrowed record nestedStruct productReturn; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \

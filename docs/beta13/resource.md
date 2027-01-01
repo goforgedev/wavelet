@@ -94,6 +94,26 @@ product results stay unsupported. Calls inside conditions and unbound nested
 calls are outside the expansion rule. The compiler does not hoist effects
 out of conditional branches or add a global return buffer.
 
+## One-use local task
+
+[TaskTrace](../../tests/resources/portable/tasks.rs.wvl) includes the actual
+`Access`, `Work` and `unlockTask` definitions from the pool in its build.
+A direct `bind(unlockTask, linear(p))` transfers a product to the task.
+The captured fields are evaluated at the binding. A separate
+`let receipt = invoke(task, Resume())` supplies its last argument and
+runs the producer. The instrumented case prints `20 33 44 45 42` in order,
+so running a task at bind time or evaluating the capture twice fails.
+
+A singleton enum with one empty constructor uses an internal scalar marker.
+Submitting an Int where Access is required still fails. The original flow
+checker rejects a raw Proof in place of Work, dropping a task, using it
+twice and consuming it along only one branch. The scalar expansion requires
+a known global producer with a linear product as its first argument, and
+explicit local bind and invoke statements. It does not implement indirect
+function parameters, tasks sent to arbitrary workers or general closures.
+The JS pool tests exercise the complete dynamic queue and a deliberately
+weakened completion law.
+
 ## Repeat the checks
 
 Use a beta.12 compiler on PATH and Node 26 from the repository root.
@@ -102,7 +122,7 @@ Use a beta.12 compiler on PATH and Node 26 from the repository root.
 out=$(mktemp -d)
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$out/disabled"
 wvl rebuild -o "$out/wvl"
-for suite in callbacks identity exits contention returns callees; do
+for suite in callbacks identity exits contention returns callees tasks; do
     bash "tests/resources/$suite/check.sh" "$out/wvl"
 done
 WVL="$out/wvl" bash tests/resources/aliases/check.sh

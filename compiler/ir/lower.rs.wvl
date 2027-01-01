@@ -377,10 +377,27 @@ fn emit(env: Plan, n: Node, first: Int, step: Step) -> State
     let t = recordValue(Plan_records(env), raw);
     let code = State_code(s);
     let args = Step_inputs(step);
-    let op = opcode(w, n, Node_tag(n), t, code, args);
+    let token = Node_tag(n) == "call" && arity(n) == 0 && Ty_name(t) == "Int"
+        && Ty_name(raw) != "Int"
+        && NameSet_has(World_constructors(w), Node_value(n));
+    let op = if token
+    {
+        "const.Int"
+    }
+    else
+    {
+        opcode(w, n, Node_tag(n), t, code, args)
+    };
     let item = Op(
         op,
-        operationName(env, n, raw),
+        if token
+        {
+            "0"
+        }
+        else
+        {
+            operationName(env, n, raw)
+        },
         args,
         Step_tests(step),
         t,
@@ -1095,6 +1112,169 @@ fn lowerRoot(env: Plan, item: Node, s: State) -> State
     }
 }
 
+// Only a direct reference to the checked global function can
+// specialize a one-use task. A same-named local is never equivalent.
+fn shadowed(n: Node, i: Int, k: Text) -> Bool
+{
+    i > 0 && (localName(operand_at(n, i - 1), k) || shadowed(n, i - 1, k))
+}
+
+fn localName(item: Node, k: Text) -> Bool
+{
+    (Node_tag(item) == "field" || Node_tag(item) == "let")
+        && Node_value(item) == k
+}
+
+fn taskTarget(env: Plan, k: Text) -> Bool
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), k);
+    let args = Ty_args(sig);
+    Args_len(args) == 2 && Ty_kind(Args_get(args, 0)) == "linear"
+        && Names_len(productFields(Plan_records(env), Args_get(args, 0))) > 0
+}
+
+fn taskBinding(env: Plan, n: Node, i: Int, k: Text) -> Text
+{
+    let links = Plan_links(env);
+    if NamesByOp_has(links, k) && !shadowed(n, i, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && taskTarget(env, k)
+    {
+        k
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn explicitTask(n: Node, k: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == k && arity(n) == 2
+        && Node_tag(operand_at(n, 0)) == "var"
+}
+
+fn boundName(env: Plan, n: Node, i: Int, call: Node) -> Text
+{
+    if explicitTask(call, "bind")
+    {
+        taskBinding(env, n, i, Node_value(operand_at(call, 0)))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn taskFor(env: Plan, n: Node, i: Int, name: Text) -> Text
+{
+    if i == 0
+    {
+        ""
+    }
+    else
+    {
+        if Node_tag(operand_at(n, i - 1)) == "let"
+            && Node_value(operand_at(n, i - 1)) == name
+        {
+            boundName(env, n, i - 1, operand_at(operand_at(n, i - 1), 0))
+        }
+        else
+        {
+            taskFor(env, n, i - 1, name)
+        }
+    }
+}
+
+// Capture evaluates the argument now. Invoke supplies the final
+// argument later, before the task's own statements. The original
+// checker already required exactly one use and matching branch moves.
+fn captureTask(env: Plan, item: Node, call: Node, s: State) -> State
+{
+    let arg = lower_expr(env, operand_at(call, 1), advance(s, 1));
+    if Ty_once(Args_get(Plan_types(env), State_cursor(arg)))
+    {
+        bind_root(env, size(s), advance(arg, 1), item)
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn dispatchTask(env: Plan, item: Node, call: Node, s: State, k: Text) -> State
+{
+    let maker = Makers_get(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), k)
+    );
+    let sig = Globals_get(World_globals(Plan_world(env)), k);
+    let fields = productFields(Plan_records(env), Args_get(Ty_args(sig), 0));
+    let p = Projection(Node_value(operand_at(call, 0)), 0, 1);
+    let receiver = projectLanes(call, p, fields, 0, advance(s, 1));
+    let arg = lower_expr(env, operand_at(call, 1), receiver);
+    let regs = operandsSince(State_code(arg), size(s), size(arg), Regs_empty());
+    if Regs_len(regs) == Names_len(Block_params(Maker_block(maker)))
+    {
+        expandMaker(arg, maker, regs, Node_value(item))
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn invokeTask(env: Plan, n: Node, i: Int, call: Node, s: State) -> State
+{
+    let k = taskFor(env, n, i, Node_value(operand_at(call, 0)));
+    if k == ""
+    {
+        ordinaryRoot(env, operand_at(n, i), s)
+    }
+    else
+    {
+        dispatchTask(env, operand_at(n, i), call, s, k)
+    }
+}
+
+fn statement(env: Plan, n: Node, i: Int, s: State) -> State
+{
+    let item = operand_at(n, i);
+    let call = operand_at(item, 0);
+    if Node_tag(item) == "let"
+        && Makers_len(Records_makers(Plan_records(env))) > 0
+    {
+        if boundName(env, n, i, call) != ""
+        {
+            captureTask(env, item, call, s)
+        }
+        else
+        {
+            if explicitTask(call, "invoke")
+            {
+                invokeTask(env, n, i, call, s)
+            }
+            else
+            {
+                if Node_tag(call) == "call" && shadowed(n, i, Node_value(call))
+                {
+                    ordinaryRoot(env, item, s)
+                }
+                else
+                {
+                    lowerRoot(env, item, s)
+                }
+            }
+        }
+    }
+    else
+    {
+        lowerRoot(env, item, s)
+    }
+}
+
 fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
 {
     if i == arity(n)
@@ -1106,7 +1286,7 @@ fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
         if Node_tag(operand_at(n, i)) == tag
             || (tag == "ensures" && Node_tag(operand_at(n, i)) == "proves")
         {
-            phase(env, n, tag, i + 1, lowerRoot(env, operand_at(n, i), s))
+            phase(env, n, tag, i + 1, statement(env, n, i, s))
         }
         else
         {

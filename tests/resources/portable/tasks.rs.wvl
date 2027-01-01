@@ -1,0 +1,54 @@
+module TaskTrace
+
+import PoolScope (
+    Proof,
+    Key,
+    Scope,
+    samePool,
+    Access,
+    Work,
+    unlockTask
+)
+
+export
+    main
+
+fn observe(n: Int) -> Int needs { Console }
+{
+    let x = print(n);
+    n
+}
+
+fn instrument(w: Work, n: Int) -> Proof needs { Console }
+{
+    let x = observe(n + 1);
+    consume(w)
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let key = Key(11, Live(fresh_resource()));
+    let p = Proof(key, 20, 22);
+    let task = bind(unlockTask, linear(p));
+    let receipt = invoke(task, Resume());
+    let next = bind(
+        instrument,
+        linear(
+            Proof(
+                Proof_pool(receipt),
+                observe(Proof_slot(receipt)),
+                Proof_generation(receipt)
+            )
+        )
+    );
+    let checkpoint = observe(33);
+    let done = invoke(next, observe(44));
+    if samePool(key, Proof_pool(done)) && checkpoint == 33
+    {
+        Proof_slot(done) + Proof_generation(done)
+    }
+    else
+    {
+        0
+    }
+}

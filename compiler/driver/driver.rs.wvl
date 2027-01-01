@@ -701,6 +701,25 @@ fn productRecord(src: Source, w: World, n: Node, r: Records) -> Records
     }
 }
 
+// A nominal singleton enum such as the pool's private Access token
+// carries no data. The integer marker exists only after type checking.
+fn singleton(src: Source, w: World, n: Node, r: Records) -> Records
+{
+    let path = join(unit_name(src), ".", Node_value(n));
+    let sig = Globals_get(World_globals(w), Node_value(child(n, 0)));
+    if Ty_name(result_type(sig)) == path && Args_len(Ty_args(sig)) == 0
+    {
+        with_Records_carriers(
+            r,
+            NamesByOp_put(Records_carriers(r), path, "Int")
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
 fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
 {
     if Node_tag(n) == "struct" && shape(n) > 0
@@ -727,7 +746,14 @@ fn scalarDeclaration(src: Source, w: World, n: Node, r: Records) -> Records
         }
         else
         {
-            r
+            if Node_tag(n) == "enum" && shape(n) == 1
+            {
+                singleton(src, w, n, r)
+            }
+            else
+            {
+                r
+            }
         }
     }
 }
