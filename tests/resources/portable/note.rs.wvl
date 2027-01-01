@@ -1,0 +1,76 @@
+module ReportTrace
+
+import ResourcePool (
+    openQueue,
+    State,
+    Owner,
+    Access,
+    Queue,
+    Report,
+    Stamps,
+    Key,
+    Lease,
+    Requests,
+    samePool,
+    stamp,
+    note,
+    issue,
+    generation,
+    slotOf
+)
+
+export
+    main
+
+// Updating the latest report clears its old receipt. The same live
+// identity, stamp history, queue and counters must survive the transfer.
+fn reason() -> Text needs { Console }
+{
+    let printed = print(1);
+    "busy"
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let a = openQueue(7, 2, 3);
+    let s = invoke(a, Resume());
+    let initial = State_last(s);
+    let r = with_Report_held(initial, 1);
+    let closed = with_Report_stopped(r, true);
+    let xs = State_stamps(s);
+    let marked = Stamps_put(xs, 0, 2);
+    let q = State_queue(s);
+    let empty = Queue_pending(q);
+    let waiting = Requests_push(empty, 42);
+    let changed = with_Queue_pending(q, waiting);
+    let added = with_State_queue(s, changed);
+    let active = with_State_stamps(added, marked);
+    let ticket = issue(State_id(s), 0, 2);
+    let assigned = with_Report_ticket(closed, ticket);
+    let held = with_State_last(active, assigned);
+    let originalTicket = Report_ticket(State_last(held));
+    let result = note(held, reason());
+    let after = invoke(result, Resume());
+    let again = note(after, "stale");
+    let last = invoke(again, Resume());
+    let original = stamp(s, 0);
+    let current = stamp(last, 0);
+    let finalReport = State_last(last);
+    let t = Report_ticket(finalReport);
+    let pending = Queue_pending(State_queue(last));
+    let id = Requests_get(pending, 0);
+    if generation(originalTicket) == 2 && original == 0 && current == 2
+        && Report_status(initial) == "ready"
+        && Report_status(State_last(after)) == "busy"
+        && Report_status(finalReport) == "stale" && Report_stopped(finalReport)
+        && Report_held(finalReport) == 1 && generation(t) == 0
+        && slotOf(t) == -1 && samePool(State_id(s), State_id(last))
+        && Queue_limit(State_queue(last)) == 3 && Requests_len(pending) == 1
+    {
+        id
+    }
+    else
+    {
+        0
+    }
+}

@@ -407,6 +407,7 @@ source "$base/localqueue.sh"
 source "$base/state.sh"
 source "$base/owner.sh"
 source "$base/open.sh"
+source "$base/note.sh"
 for target do
     request_probes
     status_probes
@@ -416,6 +417,7 @@ for target do
     owner_probes
     open_probes
     lookup_probes
+    note_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

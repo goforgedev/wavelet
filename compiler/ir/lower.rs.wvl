@@ -2134,14 +2134,13 @@ fn selectVars(p: Selection, regs: Regs, prefix: Text, i: Int, s: State) -> State
     }
 }
 
-fn materialize(env: Plan, item: Node, p: Selection, s: State, regs: Regs) ->
-    State
+fn selectedValues(p: Selection, s: State, regs: Regs) -> State
 {
     let prefix = text_concat("z", text_concat(localNumber(size(s)), "_"));
     let names = fieldNames(0, Regs_len(regs), Names_empty());
     let roots = argLets(names, regs, prefix, 0, State_roots(s));
     let ready = with_State_roots(advance(s, Selection_depth(p)), roots);
-    bind_root(env, size(s), selectVars(p, regs, prefix, 0, ready), item)
+    selectVars(p, regs, prefix, 0, ready)
 }
 
 fn selectRoot(env: Plan, item: Node, s: State, p: Selection) -> State
@@ -2156,7 +2155,12 @@ fn selectRoot(env: Plan, item: Node, s: State, p: Selection) -> State
         p
     )
     {
-        materialize(env, item, p, Step_state(step), Step_inputs(step))
+        bind_root(
+            env,
+            size(Step_state(step)),
+            selectedValues(p, Step_state(step), Step_inputs(step)),
+            item
+        )
     }
     else
     {
@@ -3954,9 +3958,47 @@ fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
     }
 }
 
-// For new frames only, admit a tail call to an already checked owner
-// producer. Precondition roots stay ahead of argument evaluation.
-// No intervening statements may store a lexical snapshot reference.
+// A pure owner update may project a field, construct its replacement
+// and seal the updated record. The field cannot contain lexical links.
+// A same-shaped ordinary helper is never treated as a generated update.
+fn ownerUpdate(env: Plan, n: Node, sig: Ty) -> Bool
+{
+    let count = Args_len(Ty_args(sig));
+    count > 0 && arity(n) == count + 3 && Names_len(Ty_needs(sig)) == 0
+        && Ty_name(Args_get(Ty_args(sig), 0)) == Ty_name(
+        result_type(result_type(sig))
+    ) && Node_tag(operand_at(n, count)) == "result"
+        && Node_tag(operand_at(n, count + 1)) == "let"
+        && Node_tag(operand_at(n, count + 2)) == "body"
+        && updateCalls(
+        env,
+        operand_at(n, 0),
+        operand_at(operand_at(n, count + 1), 0),
+        operand_at(operand_at(n, count + 2), 0)
+    )
+}
+
+fn updateCalls(env: Plan, arg: Node, getter: Node, seal: Node) -> Bool
+{
+    arity(getter) == 1 && selector(env, getter) >= 0
+        && sameLocal(operand_at(getter, 0), arg) && Node_tag(seal) == "call"
+        && arity(seal) == 1
+        && updateField(env, arg, getter, operand_at(seal, 0))
+}
+
+fn updateField(env: Plan, arg: Node, getter: Node, update: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let t = result_type(Globals_get(g, Node_value(getter)));
+    let parts = productFields(Plan_records(env), t);
+    Names_len(parts) > 0 && !contains(parts, "@snapshot", 0)
+        && arity(update) == 2 && selector(env, update) == selector(env, getter)
+        && sameLocal(operand_at(update, 0), arg)
+        && initialConstructor(env, operand_at(update, 1))
+}
+
+// A fresh frame can only tail-call a validated owner producer.
+// Preconditions run before argument evaluation.
 fn openingInputs(args: Args, i: Int) -> Bool
 {
     i == Args_len(args)
@@ -3982,14 +4024,15 @@ fn openingBody(n: Node, i: Int) -> Bool
 fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
 {
     let empty = State(Ops_empty(), 0, Roots_empty());
-    let s = if Plan_opening(env)
+    let pre = if Plan_opening(env)
     {
         phase(env, n, "requires", 0, empty)
     }
     else
     {
-        phase(env, n, "let", 0, empty)
+        empty
     };
+    let s = phase(env, n, "let", 0, pre);
     let expression = operand_at(operand_at(n, arity(n) - 1), 0);
     let k = Node_value(expression);
     let links = Plan_links(env);
@@ -4022,6 +4065,35 @@ fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
     }
 }
 
+// Make the receiver and replacement strict before a tail seal. Every
+// overwritten field must still be evaluated, including a failing one.
+fn updateArguments(env: Plan, call: Node, s: State) -> Step
+{
+    let p = selection(env, call, selector(env, call), 1, 0);
+    let step = operands(env, call, 0, Step(s, Regs_empty(), Tests_empty()));
+    let inputs = Step_inputs(step);
+    if Regs_len(inputs) == Selection_receiver(p) + Selection_change(p)
+    {
+        expandedUpdate(p, Step_state(step), inputs)
+    }
+    else
+    {
+        Step(s, Regs_empty(), Tests_empty())
+    }
+}
+
+fn expandedUpdate(p: Selection, s: State, inputs: Regs) -> Step
+{
+    let updated = selectedValues(p, s, inputs);
+    let regs = operandsSince(
+        State_code(updated),
+        size(s),
+        size(updated),
+        Regs_empty()
+    );
+    Step(updated, regs, Tests_empty())
+}
+
 // A tail call to an already validated producer uses its return
 // bindings directly. Never discard the argument or validation roots.
 fn forwardMaker(
@@ -4033,12 +4105,16 @@ fn forwardMaker(
     m: Maker
 ) -> Block
 {
-    let step = operands(
-        env,
-        expression,
-        0,
-        Step(s, Regs_empty(), Tests_empty())
-    );
+    let step = if Plan_opening(env) && arity(expression) == 1
+        && arity(operand_at(expression, 0)) == 2
+        && selector(env, operand_at(expression, 0)) >= 0
+    {
+        updateArguments(env, operand_at(expression, 0), s)
+    }
+    else
+    {
+        operands(env, expression, 0, Step(s, Regs_empty(), Tests_empty()))
+    };
     if Maker_width(m) == Names_len(fields)
         && Regs_len(Step_inputs(step)) == Names_len(
         Block_params(Maker_block(m))
@@ -4089,7 +4165,8 @@ fn producer(
     if fresh
     {
         if receiptType(records, result_type(sig)) && Ty_once(result_type(sig))
-            && openingInputs(Ty_args(sig), 0) && openingBody(n, 0)
+            && openingInputs(Ty_args(sig), 0)
+            && (openingBody(n, 0) || ownerUpdate(env, n, sig))
         {
             makerBlock(with_Plan_opening(env, true), n, fields)
         }

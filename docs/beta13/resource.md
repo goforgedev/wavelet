@@ -443,10 +443,10 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-With guarded lookups, Wasm accepts 19 of 61 slices. The unchanged module
-first fails at `ResourcePool.note` with an unsupported signature. It is
-also the first failure for 18 individual slices. That helper takes a state
-and a status string, updates its report and returns a newly sealed owner.
+With report updates, Wasm accepts 20 of 61 slices. The unchanged module
+first fails at `ResourcePool.changed` with an unsupported signature.
+That helper returns a local state with one new stamp and an updated
+report. Its projected write must preserve the caller's version history.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -454,12 +454,27 @@ and a status string, updates its report and returns a newly sealed owner.
 | Seals | `unlock`, `seal`, `reveal`, `unlockTask` |
 | Lease | `issue`, `generation`, `slotOf`, `blank` |
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
-| Refusal | `refusal`, `receiptRefusal` |
+| Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Replacing an owner report
+
+[ReportTrace](../../tests/resources/portable/note.rs.wvl) exercises the
+original `note` twice. It checks the old and new tickets, held count,
+stop flag, status, queue, stamp history and live identity. Every target
+must print 1 once while evaluating the new status and then return 42.
+A changed body with an unused division by zero must trap on JS and
+fail compilation on the restricted targets.
+
+The compiler recognizes a single generated product getter followed by
+an update of the same field on the same input. The replacement must
+be a constructed product without snapshots. Both the receiver and new
+value are evaluated before forwarding their fields to a validated owner
+producer. No user function names identify this shape.
 
 ## Reading a stamp without exporting state
 
