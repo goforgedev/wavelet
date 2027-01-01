@@ -31,6 +31,7 @@ test "$(wvl --version)" = "Wavelet $version"
 test "$(lawspec --version)" = "LawSpec $version"
 wvl --version
 lawspec --version
+wvl doctor --check
 examples="$work/fresh/node_modules/@goforgedev/wavelet/source/examples/lawspec/views"
 lawspec convert "$examples/canonical" --to py
 diff -r "$examples/py" lawspec-py

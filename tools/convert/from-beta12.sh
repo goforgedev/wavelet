@@ -48,6 +48,14 @@ const lint = '  wvl lint FILES...'
 if(updated.split(lint).length!==2)throw Error('unexpected beta.12 help')
 updated=updated.replace(lint,'  wvl check|effects [--entry Module.main] FILE... | DIR\\n'+lint)
 updated=require("./tools/convert/project.cjs")(updated)
+const dispatch="  if(args[0]==='project')return projectTransport(args.slice(1));"
+if(updated.split(dispatch).length!==2)throw Error('unexpected host dispatch')
+const doctor=require('./tools/host/doctor.cjs')
+updated=updated.replace(dispatch,()=>`  if(args[0]==='doctor')return (${doctor})(args.slice(1));
+${dispatch}`)
+updated=updated.replace(lint,'  wvl doctor [--check] [--json]\\n'+lint)
+updated=updated.replace('All source reads and artifact writes use H8 grants.',
+    'The Node transport has direct host filesystem access.')
 fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS

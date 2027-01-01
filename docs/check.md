@@ -52,3 +52,27 @@ modules. Use a target build to check backend-specific restrictions.
 The 0.23 workspace, definition store and totality flags are outside this
 source-file profile. They fail explicitly here. The installed reference
 executable can still be invoked separately for historical workflows.
+
+## Check the installed commands
+
+Use the compiler you intend to run. On macOS or Linux the following
+check reports the first executable for each command on PATH and
+any later matches. It follows symlinks, reads package metadata and
+resolves the compiler that the LawSpec wrapper would load. It never
+executes another candidate to ask for its version.
+
+```sh
+./node_modules/.bin/wvl doctor
+PATH="$PWD/node_modules/.bin:$PATH" ./node_modules/.bin/wvl doctor --check --json
+```
+
+With `--check`, both first matches must resolve to the active compiler
+and LawSpec must be the corresponding GoForge package version. A second
+copy of a compiler is reported separately even if it has the same
+version. A standalone build can print the report without installing
+either package. Without `--check` a mismatch is informational.
+
+This checks POSIX executable paths. Shell aliases, command caches,
+Windows command shims and package authenticity are outside its scope.
+Use the [registry check](../tools/npm/verify-public.sh) to compare
+downloaded archive bytes and execute the freshly installed pair.

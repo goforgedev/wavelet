@@ -57,6 +57,7 @@ import LawCommand (
 
 export
     version,
+    installation,
     inspect,
     flat,
     Request,
@@ -90,6 +91,36 @@ struct TargetInvocation
 fn version() -> Text
 {
     "0.25.0-beta.12"
+}
+
+// The first executable wins on PATH. Matching versions alone cannot
+// identify which compiler a separately installed LawSpec will invoke.
+fn installation(bin: Text, name: Text, tag: Text, same: Bool) -> Text
+{
+    let law = bin == "lawspec";
+    if (law && name != "@goforgedev/lawspec")
+        || (!law && name != "" && name != "@goforgedev/wavelet")
+    {
+        "other package"
+    }
+    else
+    {
+        if (law || name != "") && tag != version()
+        {
+            "version mismatch"
+        }
+        else
+        {
+            if same
+            {
+                "active"
+            }
+            else
+            {
+                "different compiler"
+            }
+        }
+    }
 }
 
 fn error(req: Request, reason: Text) -> Request
