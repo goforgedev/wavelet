@@ -1,0 +1,200 @@
+module WideArithmetic
+
+import WordArithmetic (
+    Sum64,
+    Carry64,
+    Diff64,
+    Borrow64,
+    MulLow64,
+    MulHigh64
+)
+
+export
+    addLow,
+    addHigh,
+    subLow,
+    subHigh,
+    mulLow,
+    mulHigh,
+    compareUnsigned,
+    compareSigned,
+    unsignedAddOverflow,
+    signedAddOverflow,
+    unsignedSubOverflow,
+    signedSubOverflow,
+    unsignedMulOverflow,
+    signedMulOverflow
+
+// Each value is a pair (high, low) of Int bit patterns. The same
+// two's-complement residue serves signed and unsigned arithmetic.
+// Compute both halves from the original operands. Overflow queries
+// tell whether the mathematical result fits the chosen interpretation.
+fn addLow(x: Int, y: Int) -> Int
+{
+    Sum64(x, y, 0)
+}
+
+fn addHigh(a: Int, x: Int, b: Int, y: Int) -> Int
+{
+    Sum64(a, b, Carry64(x, y, 0))
+}
+
+fn subLow(x: Int, y: Int) -> Int
+{
+    Diff64(x, y, 0)
+}
+
+fn subHigh(a: Int, x: Int, b: Int, y: Int) -> Int
+{
+    Diff64(a, b, Borrow64(x, y, 0))
+}
+
+fn mulLow(x: Int, y: Int) -> Int
+{
+    MulLow64(x, y)
+}
+
+fn mulHigh(a: Int, x: Int, b: Int, y: Int) -> Int
+{
+    let cross = addLow(mulLow(a, y), mulLow(x, b));
+    addLow(MulHigh64(x, y), cross)
+}
+
+fn ordinary(a: Int, b: Int) -> Int
+{
+    if a < b
+    {
+        -1
+    }
+    else
+    {
+        if a == b
+        {
+            0
+        }
+        else
+        {
+            1
+        }
+    }
+}
+
+// Compare a word as unsigned by moving the negative half of Int
+// after the nonnegative half. No subtraction can overflow.
+fn word(a: Int, b: Int) -> Int
+{
+    if (a < 0) == (b < 0)
+    {
+        ordinary(a, b)
+    }
+    else
+    {
+        if a < 0
+        {
+            1
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn compareUnsigned(a: Int, x: Int, b: Int, y: Int) -> Int
+{
+    if a == b
+    {
+        word(x, y)
+    }
+    else
+    {
+        word(a, b)
+    }
+}
+
+fn compareSigned(a: Int, x: Int, b: Int, y: Int) -> Int
+{
+    if a == b
+    {
+        word(x, y)
+    }
+    else
+    {
+        ordinary(a, b)
+    }
+}
+
+fn unsignedAddOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    Carry64(a, b, Carry64(x, y, 0)) == 1
+}
+
+fn signedAddOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    (a < 0) == (b < 0) && (a < 0) != (addHigh(a, x, b, y) < 0)
+}
+
+fn unsignedSubOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    compareUnsigned(a, x, b, y) < 0
+}
+
+fn signedSubOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    (a < 0) != (b < 0) && (a < 0) != (subHigh(a, x, b, y) < 0)
+}
+
+// Schoolbook multiplication contributes three 64-bit terms to the
+// second limb. Any term above it or a carry out of it is overflow.
+fn unsignedMulOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    let u = mulLow(a, y);
+    let v = mulLow(x, b);
+    (a != 0 && b != 0) || MulHigh64(a, y) != 0 || MulHigh64(x, b) != 0
+        || Carry64(u, v, 0) == 1
+        || Carry64(addLow(u, v), MulHigh64(x, y), 0) == 1
+}
+
+fn magnitudeLow(a: Int, x: Int) -> Int
+{
+    if a < 0
+    {
+        subLow(0, x)
+    }
+    else
+    {
+        x
+    }
+}
+
+fn magnitudeHigh(a: Int, x: Int) -> Int
+{
+    if a < 0
+    {
+        subHigh(0, 0, a, x)
+    }
+    else
+    {
+        a
+    }
+}
+
+fn tooLarge(a: Int, x: Int, b: Int, y: Int, negative: Bool) -> Bool
+{
+    let high = mulHigh(a, x, b, y);
+    let min = -9223372036854775807 - 1;
+    unsignedMulOverflow(a, x, b, y)
+        || (high < 0 && !(negative && high == min && mulLow(x, y) == 0))
+}
+
+// A negative product may have magnitude exactly 2^127.
+fn signedMulOverflow(a: Int, x: Int, b: Int, y: Int) -> Bool
+{
+    tooLarge(
+        magnitudeHigh(a, x),
+        magnitudeLow(a, x),
+        magnitudeHigh(b, y),
+        magnitudeLow(b, y),
+        (a < 0) != (b < 0)
+    )
+}

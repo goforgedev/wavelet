@@ -1,0 +1,35 @@
+module WideProbe
+
+import WideArithmetic (
+    addHigh,
+    addLow,
+    subHigh,
+    subLow,
+    mulHigh,
+    mulLow,
+    compareSigned,
+    compareUnsigned,
+    signedMulOverflow,
+    unsignedMulOverflow
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let min = -9223372036854775807 - 1;
+    if addHigh(8, -1, 0, 1) == 9 && addLow(-1, 1) == 0
+        && subHigh(5, 0, 1, 1) == 3 && subLow(0, 1) == -1
+        && mulHigh(0, -1, 0, -1) == -2 && mulLow(-1, -1) == 1
+        && compareUnsigned(min, 0, 1, 2) > 0 && compareSigned(min, 0, 1, 2) < 0
+        && signedMulOverflow(min, 0, -1, -1) && !signedMulOverflow(min, 0, 0, 1)
+        && unsignedMulOverflow(1, 0, 1, 0)
+    {
+        42
+    }
+    else
+    {
+        -1
+    }
+}

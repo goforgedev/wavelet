@@ -5,7 +5,8 @@ Use Go's [standard packages](https://pkg.go.dev/std) and [toolchain](https://go.
 The [portable library checks](beta13/library.md) cover selected
 [Go operations](beta13/go-references.tsv) and map individual
 [XGo method references](beta13/xgo-coverage.tsv) to tested Wavelet
-functions. Word operations, [varint octets](beta13/library.md#variable-length-integers),
+functions. Word operations, [two-word integer arithmetic](beta13/library.md#two-word-integer-arithmetic),
+[varint octets](beta13/library.md#variable-length-integers),
 [integer ranges](beta13/library.md#integer-ranges),
 [Gregorian dates](beta13/library.md#gregorian-dates),
 [PCG worker sampling](beta13/library.md#pcg-worker-sampling)

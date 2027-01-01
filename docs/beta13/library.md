@@ -26,7 +26,8 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-49 of the 51 in-memory modules exercised here. IntRange and RangeCursor track
+49 of the 52 in-memory modules exercised here. IntRange, RangeCursor and
+WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -87,7 +88,8 @@ in this suite only.
 | open, create | Named readers and exclusive writers use explicit grants. Ambient paths and truncating an existing file remain outside this profile. |
 | Slice Len and Cap, channel Len | Immutable text vectors and TextSlice cover the string case. Generic receiver capacity and channel behavior remain open. |
 | echo, print, println, printf, errorf, fprint, fprintln, fprintf, sprint, sprintln, sprintf, errorln, fatal | The target profile has integer Console output. Go formatting, error and termination semantics remain open. |
-| bigint, bigrat, bigfloat, uint128, int128 | Open. WordArithmetic provides separate product halves without defining these types. |
+| uint128, int128 | [WideArithmetic](#two-word-integer-arithmetic) handles paired words, wrapping addition, subtraction, multiplication and ordering. General numeric types and operators remain open. |
+| bigint, bigrat, bigfloat | Open. |
 | newRange | IntRange exposes the half-open sequence by index on all nine targets. RangeCursor returns an immutable cursor on JS. |
 | type, any | Reflection and dynamic interface semantics remain open. |
 
@@ -162,6 +164,7 @@ in this suite only.
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
+| [WideArithmetic](../../stdlib/math/wide.rs.wvl) high and low add, subtract and multiply, signed and unsigned comparisons and overflow | XGo [uint128](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L473-L500) and [int128](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L348-L384), [unsigned product](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L605-L609), [signed product](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L659-L664), [unsigned order](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L374-L385) and [signed order](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L447-L460) | Two Int words encode a 128-bit residue. Separate flags test exact representability. |
 | [Pcg](../../stdlib/math/pcg.rs.wvl) nextHigh, nextLow, uint64, advanceHigh, advanceLow, int64n, drawCount | [Go PCG](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/pcg.go#L18-L105) and [Int64N rejection](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/rand.go#L63-L128) | Advance a two-word state and replay bounded draws on all nine targets. |
 | [Calendar](../../stdlib/time/calendar.rs.wvl) dayIndex, calendarYear, calendarMonth, monthDay, yearDay, weekday | [Go Date](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1722-L1790), [calendar fields](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L810-L918) and [month lengths](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1289-L1301) | Gregorian civil dates for years 0000 through 9999 on nine scalar targets. |
 | [Rfc3339](../../stdlib/time/rfc3339.rs.wvl) format, formatNano, unixSeconds, nanosecond, offsetMinutes and normalize | [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6), [Go formatting](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L18-L80) and [parsing](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L82-L154) | Exact fixed offsets, dates and fractional seconds on the six Text profiles. |
@@ -1564,9 +1567,55 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### Two-word integer arithmetic
+
+The pinned XGo compiler
+[registers both integer types](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L45-L46)
+and [loads the ng package](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L83-L88).
+[WideArithmetic](../../stdlib/math/wide.rs.wvl) uses WordArithmetic on
+all nine scalar targets. Pass the operands as high and low Int bit
+patterns in that order. For operands `(a, x)` and `(b, y)` the wrapped
+sum has limbs `addHigh(a, x, b, y)` and `addLow(x, y)`. Use the same
+arguments for the `sub` and `mul` pairs. Both halves use the original
+operands. The wrapped results are identical for signed and unsigned
+interpretations. `compareSigned` and `compareUnsigned` return −1, 0 or 1.
+Only the top word changes interpretation.
+
+For exact arithmetic, reject the result when the corresponding
+`signedAddOverflow`, `signedSubOverflow`, `signedMulOverflow` or
+`unsigned` variant returns true. The latter tests whether the result
+fits 0 through 2¹²⁸−1. A signed product of magnitude 2¹²⁷ fits only
+when negative. These flags are Wavelet helpers. The existing [PCG
+consumer](../../stdlib/math/pcg.rs.wvl) intentionally uses the wrapped
+values for its transition and skip operations. This API covers selected
+operations on two words. It adds no new scalar representation, operator
+overloads, division or arbitrary precision.
+
+The [offline oracle](../../tests/library/oracle/wide.go) checks the
+225 pairs formed from 15 edge values and 1,024 generated pairs with
+Go math/big. The [optional XGo check](../../tests/library/xgo/wide/check.go)
+runs the same 1,249 pairs through the actual signed and unsigned ng
+methods. It adds 17,486 checks of wrapping operations and comparisons
+outside the table total. The [script](../../tests/library/xgo/wide/check.sh)
+checks all three upstream Go files against their pinned hashes before
+an offline build. To fetch the optional source in a separate step and
+test just the compiled web module, run the following from the root.
+
+```sh
+set -e
+go mod download github.com/qiniu/x@v1.19.3
+ng="$(go env GOMODCACHE)/github.com/qiniu/x@v1.19.3/xgo/ng"
+out=$(mktemp -d)
+wvl web WideArithmetic stdlib/math/{words,wide}.rs.wvl -o "$out/wide.mjs"
+bash tests/library/xgo/wide/check.sh "$ng" "$out/wide.mjs"
+```
+
+For the optional reference in the regular gate, export
+`WVL_LIBRARY_XGO_NG="$ng"`. Its default stays offline.
+
 ### PCG worker sampling
 
-Use `Pcg` with `WordArithmetic` to reproduce Go's `math/rand/v2.NewPCG`.
+Use `Pcg` with `WordArithmetic` and `WideArithmetic` to reproduce Go's `math/rand/v2.NewPCG`.
 Pass the seed words in high, low order. Each Wavelet Int carries a 64-bit
 pattern, including negative values for words with the high bit set.
 `uint64(hi, lo)` returns the next raw output. To consume it, compute
@@ -1860,7 +1909,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 51 modules have 328 laws and 612,173 direct comparisons altogether.
+The 52 modules have 336 laws and 629,659 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1909,7 +1958,7 @@ LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
 executables currently lack Text. IntRange, PortableBits, VarintWord,
-Duration, Calendar, Pcg and WordArithmetic also run on Wasm.
+Duration, Calendar, Pcg, WideArithmetic and WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -1937,13 +1986,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 51 | 328 |
-| TS, Go, JVM, CLR and BEAM, each | 21 | 127 |
-| Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
+| JS | 52 | 336 |
+| TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
+| Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include IntRange, Duration, Calendar, Pcg and three word modules on every target.
+Target counts include IntRange, Duration, Calendar, Pcg and four word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -1989,6 +2038,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and three word modules o
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
+| WideArithmetic | [8 laws](../../tests/library/math/wide.lawspec) | Drop the low carry or reject the exact negative limit | [17,486](../../tests/library/oracle/wide.go) |
 | Pcg | [7 laws](../../tests/library/math/pcg.lawspec) | Alter the DXSM multiplier, bypass rejection or overlap job partitions | [11,386](../../tests/library/oracle/pcg.go) |
 | Calendar | [6 laws](../../tests/library/time/calendar.lawspec) | Drop the four-hundred-year leap correction | [6,662](../../tests/library/oracle/calendar.go) |
 | Rfc3339 | [8 laws](../../tests/library/time/rfc3339.lawspec) | Reverse the UTC adjustment or treat an unknown offset as UTC | [20,685](../../tests/library/oracle/rfc3339.go) |

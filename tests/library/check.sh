@@ -165,6 +165,15 @@ verify() {
         "$wvl" web IntOrder "$src" -o "$web"
         go run "$test/scale.go" "${WVL_LIBRARY_SORT_SIZE:-65536}" | \
             node --stack-size=256 "$test/scale.mjs" "$web"
+    elif [[ "$module" == WideArithmetic ]]; then
+        local negative="$work/no-signed-minimum.rs.wvl"
+        sed 's/negative \&\& high == min/false/' "$src" >"$negative"
+        reject_mutation js 'The signed minimum is a valid negative product only' \
+            "${law[@]}" --bindings "$negative"
+        "$wvl" web WideArithmetic "$@" "$src" -o "$web"
+        if [[ -n ${WVL_LIBRARY_XGO_NG:-} ]]; then
+            bash "$d/xgo/wide/check.sh" "$WVL_LIBRARY_XGO_NG" "$web"
+        fi
     elif [[ "$module" == Pcg ]]; then
         local biased="$work/retry.rs.wvl"
         sed 's/low < Rem64(1, 0, n)/false/' "$src" >"$biased"
@@ -288,7 +297,7 @@ verify() {
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
-    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
@@ -362,9 +371,11 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify math wide WideArithmetic 's/Sum64(a, b, Carry64(x, y, 0))/Sum64(a, b, 0)/' \
+    'Low-word carry and borrow propagate across the boundary' stdlib/math/words.rs.wvl
 verify math pcg Pcg 's/-2696494805208442699/-2696494805208442698/' \
-    'Seed order and output permutation agree with Go' stdlib/math/words.rs.wvl
-if "$wvl" run --target js --entry PcgProbe.invalidStep stdlib/math/{words,pcg}.rs.wvl \
+    'Seed order and output permutation agree with Go' stdlib/math/{words,wide}.rs.wvl
+if "$wvl" run --target js --entry PcgProbe.invalidStep stdlib/math/{words,wide,pcg}.rs.wvl \
     "$d/math/pcg.rs.wvl" >"$work/failed" 2>&1; then
     echo 'Negative PCG advance accepted' >&2
     exit 1

@@ -35,6 +35,13 @@ for (const name of ['current', 'more', 'remaining'])
 referenced.add('IntRange')
 registered.get('IntRange').add('rangeLength')
 registered.get('IntRange').add('rangeAt')
+// Both XGo integer interpretations share a pair of signed Int words.
+for (const t of ['uint128','int128']) {
+    assert(rows('xgo-other.tsv').some(([kind, , name]) => kind === 'type' && name === t))
+}
+referenced.add('WideArithmetic')
+for (const name of ['addHigh','addLow','subHigh','subLow','mulHigh','mulLow','compareSigned','compareUnsigned'])
+    registered.get('WideArithmetic').add(name)
 assert.deepEqual(referenced, new Set(registered.keys()))
 const key = row => row.slice(0, 2)
 assert.deepEqual(coverage.map(key), inventory.map(key))

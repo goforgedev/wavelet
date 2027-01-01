@@ -1,0 +1,109 @@
+module Bindings
+
+import WideArithmetic (
+    addHigh,
+    addLow,
+    subHigh,
+    subLow,
+    mulHigh,
+    mulLow,
+    compareSigned,
+    compareUnsigned,
+    signedAddOverflow,
+    unsignedAddOverflow,
+    signedSubOverflow,
+    unsignedSubOverflow,
+    signedMulOverflow,
+    unsignedMulOverflow
+)
+
+export
+    bind_carry,
+    bind_minimum,
+    bind_compare,
+    bind_flags,
+    bind_product,
+    bind_inverse,
+    bind_small,
+    bind_order
+
+fn sign(x: Int) -> Int
+{
+    if x < 0
+    {
+        -1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn bind_carry() -> Bool
+{
+    addLow(-1, 1) == 0 && addHigh(3, -1, 0, 1) == 4 && subLow(0, 1) == -1
+        && subHigh(4, 0, 0, 1) == 3
+}
+
+fn bind_minimum() -> Bool
+{
+    let min = -9223372036854775807 - 1;
+    !signedMulOverflow(min, 0, 0, 1) && !signedMulOverflow(min / 2, 0, 0, 2)
+        && signedMulOverflow(min, 0, -1, -1) && signedMulOverflow(min, 0, 0, 2)
+        && mulHigh(min, 0, -1, -1) == min && mulLow(0, -1) == 0
+}
+
+fn bind_compare() -> Bool
+{
+    let min = -9223372036854775807 - 1;
+    compareSigned(min, 0, 1, 0) == -1 && compareUnsigned(min, 0, 1, 0) == 1
+        && compareSigned(-1, -1, -1, 0) == 1
+        && compareUnsigned(0, -1, 1, 0) == -1
+        && compareSigned(0, -1, 0, -1) == 0
+}
+
+fn bind_flags() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    signedAddOverflow(hi, -1, 0, 1) && !unsignedAddOverflow(hi, -1, 0, 1)
+        && !signedAddOverflow(-1, -1, 0, 1) && unsignedAddOverflow(-1, -1, 0, 1)
+        && signedSubOverflow(lo, 0, 0, 1) && !unsignedSubOverflow(lo, 0, 0, 1)
+        && !signedSubOverflow(0, 0, 0, 1) && unsignedSubOverflow(0, 0, 0, 1)
+}
+
+fn bind_product() -> Bool
+{
+    mulHigh(0, -1, 0, -1) == -2 && mulLow(-1, -1) == 1
+        && !unsignedMulOverflow(0, -1, 0, -1) && signedMulOverflow(0, -1, 0, -1)
+        && unsignedMulOverflow(1, 0, 1, 0) && mulHigh(1, 0, 1, 0) == 0
+        && mulHigh(1, 3, 2, 7) == 13 && mulLow(3, 7) == 21
+        && !signedMulOverflow(-1, -1, -1, -1)
+        && unsignedMulOverflow(-1, -1, -1, -1)
+}
+
+fn bind_inverse(x: Int, y: Int, z: Int) -> Bool
+{
+    let hi = addHigh(x, y, z, x);
+    let lo = addLow(y, x);
+    subHigh(hi, lo, z, x) == x && subLow(lo, x) == y
+        && addHigh(z, x, x, y) == hi && addLow(x, y) == lo
+}
+
+fn bind_small(x: Int, y: Int) -> Bool
+{
+    let a = sign(x);
+    let b = sign(y);
+    mulLow(x, y) == x * y && mulHigh(a, x, b, y) == sign(x * y)
+        && !signedMulOverflow(a, x, b, y) && !signedAddOverflow(a, x, b, y)
+        && !signedSubOverflow(a, x, b, y)
+}
+
+fn bind_order(x: Int, y: Int, z: Int) -> Bool
+{
+    let u = compareUnsigned(x, y, y, z);
+    let i = compareSigned(x, y, y, z);
+    u == -compareUnsigned(y, z, x, y) && i == -compareSigned(y, z, x, y)
+        && (u < 0) == unsignedSubOverflow(x, y, y, z)
+        && (i == 0) == (x == y && y == z)
+}

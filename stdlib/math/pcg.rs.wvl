@@ -1,8 +1,12 @@
 module Pcg
 
+import WideArithmetic (
+    addLow,
+    addHigh,
+    mulLow,
+    mulHigh
+)
 import WordArithmetic (
-    Sum64,
-    Carry64,
     MulLow64,
     MulHigh64,
     Rem64
@@ -69,17 +73,14 @@ fn addLo() -> Int
 
 fn affineLow(x: Int, m: Int, a: Int) -> Int
 {
-    Sum64(MulLow64(x, m), a, 0)
+    addLow(mulLow(x, m), a)
 }
 
 // Upper word of (x * m + a) modulo 2^128. The lowest product
 // contributes its high word and the carry from adding a's low word.
 fn affineHigh(x: Int, y: Int, m: Int, n: Int, a: Int, b: Int) -> Int
 {
-    let cross = Sum64(MulLow64(x, n), MulLow64(y, m), 0);
-    let high = Sum64(MulHigh64(y, n), cross, 0);
-    let carry = Carry64(MulLow64(y, n), b, 0);
-    Sum64(high, a, carry)
+    addHigh(mulHigh(x, y, m, n), mulLow(y, n), a, b)
 }
 
 fn nextLow(lo: Int) -> Int

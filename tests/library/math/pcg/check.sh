@@ -15,7 +15,7 @@ d=tests/library/math/pcg
 "$wvl" web ResourcePool stdlib/resources/pool_protocol.rs.wvl \
     stdlib/resources/pool.rs.wvl -o "$work/pool.mjs"
 "$wvl" exec NodeWorkers.workerEntry stdlib/node/workers.rs.wvl >"$work/task-entry.mjs"
-inputs=(stdlib/math/{words,pcg}.rs.wvl stdlib/text/strconv.rs.wvl)
+inputs=(stdlib/math/{words,wide,pcg}.rs.wvl stdlib/text/strconv.rs.wvl)
 "$wvl" web PartitionTask "${inputs[@]}" "$d/task.rs.wvl" -o "$work/task.mjs"
 go run "$d/reference.go" > "$work/expected"
 node "$d/check.mjs" "$work"

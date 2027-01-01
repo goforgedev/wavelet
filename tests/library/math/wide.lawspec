@@ -1,0 +1,66 @@
+unit library.wide
+
+carry of type () -> Bool
+minimum of type () -> Bool
+compare of type () -> Bool
+flags of type () -> Bool
+product of type () -> Bool
+inverse of type Int32 -> Int32 -> Int32 -> Bool
+small of type Int32 -> Int32 -> Bool
+order of type Int32 -> Int32 -> Int32 -> Bool
+
+law "|Low-word carry and borrow propagate across the boundary| is
+  definition:
+    carry ()
+  end definition
+end law
+
+law "|The signed minimum is a valid negative product only| is
+  definition:
+    minimum ()
+  end definition
+end law
+
+law "|Only the high word changes signed comparison| is
+  definition:
+    compare ()
+  end definition
+end law
+
+law "|Signed overflow and unsigned carry are independent| is
+  definition:
+    flags ()
+  end definition
+end law
+
+law "|Products include both cross terms and detect high bits| is
+  definition:
+    product ()
+  end definition
+end law
+
+law "|Subtraction inverts wrapped addition| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (z of type Int32) =>
+      inverse x y z
+    end for all
+  end definition
+end law
+
+law "|Sign-extended factors reproduce a checked Int32 product| is
+  definition:
+    for all (x of type Int32) (y of type Int32) =>
+      small x y
+    end for all
+  end definition
+end law
+
+law "|Comparison is antisymmetric and predicts unsigned borrowing| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (z of type Int32) =>
+      order x y z
+    end for all
+  end definition
+end law
+
+end unit
