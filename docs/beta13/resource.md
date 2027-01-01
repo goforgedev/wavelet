@@ -213,10 +213,15 @@ Imported and recursive helpers can return fresh nodes or marks and close
 a caller’s mark. A possible rewind invalidates later nodes even when the
 helper also has a commit path. The compiler tracks this order for a single
 checkpoint parameter. Multiple marks passed together do not establish the
-order in which a helper will close them. A child projection can predate
-a mark, so projections are not treated as fresh allocations. The runtime
-remains responsible for unknown owners, generation checks and stack order
-outside the known local history.
+order in which a helper will close them.
+
+A branch can be newer than both of its children. Direct branch construction
+and known helper calls preserve the separate origins of the left and right
+children. Tests put one child on each side of the mark and verify that
+only the earlier one survives a rewind. The helper summaries describe
+one projection from a formal parameter. Deeper runtime-dependent paths,
+unknown owners, generations and stack order outside the known local
+history still require runtime checks.
 
 [View checks](../../tests/resources/aliases/views.sh) convert the same
 seven programs to rs, py, ml, logo, ex, lisp and law. Every form runs the

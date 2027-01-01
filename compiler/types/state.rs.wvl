@@ -2361,7 +2361,92 @@ fn ageUnion(xs: Names, ys: Names, i: Int) -> Names
     }
 }
 
-fn resultAges(c: Context, n: Node, i: Int, facts: NameSet, xs: Names) -> Names
+// A branch may be newer than both of its children. Save each
+// child's origin separately. A formal projection has a single
+// direction L?i or R?i so recursive summaries stay finite.
+fn childKey(side: Text, local: Text) -> Text
+{
+    text_concat("$", text_concat(side, local))
+}
+
+fn childAge(c: Context, side: Text, key: Text) -> Names
+{
+    if starts(key, "?")
+    {
+        Names_push(Names_empty(), text_concat(side, key))
+    }
+    else
+    {
+        ages(c, childKey(side, key))
+    }
+}
+
+fn childAges(c: Context, side: Text, keys: Names, i: Int, out: Names) -> Names
+{
+    if i == Names_len(keys)
+    {
+        out
+    }
+    else
+    {
+        childAges(
+            c,
+            side,
+            keys,
+            i + 1,
+            ageUnion(out, childAge(c, side, Names_get(keys, i)), 0)
+        )
+    }
+}
+
+fn projected(c: Context, n: Node, side: Text) -> Names
+{
+    childAges(c, side, ageSources(c, n), 0, Names_empty())
+}
+
+fn ageArgument(
+    c: Context,
+    a: Node,
+    pos: Text,
+    facts: NameSet,
+    prefix: Text,
+    xs: Names
+) -> Names
+{
+    let own = if NameSet_has(facts, text_concat(prefix, pos))
+    {
+        ageUnion(xs, ageSources(c, a), 0)
+    }
+    else
+    {
+        xs
+    };
+    let left = if prefix == ">" && NameSet_has(facts, text_concat(">L", pos))
+    {
+        ageUnion(own, projected(c, a, "L"), 0)
+    }
+    else
+    {
+        own
+    };
+    if prefix == ">" && NameSet_has(facts, text_concat(">R", pos))
+    {
+        ageUnion(left, projected(c, a, "R"), 0)
+    }
+    else
+    {
+        left
+    }
+}
+
+fn resultAges(
+    c: Context,
+    n: Node,
+    i: Int,
+    facts: NameSet,
+    prefix: Text,
+    xs: Names
+) -> Names
 {
     if i >= Children_len(Node_children(n))
     {
@@ -2374,15 +2459,30 @@ fn resultAges(c: Context, n: Node, i: Int, facts: NameSet, xs: Names) -> Names
             n,
             i + 1,
             facts,
-            if NameSet_has(facts, text_concat(">", position(i)))
-            {
-                ageUnion(xs, ageSources(c, operand(n, i)), 0)
-            }
-            else
-            {
-                xs
-            }
+            prefix,
+            ageArgument(c, operand(n, i), position(i), facts, prefix, xs)
         )
+    }
+}
+
+fn linkedAges(c: Context, n: Node, k: Text, prefix: Text) -> Names
+{
+    let links = Calls_links(Context_calls(c));
+    let ends = Calls_endings(Context_calls(c));
+    if NamesByOp_has(links, k) && Endings_has(ends, NamesByOp_get(links, k))
+    {
+        resultAges(
+            c,
+            n,
+            0,
+            Endings_get(ends, NamesByOp_get(links, k)),
+            prefix,
+            Names_empty()
+        )
+    }
+    else
+    {
+        Names_empty()
     }
 }
 
@@ -2400,27 +2500,32 @@ fn caseAges(c: Context, n: Node, i: Int, xs: Names) -> Names
 
 fn callAges(c: Context, n: Node, k: Text) -> Names
 {
-    let links = Calls_links(Context_calls(c));
-    let ends = Calls_endings(Context_calls(c));
     if k == "cases"
     {
         caseAges(c, n, 2, Names_empty())
     }
     else
     {
-        if NamesByOp_has(links, k) && Endings_has(ends, NamesByOp_get(links, k))
+        if (k == "arena_left" || k == "arena_right")
+            && Children_len(Node_children(n)) == 2
+            && !NamesByOp_has(Calls_links(Context_calls(c)), k)
         {
-            resultAges(
+            projected(
                 c,
-                n,
-                0,
-                Endings_get(ends, NamesByOp_get(links, k)),
-                Names_empty()
+                operand(n, 1),
+                if k == "arena_left"
+                {
+                    "L"
+                }
+                else
+                {
+                    "R"
+                }
             )
         }
         else
         {
-            Names_empty()
+            linkedAges(c, n, k, ">")
         }
     }
 }
@@ -2461,18 +2566,118 @@ fn timed(t: Ty) -> Bool
     Ty_name(t) == "ExprId" || Ty_name(t) == "Checkpoint"
 }
 
+fn branchSources(c: Context, n: Node, side: Text) -> Names
+{
+    let k = Node_value(n);
+    if Node_tag(n) == "var"
+    {
+        projected(c, n, side)
+    }
+    else
+    {
+        if k == "arena_branch" && Children_len(Node_children(n)) == 3
+            && !NamesByOp_has(Calls_links(Context_calls(c)), k)
+        {
+            ageSources(
+                c,
+                operand(
+                    n,
+                    if side == "L"
+                    {
+                        1
+                    }
+                    else
+                    {
+                        2
+                    }
+                )
+            )
+        }
+        else
+        {
+            linkedAges(c, n, k, text_concat("<", side))
+        }
+    }
+}
+
+fn rememberChildren(c: Context, n: Node, local: Text) -> Context
+{
+    let left = branchSources(c, n, "L");
+    let right = branchSources(c, n, "R");
+    if Names_len(left) == 0 && Names_len(right) == 0
+    {
+        c
+    }
+    else
+    {
+        saveAge(
+            saveAge(c, childKey("L", local), left),
+            childKey("R", local),
+            right
+        )
+    }
+}
+
+// >?i transfers the input. >L?i and >R?i project a child.
+// <L?i and <R?i record inputs to a new branch.
+fn exportAge(xs: Names, i: Int, prefix: Text, out: NameSet) -> NameSet
+{
+    if i == Names_len(xs)
+    {
+        out
+    }
+    else
+    {
+        exportAge(xs, i + 1, prefix, ageFact(Names_get(xs, i), prefix, out))
+    }
+}
+
+fn ageFact(key: Text, prefix: Text, out: NameSet) -> NameSet
+{
+    if starts(key, "?")
+        || (prefix == ">" && (starts(key, "L?") || starts(key, "R?")))
+    {
+        NameSet_insert(out, text_concat(prefix, key))
+    }
+    else
+    {
+        out
+    }
+}
+
 fn recordAge(c: Context, n: Node, t: Ty) -> Context
 {
     if timed(t)
     {
-        with_Context_requested(
+        recordNode(
             c,
-            exportResult(ageSources(c, n), 0, Context_requested(c))
+            n,
+            exportAge(ageSources(c, n), 0, ">", Context_requested(c))
         )
     }
     else
     {
         c
+    }
+}
+
+fn recordNode(c: Context, n: Node, facts: NameSet) -> Context
+{
+    if freshMemory(c, n, memorySite(c, n))
+    {
+        with_Context_requested(
+            c,
+            exportAge(
+                branchSources(c, n, "L"),
+                0,
+                "<L",
+                exportAge(branchSources(c, n, "R"), 0, "<R", facts)
+            )
+        )
+    }
+    else
+    {
+        with_Context_requested(c, facts)
     }
 }
 
@@ -2618,13 +2823,17 @@ fn rememberMemory(c: Context, item: Node, site: Text) -> Context
     let keys = ageSources(c, source);
     if site != "" && freshMemory(c, source, site)
     {
-        saveAge(
-            with_Context_memoryEvents(
-                c,
-                Layouts_put(all, site, Names_push(xs, local))
+        rememberChildren(
+            saveAge(
+                with_Context_memoryEvents(
+                    c,
+                    Layouts_put(all, site, Names_push(xs, local))
+                ),
+                local,
+                Names_push(Names_empty(), local)
             ),
-            local,
-            Names_push(Names_empty(), local)
+            source,
+            local
         )
     }
     else
