@@ -1,0 +1,73 @@
+module ScanProbe
+
+import Strconv (
+    itoa,
+    formatBool
+)
+import SqlScan (
+    Kind,
+    Scalar,
+    scan,
+    isValid,
+    isNull
+)
+
+export
+    main,
+    readText,
+    readInt,
+    readBool,
+    ok,
+    missing
+
+fn show(s: Scalar) -> Text
+{
+    cases(
+        s,
+        Missing(), "null",
+        StringCell(text), text_concat("text=", text),
+        IntegerCell(number), text_concat("int=", itoa(number)),
+        FlagCell(flag), text_concat("bool=", formatBool(flag)),
+        ScanError(), "error"
+    )
+}
+
+fn readText(raw: Text, marker: Text) -> Text
+{
+    show(scan(StringColumn(), raw, marker))
+}
+
+fn readInt(raw: Text, marker: Text) -> Text
+{
+    show(scan(IntColumn(), raw, marker))
+}
+
+fn readBool(raw: Text, marker: Text) -> Text
+{
+    show(scan(BoolColumn(), raw, marker))
+}
+
+fn ok(raw: Text, marker: Text) -> Bool
+{
+    isValid(scan(StringColumn(), raw, marker))
+}
+
+fn missing(raw: Text, marker: Text) -> Bool
+{
+    isNull(scan(StringColumn(), raw, marker))
+}
+
+fn main() -> Int
+{
+    if readText("", "0") == "text=" && readText("", "1") == "null"
+        && readInt("0", "0") == "int=0" && readBool("0", "0") == "bool=false"
+        && readInt("", "0") == "error" && readBool("", "1") == "null"
+        && readInt("1", "") == "error"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

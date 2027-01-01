@@ -1,0 +1,106 @@
+module SqlScan
+
+import Strconv (
+    validInt,
+    parseInt,
+    validBool,
+    parseBool
+)
+
+export
+    Kind,
+    Scalar,
+    scan,
+    isValid,
+    isNull
+
+enum Kind
+{
+    StringColumn,
+    IntColumn,
+    BoolColumn
+}
+
+enum Scalar
+{
+    Missing,
+    StringCell(data: Text),
+    IntegerCell(number: Int),
+    FlagCell(flag: Bool),
+    ScanError
+}
+
+fn integer(s: Text) -> Scalar
+{
+    if validInt(s, 10, 64)
+    {
+        IntegerCell(parseInt(s, 10, 64, 0))
+    }
+    else
+    {
+        ScanError()
+    }
+}
+
+fn boolean(s: Text) -> Scalar
+{
+    if validBool(s)
+    {
+        FlagCell(parseBool(s, false))
+    }
+    else
+    {
+        ScanError()
+    }
+}
+
+// Project each real expression followed by its SQL IS NULL result.
+// This order makes an absent trailing column fail the marker check.
+// The host maps both missing values and SQL NULL to empty text.
+fn scan(kind: Kind, raw: Text, marker: Text) -> Scalar
+{
+    if marker == "1" && raw == ""
+    {
+        Missing()
+    }
+    else
+    {
+        if marker != "0" || text_len(raw) > 65536 || byte_len(utf8(raw)) > 65536
+        {
+            ScanError()
+        }
+        else
+        {
+            cases(
+                kind,
+                StringColumn(), StringCell(raw),
+                IntColumn(), integer(raw),
+                BoolColumn(), boolean(raw)
+            )
+        }
+    }
+}
+
+fn isValid(s: Scalar) -> Bool
+{
+    cases(
+        s,
+        Missing(), true,
+        StringCell(text), true,
+        IntegerCell(number), true,
+        FlagCell(flag), true,
+        ScanError(), false
+    )
+}
+
+fn isNull(s: Scalar) -> Bool
+{
+    cases(
+        s,
+        Missing(), true,
+        StringCell(text), false,
+        IntegerCell(number), false,
+        FlagCell(flag), false,
+        ScanError(), false
+    )
+}

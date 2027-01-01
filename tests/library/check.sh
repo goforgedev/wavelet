@@ -165,6 +165,12 @@ verify() {
         reject_mutation js 'Cancellation prevents both ordinary and filtered output' \
             "${law[@]}" --bindings "$active"
         "$wvl" web LogProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == SqlScan ]]; then
+        local unknown="$work/scan-marker.rs.wvl"
+        sed 's/marker != "0"/false/' "$src" >"$unknown"
+        reject_mutation js 'An absent or contradictory marker is an error' \
+            "${law[@]}" --bindings "$unknown"
+        "$wvl" web ScanProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == HttpProblem ]]; then
         local invalid="$work/invalid-problem.rs.wvl"
         sed 's/|| title == ""/|| false/' "$src" >"$invalid"
@@ -236,7 +242,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -678,6 +684,8 @@ verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w
     'Byte limits include the closing array bracket' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write}.rs.wvl
+verify database scan SqlScan 's/if marker == "1"/if raw == ""/' \
+    'An empty string and a SQL null remain distinct' stdlib/text/strconv.rs.wvl
 verify net problem HttpProblem 's/JInt(code)/JInt(500)/' \
     'Status in the document matches the transport' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

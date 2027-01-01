@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 28 public package paths to
-43 of the 45 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 29 public package paths to
+44 of the 46 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -142,6 +142,7 @@ in this suite only.
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
 | [HttpRoutes](../../stdlib/net/routes.rs.wvl) register, dispatch, pathValue | [Go ServeMux](https://github.com/golang/go/blob/go1.26.5/src/net/http/server.go#L2480-L2575), [pattern specificity](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern.go#L219-L305) and [conflict tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern_test.go#L358-L420) | Immutable method and path dispatch for exact, fixed-depth local routes on JS. |
 | [HttpProblem](../../stdlib/net/problem.rs.wvl) statusText and prepare | [Go StatusText](https://github.com/golang/go/blob/go1.26.5/src/net/http/status.go#L79-L209), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html#section-4.2.1) and [Go JSON](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L158-L183) | Recognized HTTP status phrases, bounded about:blank JSON error bodies and matching transport status on JS. |
+| [SqlScan](../../stdlib/database/scan.rs.wvl) scan, isValid and isNull | Go database/sql [NullString and NullInt64](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L194-L241), [NullBool](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L352-L376), [SQLite IS NULL](https://sqlite.org/lang_expr.html#binaryops) | Text and NULL inputs with explicit null markers, signed decimal and Boolean scans on JS. |
 | [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
 | [UrlQuery](../../stdlib/net/query.rs.wvl) parseQuery, fromSearch, get, has, all, keys, add, set, del, encode, search | [Go Values and ParseQuery](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L885-L1020) and [query tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1511-L1587) | Immutable query settings and canonical links, preserving duplicate values on JS. |
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
@@ -779,6 +780,37 @@ Allow values from actual requests. The
 [live mode](#url-query-values) adds 14 raw loopback HTTP checks,
 including the exact bytes after HEAD headers, 405 Allow and a subsequent
 successful response with no stale header.
+
+### Nullable SQL scans
+
+Include [SqlScan](../../stdlib/database/scan.rs.wvl) with Strconv.
+The [Node host](../node.md#scoped-sql-results) returns empty text for
+a NULL cell, an empty string or a missing position. A single host value
+cannot distinguish them. Select each stable SQL value followed by its
+`IS NULL` result. Keep the SQL fixed and bind user parameters separately.
+
+```sql
+SELECT name, name IS NULL, flag, flag IS NULL FROM demo.items
+WHERE id = ?1
+```
+
+For this projection use `scan(StringColumn(), name, marker)` and
+`scan(BoolColumn(), flag, flagMarker)` on the two pairs. Marker text
+`"1"` with an empty value yields `Missing()`. Marker `"0"` denotes
+a present value, including an empty string. A missing marker, any
+other spelling or a nonempty value paired with `"1"` gives
+`ScanError()`. Check `isValid` first. `isNull` is true only for
+`Missing()`. Typed values are `StringCell`, `IntegerCell` and
+`FlagCell`. Integer scans use signed base ten with 64-bit limits.
+Boolean scans accept the same spellings as Go ParseBool.
+Present fields may occupy at most 65,536 UTF-8 bytes.
+
+The [oracle](../../tests/library/oracle/scan.go) uses Go's nullable
+scanners on nil and string inputs. It covers signed limits, empty
+and malformed values, hidden NULs, Unicode and noncanonical flags.
+Marker checks and the size bound are Wavelet-specific. This projection
+cannot recover omitted SQL values, infer a schema, detect every reordered
+pair or restore a database value's original storage type.
 
 ### HTTP problem replies
 
@@ -1481,7 +1513,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 45 modules have 282 laws and 553,292 direct comparisons altogether.
+The 46 modules have 288 laws and 554,876 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1558,7 +1590,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 45 | 282 |
+| JS | 46 | 288 |
 | TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
 | Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
@@ -1594,6 +1626,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
 | HttpRoutes | [8 laws](../../tests/library/net/routes.lawspec) | Accept conflicting rules, choose by registration order or remove GET fallback for HEAD | [2,520](../../tests/library/oracle/routes.go) |
 | HttpProblem | [7 laws](../../tests/library/net/problem.lawspec) | Replace the embedded status or accept an unrecognized status | [1,859](../../tests/library/oracle/problem.go) |
+| SqlScan | [6 laws](../../tests/library/database/scan.lawspec) | Collapse empty text into NULL or accept a missing marker | [1,584](../../tests/library/oracle/scan.go) |
 | LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |
 | UrlQuery | [7 laws](../../tests/library/net/query.lawspec) | Emit unsorted keys or permit literal semicolons | [4,511](../../tests/library/oracle/query.go) |
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |

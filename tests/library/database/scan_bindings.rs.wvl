@@ -1,0 +1,102 @@
+module Bindings
+
+import Strconv (
+    itoa
+)
+import SqlScan (
+    Kind,
+    Scalar,
+    scan,
+    isNull,
+    isValid
+)
+
+export
+    bind_empty,
+    bind_markers,
+    bind_limits,
+    bind_booleans,
+    bind_roundTrip,
+    bind_strings
+
+fn canonical(x: Scalar) -> Text
+{
+    cases(
+        x,
+        Missing(), "missing",
+        StringCell(s), text_concat("s:", s),
+        IntegerCell(n), text_concat("i:", itoa(n)),
+        FlagCell(b), if b
+        {
+            "true"
+        }
+        else
+        {
+            "false"
+        },
+        ScanError(), "invalid"
+    )
+}
+
+fn matches(x: Scalar, y: Scalar) -> Bool
+{
+    canonical(x) == canonical(y)
+}
+
+fn bind_empty() -> Bool
+{
+    let nil = scan(StringColumn(), "", "1");
+    let s = scan(StringColumn(), "", "0");
+    isValid(nil) && isNull(nil) && isValid(s) && !isNull(s)
+        && matches(s, StringCell("")) && isNull(scan(IntColumn(), "", "1"))
+        && isNull(scan(BoolColumn(), "", "1"))
+}
+
+fn bind_markers() -> Bool
+{
+    let bad = scan(StringColumn(), "", "");
+    !isValid(bad) && !isNull(bad) && !isValid(scan(StringColumn(), "x", "1"))
+        && !isValid(scan(IntColumn(), "0", "1"))
+        && !isValid(scan(BoolColumn(), "true", "2"))
+        && !isValid(scan(StringColumn(), "", "01"))
+}
+
+fn bind_limits() -> Bool
+{
+    matches(
+        scan(IntColumn(), "-9223372036854775808", "0"),
+        IntegerCell(-9223372036854775807 - 1)
+    )
+        && matches(
+        scan(IntColumn(), "+9223372036854775807", "0"),
+        IntegerCell(9223372036854775807)
+    ) && !isValid(scan(IntColumn(), "9223372036854775808", "0"))
+        && !isValid(scan(IntColumn(), "-9223372036854775809", "0"))
+        && !isValid(scan(IntColumn(), "0x10", "0"))
+        && !isValid(scan(IntColumn(), "", "0"))
+}
+
+fn bind_booleans() -> Bool
+{
+    matches(scan(BoolColumn(), "0", "0"), FlagCell(false))
+        && matches(scan(BoolColumn(), "True", "0"), FlagCell(true))
+        && !isValid(scan(BoolColumn(), "2", "0"))
+        && !isValid(scan(BoolColumn(), "", "0"))
+}
+
+fn bind_roundTrip(n: Int) -> Bool
+{
+    matches(scan(IntColumn(), itoa(n), "0"), IntegerCell(n))
+}
+
+fn bind_strings(s: Text) -> Bool
+{
+    if byte_len(utf8(s)) <= 65536
+    {
+        matches(scan(StringColumn(), s, "0"), StringCell(s))
+    }
+    else
+    {
+        !isValid(scan(StringColumn(), s, "0"))
+    }
+}

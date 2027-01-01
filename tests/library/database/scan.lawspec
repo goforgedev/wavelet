@@ -1,0 +1,50 @@
+unit library.scan
+
+empty of type () -> Bool
+markers of type () -> Bool
+limits of type () -> Bool
+booleans of type () -> Bool
+roundTrip of type Int32 -> Bool
+strings of type Text -> Bool
+
+law "|An empty string and a SQL null remain distinct| is
+  definition:
+    empty ()
+  end definition
+end law
+
+law "|An absent or contradictory marker is an error| is
+  definition:
+    markers ()
+  end definition
+end law
+
+law "|Int64 scans reject overflow and nondecimal spellings| is
+  definition:
+    limits ()
+  end definition
+end law
+
+law "|Boolean zero is present and bad flags are refused| is
+  definition:
+    booleans ()
+  end definition
+end law
+
+law "|Integer scans preserve signed decimal values| is
+  definition:
+    for all (n of type Int32) =>
+      roundTrip n
+    end for all
+  end definition
+end law
+
+law "|Text scans do not trim or parse present strings| is
+  definition:
+    for all (s of type Text) =>
+      strings s
+    end for all
+  end definition
+end law
+
+end unit
