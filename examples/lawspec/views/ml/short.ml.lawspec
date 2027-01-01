@@ -1,0 +1,37 @@
+module catalog.templates = struct
+
+  let idempotent (value of type Bool) -> Bool = begin
+    value
+  end
+
+  law idempotent (value of type Bool) = begin
+    check = begin
+      idempotent value = value
+    end
+  end
+
+  law inside (limit of type UInt8) = begin
+    check = begin
+      forall (size of type UInt8 where size <= limit) = begin
+        size < 9
+      end
+    end
+  end
+
+  law local = begin
+    check = begin
+      apply law idempotent false
+    end
+  end
+
+  law small = begin
+    check = begin
+      apply law inside 8
+    end
+    example edge = begin
+      size = 8
+      expect size < 9
+    end
+  end
+
+end

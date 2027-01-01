@@ -1,0 +1,24 @@
+spec catalog.templates:
+
+  def idempotent(value: Bool) -> Bool:
+    value
+
+  property idempotent (value: Bool):
+    check:
+      idempotent value == value
+
+  property inside (limit: UInt8):
+    check:
+      forall (size: UInt8 where size <= limit):
+        size < 9
+
+  property local:
+    check:
+      apply law idempotent False
+
+  property small:
+    check:
+      apply law inside 8
+    example edge:
+      size = 8
+      expect size < 9

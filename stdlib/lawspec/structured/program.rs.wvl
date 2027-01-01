@@ -49,6 +49,8 @@ import LawUnit (
     visible,
     conflicts,
     signature,
+    lawKey,
+    phraseName,
     path,
     unitName,
     hasAlias,
@@ -1340,24 +1342,21 @@ fn concreteModel(s: State, f: Signature, x: Term, c: Cursor, u: Scope) ->
     )
 }
 
-// The short spelling names ordinary laws. Applied law templates
-// retain their bar-delimited names in the signature table.
-fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
+fn lawLabel(title: Text) -> Text
 {
-    if name(title) && title != "is" && at(c, 2) == "is"
+    if name(title)
     {
-        namedLaw(want(want(lawNotes(take(c, 3)), "definition"), ":"), s, title)
+        title
     }
     else
     {
-        parseLaw(c, s, title)
+        text_slice(title, 2, text_len(title) - 1)
     }
 }
 
-fn parseLaw(c: Cursor, s: State, title: Text) -> Progress
+fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
 {
-    if !quoted(take(c, 1)) || !prefix(title, "\"|") || text_len(title) < 4
-        || text_slice(title, text_len(title) - 1, text_len(title)) != "|"
+    if !phraseName(take(c, 1)) && (!name(title) || title == "is")
     {
         error(c, "expected a named law")
     }
@@ -1376,7 +1375,7 @@ fn parseLaw(c: Cursor, s: State, title: Text) -> Progress
             namedLaw(
                 want(want(lawNotes(want(take(c, 2), "is")), "definition"), ":"),
                 s,
-                text_slice(title, 2, text_len(title) - 1)
+                lawLabel(title)
             )
         }
     }
@@ -1558,7 +1557,7 @@ fn templateExamples(
 {
     let fs = tailFields(inputs, 0, params);
     let end = touchFields(afterDefinition(Claim_rest(q)), fs, 0);
-    let label = text_slice(title, 2, text_len(title) - 1);
+    let label = lawLabel(title);
     let temporary = with_State_symbolic(s, params);
     let step = afterCase(end, temporary, label, inputs, q);
     cases(
@@ -1595,13 +1594,18 @@ fn quantifiedTemplate(s: State, title: Text, args: Fields, d: Domain) ->
     let params = argsText(all, 0, "");
     let guard = generated(cat(key, "Guard"), params, "Bool", Claim_guard(q));
     let test = generated(key, params, "Bool", Claim_test(q));
-    let paramsSig = Signature(title, args, "Bool", key);
-    let quantSig = Signature(key, inputs, "Bool", cat(key, "Guard"));
+    let paramsSig = Signature(lawKey(title), args, "Bool", key);
+    let quantSig = Signature(
+        cat("@inputs:", key),
+        inputs,
+        "Bool",
+        cat(key, "Guard")
+    );
     let more = with_State_scope(
         s,
         addFunction(addFunction(u, paramsSig), quantSig)
     );
-    if Fields_len(inputs) == 0 || hasName(u, title)
+    if Fields_len(inputs) == 0 || hasName(u, lawKey(title))
     {
         error(pos, "invalid quantified template")
     }
@@ -1637,9 +1641,9 @@ fn plainTemplate(s: State, title: Text, u: Scope, fs: Fields, pos: Cursor) ->
     let code = generated(key, argsText(fs, 0, ""), "Bool", Term_code(x));
     let more = with_State_scope(
         s,
-        addFunction(u, Signature(title, fs, "Bool", key))
+        addFunction(u, Signature(lawKey(title), fs, "Bool", key))
     );
-    if hasName(u, title)
+    if hasName(u, lawKey(title))
     {
         error(pos, "duplicate parameterized law")
     }
@@ -1759,7 +1763,7 @@ fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
         {
             if next(c) == "apply"
                 && prefix(
-                Signature_target(signature(State_scope(s), at(c, 2))),
+                Signature_target(signature(State_scope(s), lawKey(at(c, 2)))),
                 "lawForall"
             )
             {
@@ -1767,13 +1771,15 @@ fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
                     s,
                     n,
                     want(take(c, 1), "law"),
-                    signature(State_scope(s), at(c, 2))
+                    signature(State_scope(s), lawKey(at(c, 2)))
                 )
             }
             else
             {
                 if next(c) == "apply"
-                    && Signature_name(signature(State_scope(s), at(c, 2))) == ""
+                    && Signature_name(
+                    signature(State_scope(s), lawKey(at(c, 2)))
+                ) == ""
                 {
                     preludeLaw(s, n, want(take(c, 1), "law"))
                 }
@@ -1795,7 +1801,7 @@ fn applyQuantified(s: State, n: Text, c: Cursor, f: Signature) -> Progress
 {
     let u = State_scope(s);
     let key = Signature_target(f);
-    let quant = signature(u, key);
+    let quant = signature(u, cat("@inputs:", key));
     let inputs = Signature_args(quant);
     let params = Signature_args(f);
     let args = arguments(
@@ -2316,8 +2322,7 @@ fn afterCase(start: Cursor, s: State, parent: Text, fs: Fields, q: Claim) ->
 fn example(c: Cursor, s: State, parent: Text, fs: Fields, q: Claim, title: Text)
     -> Progress
 {
-    if !quoted(c) || !prefix(title, "\"|") || text_len(title) < 4
-        || text_slice(title, text_len(title) - 1, text_len(title)) != "|"
+    if !phraseName(c) && !name(title)
     {
         error(c, "expected a named example")
     }
@@ -2329,7 +2334,7 @@ fn example(c: Cursor, s: State, parent: Text, fs: Fields, q: Claim, title: Text)
             parent,
             fs,
             q,
-            join(parent, " / ", text_slice(title, 2, text_len(title) - 1))
+            join(parent, " / ", lawLabel(title))
         )
     }
 }

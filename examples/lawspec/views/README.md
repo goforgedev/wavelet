@@ -14,6 +14,12 @@ These are specification files. They share LawSpec expressions, refinements,
 case analysis, generator semantics and application syntax. The dialects
 choose the spelling of blocks, parameters, operators and comments.
 
+[Reusable laws](py/short.py.lawspec) give a law and function the same
+short name. An ordinary call selects the function. `apply law` selects
+the local law. Try lowering the upper bound in `inside` to break the
+applied property at its boundary. The example named `edge` checks that
+boundary even when a random sample misses it.
+
 The [catalog review](py/review.py.lawspec) tracks a law by ID and owner.
 The labels precede the sections. A rationale and quoted references survive
 conversion. These fields do not change which values get tested. Try the

@@ -1,0 +1,37 @@
+(unit catalog.templates
+
+  (defun idempotent (value of type Bool) -> Bool
+    value
+  )
+
+  (deflaw idempotent (value of type Bool)
+    (check
+      idempotent value = value
+    )
+  )
+
+  (deflaw inside (limit of type UInt8)
+    (check
+      (forall (size of type UInt8 where size <= limit)
+        size < 9
+      )
+    )
+  )
+
+  (deflaw local
+    (check
+      apply law idempotent false
+    )
+  )
+
+  (deflaw small
+    (check
+      apply law inside 8
+    )
+    (example edge
+      size = 8
+      expect size < 9
+    )
+  )
+
+)

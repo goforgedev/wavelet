@@ -66,6 +66,7 @@ import LawUnit (
     checkedName,
     phraseName,
     signature,
+    lawKey,
     qualified,
     qualifiedFunction,
     hasName,
@@ -1306,7 +1307,8 @@ fn applicationTerm(env: Context, c: Cursor, hint: Text, n: Text) -> Term
 
 fn phraseCall(env: Context, c: Cursor, n: Text, target: Text) -> Term
 {
-    if prefix(target, "lawTemplate") || prefix(target, "lawForall")
+    if target == ""
+        && Signature_name(signature(Context_unit(env), lawKey(n))) != ""
     {
         bad(c, "use apply law to call a law template")
     }
@@ -1330,8 +1332,8 @@ fn regularCall(env: Context, c: Cursor, hint: Text, n: Text) -> Term
 
 fn useTemplate(env: Context, c: Cursor) -> Term
 {
-    let f = signature(Context_unit(env), next(c));
-    if !quoted(c) || !prefix(Signature_target(f), "lawTemplate")
+    let f = signature(Context_unit(env), lawKey(next(c)));
+    if !prefix(Signature_target(f), "lawTemplate")
     {
         bad(c, cat("unknown parameterized law ", next(c)))
     }

@@ -1,0 +1,37 @@
+unit catalog.templates
+
+function idempotent (value of type Bool) -> Bool is
+  value
+end function
+
+law idempotent (value of type Bool) is
+  definition:
+    idempotent value = value
+  end definition
+end law
+
+law inside (limit of type UInt8) is
+  definition:
+    for all (size of type UInt8 where size <= limit) =>
+      size < 9
+    end for all
+  end definition
+end law
+
+law local is
+  definition:
+    apply law idempotent false
+  end definition
+end law
+
+law small is
+  definition:
+    apply law inside 8
+  end definition
+  example edge:
+    size = 8
+    expect size < 9
+  end example
+end law
+
+end unit

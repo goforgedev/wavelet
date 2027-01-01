@@ -92,6 +92,7 @@ export
     finiteChoices,
     dataAt,
     signature,
+    lawKey,
     emptyUnit,
     typeKnown,
     quoted,
@@ -680,6 +681,13 @@ fn functionAt(fs: Functions, n: Text, i: Int) -> Signature
             functionAt(fs, n, i + 1)
         }
     }
+}
+
+// A law and a value may have the same name. Preserve the phrase marker
+// so that a short local name also stays distinct from a quoted prelude law.
+fn lawKey(n: Text) -> Text
+{
+    cat("@law:", n)
 }
 
 fn signature(u: Scope, n: Text) -> Signature

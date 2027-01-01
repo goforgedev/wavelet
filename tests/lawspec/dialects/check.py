@@ -73,6 +73,13 @@ def matrix(src):
          '--engine', 'standalone')
     call('test', unit('project/application'), '--units', base / 'project',
          '--engine', 'standalone')
+    call('test', unit('short'), '--count', '128', '--engine', 'standalone')
+    source = unit('short').read_text()
+    changed = tmp / (src + '-short' + ext)
+    assert 'size < 9' in source
+    changed.write_text(source.replace('size < 9', 'size < 8', 1))
+    assert 'failed law small' in call(
+        'test', changed, '--engine', 'standalone', bad=True)
     call('test', unit('review'), '--count', '128', '--engine', 'standalone')
     assert 'failed law A label cannot prove a claim' in call(
         'test', unit('negative/label'), '--engine', 'standalone', bad=True)
@@ -85,6 +92,24 @@ def matrix(src):
         root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
     assert snapshot(base) == before
     print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+
+
+def templates():
+    source = (gold / 'canonical/short.lawspec').read_text()
+    path = tmp / 'bad-template.lawspec'
+    for old, new in [
+            ('apply law inside 8', 'apply law missing 8'),
+            ('apply law inside 8', 'apply law inside true'),
+            ('apply law idempotent false', 'apply law idempotent'),
+            ('idempotent value = value', 'apply law idempotent value'),
+            ('law inside (limit', 'law idempotent (limit'),
+            ('expect size < 9', 'expect size < 8')]:
+        assert old in source
+        path.write_text(source.replace(old, new, 1))
+        log = call('test', path, '--engine', 'standalone', bad=True)
+        if old.startswith('expect'):
+            assert 'failed law small / edge' in log, log
+    print('Rejected wrong template types, arity, recursion and false example')
 
 
 def metadata():
@@ -175,6 +200,7 @@ with tempfile.TemporaryDirectory() as work:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
     tree()
+    templates()
     metadata()
     witnesses()
     print('64 LawSpec pairs passed')

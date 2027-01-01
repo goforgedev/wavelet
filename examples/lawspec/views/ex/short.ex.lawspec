@@ -1,0 +1,37 @@
+defmodule catalog.templates do
+
+  def idempotent(value: Bool) -> Bool do
+    value
+  end
+
+  property idempotent (value: Bool) do
+    check do
+      idempotent value == value
+    end
+  end
+
+  property inside (limit: UInt8) do
+    check do
+      forall (size: UInt8 where size <= limit) do
+        size < 9
+      end
+    end
+  end
+
+  property local do
+    check do
+      apply law idempotent false
+    end
+  end
+
+  property small do
+    check do
+      apply law inside 8
+    end
+    example edge do
+      size = 8
+      expect size < 9
+    end
+  end
+
+end
