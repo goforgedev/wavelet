@@ -63,7 +63,7 @@ a checked local selects the exact field range. The compiler still checks
 the original ownership and borrow rules first. No public numeric encoding
 of a fresh identity is introduced.
 
-This path accepts up to 16 scalar fields per nested product, including
+Ordinary products accept up to 16 scalar fields per record, including
 single-field wrappers and the optional identity encoding. Multi-field
 records can hold Int, ResourceId, Bool, Text and verified receipt fields.
 Single-field wrappers still require Int or ResourceId. Unsupported enums,
@@ -348,6 +348,32 @@ moving records with local snapshots between functions, returning a product
 derived from a snapshot parameter, nesting a vector construction directly
 inside the record, storing such a record in another map, and substituting
 a vector with an unsupported element type. JS retains its general runtime.
+
+## A complete state record in one procedure
+
+The [manual pool oracle](../../tests/resources/portable/manual.rs.wvl)
+uses `openPool`, `checkout`, `release`, `probe`, `shutdown` and `finish`
+on JS. It checks both generations of slot zero in a one-slot pool. The
+first return succeeds. Releasing the same receipt again reports
+`returnedAlready`. After another checkout the first receipt reports
+`stale` while the second reports `live`. Releasing the current generation
+allows a clean shutdown.
+
+[StateTrace](../../tests/resources/portable/state.rs.wvl) runs the same
+schedule in one procedure. It uses the original `State` declaration,
+including its nested queue, report, lease, live identity and stamp map.
+The trace checks transitions with `PoolProtocol` and reads earlier state
+snapshots after subsequent updates. The harness compares the two generation
+numbers packed as `100 * first + second`. Forcing the second generation to
+reuse the first must change the result from 102 to zero.
+
+The state layout occupies 18 scalar fields. The extra two fields are
+available only to local records that contain snapshots. The ordinary
+record ceiling remains 16. The [boundary checks](../../tests/resources/portable/state.sh)
+reject a helper with a state parameter, a state result, a linear state
+or a one-use closure over it on the scalar targets. A 19-field local
+record is also rejected. The JS runtime can execute these five programs.
+No target accepts the full state as an executable entry result.
 
 ## Retaining an independent mutable sibling
 

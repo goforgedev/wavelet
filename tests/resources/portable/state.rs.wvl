@@ -1,0 +1,209 @@
+module StateTrace
+
+import PoolProtocol (
+    granted,
+    returned,
+    checkoutDecision,
+    receiptDecision,
+    nextStamp,
+    nextHeld,
+    nextRetired,
+    live,
+    returnedAlready,
+    stale,
+    shutdownDecision,
+    closed,
+    mayFinish
+)
+import Messages (
+    refusal
+)
+import PoolScope (
+    State,
+    Key,
+    Queue,
+    Report,
+    Stamps,
+    Requests,
+    Claims,
+    Lease,
+    Proof,
+    Scope,
+    Access,
+    issue,
+    blank,
+    samePool,
+    generation,
+    slotOf
+)
+
+export
+    main
+
+// Keep the policy calls unchanged. Each write creates a successor snapshot.
+fn main() -> Int needs { State }
+{
+    let key = Key(7, Live(fresh_resource()));
+    let zero = Stamps_empty();
+    let pending = Requests_empty();
+    let claims = Claims_empty();
+    let q = Queue(-1, 0, 0, pending, claims);
+    let none = blank();
+    let ready = Report("ready", 0, false, none);
+    let start = State(key, 1, 0, zero, q, ready);
+    let slot = 0;
+    let previous = State_stamps(start);
+    let n = if Stamps_has(previous, slot)
+    {
+        Stamps_get(previous, slot)
+    }
+    else
+    {
+        0
+    };
+    let r = State_last(start);
+    let code = checkoutDecision(
+        State_capacity(start),
+        Report_held(r),
+        State_retired(start),
+        Report_stopped(r),
+        slot,
+        n
+    );
+    let value = nextStamp(n, code);
+    let ticket = issue(State_id(start), slot, value);
+    let stamp = Stamps_put(previous, slot, value);
+    let firstReport = Report(
+        "granted",
+        nextHeld(Report_held(r), code),
+        Report_stopped(r),
+        ticket
+    );
+    let count = nextRetired(State_retired(start), code, generation(ticket));
+    let checked = State(
+        State_id(start),
+        State_capacity(start),
+        count,
+        stamp,
+        State_queue(start),
+        firstReport
+    );
+    let first = Report_ticket(State_last(checked));
+    let held = State_stamps(checked);
+    let current = Stamps_get(held, slot);
+    let same = samePool(State_id(checked), Proof_pool(first(Resume())));
+    let release = receiptDecision(
+        same,
+        State_capacity(checked),
+        slotOf(first),
+        current,
+        generation(first),
+        true
+    );
+    let released = nextStamp(current, release);
+    let cleared = Stamps_put(held, slot, released);
+    let after = with_State_stamps(checked, cleared);
+    let report = Report(
+        "returned",
+        nextHeld(Report_held(firstReport), release),
+        false,
+        first
+    );
+    let free = with_State_last(after, report);
+    let old = State_stamps(free);
+    let freed = Stamps_get(old, slot);
+    let twice = receiptDecision(
+        same,
+        State_capacity(free),
+        slotOf(first),
+        freed,
+        generation(first),
+        true
+    );
+    let last = State_last(free);
+    let gain = checkoutDecision(
+        State_capacity(free),
+        Report_held(last),
+        State_retired(free),
+        Report_stopped(last),
+        slot,
+        freed
+    );
+    let newStamp = nextStamp(freed, gain);
+    let newer = issue(State_id(free), slot, newStamp);
+    let map = Stamps_put(old, slot, newStamp);
+    let opened = with_State_stamps(free, map);
+    let latest = Report(
+        "granted",
+        nextHeld(Report_held(last), gain),
+        false,
+        newer
+    );
+    let active = with_State_last(opened, latest);
+    let second = Report_ticket(State_last(active));
+    let currentMap = State_stamps(active);
+    let latestStamp = Stamps_get(currentMap, slot);
+    let staleCode = receiptDecision(
+        same,
+        State_capacity(active),
+        slotOf(first),
+        latestStamp,
+        generation(first),
+        false
+    );
+    let sameSecond = samePool(State_id(active), Proof_pool(second(Resume())));
+    let probe = receiptDecision(
+        sameSecond,
+        State_capacity(active),
+        slotOf(second),
+        latestStamp,
+        generation(second),
+        false
+    );
+    let retire = receiptDecision(
+        sameSecond,
+        State_capacity(active),
+        slotOf(second),
+        latestStamp,
+        generation(second),
+        true
+    );
+    let lastStamp = nextStamp(latestStamp, retire);
+    let empty = Stamps_put(currentMap, slot, lastStamp);
+    let ending = with_State_stamps(active, empty);
+    let remaining = nextHeld(Report_held(State_last(active)), retire);
+    let done = shutdownDecision(remaining);
+    let status = if done == closed()
+    {
+        "closed"
+    }
+    else
+    {
+        "draining"
+    };
+    let finalReport = Report(status, remaining, true, none);
+    let stopped = with_State_last(ending, finalReport);
+    let before = Stamps_get(held, slot);
+    let original = State_stamps(start);
+    let size = Stamps_len(original);
+    let wait = Queue_pending(State_queue(active));
+    if code == granted() && release == returned() && twice == returnedAlready()
+        && refusal(twice) == "returnedAlready" && gain == granted()
+        && staleCode == stale() && refusal(staleCode) == "stale"
+        && probe == live() && Queue_limit(State_queue(active)) < 0
+        && Requests_len(wait) == 0 && before == 1 && size == 0
+        && Report_status(State_last(free)) == "returned"
+        && Report_held(State_last(free)) == 0
+        && Report_held(State_last(active)) == 1
+        && Report_status(State_last(active)) == "granted"
+        && retire == returned() && Report_stopped(State_last(stopped))
+        && Report_status(State_last(stopped)) == "closed"
+        && mayFinish(Report_held(State_last(stopped)), false)
+    {
+        generation(first) * 100 + generation(second)
+    }
+    else
+    {
+        0
+    }
+}

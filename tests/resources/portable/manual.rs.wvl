@@ -1,0 +1,84 @@
+module ManualReference
+
+import ResourcePool (
+    Owner,
+    Report,
+    Lease,
+    inspectState,
+    openPool,
+    shutdown,
+    generation,
+    finish,
+    checkout,
+    probe,
+    release
+)
+
+export
+    main
+
+fn current(first: Lease, t: Lease, o: Owner, r: Report) -> Int needs { State }
+{
+    let closed = finish(shutdown(release(o, t)));
+    if Report_status(r) == "live" && Report_held(r) == 1
+        && Report_status(closed) == "closed" && Report_held(closed) == 0
+    {
+        generation(first) * 100 + generation(t)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn old(first: Lease, t: Lease, o: Owner, r: Report) -> Int needs { State }
+    requires
+    {
+        Report_status(r) == "stale"
+    }
+{
+    inspectState(probe(o, t), current(first, t))
+}
+
+fn again(first: Lease, o: Owner, r: Report) -> Int needs { State }
+    requires
+    {
+        Report_status(r) == "granted" && Report_held(r) == 1
+    }
+{
+    let second = Report_ticket(r);
+    inspectState(probe(o, first), old(first, second))
+}
+
+fn duplicate(first: Lease, o: Owner, r: Report) -> Int needs { State }
+    requires
+    {
+        Report_status(r) == "returnedAlready" && Report_held(r) == 0
+    }
+{
+    inspectState(checkout(o, 0), again(first))
+}
+
+fn freed(first: Lease, o: Owner, r: Report) -> Int needs { State }
+    requires
+    {
+        Report_status(r) == "returned" && Report_held(r) == 0
+    }
+{
+    inspectState(release(o, first), duplicate(first))
+}
+
+fn held(o: Owner, r: Report) -> Int needs { State }
+    requires
+    {
+        Report_status(r) == "granted" && Report_held(r) == 1
+    }
+{
+    let first = Report_ticket(r);
+    inspectState(release(o, first), freed(first))
+}
+
+fn main() -> Int needs { State }
+{
+    inspectState(checkout(openPool(7, 1), 0), held)
+}
