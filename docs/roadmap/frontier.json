@@ -936,10 +936,11 @@
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
-    "evidence": "tests/host/bootstrap.sh pins the seed, runtime, primitive ABI and full Node transport. Changed transport bodies and appended instructions fail inspection. inspect.sh, reference.sh and verify.sh passed. The current compiler retains direct host authority. Legacy CLI restoration remains open, including the definition store, notebook, REPL, editor and deployment commands.",
+    "evidence": "The full bootstrap transport, seed and primitive ABI are pinned. Inspection refuses changed and appended instructions. Rebuilt from npm beta.12 with two byte-identical stages. Restored typecheck and selfhost with independent file digests, fresh arithmetic and isolated stages. Ordinary type errors and unsafe archive destinations fail. The host retains filesystem and process authority. Legacy flags, definition store, notebook, REPL, editor and deployment commands remain open.",
     "start": [
       "tests/host/bootstrap.sh",
-      "tests/host/inspect.sh"
+      "tests/host/inspect.sh",
+      "tests/host/selfhost.sh"
     ]
   },
   {
@@ -979,8 +980,11 @@
     "note": "Migrate remaining syntax, prelude, adapters, reporting and regressions. Scalar laws already have positive and negative checks across nine targets.",
     "done": false,
     "start": [
-      "tests/lawspec/examples/check.sh"
-    ]
+      "tests/lawspec/examples/check.sh",
+      "tests/lawspec/dialects/unit.sh",
+      "tests/lawspec/dialects/check.py"
+    ],
+    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open."
   },
   {
     "group": "Wavelet",
@@ -1012,20 +1016,20 @@
   {
     "group": "Atlas",
     "key": "types",
-    "title": "Types · 146 open",
+    "title": "Types · 144 open",
     "needs": [],
-    "note": "Pinned ID and time laws, Rust comparisons and ordinal checks pass with beta.13. Finish the remaining identity wrappers, vocabulary and wire codecs. Use the pinned snapshots to start dependent work independently.",
+    "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Atlas 731b1b696. 47 chronology laws, seven canonical ID laws and all 65,536 ordinal comparisons with Rust passed. The previous 3,501 comparisons include edge encoding and position errors. Provenance, holdings and waypoints have differential checks."
+    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Another 33 laws require bindings."
   },
   {
     "group": "Atlas",
     "key": "law-tools",
-    "title": "Law tools · 95 open",
+    "title": "Law tools · 91 open",
     "needs": [],
-    "note": "The original reference_formats law runs directly under npm beta.13. Compare arbitrary strings, diagnostics and remaining fixture formats with Rust. Document any retired tooling.",
+    "note": "Finish remaining diagnostics, fixture formats and cross-application adapters. Document any retired tooling.",
     "done": false,
-    "evidence": "Atlas 731b1b696. All 66 books, 3,000 format round trips, two inline cases and four adverse controls. No projected law required."
+    "evidence": "Private Atlas c173fa2ef. Reference format checks include 66 books, 3,000 generated round trips, 9,895 Rust reference cases, 256 byte cases and four mutations. Graph, service and client adapters still require executable comparisons."
   },
   {
     "group": "Atlas",
@@ -1451,8 +1455,8 @@
       "boundLists"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
-    "done": false,
-    "evidence": "Finite weighted strategies and pure ability handlers execute. Stateful effects, asynchronous runners, exported wrappers, filtered strategies and model runs remain open. Set literals and named mailbox declarations round-trip with no token loss on the five previously incomplete inputs. Selected model declarations also convert. The checker, test runner and generator explicitly refuse unsupported model and mailbox execution.",
+    "done": true,
+    "evidence": "At 484f3fe, tools/parity/lawspec.py --require-units --roundtrip checked standalone 7f8df8192dd8. All 423 real unit paths convert, up from 301. All 252 distinct units returned byte-identical canonical files through all eight views. The sole generator directive failed at line 1, column 1 without writes and its generated unit passed. All 64 pairs, header comments and rejection tests passed. Conversion does not imply execution. Actor, model, protocol and workflow declarations without runtime support still fail explicitly.",
     "stage": 0,
     "start": [
       "tests/lawspec/dialects/unit.sh",
@@ -1490,12 +1494,15 @@
       "pairedLists"
     ],
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
-    "done": false,
-    "evidence": "Two independently drawn lists and up to 32 signed scalar fields work in one nested record on five native Hegel runners. Third lists, multiple structured laws and opaque handles remain open.",
+    "done": true,
+    "evidence": "Five direct Hegel profiles (Go, Java, Rust, Python and .NET) passed independent list draws in nested records, guarded and exhausted campaigns, multiple laws with selected replay, and opaque draws through the application binding. The false second law and the broken opaque observer shrank to [0,0] and replayed. A late unsupported law left no partial project. Limits include one observer, a direct opaque argument, at most two list leaves and 32 signed scalar fields per record.",
     "stage": 0,
     "start": [
       "tests/property/direct/layout.sh",
-      "tests/property/direct/check.sh"
+      "tests/property/direct/check.sh",
+      "tests/property/direct/domains.sh",
+      "tests/property/direct/suite.sh",
+      "tests/property/direct/handles.sh"
     ]
   },
   {
@@ -1508,10 +1515,11 @@
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "",
+    "evidence": "inventory/check.sh --all exercises all 281 indexed library signatures (175 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release.",
     "stage": 0,
     "start": [
-      "tests/resources/inventory/check.sh"
+      "tests/resources/inventory/check.sh",
+      "tests/resources/rows/check.sh"
     ]
   },
   {
