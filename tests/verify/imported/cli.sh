@@ -37,7 +37,7 @@ verify --against "$tmp/py/model.py.wvl" | grep -Fq 'kernel-checked and replayed'
 # The same polymorphic copy checks on either side of a field rename.
 # Neither the consumer nor provider layout may change under a receipt.
 sed 's/^    digits: Text/    spelling: Text/;s/Exact_digits/Exact_spelling/g' "$provider" > "$tmp/changed.rs.wvl"
-sed 's/^    first: Int,/    key: Int,/' "$model" > "$tmp/field.rs.wvl"
+sed 's/^    first: Int,/    key: Int,/;s/Pair_6_UInt16_UInt64_first/Pair_6_UInt16_UInt64_key/g' "$model" > "$tmp/field.rs.wvl"
 "$wvl" verify --entry "$entry" --vector "$alias" "$model" --provider "$tmp/changed.rs.wvl"
 "$wvl" verify --entry "$entry" --vector "$alias" "$tmp/field.rs.wvl" --provider "$provider"
 reject verify --against "$model" --against-provider "$tmp/changed.rs.wvl"
@@ -58,4 +58,4 @@ reject verify --against-provider "$provider"
 reject verify --provider "$provider"
 cmp "$model" "$2"
 cmp "$provider" "$3"
-echo 'Checked four imported vector proofs, seven views, provider reuse and stale or ill-typed layouts'
+echo 'Checked four imported vector proofs in the complete model, seven views, provider reuse and stale or ill-typed layouts'

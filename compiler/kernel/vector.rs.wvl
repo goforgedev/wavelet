@@ -50,6 +50,8 @@ struct Slot
     kind: Text
 }
 
+type ProofNames = Map<Text,
+    Int>
 type Slots = Map<Text,
     Slot>
 
@@ -4031,30 +4033,224 @@ fn withLayouts(d: Derivation, o: Text, a: Node, b: Node) -> Derivation
     )
 }
 
-fn importedBody(ns: Children, ext: Children, name: Text, alias: Text, slot: Int)
-    -> Derivation
+// This index belongs to the proof reader. The ordinary compiler has a
+// separate name resolver. Positive positions denote source declarations,
+// zero denotes a generated or imported name. An empty key invalidates
+// the entire index. Never select the first of two competing definitions.
+fn reserve(table: ProofNames, x: Text, i: Int) -> ProofNames
 {
-    let dep = Children_get(ns, 1);
-    let pair = Children_get(ns, slot);
-    let vec = Children_get(ns, 7 - slot);
+    if x == "" || supported(x) || x == "Bytes" || x == "Vec"
+        || ProofNames_has(table, x)
+    {
+        ProofNames_put(table, "", 0)
+    }
+    else
+    {
+        ProofNames_put(table, x, i)
+    }
+}
+
+fn ops(table: ProofNames, name: Text) -> ProofNames
+{
+    let a = reserve(table, text_concat(name, "_len"), 0);
+    let b = reserve(a, text_concat(name, "_empty"), 0);
+    let c = reserve(b, text_concat(name, "_push"), 0);
+    let d = reserve(c, text_concat(name, "_get"), 0);
+    let e = reserve(d, text_concat(name, "_set"), 0);
+    reserve(e, text_concat(name, "_concat"), 0)
+}
+
+fn pairNames(table: ProofNames, key: Text) -> ProofNames
+{
+    reserve(reserve(table, key, 0), text_concat("with_", key), 0)
+}
+
+fn memberNames(table: ProofNames, n: Node, i: Int) -> ProofNames
+{
+    if i == count(n)
+    {
+        table
+    }
+    else
+    {
+        if Node_tag(n) == "struct"
+        {
+            memberNames(pairNames(table, keyOf(n, i)), n, i + 1)
+        }
+        else
+        {
+            memberNames(reserve(table, Node_value(arg(n, i)), 0), n, i + 1)
+        }
+    }
+}
+
+fn payloadNames(table: ProofNames, n: Node) -> ProofNames
+{
+    memberNames(reserve(table, text_concat("match_", Node_value(n)), 0), n, 0)
+}
+
+fn register(table: ProofNames, n: Node, i: Int) -> ProofNames
+{
+    let k = Node_tag(n);
+    let x = Node_value(n);
+    let named = reserve(table, x, i);
+    if k == "struct" || k == "enum"
+    {
+        payloadNames(named, n)
+    }
+    else
+    {
+        if k == "type" && vectorType(n)
+        {
+            ops(named, x)
+        }
+        else
+        {
+            if k == "fn"
+            {
+                named
+            }
+            else
+            {
+                ProofNames_put(table, "", 0)
+            }
+        }
+    }
+}
+
+fn localNames(table: ProofNames, ns: Children, i: Int) -> ProofNames
+{
+    if i == Children_len(ns) || ProofNames_has(table, "")
+    {
+        table
+    }
+    else
+    {
+        localNames(register(table, Children_get(ns, i), i), ns, i + 1)
+    }
+}
+
+// The one imported record may be accompanied by explicit function
+// imports. Each must be exported by this provider and defined once.
+// They reserve names but can never become the selected function or
+// the local helper supplying a copy proof.
+fn remoteNames(table: ProofNames, ext: Children, dep: Node, i: Int) ->
+    ProofNames
+{
+    if i == count(dep)
+    {
+        table
+    }
+    else
+    {
+        addRemote(table, ext, dep, i, Node_value(arg(dep, i)))
+    }
+}
+
+fn addRemote(table: ProofNames, ext: Children, dep: Node, i: Int, x: Text) ->
+    ProofNames
+{
     let external = Children_get(ext, 2);
-    let kind = Node_value(pair);
+    if exposes(Children_get(ext, 1), x, 0)
+        && (x == Node_value(external) || sliceLocal(ext, x, 3, 0) > 0)
+    {
+        remoteNames(reserve(table, x, 0), ext, dep, i + 1)
+    }
+    else
+    {
+        ProofNames_put(table, "", 0)
+    }
+}
+
+fn sourceSlot(table: ProofNames, x: Text) -> Int
+{
+    if ProofNames_has(table, x)
+    {
+        ProofNames_get(table, x)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn importedBody(
+    ns: Children,
+    ext: Children,
+    entry: Node,
+    alias: Text,
+    pair: Node
+) -> Derivation
+{
+    let external = Children_get(ext, 2);
     let target = Node_value(external);
-    if Node_tag(pair) == "struct" && Node_tag(vec) == "type"
-        && Node_value(vec) == alias && vectorType(vec)
-        && Node_value(arg(vec, 1)) == kind && Node_tag(external) == "struct"
-        && Node_value(arg(dep, 0)) == target
-        && exposes(Children_get(ext, 1), target, 0)
+    if Node_tag(pair) == "struct" && Node_tag(entry) == "fn" && count(entry) > 0
         && dataDeclaration(ext, alias, external, "")
+        && distinctName(ext, alias, text_concat("match_", target), 3)
         && dataDeclaration(ns, alias, external, "")
         && dataDeclaration(ns, alias, pair, target)
         && hasFieldType(pair, target, 0) && disjoint(pair, external, 0)
     {
         withLayouts(
-            seek(ns, 5, name, alias, kind, kind, 0),
-            Node_value(dep),
+            moduleProof(ns, alias, Node_value(pair), entry),
+            Node_value(Children_get(ext, 0)),
             pair,
             external
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn importedSelection(
+    ns: Children,
+    ext: Children,
+    name: Text,
+    alias: Text,
+    table: ProofNames
+) -> Derivation
+{
+    let vec = Children_get(ns, sourceSlot(table, alias));
+    if !ProofNames_has(table, "") && Node_tag(vec) == "type" && vectorType(vec)
+    {
+        importedBody(
+            ns,
+            ext,
+            Children_get(ns, sourceSlot(table, name)),
+            alias,
+            Children_get(ns, sourceSlot(table, Node_value(arg(vec, 1))))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn importedLookup(ns: Children, ext: Children, name: Text, alias: Text) ->
+    Derivation
+{
+    let external = Children_get(ext, 2);
+    let dep = Children_get(ns, 1);
+    if Node_tag(external) == "struct" && exposes(dep, Node_value(external), 0)
+    {
+        importedSelection(
+            ns,
+            ext,
+            name,
+            alias,
+            localNames(
+                remoteNames(
+                    payloadNames(ProofNames_empty(), external),
+                    ext,
+                    dep,
+                    0
+                ),
+                ns,
+                3
+            )
         )
     }
     else
@@ -4078,28 +4274,14 @@ fn importedProof(
         && Children_len(ext) >= 3 && Node_tag(Children_get(ns, 0)) == "module"
         && Node_value(Children_get(ns, 0)) == owner && !supported(alias)
         && Node_tag(Children_get(ns, 1)) == "import"
-        && count(Children_get(ns, 1)) == 1
+        && count(Children_get(ns, 1)) > 0
         && Node_tag(Children_get(ns, 2)) == "export"
         && Node_tag(Children_get(ext, 0)) == "module"
         && Node_value(Children_get(ext, 0)) != owner
         && Node_value(Children_get(ext, 0)) == Node_value(Children_get(ns, 1))
         && Node_tag(Children_get(ext, 1)) == "export" && onlyFunctions(ext, 3)
-        && onlyFunctions(ns, 5)
     {
-        importedBody(
-            ns,
-            ext,
-            name,
-            alias,
-            if Node_tag(Children_get(ns, 3)) == "struct"
-            {
-                3
-            }
-            else
-            {
-                4
-            }
-        )
+        importedLookup(ns, ext, name, alias)
     }
     else
     {

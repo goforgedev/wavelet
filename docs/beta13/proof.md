@@ -181,19 +181,23 @@ on a second consumer, use `--against`. The original provider is reused
 unless you also supply `--against-provider`. Each source can use a
 different Wavelet view.
 
-The [CLI gate](../../tests/verify/imported/cli.sh) exercises a real
-generated list of pairs. The following command checks the generated
-take helper, then replays on the same model and provider in Python
-syntax. Here `model.rs.wvl` is the single-record slice staged by
-the [project gate](../../tests/verify/imported/check.sh).
+The [CLI gate](../../tests/verify/imported/cli.sh) checks the entire
+generated source file with its original exports and imports. This
+command sequence verifies the private take helper for a list of
+pairs, then replays the same proof with both modules in Python syntax.
 
 ```sh
+tmp=$(mktemp -d)
+mkdir "$tmp/in"
+wvl spec generate tests/lawspec/units/collections.lawspec \
+  --target wavelet -o "$tmp/in/model.rs.wvl"
+cp stdlib/lawspec/numbers.rs.wvl "$tmp/in/"
+wvl convert "$tmp/in" --to py -o "$tmp/py"
 wvl verify --entry LawModel.lawSlice_takeList_Pair_6_UInt16_UInt64 \
-  --vector List_Pair_6_UInt16_UInt64 model.rs.wvl \
-  --provider numbers.rs.wvl \
-  --against model.py.wvl --against-provider numbers.py.wvl
-
-# Generate the inputs and run the full check.
+  --vector List_Pair_6_UInt16_UInt64 "$tmp/in/model.rs.wvl" \
+  --provider "$tmp/in/numbers.rs.wvl" \
+  --against "$tmp/py/model.py.wvl" \
+  --against-provider "$tmp/py/numbers.py.wvl"
 bash tests/verify/imported/check.sh wvl
 ```
 
@@ -206,13 +210,21 @@ provider function fails the ordinary source check before replay.
 [VectorEvidence](../../compiler/kernel/vector.rs.wvl) also offers
 `certifyImported(source, provider, owner, name, alias)` and
 `recheckImported(saved, source, provider, owner, name, alias, fuel)`.
-Both require two source byte strings. The consumer slice starts with
-a module, a single type import, an export list, one record and its
-vector alias in either order, then functions. The provider declares
-its module, exports and one closed record with scalar fields, followed
-by any functions. The two modules must differ. Replay requires the
-imported record's exact name and one matching export. At least one
-field in the vector element must actually use this imported type.
+Both take two buffers of logical rs source. The consumer starts with a
+module, one import declaration and an export list. The proof reader
+indexes the following declarations by name. It accepts sibling records,
+enums, vector aliases and functions. It reserves variant constructors,
+record getters and updaters, matchers and vector operations before
+selecting the local helper. Ambiguous names fail even when the competing
+declaration follows the helper.
+
+The provider declares its module, exports and one closed record with
+scalar fields, followed by any functions. The two modules must differ.
+The imported record must occur exactly once in each of the import
+and export lists. An additional imported name must identify exactly
+one exported function of the same provider. Imported functions cannot
+supply the local copy or the selected helper. At least one field of
+the local element record must use the imported type.
 
 For example, the generated collection helper copies a pair with fields
 `first: Int` and `second: Exact`. The gate supplies the complete
@@ -228,8 +240,8 @@ the imported layout are trusted source translation. Direct users of
 these kernel functions must check both modules with the ordinary
 compiler first. The receipt does not attest
 to unrelated functions, exact arithmetic, or a whole generated model.
-An extra import, transitive dependency or imported copy operation is
-outside this two-source interface.
+A second provider, transitive dependency or imported copy operation
+is outside this two-source interface.
 
 ### Copying a half-open range
 
@@ -2064,7 +2076,8 @@ a generated accessor collision, stale receipts, a skipped copy and a
 changed clamp. A comment leaves the earlier receipt valid.
 
 The [two-source project gate](../../tests/verify/imported/check.sh)
-builds a fresh Wavelet project from the collection suite's pair and
+first exercises the CLI on both uncut files. It then builds a fresh
+Wavelet project from the collection suite's pair and
 list declarations, the original four helper bodies and the complete
 `LawNumbers` file. It exposes those private operations to a typed
 test entry. Project tests have no standard input, so the gate embeds

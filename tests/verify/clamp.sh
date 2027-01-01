@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
-"$wvl" compile ClampReceipt.main stdlib/compiler/bytes.rs.wvl \
+"$wvl" compile ClampReceipt.main stdlib/compiler/{bytes,tokens}.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,vector}.rs.wvl \
     tests/verify/clamp_receipt.rs.wvl -o "$tmp/replay.cjs"
 "$wvl" spec fmt --check tests/verify/clamp.lawspec
@@ -141,7 +141,29 @@ linked unused.rs.wvl "$numbers" 11
 sed 's/second: Exact/second: Missing/' "$pair" > missing.rs.wvl
 linked missing.rs.wvl "$numbers" 11
 sed '/^    Exact$/s/Exact/Exact, exact/' "$pair" > extra.rs.wvl
-linked extra.rs.wvl "$numbers" 11
+# An explicitly exported, unambiguous function may accompany the
+# imported record. It cannot supply any operation in the proof.
+linked extra.rs.wvl "$numbers" 22
+linked collections.rs.wvl "$numbers" 22
+ambiguous() {
+    local file="ambiguous-$1.rs.wvl"
+    sed "$2" collections.rs.wvl > "$file"
+    if cmp -s collections.rs.wvl "$file"; then echo "empty mutation $1"; exit 1; fi
+    linked "$file" "$numbers" 11
+}
+ambiguous dup-import '/^    exact,$/p'
+ambiguous private 's/^    exact,$/    trim,/'
+ambiguous missing 's/^    exact,$/    noSuchFunction,/'
+ambiguous case 's/^    LawFails,$/    lawCopy_List_Pair_6_UInt16_UInt64,/'
+ambiguous operation 's/^    LawFails,$/    List_Pair_6_UInt16_UInt64_get,/'
+ambiguous provider 's/^    LawFails,$/    Exact_digits,/'
+ambiguous constructor 's/^    LawFails,$/    Pair_6_UInt16_UInt64,/'
+ambiguous matcher 's/^    LawFails,$/    match_Data_Key,/'
+ambiguous setter 's/^    LawFails,$/    with_Data_Key_index,/'
+ambiguous alias '/^type List_Pair_6_UInt16_UInt64 =/p'
+ambiguous helper '/^fn lawCopy_List_Pair_6_UInt16_UInt64(/,/^}/H;$G'
+ambiguous record '/^struct Pair_6_UInt16_UInt64$/,/^}/H;/^enum LawVerdict$/{x;p;x;}'
+
 cp "$pair" collision.rs.wvl
 echo 'fn Exact_digits(x: Int) -> Int {x}' >> collision.rs.wvl
 linked collision.rs.wvl "$numbers" 11

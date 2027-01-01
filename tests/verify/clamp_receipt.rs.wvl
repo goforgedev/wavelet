@@ -1,5 +1,8 @@
 module ClampReceipt
 
+import FormatTokens (
+    logicalText
+)
 import Octets (
     read_source
 )
@@ -336,8 +339,10 @@ fn linkedCase(src: Bytes, dep: Bytes, kind: Text, take: Bool) -> Int needs {
 
 fn linked(b: Bytes, start: Int) -> Int needs { State }
 {
-    let src = byte_slice(b, 0, start);
-    let dep = byte_slice(b, start + 1, byte_len(b));
+    let src = utf8(logicalText(decode_utf8(byte_slice(b, 0, start))));
+    let dep = utf8(
+        logicalText(decode_utf8(byte_slice(b, start + 1, byte_len(b))))
+    );
     let alias = "List_Pair_6_UInt16_UInt64";
     linkedCase(src, dep, alias, true) * 10 + linkedCase(src, dep, alias, false)
 }
