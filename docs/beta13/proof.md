@@ -972,6 +972,24 @@ eight broken interval lists before building the proposition. They
 require a kernel type error for gaps, overlaps, a missing singleton
 and a reversed interval. An exhausted budget would fail the test.
 
+**Guard selection.** Once all thresholds are isolated, each comparison
+has a constant result on its cell. For each Boolean flag value the
+translator proposes a child index using the left endpoint. The same
+index picks a syntax child and determines which outcome the kernel
+must verify. A false precondition still contributes a proof of
+exclusion. Body and claim guards with identical syntax share the
+index and its proof. Other guards have separate checks. The kernel
+reduces signed comparisons and Boolean combinations independently
+of the translator's proposed index. It also checks the selected
+arithmetic at both endpoints, or once for a singleton.
+
+The [affine gate](../../tests/verify/affine.sh) changes decisions
+about zero or inverts the Boolean parameter in a scratch selector.
+Seven declarations have arithmetic that would pass for either
+decision. Each has to pass before the change and fail with a kernel
+type error afterwards. Cases include admitting and excluding zero,
+a reversed comparison, compound conditions and shared guards.
+
 **Intermediate arithmetic.** For a nonnegative input let its distance
 from zero be the input itself. For a negative input use `-1 - input`.
 An addition with like signs checks the first distance against the
@@ -993,10 +1011,11 @@ Boolean claim uses reflexivity on true to avoid copying the large
 term into the proof. Conversion still checks the complete claim.
 
 The trusted source translation still includes recognizing the affine
-fragment, extracting guard literals, selecting branches, deriving
-whole-interval facts from endpoints, computing limb values and
-translating those values into bits. The kernel checks the resulting concrete
-proposition. It does not independently prove the endpoint theorem
+fragment, extracting guard syntax, associating a syntax child with
+its proposition, deriving whole-interval facts from endpoints,
+computing limb values and translating those values into bits.
+The kernel checks the resulting concrete proposition. It does
+not independently prove the endpoint theorem
 or the backend's integer implementation. Unsupported declarations
 may use an existing proof fragment or fail. Exhausting replay fuel
 always fails.

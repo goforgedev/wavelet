@@ -9,6 +9,7 @@ import Parser (
     parse_source
 )
 import AffineEvidence (
+    affineGoal,
     Grid,
     Span,
     Cells,
@@ -31,6 +32,7 @@ import Kernel (
 )
 
 export
+    mutant,
     main
 
 // build is exposed only in scratch. Inject deliberately broken
@@ -106,6 +108,58 @@ fn products(lo: Int, hi: Int) -> Bool needs { State }
         && productCase(3, -5, -14, false) && productCase(-3, -5, 15, true)
 }
 
+// Each arm satisfies the claim in isolation. A deliberately wrong
+// decision can be detected only if the selected guard is also checked.
+fn branch(src: Text, ok: Bool) -> Bool needs { State }
+{
+    let f = Children_get(Report_declarations(parse_source(utf8(src))), 1);
+    accepted(affineGoal(f), ok)
+}
+
+fn branches(ok: Bool) -> Bool needs { State }
+{
+    branch("module A\nfn f(x:Int)->Int requires{x>=0} proves{result==1}{1}", ok)
+        && branch(
+        "module A\nfn f(x:Int)->Int requires{x!=0} proves{result==1}{1}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int)->Int proves{result>0}{if 0>x {1}else{2}}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int)->Int proves{if x==0 {result==1} else\
+| {result>=0}}{1}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int,b:Bool)->Int proves{result>=1}{if b{1}else{2}}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int)->Int proves{if x<0 || x>4 {result>0}else{result>\
+|=0}}{if x>=0 && x<=4 {1}else{2}}",
+        ok
+    )
+        && branch(
+        "module A\nfn f(x:Int)->Int proves{if x==0 {result>0}else{result>=0}}{i\
+|f x==0 {1}else{2}}",
+        ok
+    )
+}
+
+fn mutant() -> Int needs { State }
+{
+    if branches(false)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
 fn main() -> Int needs { State }
 {
     let src = utf8(
@@ -119,7 +173,7 @@ fn main() -> Int needs { State }
     let c = Span(1, hi);
     let missed = Cells_push(Cells_push(Cells_empty(), a), Span(0, hi));
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
-    if sumChecks(lo, hi) && products(lo, hi)
+    if branches(true) && sumChecks(lo, hi) && products(lo, hi)
         && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)

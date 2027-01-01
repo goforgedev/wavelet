@@ -134,6 +134,21 @@ test "$("$wvl" exec PartitionTest.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
     "$tmp/partition.rs.wvl" tests/verify/partition.rs.wvl)" = 42
 echo 'Kernel rejected eight broken partitions and checked successor edges and 24 signed arithmetic cases'
+# In a scratch copy, move only the decision at x=0, or invert the flag.
+# The kernel must reject each of these seven otherwise valid receipts.
+sed -e 's/^fn cmp(/fn originalCmp(/' \
+    -e '/^fn active(/,/^}/s/^        Trial_flag(t)$/        !Trial_flag(t)/' \
+    "$tmp/partition.rs.wvl" > "$tmp/decisions.rs.wvl"
+cat >>"$tmp/decisions.rs.wvl" <<'WVL'
+fn cmp(k: Text, x: Int, y: Int) -> Bool
+{
+    originalCmp(k, x, y) == (x != 0 || y != 0)
+}
+WVL
+test "$("$wvl" exec PartitionTest.mutant stdlib/compiler/bytes.rs.wvl \
+    compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer}.rs.wvl \
+    "$tmp/decisions.rs.wvl" tests/verify/partition.rs.wvl)" = 42
+echo 'Kernel rejected seven incorrect guard decisions'
 # Keep Python optional for installed compiler users.
 if [[ "${2:-}" = --oracle ]]; then
     python3 tests/verify/arithmetic_oracle.py > "$tmp/batch.rs.wvl"

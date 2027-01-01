@@ -567,28 +567,6 @@ fn active(t: Trial, n: Node) -> Bool
     }
 }
 
-fn take(t: Trial, n: Node) -> Node
-{
-    if shape(n, "if", 3)
-    {
-        part(
-            n,
-            if active(t, part(n, 0))
-            {
-                1
-            }
-            else
-            {
-                2
-            }
-        )
-    }
-    else
-    {
-        n
-    }
-}
-
 // Compare signed words as unsigned words after flipping the sign bit.
 // At each larger bit the kernel keeps the previous decision only
 // when the two new bits agree.
@@ -889,74 +867,227 @@ fn assertions(t: Trial, n: Node) -> Term
     }
 }
 
-fn valueEvidence(t: Trial, post: Node, body: Node) -> Evidence
+// The host decision only proposes which side to prove. The closed
+// proposition checks the comparison independently, including exclusions.
+fn testWords(k: Text, a: Num, b: Num) -> Term
+{
+    if k == "!="
+    {
+        choose(statement("==", a, b), bit(false), bit(true))
+    }
+    else
+    {
+        statement(k, a, b)
+    }
+}
+
+fn predicate(t: Trial, n: Node) -> Term
+{
+    let k = Node_tag(n);
+    if k == "var"
+    {
+        bit(Trial_flag(t))
+    }
+    else
+    {
+        if k == "and"
+        {
+            conjunction(predicate(t, part(n, 0)), predicate(t, part(n, 1)))
+        }
+        else
+        {
+            if k == "or"
+            {
+                choose(
+                    predicate(t, part(n, 0)),
+                    bit(true),
+                    predicate(t, part(n, 1))
+                )
+            }
+            else
+            {
+                testWords(k, compute(t, part(n, 0)), compute(t, part(n, 1)))
+            }
+        }
+    }
+}
+
+// Use the exact child index for the check and the syntax lookup.
+// A separate yes/no flag could disagree with the chosen child.
+fn selected(test: Term, index: Int, arm: Term) -> Term
+{
+    if index == 1
+    {
+        conjunction(test, arm)
+    }
+    else
+    {
+        if index == 2
+        {
+            choose(test, bit(false), arm)
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+// Already validated guards have arity at most two. Identical guard
+// trees in the body and claim can share a single decision and proof.
+fn sameGuard(a: Node, b: Node) -> Bool
+{
+    Node_tag(a) == Node_tag(b) && Node_value(a) == Node_value(b)
+        && len(a) == len(b) && len(a) <= 2
+        && (len(a) == 0 || sameGuard(part(a, 0), part(b, 0)))
+        && (len(a) < 2 || sameGuard(part(a, 1), part(b, 1)))
+}
+
+fn armIndex(t: Trial, p: Node) -> Int
+{
+    if active(t, p)
+    {
+        1
+    }
+    else
+    {
+        2
+    }
+}
+
+fn valueEvidence(t: Trial, post: Node, body: Node) -> Term
 {
     let v = compute(t, body);
     if Num_sign(v) == 0
     {
-        Evidence(true, bad())
+        bad()
     }
     else
     {
-        Evidence(
-            true,
+        conjunction(
             conjunction(
-                conjunction(
-                    safe(t, body),
-                    orderBits(word(v), 9223372036854775807, false, false)
-                ),
-                assertions(with_Trial_output(t, v), post)
+                safe(t, body),
+                orderBits(word(v), 9223372036854775807, false, false)
+            ),
+            assertions(with_Trial_output(t, v), post)
+        )
+    }
+}
+
+fn limits(t: Trial, c: Span, post: Node, body: Node) -> Term
+{
+    let left = valueEvidence(t, post, body);
+    if Span_left(c) == Span_right(c)
+    {
+        left
+    }
+    else
+    {
+        conjunction(
+            left,
+            valueEvidence(
+                with_Trial_value(t, fromWord(Span_right(c))),
+                post,
+                body
             )
         )
     }
 }
 
-fn point(n: Node, t: Trial) -> Evidence
+fn claimArm(t: Trial, c: Span, post: Node, body: Node) -> Term
 {
-    let pre = part(n, len(n) - 3);
-    let body = part(part(n, len(n) - 1), 0);
-    let post = part(part(n, len(n) - 2), 0);
-    if Node_tag(pre) == "requires" && !active(t, part(pre, 0))
+    let split = shape(post, "if", 3);
+    let index = if split
     {
-        Evidence(false, bit(true))
+        armIndex(t, part(post, 0))
     }
     else
     {
-        valueEvidence(t, take(t, post), take(t, body))
+        0
+    };
+    if split
+    {
+        selected(
+            predicate(t, part(post, 0)),
+            index,
+            limits(t, c, part(post, index), body)
+        )
+    }
+    else
+    {
+        limits(t, c, post, body)
+    }
+}
+
+fn bodyArm(t: Trial, c: Span, post: Node, body: Node) -> Term
+{
+    let p = part(body, 0);
+    let index = armIndex(t, p);
+    let b = part(body, index);
+    let checks = if shape(post, "if", 3) && sameGuard(p, part(post, 0))
+    {
+        limits(t, c, part(post, index), b)
+    }
+    else
+    {
+        claimArm(t, c, post, b)
+    };
+    selected(predicate(t, p), index, checks)
+}
+
+fn chosenArms(t: Trial, c: Span, n: Node) -> Term
+{
+    let body = part(part(n, len(n) - 1), 0);
+    let post = part(part(n, len(n) - 2), 0);
+    if shape(body, "if", 3)
+    {
+        bodyArm(t, c, post, body)
+    }
+    else
+    {
+        claimArm(t, c, post, body)
+    }
+}
+
+// Coverage isolates every guard literal, so no comparison can change
+// within a cell. Use its left endpoint to justify both arm selections
+// and the precondition once per flag value, even on excluded cells.
+fn interval(n: Node, t: Trial, c: Span) -> Evidence
+{
+    let pre = part(n, len(n) - 3);
+    let guard = Node_tag(pre) == "requires";
+    let index = if guard
+    {
+        armIndex(t, part(pre, 0))
+    }
+    else
+    {
+        1
+    };
+    let term = if index == 1
+    {
+        chosenArms(t, c, n)
+    }
+    else
+    {
+        bit(true)
+    };
+    if guard
+    {
+        Evidence(index == 1, selected(predicate(t, part(pre, 0)), index, term))
+    }
+    else
+    {
+        Evidence(true, term)
     }
 }
 
 fn join(a: Evidence, b: Evidence) -> Evidence
 {
-    if Evidence_live(a) && Evidence_live(b)
-    {
-        Evidence(true, conjunction(Evidence_term(a), Evidence_term(b)))
-    }
-    else
-    {
-        if Evidence_live(a)
-        {
-            a
-        }
-        else
-        {
-            b
-        }
-    }
-}
-
-fn ends(n: Node, g: Grid, x: Int) -> Evidence
-{
-    let t = Trial(Grid_name(g), fromWord(x), invalid(), false);
-    let first = point(n, t);
-    if Grid_toggle(g) == ""
-    {
-        first
-    }
-    else
-    {
-        join(first, point(n, with_Trial_flag(t, true)))
-    }
+    Evidence(
+        Evidence_live(a) || Evidence_live(b),
+        conjunction(Evidence_term(a), Evidence_term(b))
+    )
 }
 
 // Carry one into the biased low bits. A run of ones must become
@@ -1094,14 +1225,15 @@ fn retained(xs: Thresholds, x: Int, i: Int) -> Thresholds
 
 fn endpoints(n: Node, g: Grid, c: Span) -> Evidence
 {
-    let left = ends(n, g, Span_left(c));
-    if Span_left(c) == Span_right(c)
+    let t = Trial(Grid_name(g), fromWord(Span_left(c)), invalid(), false);
+    let first = interval(n, t, c);
+    if Grid_toggle(g) == ""
     {
-        left
+        first
     }
     else
     {
-        join(left, ends(n, g, Span_right(c)))
+        join(first, interval(n, with_Trial_flag(t, true), c))
     }
 }
 
