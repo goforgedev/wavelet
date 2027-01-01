@@ -53,7 +53,8 @@ in this suite only.
 | --- | --- |
 | int.String, int64.String, uint64.String | Strconv tests decimal itoa, formatInt and formatUint. Signed Int uses width 64 on this host. |
 | float64.String | FloatParse formats an IEEE 754 word as the shortest general decimal spelling. |
-| os.File.XGo_Enum, lines, blines, open, create | Open. File operations need explicit host capabilities and lifetime tests. |
+| os.File.XGo_Enum, lines, blines | GrantLines exposes an explicit line cursor and [byte and text visitors](#xgo-line-iteration). The optional XGo comparison checks early exit and input limits. |
+| open, create | Named readers and exclusive writers use explicit grants. Ambient paths and truncating an existing file remain outside this profile. |
 | Slice Len and Cap, channel Len | Immutable text vectors and TextSlice cover the string case. Generic receiver capacity and channel behavior remain open. |
 | echo, print, println, printf, errorf, fprint, fprintln, fprintf, sprint, sprintln, sprintf, errorln, fatal | The target profile has integer Console output. Go formatting, error and termination semantics remain open. |
 | bigint, bigrat, bigfloat, uint128, int128 | Open. WordArithmetic provides separate product halves without defining these types. |
@@ -262,6 +263,42 @@ tokens, lengths, offsets and failure status with Go Scanner, and checks
 for two explicitly closed streams and zero active grants. The runner also
 rejects scanning after close or revocation at compile time. These 27 file
 runs are separate from the split-function counts below.
+
+### XGo line iteration
+
+The [GoGen receiver table](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L847-L861)
+maps `os.File.XGo_Enum` to `EnumLines`. The [XGo registry](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L65-L82)
+selects [qiniu/x Lines and BLines](https://github.com/qiniu/x/blob/v1.19.3/osx/osx.go#L47-L118).
+Both use a scanner with a default 65,536-byte limit.
+
+In a Wavelet grants program, use `GrantLines.eachBytes(r, w, visit)`
+for arbitrary byte lines or `eachText(r, w, visit)` for UTF-8 input.
+The visitor takes one token and returns `Emission(bytes, more)` with
+the State effect. The traversal writes those bytes to `w`. It passes
+neither grant to the callback. With `more = false` the returned cursor
+still points to that record. This avoids asking for a later record
+that may itself exceed the limit. Use `forEach(r, w, limit, visit)` for
+a custom size limit and a visitor receiving the full Line cursor.
+See the [file program](../../tests/library/io/granted.rs.wvl) for all
+three forms. The caller closes both grants.
+
+A Go string can contain malformed UTF-8. Wavelet rejects malformed
+input before the Text callback, closes both grants automatically and
+emits no bytes for the bad line. The byte callback preserves that input.
+For an oversized line, the upstream iterator panics. Wavelet reports
+`line too long` on the returned cursor. The [optional XGo oracle](../../tests/library/xgo/lines/check.go)
+maps only that specific panic for comparison. The default suite uses
+Go Scanner in the same 30 file cases. Neither test requires downloading
+a dependency during the run.
+
+To prepare the optional source before running offline, save this
+digest-checked file locally.
+
+```sh
+mkdir -p .artifacts
+curl -fsSL https://raw.githubusercontent.com/qiniu/x/v1.19.3/osx/osx.go -o .artifacts/osx.go
+WVL_LIBRARY_XGO_LINES="$PWD/.artifacts/osx.go" bash tests/library/check.sh /absolute/path/to/wvl
+```
 
 ### Byte order
 
@@ -676,13 +713,15 @@ git archive HEAD | tar -x -C "$tree"
 ```
 
 To include the optional XGo and map checks in that archive, supply local
-files using absolute paths. The [range source](#integer-ranges) and
-[Natural Earth archive](../encoding.md#inspect-the-layer) are separate
-downloads. The runner checks both SHA-256 digests with `shasum` and uses
-`unzip` for the two map files. Neither path is fetched by the test suite.
+files using absolute paths. The [range source](#integer-ranges),
+[line iterators](#xgo-line-iteration) and [Natural Earth archive](../encoding.md#inspect-the-layer)
+are separate downloads. The runner checks their SHA-256 digests with
+`shasum` and uses `unzip` for the two map files. The suite never fetches
+these paths.
 
 ```sh
 export WVL_LIBRARY_XGO_RANGE=/absolute/path/to/range.go
+export WVL_LIBRARY_XGO_LINES=/absolute/path/to/osx.go
 export WVL_LIBRARY_LAND=/absolute/path/to/ne_110m_land.zip
 (cd "$tree" && WVL_LIBRARY_TARGETS=js bash tests/library/check.sh "$seed")
 ```

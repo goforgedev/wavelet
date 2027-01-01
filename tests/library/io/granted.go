@@ -131,12 +131,74 @@ func trial(dir, program string, data []byte, transfer int, reference comparison)
 	}
 }
 
+// A lone "!" ends the stream at the current token. One case puts an
+// oversized line after it to check that the next record is never requested.
+type iterator func(io.Reader, bool, func([]byte) bool) string
+
+var lineIterator iterator = scanTokens
+var iteratorName = "Go Scanner"
+
+func scanTokens(r io.Reader, text bool, yield func([]byte) bool) string {
+	s := bufio.NewScanner(r)
+	for s.Scan() {
+		if !yield(s.Bytes()) {
+			return "stopped"
+		}
+	}
+	if s.Err() == bufio.ErrTooLong {
+		return "line too long"
+	}
+	must(s.Err())
+	return ""
+}
+
+func callbacks(text bool) comparison {
+	return func(data []byte, transfer int) ([]byte, string, int) {
+		var result []byte
+		r := &restricted{r: bytes.NewReader(data), transfer: transfer}
+		status := lineIterator(r, text, func(b []byte) bool {
+			result = binary.LittleEndian.AppendUint32(result, uint32(len(b)))
+			result = append(result, b...)
+			return !bytes.Equal(b, []byte("!"))
+		})
+		reads := 0
+		if transfer == 1 {
+			reads = r.reads
+		}
+		return result, status, reads
+	}
+}
+
+func visitChecks(dir string) {
+	checked := 0
+	cases := []string{
+		"", "\n\n", "a\r\n\n🐢\r\r\nend\r", "\r", "\x00\n\r\n!", "!\n" + strings.Repeat("x", 65536),
+		"head\n" + strings.Repeat("x", 65536), "\xff\x00\r\n\n\xf0\x9f",
+	}
+	for i, program := range os.Args[3:5] {
+		path, err := filepath.Abs(program)
+		must(err)
+		text := i == 1
+		for k, s := range cases {
+			if text && k == len(cases)-1 {
+				continue
+			}
+			for _, limit := range []int{1, 4096} {
+				trial(filepath.Join(dir, fmt.Sprintf("visitor-%d", checked)), path, []byte(s), limit, callbacks(text))
+				checked++
+			}
+		}
+	}
+	fmt.Println("GrantLines callbacks matched", iteratorName, "in", checked, "runs")
+}
+
 func main() {
 	program, err := filepath.Abs(os.Args[1])
 	must(err)
 	dir, err := os.MkdirTemp("", "wavelet-grant-lines")
 	must(err)
 	defer os.RemoveAll(dir)
+	visitChecks(dir)
 	count := 0
 	lineCases := []string{"", "\n", "\r", "α\xff\x00\r\n\n🐢\r\r\nend\r", strings.Repeat("x", 4095) + "\r\nok", strings.Repeat("y", 65535), strings.Repeat("z", 65535) + "\n", strings.Repeat("a", 65536), "keep\n" + strings.Repeat("b", 65536) + "\nignored"}
 	for _, data := range lineCases {

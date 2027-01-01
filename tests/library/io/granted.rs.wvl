@@ -3,8 +3,10 @@ grants
 
 import GrantLines (
     Line,
-    lines,
-    nextLine,
+    Emission,
+    forEach,
+    eachText,
+    eachBytes,
     hasLine,
     token,
     issue,
@@ -12,48 +14,27 @@ import GrantLines (
 )
 
 export
-    main
+    main,
+    asText,
+    asBytes
 
-fn emit(w: Writer, l: Line) -> Bool needs { Streams }
+fn emit(l: Line) -> Emission needs { State }
 {
     let data = token(l);
-    let a = write_all(w, pack_uint(to_uint(inputOffset(l)), 4, true));
-    let b = write_all(w, pack_uint(to_uint(byte_len(data)), 4, true));
-    let c = write_all(w, data);
-    c == byte_len(data)
-}
-
-fn step(r: Reader, w: Writer, l: Line) -> Line needs { Streams, State }
-{
-    let done = emit(w, l);
-    nextLine(r, l)
-}
-
-fn drain(r: Reader, w: Writer, l: Line, n: Int) -> Line needs { Streams, State }
-{
-    if !hasLine(l)
-    {
-        l
-    }
-    else
-    {
-        if n == 1
-        {
-            step(r, w, l)
-        }
-        else
-        {
-            drain(r, w, drain(r, w, l, n / 2), n - n / 2)
-        }
-    }
+    let a = buffer_append(
+        buffer_new(),
+        pack_uint(to_uint(inputOffset(l)), 4, true)
+    );
+    let b = buffer_append(a, pack_uint(to_uint(byte_len(data)), 4, true));
+    let c = buffer_append(b, data);
+    Emission(buffer_freeze(c), true)
 }
 
 fn main() -> Text needs { Streams, State }
 {
     let r = reader("input");
     let w = writer("output");
-    let progress = lines(r, 65536);
-    let stop = drain(r, w, progress, 33554432);
+    let stop = forEach(r, w, 65536, emit);
     let closed = close_reader(r);
     let done = close_writer(w);
     if hasLine(stop)
@@ -64,4 +45,51 @@ fn main() -> Text needs { Streams, State }
     {
         issue(stop)
     }
+}
+
+fn save(data: Bytes) -> Emission needs { State }
+{
+    let a = buffer_append(
+        buffer_new(),
+        pack_uint(to_uint(byte_len(data)), 4, true)
+    );
+    let b = buffer_append(a, data);
+    Emission(buffer_freeze(b), byte_len(data) != 1 || byte_at(data, 0) != 33)
+}
+
+fn display(s: Text) -> Emission needs { State }
+{
+    save(utf8(s))
+}
+
+fn finish(l: Line) -> Text
+{
+    if hasLine(l)
+    {
+        "stopped"
+    }
+    else
+    {
+        issue(l)
+    }
+}
+
+fn asBytes() -> Text needs { Streams, State }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let stop = eachBytes(r, w, save);
+    let closed = close_reader(r);
+    let done = close_writer(w);
+    finish(stop)
+}
+
+fn asText() -> Text needs { Streams, State }
+{
+    let r = reader("input");
+    let w = writer("output");
+    let stop = eachText(r, w, display);
+    let closed = close_reader(r);
+    let done = close_writer(w);
+    finish(stop)
 }

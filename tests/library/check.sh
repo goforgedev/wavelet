@@ -283,9 +283,43 @@ scan=("$wvl" build --target js --entry ScanFile.main stdlib/io/{bufio,lines}.rs.
 "$wvl" format --check stdlib/io/grant_read.rs.wvl "$d/io/blocks.rs.wvl"
 blocks=("$wvl" build --target js --entry ProbeBlocks.main stdlib/io/{read,grant_read}.rs.wvl)
 "${blocks[@]}" "$d/io/blocks.rs.wvl" -o "$work/blocks.cjs"
-go run "$d/io/granted.go" "$work/scan.cjs" "$work/blocks.cjs"
+for entry in asBytes asText; do
+    "$wvl" build --target js --entry "ScanFile.$entry" stdlib/io/{bufio,lines}.rs.wvl \
+        "$d/io/granted.rs.wvl" -o "$work/$entry.cjs"
+done
+(
+    cd "$work"
+    # Byte callbacks can carry arbitrary bytes. Text callbacks reject
+    # malformed UTF-8 before invoking a visitor and restore both grants.
+    printf '\377\n' >bad-line
+    echo '{"version":1,"readers":{"input":"bad-line"},"writers":{"output":"message"}}' >invalid.json
+    if node asText.cjs --grants invalid.json --audit-grants >out 2>failure; then
+        echo 'Malformed text was delivered to a visitor' >&2
+        exit 1
+    fi
+    grep -q 'invalid UTF-8' failure
+    test ! -s message
+    tail -1 failure | node -e 'require("node:assert/strict").deepEqual(JSON.parse(require("node:fs").readFileSync(0,"utf8")),
+        {schema:"wavelet.grants.audit.1",opened:2,closed:2,automatic:2,reads:1,writes:0,launched:0,active:0})'
+)
+programs=("$work"/{scan,blocks,asBytes,asText}.cjs)
+if [[ -n ${WVL_LIBRARY_XGO_LINES:-} ]]; then
+    mkdir -p "$work/lines-ref/osx"
+    cp "$WVL_LIBRARY_XGO_LINES" "$work/lines-ref/osx/osx.go"
+    cp "$d/io/granted.go" "$d/xgo/lines/check.go" "$work/lines-ref/"
+    (
+        cd "$work/lines-ref"
+        shasum -a 256 -c - <<'SUM' >&2 || exit 1
+941c9f281a5333d9a3d86db0fb720cb737ecdd8351e48bb69b3831b9216496bc  osx/osx.go
+SUM
+        go mod init github.com/qiniu/x
+        go run . "${programs[@]}"
+    )
+else
+    go run "$d/io/granted.go" "${programs[@]}"
+fi
 for action in close revoke; do
-    sed "s/let progress = lines/let retired = ${action}_reader(r); let progress = lines/" \
+    sed "s/let stop = forEach/let retired = ${action}_reader(r); let stop = forEach/" \
         "$d/io/granted.rs.wvl" >"$work/early.rs.wvl"
     if "${scan[@]}" "$work/early.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
         echo "Scanner accepted a reader after $action" >&2

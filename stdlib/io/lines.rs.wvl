@@ -13,7 +13,14 @@ export
     hasLine,
     token,
     issue,
-    inputOffset
+    inputOffset,
+    Emission,
+    Visit,
+    VisitText,
+    VisitBytes,
+    forEach,
+    eachBytes,
+    eachText
 
 // Only byte snapshots are stored here. The caller owns the Reader,
 // passes it again for the next line, and closes it on every exit.
@@ -38,6 +45,26 @@ struct Progress
     used: Int,
     newline: Bool,
     eof: Bool
+}
+
+// The callback returns bytes and a continuation decision. The writer
+// stays with the traversal and never enters a callback.
+struct Emission
+{
+    bytes: Bytes,
+    more: Bool
+}
+
+type Visit = fn(Line) -> Emission needs State
+
+type VisitText = fn(Text) -> Emission needs State
+
+type VisitBytes = fn(Bytes) -> Emission needs State
+
+struct Run
+{
+    current: Line,
+    stopped: Bool
 }
 
 fn hasLine(l: Line) -> Bool
@@ -215,4 +242,77 @@ fn nextLine(r: Reader, l: Line) -> Line needs { Streams, State }
     {
         fill(r, Line_chunk(l), Line_index(l), Line_limit(l), Line_offset(l))
     }
+}
+
+// Returning false ends traversal on the current line. No request for
+// a following token is made, even when it would fail the size bound.
+fn deliver(r: Reader, w: Writer, l: Line, visit: Visit) -> Run needs { Streams,
+    State }
+{
+    let result = visit(l);
+    let sent = write_all(w, Emission_bytes(result));
+    if Emission_more(result)
+    {
+        Run(nextLine(r, l), false)
+    }
+    else
+    {
+        Run(l, true)
+    }
+}
+
+fn walk(r: Reader, w: Writer, state: Run, visit: Visit, remaining: Int) -> Run
+    needs { Streams, State }
+{
+    let l = Run_current(state);
+    if Run_stopped(state) || !hasLine(l)
+    {
+        state
+    }
+    else
+    {
+        if remaining == 1
+        {
+            deliver(r, w, l, visit)
+        }
+        else
+        {
+            walk(
+                r,
+                w,
+                walk(r, w, state, visit, remaining / 2),
+                visit,
+                remaining - remaining / 2
+            )
+        }
+    }
+}
+
+fn forEach(r: Reader, w: Writer, limit: Int, visit: Visit) -> Line needs {
+    Streams, State }
+{
+    let first = Run(lines(r, limit), false);
+    Run_current(walk(r, w, first, visit, 33554432))
+}
+
+fn bytesVisit(visit: VisitBytes, l: Line) -> Emission needs { State }
+{
+    visit(token(l))
+}
+
+fn textVisit(visit: VisitText, l: Line) -> Emission needs { State }
+{
+    visit(decode_utf8(token(l)))
+}
+
+fn eachBytes(r: Reader, w: Writer, visit: VisitBytes) -> Line needs { Streams,
+    State }
+{
+    forEach(r, w, 65536, bind(bytesVisit, visit))
+}
+
+fn eachText(r: Reader, w: Writer, visit: VisitText) -> Line needs { Streams,
+    State }
+{
+    forEach(r, w, 65536, bind(textVisit, visit))
 }
