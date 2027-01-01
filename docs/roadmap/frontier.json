@@ -469,8 +469,9 @@
     "needs": [
       "prefix"
     ],
-    "note": "Refine dynamic capture handling through explicit runtime evidence. Verify that unrelated grants remain usable and stale reads stay blocked.",
-    "done": false
+    "note": "Known captures retain their positions. JS grant arguments are checked before a callee can write. The 32 probes include reordered arguments, closing siblings and revoked aliases. Opaque aggregate captures remain conservative.",
+    "done": true,
+    "evidence": "tests/resources/callbacks/dynamic.mjs"
   },
   {
     "group": "Wavelet",
@@ -871,7 +872,7 @@
     "key": "generalProof",
     "title": "Indexed source types and proofs",
     "needs": [
-      "kernelClaims"
+      "vectorValue"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false
@@ -1401,6 +1402,171 @@
       "senderIdentity"
     ],
     "note": "Resume committed reservations without a caller retry. Test interrupted submission, explicit refusal, retained identity and fair progress of other streams.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "vectorLength",
+    "title": "Vector postconditions",
+    "needs": [
+      "kernelClaims"
+    ],
+    "note": "Check the length of Boolean vectors after construction and push. Reject an invalid index or offset in all seven program views.",
+    "evidence": "tests/verify/vector.sh",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "vectorValue",
+    "title": "Dependent push replay",
+    "needs": [
+      "vectorLength"
+    ],
+    "note": "Check that the newly appended bit occupies the old length. Replay the claim against independent kernel syntax and reject a substituted value, claimed index or changed declaration.",
+    "evidence": "tests/verify/vector_kernel.sh",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "referenceIndex",
+    "title": "Pinned language and library inventories",
+    "needs": [
+      "publish12"
+    ],
+    "note": "Reproduce the selected upstream library modules, syntax references and Go+ signatures at pinned revisions. Each row is a reference for review, never a passing test.",
+    "evidence": "tools/parity/sources.py",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "textSearch",
+    "title": "Unicode search and trimming",
+    "needs": [
+      "referenceIndex"
+    ],
+    "note": "Distinguish scalar positions and UTF-8 byte offsets, reject byte offsets inside scalars, and compare Go results and six target traces.",
+    "evidence": "tests/library/text/search.lawspec",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "textReplace",
+    "title": "Count, replace and repeat",
+    "needs": [
+      "textSearch"
+    ],
+    "note": "Check overlapping patterns, empty needles and invalid repeat counts against the Go oracle and mutation checks.",
+    "evidence": "tests/library/text/replace.lawspec",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "textNumbers",
+    "title": "Bounded string and integer conversions",
+    "needs": [
+      "textSearch"
+    ],
+    "note": "Check signed and unsigned widths, separators, inferred bases and Boolean spellings against oracle and malformed controls.",
+    "evidence": "tests/library/text/strconv.lawspec",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "ports",
+    "title": "Versioned reply channels",
+    "needs": [
+      "grantReads",
+      "senderIdentity"
+    ],
+    "note": "Correlate a reply with a fresh route, mount and sequence. Reject stale and duplicate replies even after a disconnect or remount, without discarding a sibling response.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "placement",
+    "title": "Typed calculation placement",
+    "needs": [
+      "ports"
+    ],
+    "note": "Run a user-defined pure calculation at either endpoint. Deny client authority for privileged operations. Verify equivalent outputs and negative cases.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "live",
+    "title": "Incremental browser and service updates",
+    "needs": [
+      "placement",
+      "webNames"
+    ],
+    "note": "Exercise actual browser interactions against a Wavelet server. Test connectivity loss, restart, stale patches, retained focus, deep links and malformed payloads.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "catalog",
+    "title": "Faceted application check",
+    "needs": [
+      "live"
+    ],
+    "note": "Apply the public catalog observations to a synthetic dataset. Compare URL, facets, counts, selection, empty results and invalid restoration after reconnect.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "proofTargets",
+    "title": "Portable proof witnesses",
+    "needs": [
+      "vectorValue"
+    ],
+    "note": "Compare replay of the supported claims to checked target code. Retain malformed evidence and unsupported-target probes.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "protocols",
+    "title": "Channel ownership on transfer",
+    "needs": [
+      "ports",
+      "dynamic"
+    ],
+    "note": "Pass a fresh reply capability to a second process, require a single owner, and reject use by a retired sender. Test cancellation and supervisor restarts.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "actorRuntime",
+    "title": "BEAM message interoperability",
+    "needs": [
+      "protocols"
+    ],
+    "note": "Check real processes, monitoring and selective receipt on BEAM. Verify failure delivery and a stale alias after cancellation.",
+    "evidence": "",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "prodEvidence",
+    "title": "Production qualification",
+    "needs": [
+      "generalProof",
+      "sdk",
+      "ioCoverage",
+      "nativeRecords",
+      "hardware",
+      "catalog",
+      "actorRuntime",
+      "legacyViews",
+      "proofTargets"
+    ],
+    "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
+    "evidence": "",
     "done": false
   }
 ]

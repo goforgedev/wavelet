@@ -188,3 +188,9 @@ Repeat candidate tests using the exact released compiler. Confirm every mandator
 | R2 | R1 | Language 1.0 | Open |
 | R3 | S10, R1, H30, P4, E3 | Library candidate | Open |
 | R4 | R2, R3, H31 | Standard library 1.0 | Open |
+
+## Comparing the reference languages
+
+The [reference inventory](reference/) ties upstream language, standard library
+and method names to reproducible inputs. The task graph records testable steps
+and their dependencies. A source name alone cannot establish API compatibility.

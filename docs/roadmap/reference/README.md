@@ -1,0 +1,39 @@
+# Reference inventory
+
+[Inventory](inventory.tsv) lists the source names used to plan Wavelet
+work. It has three kinds of rows. A language row points to a grammar,
+manual topic or example. A library row identifies a module, a public Go
+package, or a name from the Unison base transcript. A method row gives a
+Go+ receiver and operation. A name in this inventory has no coverage
+credit. In particular, a package can contain many independent contracts.
+
+The pinned inputs in [pins.json](pins.json) identify immutable Git trees.
+[The extractor](../../../tools/parity/sources.py) rejects truncated GitHub
+trees. The complete Rattle repository exceeds the API response limit, so
+the extractor walks to the library and queries that subtree separately.
+Run the following with GitHub CLI access from the repository root.
+
+```sh
+python3 tools/parity/sources.py --check
+bash tests/library/inventory.sh .artifacts/reference-go
+diff docs/beta13/go-stdlib.txt .artifacts/reference-go/go-stdlib.txt
+diff docs/beta13/xgo-methods.tsv .artifacts/reference-go/xgo-methods.tsv
+python3 tools/frontier.py
+```
+
+| Input | Scope |
+| --- | --- |
+| [Blood](https://github.com/anomalyco/blood/tree/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std) | Standard modules and guide topics. Test companions have separate roles. |
+| [Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library) | Library source excluding third-party trees, language and trust references. |
+| [Idris 2](https://github.com/idris-lang/Idris2/tree/8a3ddca5853fd8b7dadbb504eec6d277fef1dc31/libs) | Prelude, base, linear, network, contrib and test modules plus tutorial, application, reference, FFI and proof chapters. |
+| [Lean 4](https://github.com/leanprover/lean4/tree/0360e8e4725ef0b44c469bdcc0ae0703706a0927/src) | Init, Std, Lean and dedicated syntax parsers. The elaborator and proof tooling themselves contribute to this count. |
+| [Erlang/OTP](https://github.com/erlang/otp/tree/550d7b7898706c7822362c42e7b93120c1d1f29a/lib) | OTP application Erlang source, runtime preloads and reference manual chapters. |
+| [Unison](https://github.com/unisonweb/unison/blob/eb79dddcaf5c3902c6ab872d43323fe4c5213876/unison-src/transcripts-using-base/all-base-hashes.output.md) | Named declarations from the bundled base transcript and selected language tests and transcripts. This is a snapshot of base. |
+| [Go](https://github.com/golang/go/tree/c19862e5f8415b4f24b189d065ed739517c548ba) | Go specification headings and public packages enumerated by the pinned macOS Arm64 toolchain. |
+| [Go+ / XGo](https://github.com/goplus/xgo/tree/80e3d6a1446e7d7715b4aa66e08684463747df8b) | Language examples, reference docs, builtin, extension, test, query and template modules plus the checked string method registry. |
+
+Rows include internal support code and aliases. They exclude third-party
+ecosystems, some architecture-specific implementations, generated interfaces
+and features absent from these selected upstream surfaces. Use this index
+to find omissions and source material. Only a named acceptance check should
+move an [implementation task](../frontier.json) into the checked set.

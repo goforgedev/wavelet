@@ -1,0 +1,34 @@
+{
+  "blood": [
+    "anomalyco/blood",
+    "6cf9b95ccea5392d61a1a9df3d43ad2382a6389b"
+  ],
+  "erlang": [
+    "erlang/otp",
+    "550d7b7898706c7822362c42e7b93120c1d1f29a"
+  ],
+  "go": [
+    "golang/go",
+    "c19862e5f8415b4f24b189d065ed739517c548ba"
+  ],
+  "idris": [
+    "idris-lang/Idris2",
+    "8a3ddca5853fd8b7dadbb504eec6d277fef1dc31"
+  ],
+  "lean": [
+    "leanprover/lean4",
+    "0360e8e4725ef0b44c469bdcc0ae0703706a0927"
+  ],
+  "rattle": [
+    "anthropics/rattle",
+    "3237c1496bb7566637d2bacf51c67d8c984d4e56"
+  ],
+  "unison": [
+    "unisonweb/unison",
+    "eb79dddcaf5c3902c6ab872d43323fe4c5213876"
+  ],
+  "xgo": [
+    "goplus/xgo",
+    "80e3d6a1446e7d7715b4aa66e08684463747df8b"
+  ]
+}
