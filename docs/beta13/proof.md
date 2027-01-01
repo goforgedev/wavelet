@@ -593,17 +593,58 @@ The right injection records an advance. A rejected byte reduces the
 left side to the other injection, so reflexivity fails. In particular,
 a one-byte input starting at zero yields a slice of length one.
 
-The decoder appends one space to the decoded slice before reading
-scalar 1. Since the scanner stops before the first non-ASCII byte,
-ordinary ASCII decoding preserves the nonzero length. The appended
-space therefore supplies scalar 1 even for a lone backslash. The
-runtime test exercises this implication with the decoder expressions.
-Kernel evidence covers the bounded scan and progress. It assumes the
-source-to-decision mapping and slice semantics. It does not verify
-UTF-8 decoding, padding, call-site guard satisfaction or later escape
-processing. The shipped bootstrap sources use the same two helper
-bodies without the proof clauses. The tests supply those clauses in a
-closed module so beta.12 can still rebuild the compiler.
+### Padding the bounded ASCII prefix
+
+The decoder reads scalar 1 of the prefix, so a lone backslash requires
+a sentinel. The private helper below starts at zero in the actual call
+`paddedOctets(escapeWindow(src, i), 0)`. The checked version uses the
+same signature and body.
+
+```rust
+fn paddedOctets(src: Bytes, i: Int) -> Text
+    requires { 0 <= i && i <= byte_len(src) && byte_len(src) <= 10 }
+    proves { text_len(result) == byte_len(src) - i + 1 }
+{
+    if i >= byte_len(src)
+    {
+        " "
+    }
+    else
+    {
+        text_concat(
+            char_text(char_of(byte_at(src, i))),
+            paddedOctets(src, i + 1)
+        )
+    }
+}
+```
+
+The comparison establishes either the exact end or a safe read and
+increment. Each octet lies between 0 and 255, entirely below the
+surrogate interval, and supplies one scalar. The prefix scanner stops
+before any octet above 127. On that restricted input each scalar
+matches its single-byte UTF-8 spelling. The general UTF-8 decoder
+still handles multibyte source text elsewhere. This helper would
+map an arbitrary high octet directly to its numeric code point.
+
+Replay models an octet as a vector of eight bits. Induction on
+`n = byte_len(src) - i` produces a vector of length `n + 1`. The
+empty suffix yields the single code 32. Each step retains the head
+and prepends it to the padded tail. The checker bounds input length by
+a literal between 0 and 64 to prevent signed overflow in the result
+length. The receipt records this bound, so a stricter precondition
+requires fresh evidence.
+
+For the ten-byte caller, progress and the two bounds imply a length
+between 1 and 10. Padding yields between 2 and 11 scalars, making
+index 1 safe. These are separate helper proofs. Their composition at
+the call site is exercised by tests. Kernel evidence assumes the
+source-to-decision mapping and primitive operations on slices,
+octets, characters and text. It does not verify host UTF-8 decoding,
+the original caller's guard satisfaction or later escape processing.
+The shipped bootstrap sources use the same helper bodies without the
+proof clauses. The tests supply those clauses in closed modules so
+beta.12 can still rebuild the compiler.
 
 ### Classifying signed byte reads
 
@@ -1179,6 +1220,15 @@ reject eleven additional mutations. Removing the contract reproduces
 four index errors from an empty input, a rejected first byte, a cutoff
 below the backslash and a zero-width request. Seven-view replay also
 rejects a changed first-byte premise even when it still permits progress.
+
+The padding test compares 209,664 prefixes with the old UTF-8 decode
+and append operation. It varies one octet over all 256 values at each
+position, and also exercises direct scalar mapping for every suffix
+of inputs up to ten bytes. Empty input, negative and oversized cursors,
+overlong inputs, a missing sentinel and a stale length limit have
+separate controls. Thirteen mutations must fail both checks. The
+normalized proof must map an empty prefix to a space, and a single
+backslash to that same byte followed by a space.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12

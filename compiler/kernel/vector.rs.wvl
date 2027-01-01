@@ -3569,6 +3569,175 @@ fn checkWindow(ns: Children, n: Node, src: Text, i: Text) -> Derivation
     }
 }
 
+// A byte is exactly eight bits. In the scalar range 0 through 255
+// its character uses the very same code. This model needs no UTF-8
+// decoder. Only callers with 7-bit input may treat it as UTF-8.
+fn octetType() -> Term
+{
+    family(bit(), plus(atom("zero"), 8))
+}
+
+fn spaceBits(n: Int) -> Term
+{
+    if n == 0
+    {
+        one("nil", bit())
+    }
+    else
+    {
+        four(
+            "cons",
+            bit(),
+            plus(atom("zero"), n - 1),
+            if n == 6
+            {
+                atom("true")
+            }
+            else
+            {
+                atom("false")
+            },
+            spaceBits(n - 1)
+        )
+    }
+}
+
+fn padInduction(a: Term) -> Term
+{
+    let body = four("cons", a, successor(variable(3)), variable(2),\
+| variable(0));
+    let ih = family(a, successor(variable(2)));
+    lam(atom("Nat"), lam(a, lam(family(a, variable(1)), lam(ih, body))))
+}
+
+fn padWitness() -> Derivation
+{
+    let a = octetType();
+    let z = atom("zero");
+    let nat = atom("Nat");
+    let end = four("cons", a, z, spaceBits(8), one("nil", a));
+    let motive = lam(
+        nat,
+        lam(family(a, variable(0)), family(a, successor(variable(1))))
+    );
+    let term = six(
+        "vecElim",
+        a,
+        motive,
+        end,
+        padInduction(a),
+        variable(1),
+        variable(0)
+    );
+    quantify(
+        nat,
+        quantify(
+            family(a, variable(0)),
+            derived(term, family(a, successor(variable(1))))
+        )
+    )
+}
+
+fn padName(x: Text) -> Bool
+{
+    byteBinder(x) && x != "char_of" && x != "char_text" && x != "text_concat"
+        && x != "text_len"
+}
+
+fn padUnary(n: Node, key: Text) -> Bool
+{
+    Node_tag(n) == "call" && count(n) == 1 && Node_value(n) == key
+}
+
+fn padRead(n: Node, src: Text, i: Text) -> Bool
+{
+    padUnary(n, "char_text") && padUnary(arg(n, 0), "char_of")
+        && count(arg(arg(n, 0), 0)) == 2
+        && Node_tag(arg(arg(n, 0), 0)) == "call"
+        && Node_value(arg(arg(n, 0), 0)) == "byte_at"
+        && sameVar(arg(arg(arg(n, 0), 0), 0), src)
+        && sameVar(arg(arg(arg(n, 0), 0), 1), i)
+}
+
+fn padTail(n: Node, key: Text, src: Text, i: Text) -> Bool
+{
+    count(n) == 2 && Node_tag(n) == "call" && Node_value(n) == key
+        && sameVar(arg(n, 0), src) && count(arg(n, 1)) == 2
+        && Node_tag(arg(n, 1)) == "+" && sameVar(arg(arg(n, 1), 0), i)
+        && widthLiteral(arg(arg(n, 1), 1)) == 1
+}
+
+fn padBranch(n: Node, key: Text, src: Text, i: Text) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3 && scanLimit(arg(n, 0), src, i, ">=")
+        && Node_tag(arg(n, 1)) == "literal" && Node_value(arg(n, 1)) == "\" \""
+        && Node_tag(arg(n, 2)) == "call"
+        && Node_value(arg(n, 2)) == "text_concat" && count(arg(n, 2)) == 2
+        && padRead(arg(arg(n, 2), 0), src, i)
+        && padTail(arg(arg(n, 2), 1), key, src, i)
+}
+
+fn padRestriction(n: Node, src: Text, i: Text) -> Bool
+{
+    Node_tag(n) == "and" && count(n) == 2 && Node_tag(arg(n, 0)) == "and"
+        && count(arg(n, 0)) == 2 && count(arg(arg(n, 0), 0)) == 2
+        && Node_tag(arg(arg(n, 0), 0)) == "<="
+        && exactZero(arg(arg(arg(n, 0), 0), 0))
+        && sameVar(arg(arg(arg(n, 0), 0), 1), i)
+        && scanUpper(arg(arg(n, 0), 1), src, i) && count(arg(n, 1)) == 2
+        && Node_tag(arg(n, 1)) == "<=" && bytesLength(arg(arg(n, 1), 0), src)
+        && widthLiteral(arg(arg(n, 1), 1)) >= 0
+}
+
+fn padLength(n: Node, src: Text, i: Text) -> Bool
+{
+    equals(n) && padUnary(arg(n, 0), "text_len")
+        && sameVar(arg(arg(n, 0), 0), "result") && count(arg(n, 1)) == 2
+        && Node_tag(arg(n, 1)) == "+" && widthLiteral(arg(arg(n, 1), 1)) == 1
+        && count(arg(arg(n, 1), 0)) == 2 && Node_tag(arg(arg(n, 1), 0)) == "-"
+        && bytesLength(arg(arg(arg(n, 1), 0), 0), src)
+        && sameVar(arg(arg(arg(n, 1), 0), 1), i)
+}
+
+fn padCode(n: Node, src: Text, i: Text) -> Derivation
+{
+    let guard = arg(arg(n, 3), 0);
+    if src != i && src != Node_value(n) && i != Node_value(n) && padName(src)
+        && padName(i) && padRestriction(guard, src, i)
+        && padLength(arg(arg(n, 4), 0), src, i)
+        && padBranch(arg(arg(n, 5), 0), Node_value(n), src, i)
+    {
+        with_Derivation_payload(
+            padWitness(),
+            text_concat("pad/octet/32/", Node_value(arg(arg(guard, 1), 1)))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn padDeclaration(ns: Children, n: Node) -> Derivation
+{
+    if hasType(arg(n, 0), "Bytes") && hasType(arg(n, 1), "Int")
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Text"
+        && Node_tag(arg(n, 3)) == "requires" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "proves" && count(arg(n, 4)) == 1
+        && Node_tag(arg(n, 5)) == "body" && count(arg(n, 5)) == 1
+        && distinctName(ns, "Bytes", "char_text", 1)
+        && distinctName(ns, "Bytes", "char_of", 1)
+        && distinctName(ns, "Bytes", "text_concat", 1)
+        && distinctName(ns, "Bytes", "text_len", 1)
+    {
+        padCode(n, Node_value(arg(n, 0)), Node_value(arg(n, 1)))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn byteConsumer(ns: Children, n: Node) -> Derivation
 {
     if count(n) == 7 && hasType(arg(n, 0), "Bytes") && hasType(arg(n, 1), "Int")
@@ -3582,7 +3751,14 @@ fn byteConsumer(ns: Children, n: Node) -> Derivation
     }
     else
     {
-        byteDeclaration(n)
+        if count(n) == 6
+        {
+            padDeclaration(ns, n)
+        }
+        else
+        {
+            byteDeclaration(n)
+        }
     }
 }
 

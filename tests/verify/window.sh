@@ -7,7 +7,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 src=compiler/interfaces/literals.rs.wvl
-grep -Fq 'cat(decode_utf8(escapeWindow(src, i)), " ")' "$src"
+grep -Fq 'let text = paddedOctets(escapeWindow(src, i), 0);' "$src"
+{
+    echo 'module InterfaceLiterals'
+    echo 'export paddedOctets'
+    awk -f tests/verify/padded.awk "$src"
+} > "$tmp/padded.rs.wvl"
 {
     awk -f tests/verify/ascii.awk "$src" |
         sed 's/^export asciiEnd$/export asciiEnd, escapeWindow/'
@@ -23,11 +28,11 @@ grep -Fq 'escaped(src, i, bytes)' "$tmp/dispatch"
     awk -f tests/verify/ascii.awk "$src" |
         sed 's/^export asciiEnd$/export asciiEnd, escapeWindow, probe/'
     awk -v strict=1 -f tests/verify/window.awk "$src"
-    sed -n '/^fn cat(/,/^}/p' compiler/interfaces/index.rs.wvl
+    sed -n '/^fn paddedOctets(/,/^}/p' "$src"
     sed -n '/^fn byte(/,/^}/p' "$src"
     echo 'fn probe(src: Bytes, i: Int) -> Int {'
     sed -n '/^fn escaped(/,/^}/ {
-        /let text = cat(/p
+        /let text = paddedOctets(/p
         s/.*escape(text, 2, \(byte(text, 1)\), bytes);/    \1/p
     }' "$src"
     echo '}'
@@ -50,12 +55,12 @@ refuse() {
         echo "accepted $1" >&2; exit 1
     fi
     test ! -e bad.mjs
-    grep -Fq 'unsupported proof fragment' log || { echo "$1"; cat log; exit 1; }
+    grep -Fq "${2:-unsupported proof fragment}" log || { echo "$1"; cat log; exit 1; }
 }
 reject() {
     sed "$2" "${3:-window}.rs.wvl" > "$1.rs.wvl"
     refuse "$1.rs.wvl"
-    kernel "$1.rs.wvl" 1
+    kernel "$1.rs.wvl" 1 "${4:-W}"
 }
 reject missing 's/ \&\& i <= 9223372036854775807 - 10//'
 reject reserve 's/9223372036854775807 - 10/9223372036854775807 - 9/'
@@ -114,6 +119,24 @@ for input in progress stopped zero; do
     }' "$input.rs.wvl" > "raw$input.rs.wvl"
     "$wvl" web InterfaceLiterals "raw$input.rs.wvl" -o "raw$input.mjs"
 done
+# Cover the actual scalar conversion and its terminal space.
+"$wvl" web InterfaceLiterals padded.rs.wvl -o padded.mjs
+kernel padded.rs.wvl 42 J
+reject unpadded 's/" "/""/' padded J
+reject alteredpad 's/" "/"!"/' padded J
+reject doublepad 's/" "/"  "/' padded J
+reject skipbyte 's/i + 1)/i + 2)/' padded J
+reject outside 's/byte_at(src, i)/byte_at(src, i + 1)/' padded J
+reject bypass 's/char_of(byte_at(src, i))/char_of(0)/' padded J
+reject padlength 's/byte_len(src) - i + 1/byte_len(src) - i + 2/' padded J
+reject padend 's/i >= byte_len(src)/i > byte_len(src)/' padded J
+reject padguard 's/ \&\& byte_len(src) <= 10//' padded J
+reject padwidth 's/<= 10/<= 65/' padded J
+reject padstart 's/0 <= i/-1 <= i/' padded J
+reject padextent 's/i <= byte_len(src)/i <= byte_len(src) + 1/' padded J
+sed 's/src/char_of/g' padded.rs.wvl > padbinder.rs.wvl
+refuse padbinder.rs.wvl 'expected function'
+kernel padbinder.rs.wvl 1 J
 # Isolate the signed endpoint expression to reach the integer boundary
 # without creating a fictitious oversized buffer.
 guard=$(sed -n 's/^.*\&\& \(i <= 9223372036854775807 - 10\)$/\1/p' window.rs.wvl)
@@ -128,6 +151,7 @@ test -n "$guard" && test -n "$expr"
 "$wvl" web Cursor cursor.rs.wvl -o cursor.mjs
 mkdir src
 cp window.rs.wvl missing.rs.wvl noscan.rs.wvl progress.rs.wvl stopped.rs.wvl src/
+cp padded.rs.wvl unpadded.rs.wvl src/
 for view in rs py ml ex logo lisp law; do
     "$wvl" convert src --to "$view" -o "$view" >log
     "$wvl" web InterfaceLiterals "$view/window.$view.wvl" -o "$view.mjs"
@@ -135,6 +159,9 @@ for view in rs py ml ex logo lisp law; do
     "$wvl" web InterfaceLiterals "$view/progress.$view.wvl" -o "p$view.mjs"
     cmp progress.mjs "p$view.mjs"
     refuse "$view/stopped.$view.wvl"
+    "$wvl" web InterfaceLiterals "$view/padded.$view.wvl" -o "j$view.mjs"
+    cmp padded.mjs "j$view.mjs"
+    refuse "$view/unpadded.$view.wvl"
     refuse "$view/missing.$view.wvl"
     refuse "$view/noscan.$view.wvl"
 done
@@ -150,6 +177,22 @@ import { probe, escapeWindow as strict } from './progress.mjs'
 import { probe as unguarded } from './rawprogress.mjs'
 import { probe as stopped } from './rawstopped.mjs'
 import { probe as zero } from './rawzero.mjs'
+import { paddedOctets } from './padded.mjs'
+for(const [len,i] of [[0,-1n],[1,2n],[11,0n]]){
+    assert.throws(()=>paddedOctets(new Uint8Array(len),i),/requires failed/)
+}
+let checkedPrefixes=0
+const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+for(let n=0;n<=12;n++)for(let k=0;k<=n;k++)for(let v=0;v<256;v++){
+    const b=Uint8Array.from({length:n},(_,i)=>i===k?v:i+65)
+    for(let i=0;i<=n;i++){
+        const w=escapeWindow(b,BigInt(i))
+        assert.equal(paddedOctets(w,0n),decoder.decode(w)+' ')
+        if(n<=10)assert.equal(paddedOctets(b,BigInt(i)),String.fromCharCode(...b.slice(i))+' ')
+        checkedPrefixes++
+    }
+}
+console.log(checkedPrefixes,'ASCII prefixes match UTF-8 decoding and padding')
 let lookups=0
 for(let i=0;i<4;i++) for(let next=-1;next<256;next++){
     const src=Uint8Array.from([...Array(i).fill(255),92,...(next<0?[]:[next,65])])

@@ -241,9 +241,26 @@ fn escapeWindow(src: Bytes, i: Int) -> Bytes
     byte_slice(src, i, end)
 }
 
+// Only the ASCII prefix (at most ten bytes) reaches this decoder.
+// Each octet contributes one scalar. The final space is the sentinel.
+fn paddedOctets(src: Bytes, i: Int) -> Text
+{
+    if i >= byte_len(src)
+    {
+        " "
+    }
+    else
+    {
+        text_concat(
+            char_text(char_of(byte_at(src, i))),
+            paddedOctets(src, i + 1)
+        )
+    }
+}
+
 fn escaped(src: Bytes, i: Int, bytes: Bool) -> Character
 {
-    let text = cat(decode_utf8(escapeWindow(src, i)), " ");
+    let text = paddedOctets(escapeWindow(src, i), 0);
     let c = escape(text, 2, byte(text, 1), bytes);
     Character(Character_code(c), i + Character_next(c))
 }

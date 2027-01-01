@@ -93,12 +93,58 @@ fn progresses(proof: Term) -> Bool needs { State }
     )
 }
 
+fn octet(x: Int, n: Int) -> Term
+{
+    if n == 0
+    {
+        one("nil", atom("Bool"))
+    }
+    else
+    {
+        four(
+            "cons",
+            atom("Bool"),
+            number(n - 1),
+            if x >= 128
+            {
+                atom("true")
+            }
+            else
+            {
+                atom("false")
+            },
+            octet((x * 2) % 256, n - 1)
+        )
+    }
+}
+
+fn padExamples(proof: Term) -> Bool needs { State }
+{
+    let a = two("Vec", atom("Bool"), number(8));
+    let nil = one("nil", a);
+    let end = four("cons", a, number(0), octet(32, 8), nil);
+    let input = four("cons", a, number(0), octet(92, 8), nil);
+    let out = four("cons", a, number(1), octet(92, 8), end);
+    let zero = two("Vec", a, number(0));
+    let oneByte = two("Vec", a, number(1));
+    let pair = two("Vec", a, number(2));
+    observe(ap(ap(proof, number(0)), nil), end, oneByte, zero)
+        && observe(ap(ap(proof, number(1)), input), out, pair, oneByte)
+}
+
 fn main() -> Int needs { Input, State }
 {
     let raw = read_source(buffer_new());
     let src = byte_slice(raw, 1, byte_len(raw));
     let owner = "InterfaceLiterals";
-    let name = "escapeWindow";
+    let name = if byte_at(raw, 0) == 74
+    {
+        "paddedOctets"
+    }
+    else
+    {
+        "escapeWindow"
+    };
     let r = certify(src, owner, name, "Bytes");
     let ok = recheck(r, src, owner, name, "Bytes", 500000);
     if !ok && Receipt_trust(r) == "rejected"
@@ -109,6 +155,7 @@ fn main() -> Int needs { Input, State }
     {
         if ok && (byte_at(raw, 0) != 84 || examples(Receipt_proof(r)))
             && (byte_at(raw, 0) != 80 || progresses(Receipt_proof(r)))
+            && (byte_at(raw, 0) != 74 || padExamples(Receipt_proof(r)))
             && !recheck(r, src, owner, name, "Bytes", 1)
             && !recheck(r, src, owner, "asciiEnd", "Bytes", 500000)
             && !recheck(

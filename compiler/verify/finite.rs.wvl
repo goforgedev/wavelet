@@ -2856,13 +2856,105 @@ fn windowProof(c: Context, n: Node, ns: Children) -> Bool
     )
 }
 
+// Bounded scalar expansion. The built-in byte_at returns 0..255,
+// wholly inside the one-scalar domain of char_text(char_of(_)).
+fn paddingScope(ns: Children, j: Int) -> Bool
+{
+    j == Children_len(ns)
+        || (
+        Node_value(Children_get(ns, j)) != "char_of"
+            && Node_value(Children_get(ns, j)) != "char_text"
+            && Node_value(Children_get(ns, j)) != "text_concat"
+            && Node_value(Children_get(ns, j)) != "text_len"
+            && paddingScope(ns, j + 1)
+    )
+}
+
+fn padGuard(n: Node, src: Text, i: Text) -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "and")
+        && pairOp(operand(operand(n, 0), 0), "<=")
+        && constantIs(operand(operand(operand(n, 0), 0), 0), "0")
+        && variableIs(operand(operand(operand(n, 0), 0), 1), i)
+        && scanEdge(operand(operand(n, 0), 1), "<=", src, i)
+        && pairOp(operand(n, 1), "<=")
+        && windowLen(operand(operand(n, 1), 0), src)
+        && Node_tag(operand(operand(n, 1), 1)) == "literal"
+        && constant(operand(operand(n, 1), 1)) >= 0
+        && constant(operand(operand(n, 1), 1)) <= 64
+        && decimal(constant(operand(operand(n, 1), 1))) == Node_value(
+        operand(operand(n, 1), 1)
+    )
+}
+
+fn padPost(n: Node, src: Text, i: Text) -> Bool
+{
+    pairOp(n, "==") && unaryClause(operand(n, 0), "call")
+        && Node_value(operand(n, 0)) == "text_len"
+        && variableIs(operand(operand(n, 0), 0), "result")
+        && pairOp(operand(n, 1), "+")
+        && constantIs(operand(operand(n, 1), 1), "1")
+        && pairOp(operand(operand(n, 1), 0), "-")
+        && windowLen(operand(operand(operand(n, 1), 0), 0), src)
+        && variableIs(operand(operand(operand(n, 1), 0), 1), i)
+}
+
+fn padNext(n: Node, src: Text, i: Text, key: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == key && size(n) == 2
+        && variableIs(operand(n, 0), src) && pairOp(operand(n, 1), "+")
+        && variableIs(operand(operand(n, 1), 0), i)
+        && constantIs(operand(operand(n, 1), 1), "1")
+}
+
+fn padStep(n: Node, src: Text, i: Text, key: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == "text_concat" && size(n) == 2
+        && unaryClause(operand(n, 0), "call")
+        && Node_value(operand(n, 0)) == "char_text"
+        && unaryClause(operand(operand(n, 0), 0), "call")
+        && Node_value(operand(operand(n, 0), 0)) == "char_of"
+        && byteCall(operand(operand(operand(n, 0), 0), 0), src, i)
+        && padNext(operand(n, 1), src, i, key)
+}
+
+fn padBody(n: Node, src: Text, i: Text) -> Bool
+{
+    let body = operand(operand(n, 5), 0);
+    src != i && src != "result" && i != "result" && src != Node_value(n)
+        && i != Node_value(n) && padGuard(operand(operand(n, 3), 0), src, i)
+        && padPost(operand(operand(n, 4), 0), src, i) && Node_tag(body) == "if"
+        && size(body) == 3 && scanEdge(operand(body, 0), ">=", src, i)
+        && constantIs(operand(body, 1), "\" \"")
+        && padStep(operand(body, 2), src, i, Node_value(n))
+}
+
+fn paddedProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 6 && appendField(operand(n, 1), "Int")
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Text"
+        && unaryClause(operand(n, 3), "requires")
+        && unaryClause(operand(n, 4), "proves")
+        && unaryClause(operand(n, 5), "body")
+        && !Globals_has(Context_locals(c), "text_concat")
+        && !Globals_has(Context_locals(c), "char_of")
+        && !Globals_has(Context_locals(c), "char_text")
+        && !Globals_has(Context_locals(c), "text_len") && paddingScope(ns, 1)
+        && padBody(n, Node_value(operand(n, 0)), Node_value(operand(n, 1)))
+}
+
 fn byteProof(c: Context, n: Node, ns: Children) -> Bool
 {
-    (size(n) == 5 || size(n) == 7) && appendField(operand(n, 0), "Bytes")
+    (size(n) == 5 || size(n) == 6 || size(n) == 7)
+        && appendField(operand(n, 0), "Bytes")
         && !Globals_has(Context_locals(c), "byte_at")
         && !Globals_has(Context_locals(c), "byte_len") && Children_len(ns) > 0
         && Node_tag(Children_get(ns, 0)) == "module" && primitiveScope(ns, 1)
-        && (byteLookup(n) || scanProof(n) || windowProof(c, n, ns))
+        && (
+        byteLookup(n) || scanProof(n) || windowProof(c, n, ns)
+            || paddedProof(c, n, ns)
+    )
 }
 
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
