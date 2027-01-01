@@ -269,6 +269,29 @@ vectors across function boundaries, nested push expressions and an append in
 both arms. These restrictions apply to the portable lowering. JS retains its
 general vector runtime.
 
+## Comparing status messages on binary targets
+
+The portable [status tests](../../tests/resources/portable/status.rs.wvl)
+use the pool's actual `refusal` and `receiptRefusal` functions and their
+contract. They cover seven distinct refusal messages, a contract violation,
+empty text, NUL, Unicode outside the BMP, equivalent escape spellings and
+distinct combining sequences. They also compare equal values from different
+modules.
+
+For a closed executable on Wasm, arm64 macOS or x86-64 Linux, the compiler
+assigns each distinct decoded sequence of Unicode scalars a private number.
+The table spans the whole checked program. Conditional selection, copies,
+private procedure calls and equality preserve the distinction between every
+such sequence. The table uses all the scalars as the key. Decoding uses the
+same routine as hosted code generation. No public function signature or
+library interface can expose the numbers.
+
+The binary targets still reject a `Text` entry result and dynamic operations
+such as concatenation, slicing, indexing, length or character conversion.
+The [negative tests](../../tests/resources/portable/status.sh) compile these
+separately and check that no artifact was written. Comparing text with an
+integer fails type checking on every target. Hosted targets retain strings.
+
 ## Retaining an independent mutable sibling
 
 For Stack and Buffer a direct helper that returns a mutable container

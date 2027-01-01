@@ -75,6 +75,7 @@ import WaveletKit (
     Request
 )
 import WasmProfile (
+    closedProgram,
     Procedure,
     Procedures,
     targets
@@ -279,7 +280,7 @@ fn scalarProduct(t: Text, entry: Text, out: Output, bindings: Plan) -> Product
             emit(
                 t,
                 entry,
-                fs,
+                closedProgram(t, fs),
                 FlagsByName_get(targets(fs, -3, 0, FlagsByName_empty()), entry),
                 bindings
             )

@@ -1,6 +1,13 @@
 module WasmProfile
 
+import InterfaceLiterals (
+    scalarCodes
+)
+import InterfaceIndex (
+    decimal
+)
 import TypeData (
+    named,
     Ty,
     Names,
     contains,
@@ -24,6 +31,7 @@ export
     inspect,
     inspectHosted,
     inspectBinary,
+    closedProgram,
     inspectIdentities,
     has_identities,
     has_console,
@@ -56,6 +64,16 @@ struct Support
     chars: Bool,
     strings: Bool,
     identities: Bool
+}
+
+// A closed binary program can compare exact Text constants even on
+// targets with no string ABI. Intern decoded scalars, never hashes,
+// globally across the checked graph. Normal binary validation still
+// rejects dynamic string operations. Preserve every public type.
+struct Interned
+{
+    codes: NamesByOp,
+    ops: Ops
 }
 
 fn scalar(ty: Text, mode: Support) -> Bool
@@ -422,5 +440,163 @@ fn targets(fs: Procedures, base: Int, i: Int, table: FlagsByName) -> FlagsByName
                 base + 3 + i
             )
         )
+    }
+}
+
+fn privateType(t: Text) -> Text
+{
+    if t == "Text"
+    {
+        "Int"
+    }
+    else
+    {
+        t
+    }
+}
+
+fn privateInputs(args: Names, i: Int, out: Names) -> Names
+{
+    if i == Names_len(args)
+    {
+        out
+    }
+    else
+    {
+        privateInputs(
+            args,
+            i + 1,
+            Names_push(out, privateType(Names_get(args, i)))
+        )
+    }
+}
+
+fn textConstant(x: Interned, op: Op) -> Interned
+{
+    let k = scalarCodes(Op_value(op));
+    let old = Interned_codes(x);
+    let table = if NamesByOp_has(old, k)
+    {
+        old
+    }
+    else
+    {
+        NamesByOp_put(old, k, decimal(NamesByOp_len(old)))
+    };
+    let id = NamesByOp_get(table, k);
+    let raw = with_Op_value(with_Op_code(op, "const.Int"), id);
+    Interned(table, Ops_push(Interned_ops(x), with_Op_ty(raw, named("Int"))))
+}
+
+fn textOperator(p: Procedure, op: Op) -> Op
+{
+    let k = Op_code(op);
+    let ty = Op_ty(op);
+    if k == "==Text"
+    {
+        with_Op_code(op, "==Int")
+    }
+    else
+    {
+        if k == "!=Text"
+        {
+            with_Op_code(op, "!=Int")
+        }
+        else
+        {
+            if Ty_kind(ty) == "name" && Ty_name(ty) == "Text"
+                && (
+                k == "if" || k == "var"
+                    || (call_op(k) && linked(p, Op_value(op)) != "")
+            )
+            {
+                with_Op_ty(op, named("Int"))
+            }
+            else
+            {
+                op
+            }
+        }
+    }
+}
+
+fn internOps(p: Procedure, ops: Ops, i: Int, x: Interned) -> Interned
+{
+    if i == Ops_len(ops)
+    {
+        x
+    }
+    else
+    {
+        internOne(p, ops, i, x)
+    }
+}
+
+fn internOne(p: Procedure, ops: Ops, i: Int, x: Interned) -> Interned
+{
+    let op = Ops_get(ops, i);
+    let next = if Op_code(op) == "const.Text"
+    {
+        textConstant(x, op)
+    }
+    else
+    {
+        with_Interned_ops(x, Ops_push(Interned_ops(x), textOperator(p, op)))
+    };
+    internOps(p, ops, i + 1, next)
+}
+
+fn privateProcedure(p: Procedure, ops: Ops) -> Procedure
+{
+    let block = with_Procedure_block(
+        p,
+        with_Block_code(Procedure_block(p), ops)
+    );
+    let args = privateInputs(Procedure_signature(p), 0, Names_empty());
+    if Procedure_visible(p)
+    {
+        block
+    }
+    else
+    {
+        with_Procedure_output(
+            with_Procedure_signature(block, args),
+            privateType(Procedure_output(p))
+        )
+    }
+}
+
+fn internProgram(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
+    Procedures
+{
+    if i == Procedures_len(fs)
+    {
+        out
+    }
+    else
+    {
+        internProcedure(fs, i, table, out)
+    }
+}
+
+fn internProcedure(fs: Procedures, i: Int, table: NamesByOp, out: Procedures) ->
+    Procedures
+{
+    let p = Procedures_get(fs, i);
+    let ops = Block_code(Procedure_block(p));
+    let x = internOps(p, ops, 0, Interned(table, Ops_empty()));
+    let lowered = privateProcedure(p, Interned_ops(x));
+    internProgram(fs, i + 1, Interned_codes(x), Procedures_push(out, lowered))
+}
+
+fn closedProgram(t: Text, fs: Procedures) -> Procedures
+{
+    if t == "wasm" || t == "arm64-macos" || t == "x86_64-linux"
+    {
+        internProgram(fs, 0, NamesByOp_empty(), Procedures_empty())
+    }
+    else
+    {
+        fs
     }
 }

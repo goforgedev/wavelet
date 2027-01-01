@@ -1,0 +1,66 @@
+module StatusTrace
+
+import PoolProtocol (
+    closed,
+    invalidSlot,
+    busy,
+    exhausted,
+    wrongPool,
+    returnedAlready,
+    stale,
+    granted
+)
+import Messages (
+    refusal
+)
+
+export
+    main,
+    trap
+
+fn exact(status: Text, expected: Text) -> Bool
+{
+    status == expected && status != "" && status != "granted"
+}
+
+fn main() -> Int
+{
+    let yes = exact(refusal(closed()), "closed")
+        && exact(refusal(invalidSlot()), "invalid")
+        && exact(refusal(busy()), "busy")
+        && exact(refusal(exhausted()), "exhausted")
+        && exact(refusal(wrongPool()), "wrongPool")
+        && exact(refusal(returnedAlready()), "returnedAlready")
+        && exact(refusal(stale()), "stal\x65");
+    let msg = if yes
+    {
+        "終🐢\000"
+    }
+    else
+    {
+        refusal(granted())
+    };
+    if yes && msg == "\u7d42\U0001f422\x00" && msg != "終🐢" && "" != "\000"
+        && "ab" != "ba" && "ñ" != "n\u0303"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn trap() -> Int needs { Console }
+{
+    let msg = refusal(granted());
+    let unused = print(66);
+    if msg == "granted"
+    {
+        0
+    }
+    else
+    {
+        42
+    }
+}

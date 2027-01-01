@@ -398,8 +398,10 @@ task_reject() {
     test ! -e "$work/bad"
 }
 source "$base/requests.sh"
+source "$base/status.sh"
 for target do
     request_probes
+    status_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42
