@@ -1184,6 +1184,119 @@ fn atom(env: Context, c: Cursor, hint: Text) -> Term
     }
 }
 
+// A left-hand match can begin with [] or Absent, both of which need
+// an expected type. Inspect only its immediate syntactic context. The
+// ordinary expression and equality checks still validate both operands.
+fn grouped(env: Context, c: Cursor, hint: Text) -> Term
+{
+    if at(c, 1) == "first" && at(c, 2) == "matching"
+    {
+        endTerm(
+            expression(
+                env,
+                take(c, 1),
+                0,
+                matchHint(env, afterGroup(take(c, 1), 1, 256), hint)
+            ),
+            ")"
+        )
+    }
+    else
+    {
+        finishGroup(env, c, expression(env, take(c, 1), 0, hint))
+    }
+}
+
+fn afterGroup(c: Cursor, depth: Int, fuel: Int) -> Cursor
+{
+    let n = next(c);
+    if !ok(c) || n == "" || depth == 0 || fuel <= 0
+    {
+        if depth == 0
+        {
+            c
+        }
+        else
+        {
+            fail(c, "no matching suffix")
+        }
+    }
+    else
+    {
+        afterGroup(
+            take(c, 1),
+            if n == "("
+            {
+                depth + 1
+            }
+            else
+            {
+                if n == ")"
+                {
+                    depth - 1
+                }
+                else
+                {
+                    depth
+                }
+            },
+            fuel - 1
+        )
+    }
+}
+
+fn matchHint(env: Context, c: Cursor, hint: Text) -> Text
+{
+    let n = next(c);
+    let after = at(c, 2);
+    if ok(c) && n == "::"
+    {
+        ReadType_ty(readType(Context_unit(env), take(c, 1)))
+    }
+    else
+    {
+        if ok(c) && (n == "=" || n == "!=")
+            && member(Context_locals(env), at(c, 1)) != ""
+            && (
+            after == ")" || after == "end" || after == "&&" || after == "||"
+        )
+        {
+            member(Context_locals(env), at(c, 1))
+        }
+        else
+        {
+            hint
+        }
+    }
+}
+
+fn finishGroup(env: Context, c: Cursor, x: Term) -> Term
+{
+    let rest = Term_rest(x);
+    if ok(rest) && next(rest) == "::" && at(c, 1) == "(" && at(c, 2) == "first"
+        && at(c, 3) == "matching"
+    {
+        annotatedMatch(x, readType(Context_unit(env), take(rest, 1)))
+    }
+    else
+    {
+        endTerm(x, ")")
+    }
+}
+
+fn annotatedMatch(x: Term, t: ReadType) -> Term
+{
+    let pos = ReadType_rest(t);
+    if !ok(pos) || Term_ty(x) != ReadType_ty(t)
+    {
+        bad(pos, "match result disagrees with its type annotation")
+    }
+    else
+    {
+        with_Term_rest(x, want(pos, ")"))
+    }
+}
+
 fn ordinaryAtom(env: Context, c: Cursor, hint: Text) -> Term
 {
     let n = next(c);
@@ -1207,10 +1320,7 @@ fn ordinaryAtom(env: Context, c: Cursor, hint: Text) -> Term
                 }
                 else
                 {
-                    project(
-                        env,
-                        endTerm(expression(env, take(c, 1), 0, hint), ")")
-                    )
+                    project(env, grouped(env, c, hint))
                 }
             }
         }
@@ -4768,7 +4878,7 @@ fn fixFields(c: Cursor, f: Signature, fs: Fields, a: Arguments) -> Operand
 
 fn residual(c: Cursor, end: Cursor, fs: Fields, ty: Text, code: Text) -> Operand
 {
-    let key = cat("lawFixed", decimal(Cursor_index(c)));
+    let key = cat("lawFixed", instanceId(c));
     let sig = Signature(cat("@", key), fs, ty, key);
     let body = generated(key, argsText(fs, 0, ""), native(ty), code);
     Operand(support(end, key, body), sig)
