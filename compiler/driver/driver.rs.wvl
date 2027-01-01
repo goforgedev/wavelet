@@ -1432,6 +1432,10 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
             )
         )
             || (
+            Ty_once(result_type(sig)) && Args_len(Ty_args(sig)) == 1
+                && Ty_once(Args_get(Ty_args(sig), 0)) && shape(n) >= 4
+        )
+            || (
             Ty_once(result_type(sig)) && shape(n) == Args_len(Ty_args(sig)) + 3
                 && Node_tag(child(n, shape(n) - 2)) == "let"
         )

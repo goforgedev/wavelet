@@ -4480,17 +4480,68 @@ fn guardedReturn(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
 }
 
+// Require a checked precondition on the incoming frame. A producer
+// that writes a map is local to its own call and has no such guard.
+fn guardedInput(m: Makers, key: Text) -> Bool
+{
+    Makers_has(m, key)
+        && Root_action(
+        Roots_get(Block_roots(Maker_block(Makers_get(m, key))), 0)
+    ) == "requires"
+}
+
 fn forwardsReceipt(env: Plan, n: Node, x: Node) -> Bool
 {
     let links = Plan_links(env);
     let key = Node_value(x);
     arity(x) == 1 && Node_tag(x) == "call" && NamesByOp_has(links, key)
-        && Makers_has(
+        && guardedInput(
         Records_makers(Plan_records(env)),
         NamesByOp_get(links, key)
     ) && explicitTask(operand_at(x, 0), "invoke")
         && sameLocal(operand_at(operand_at(x, 0), 0), operand_at(n, 0))
         && accessToken(env, operand_at(operand_at(x, 0), 1))
+}
+
+// A verified owner may be opened under the matching frame guard,
+// updated in that frame and sealed again. The intermediate lets cannot
+// inspect collection history until the caller's frame is available.
+fn checkedRenewal(env: Plan, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 1 && arity(n) >= 4 && Names_len(Ty_needs(sig)) == 0
+        && Ty_once(Args_get(args, 0))
+        && receiptType(Plan_records(env), Args_get(args, 0))
+        && Ty_name(result_type(Args_get(args, 0))) == Ty_name(
+        result_type(result_type(sig))
+    ) && Node_tag(operand_at(n, 1)) == "result"
+        && Node_tag(operand_at(n, 2)) == "let"
+        && forwardsReceipt(env, n, operand_at(operand_at(n, 2), 0))
+        && renewalParts(env, n, 3)
+}
+
+fn renewalParts(env: Plan, n: Node, i: Int) -> Bool
+{
+    let item = operand_at(n, i);
+    let v = operand_at(item, 0);
+    if i + 1 == arity(n)
+    {
+        Node_tag(item) == "body" && Node_tag(v) == "call" && arity(v) == 1
+            && canRenew(env, operand_at(n, 2), operand_at(v, 0))
+    }
+    else
+    {
+        Node_tag(item) == "let" && safeWritePart(env, v)
+            && renewalParts(env, n, i + 1)
+    }
+}
+
+fn canRenew(env: Plan, state: Node, update: Node) -> Bool
+{
+    arity(update) == 2 && selector(env, update) >= 0
+        && sameLocal(operand_at(update, 0), state)
+        && initialConstructor(env, operand_at(update, 1))
+        && safeWritePart(env, operand_at(update, 1))
 }
 
 fn producer(
@@ -4508,8 +4559,12 @@ fn producer(
     if fresh
     {
         if receiptType(records, result_type(sig)) && Ty_once(result_type(sig))
-            && openingInputs(Ty_args(sig), 0)
-            && (openingBody(n, 0) || ownerUpdate(env, n, sig))
+            && (
+            (
+                openingInputs(Ty_args(sig), 0)
+                    && (openingBody(n, 0) || ownerUpdate(env, n, sig))
+            ) || checkedRenewal(env, n, sig)
+        )
         {
             makerBlock(with_Plan_opening(env, true), n, fields)
         }

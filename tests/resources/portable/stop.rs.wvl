@@ -1,0 +1,82 @@
+module StopTrace
+
+import ResourcePool (
+    State,
+    Owner,
+    Access,
+    openQueue,
+    openPool,
+    modelPool,
+    shutdown,
+    finish,
+    seal,
+    stamp,
+    Lease,
+    slotOf,
+    generation,
+    Report,
+    issue,
+    changed,
+    Key
+)
+import PoolProtocol (
+    granted
+)
+
+export
+    main,
+    queued,
+    repeated
+
+fn main() -> Int needs { State }
+{
+    let live = openPool(7, 1);
+    let stopped = shutdown(live);
+    let report = finish(stopped);
+    let replay = modelPool(7, 1);
+    let initial = invoke(replay, Resume());
+    let ticket = issue(State_id(initial), 0, 1);
+    let checked = changed(initial, ticket, granted(), 1);
+    let active = seal(checked);
+    let busy = shutdown(active);
+    let after = invoke(busy, Resume());
+    let r = State_last(after);
+    let last = Report_ticket(r);
+    let stampAt = stamp(after, 0);
+    if Report_status(report) == "closed" && Report_stopped(report)
+        && Report_held(report) == 0 && Report_status(r) == "draining"
+        && Report_held(r) == 1 && Report_stopped(r) && generation(last) == 0
+        && slotOf(last) == -1 && stampAt == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn queued() -> Int needs { State, Console }
+{
+    let active = openQueue(7, 1, 1);
+    let stopped = shutdown(active);
+    let ignored = print(66);
+    let report = finish(stopped);
+    Report_held(report)
+}
+
+fn repeated() -> Int needs { State }
+{
+    let active = openPool(7, 1);
+    let stopped = shutdown(active);
+    let again = shutdown(stopped);
+    let report = finish(again);
+    if Report_stopped(report) && Report_status(report) == "closed"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

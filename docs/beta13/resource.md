@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 25 of the 61 slices. The unchanged module
+Wasm now accepts at least 26 of the 61 slices. The unchanged module
 first fails at `ResourcePool.checkout` with an unsupported signature.
 This operation inspects the current state, branches on the checkout
 decision and returns one of two updated owners.
@@ -464,11 +464,26 @@ decision and returns one of two updated owners.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
 | Mode checks | `manual`, `queued` |
-| Closing | `finalReport`, `finish` |
+| Closing | `finalReport`, `finish`, `shutdown` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Stopping admissions
+
+[StopTrace](../../tests/resources/portable/stop.rs.wvl) calls the original
+`shutdown` once and twice on an empty live owner. The status is closed.
+After a grant in a model pool, shutdown marks the report as draining,
+keeps the held count and slot history, and clears the reported ticket.
+Applying manual shutdown to a queue owner traps at the mode check.
+
+The compiler requires a guarded input, one opening of the owner, local
+bindings without map operations and a generated field update passed to
+a verified seal. A negative control substitutes a map write for the
+guarded identity. On JS the new stamp is observable. The scalar profiles
+reject that nested update before execution because an additional history
+would require another relocation.
 
 ## Finishing an owner
 
