@@ -11,6 +11,7 @@ import FormatTokens (
     pad,
     logicalText,
     physicalText,
+    comment,
     Tokens,
     tokens,
     raw,
@@ -1157,6 +1158,78 @@ fn payload(p: Page, f: Flow, n: Int, x: Text) -> Page
     }
 }
 
+// Keep the original bar delimiter for a title containing a quotation
+// mark or an escape. Ordinary titles can use native string syntax without
+// changing the name used by apply-law or by an imported selection.
+fn simple(b: Bytes, i: Int) -> Bool
+{
+    if i >= byte_len(b)
+    {
+        true
+    }
+    else
+    {
+        byte_at(b, i) != 34 && byte_at(b, i) != 92 && byte_at(b, i) != 124
+            && simple(b, i + 1)
+    }
+}
+
+fn title(f: Flow, x: Text) -> Text
+{
+    let firstWord = raw(tokens(x, "law"), 0);
+    let n = text_len(firstWord);
+    let start = if Flow_read(f)
+    {
+        "\""
+    }
+    else
+    {
+        "\"|"
+    };
+    let finish = if Flow_read(f)
+    {
+        "\""
+    }
+    else
+    {
+        "|"
+    };
+    let pre = if Flow_read(f)
+    {
+        "\"|"
+    }
+    else
+    {
+        "\""
+    };
+    let post = if Flow_read(f)
+    {
+        "|"
+    }
+    else
+    {
+        "\""
+    };
+    let valid = n > text_len(start) + 1 && starts(firstWord, start)
+        && ends(firstWord, finish);
+    let content = if valid
+    {
+        text_slice(firstWord, text_len(start), n - 1)
+    }
+    else
+    {
+        ""
+    };
+    if valid && simple(utf8(content), 0)
+    {
+        cat(join(pre, content, post), drop(x, firstWord))
+    }
+    else
+    {
+        x
+    }
+}
+
 fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
 {
     let a = header(key, source(f));
@@ -1174,7 +1247,15 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     {
         body
     };
-    let h = join(Header_prefix(b), rendered, Header_suffix(b));
+    let label = if key == "law" || key == "example"
+    {
+        title(f, rendered)
+    }
+    else
+    {
+        rendered
+    };
+    let h = join(Header_prefix(b), label, Header_suffix(b));
     let next = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
     if key == "unit" && !pathName(body)
     {
@@ -1259,6 +1340,46 @@ fn line(p: Page, f: Flow, n: Int, x: Text) -> Page
         {
             lineBody(p, f, n, x)
         }
+    }
+}
+
+// Let the view's lexer distinguish a trailing comment from punctuation
+// inside a literal. The canonical formatter places it on a separate line.
+fn annotated(p: Page, f: Flow, n: Int, x: Text, t: Tokens) -> Page
+{
+    let i = Tokens_size(t) - 1;
+    // A single semicolon in a flow body sequences two actions. An
+    // inline note in those views uses ;; to avoid eating the next call.
+    let key = top(Page_scope(p));
+    let semi = mark(source(f)) == ";" && key != "" && key != "unit"
+        && key != "law";
+    let note = if semi && starts(raw(t, i), ";;")
+    {
+        drop(raw(t, i), ";")
+    }
+    else
+    {
+        raw(t, i)
+    };
+    if i > 0 && comment(t, i) && (!semi || starts(raw(t, i), ";;"))
+    {
+        line(line(p, f, n, text_slice(x, 0, endOffset(t, i - 1))), f, n, note)
+    }
+    else
+    {
+        line(p, f, n, x)
+    }
+}
+
+fn sourceLine(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    if Flow_read(f) && !starts(x, mark(source(f)))
+    {
+        annotated(p, f, n, x, tokens(x, source(f)))
+    }
+    else
+    {
+        line(p, f, n, x)
     }
 }
 
@@ -1352,7 +1473,7 @@ fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
         }
         else
         {
-            line(a, f, n, x)
+            sourceLine(a, f, n, x)
         }
     };
     Lines(next, i + 1, continuation)

@@ -44,16 +44,49 @@ fn malformed() -> Bool
         && rejects("module Legacy\nfn valid(x: Bool) -> Bool { x }", "rs")
 }
 
+fn comments() -> Bool
+{
+    let src =
+        "spec x: # hello\n  property \"Include # in a title\": # note\n   \
+| check:\n      \"#\" == \"#\" # retained\n";
+    let rs =
+        "mod x {\n  // hello\n\n  property \"Include # in a title\" {\n    //\
+| note\n    check {\n      \"#\" == \"#\"\n      // retained\n    }\n \
+| }\n\n}\n";
+    let canon = projectSpec(src, "py", "canonical");
+    let note =
+        "program x\n  law \"Semicolon ;\" ; retained\n    check\n      true\n  \
+|  end\n  end\nend\n";
+    let plain =
+        "unit x law \"|Semicolon ;| is -- retained\ndefinition: true end\
+| definition end law end unit";
+    projectSpec(src, "py", "rs") == rs
+        && projectSpec(rs, "rs", "canonical") == canon
+        && projectSpec(note, "logo", "canonical") == projectSpec(
+        plain,
+        "canonical",
+        "canonical"
+    )
+}
+
+fn sequences() -> Bool
+{
+    let src =
+        "unit flow law \"|Sequential| is definition: (push x ~s; pop ~s) = x\
+| end definition end law end unit";
+    exact(src, "logo") && exact(src, "lisp")
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n\n";
-    if malformed() && projectSpec(src, "canonical", "py") == py
-        && exact(src, "py") && exact(src, "rs") && exact(src, "lisp")
-        && exact(src, "ex") && exact(src, "ml") && exact(src, "logo")
-        && exact(src, "law")
+    if sequences() && malformed() && comments()
+        && projectSpec(src, "canonical", "py") == py && exact(src, "py")
+        && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
+        && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
     {
         42
     }
