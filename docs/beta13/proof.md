@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on shipped encoding and I/O functions
 
-Fourteen functions carry their contracts in the library itself.
+Fifteen functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -719,6 +719,7 @@ The normal project builds check them before running the callers.
 | [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
 | [BinaryHex.digit](../../stdlib/encoding/binary_hex.rs.wvl) | Read the hexadecimal digit at an in-range index or return −1 | Both nibbles emitted by the encoder |
+| [BinaryHex.nibble](../../stdlib/encoding/binary_hex.rs.wvl) | Both letter cases and decimal digits decode to 0 through 15. Every other signed input gives −1 | Hexadecimal parsing |
 | [Bufio.prefixLast](../../stdlib/io/bufio.rs.wvl) | Read the final byte of a nonempty input prefix | Removing a carriage return before a line feed |
 | [Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) | The guarded prefix read is safe. Remove one byte on a trailing carriage return, otherwise preserve length | Final step of splitting lines |
 | [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
@@ -729,9 +730,9 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all fourteen proofs.
+compiler, but cannot itself check all fifteen proofs.
 The parser, number grammar and complete path policy remain outside
-these ten claims. In particular, the archive reader treats slash as
+these claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh

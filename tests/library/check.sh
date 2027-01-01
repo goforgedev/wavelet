@@ -650,7 +650,7 @@ SUM
         [[ $(node land.cjs --grants grants.json) == 'input too long' ]]
     )
 fi
-verify encoding binary_hex BinaryHex 's/b - 55/b - 54/' \
+verify encoding binary_hex BinaryHex 's/b - 55/b - 56/' \
     'Capital letters decode to the same nibbles' stdlib/encoding/byte_view.rs.wvl
 if "$wvl" run --target js --entry HexProbe.malformed \
     stdlib/encoding/{byte_view,binary_hex}.rs.wvl "$d/encoding/binary_hex.rs.wvl" \

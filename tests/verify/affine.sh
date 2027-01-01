@@ -32,6 +32,9 @@ reject() {
 replay S "$bytes" 42
 replay H "$hex" 42
 replay D "$hex" 42
+replay N "$hex" 42
+sed '/^fn nibble(/,/^}/s/b <= 70/b < 70/' "$hex" > "$tmp/upper.rs.wvl"
+reject N BinaryHex "$tmp/upper.rs.wvl" 'proof failed for b=70' "$bytes"
 sed '/^fn digit(/,/^}/s/n > 15/n > 16/g' "$hex" > "$tmp/high.rs.wvl"
 reject D BinaryHex "$tmp/high.rs.wvl" 'byte index out of bounds for n=16' "$bytes"
 sed '/^fn digit(/,/^}/s/n < 0/n < -1/g' "$hex" > "$tmp/low.rs.wvl"
@@ -278,7 +281,7 @@ assert.throws(()=>scale(max/4n+1n),/requires failed/)
 assert.throws(()=>scale(min/4n-1n),/requires failed/)
 JS
 )
-echo 'Signed affine bounds, five shipped functions, 40 refused declarations and stale replay passed'
+echo 'Signed affine bounds, six shipped functions, 41 refused declarations and stale replay passed'
 bash tests/verify/trim.sh "$wvl" "$tmp/replay.cjs"
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.

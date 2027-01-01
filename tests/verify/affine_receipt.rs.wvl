@@ -54,6 +54,18 @@ fn main() -> Int needs { Input, State }
     let raw = read_source(buffer_new());
     let tag = byte_at(raw, 0);
     let src = utf8(logicalText(decode_utf8(byte_slice(raw, 1, byte_len(raw)))));
+    if tag == 78
+    {
+        verdict(src, "BinaryHex", "nibble")
+    }
+    else
+    {
+        existing(tag, src)
+    }
+}
+
+fn existing(tag: Int, src: Bytes) -> Int needs { State }
+{
     if tag == 83
     {
         verdict(src, "ByteView", "restoreSign")
