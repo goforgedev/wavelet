@@ -92,7 +92,8 @@ import IRLower (
     flowShape,
     indexFlow,
     indexLookup,
-    vectorProjection
+    vectorProjection,
+    replacingVector
 )
 import IRValidate (
     validate
@@ -1497,7 +1498,8 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
                 && !localArgument(r, Ty_args(sig), 0)
-        ) || readOnly || lexicalSeal(r, n, sig, ModuleInput_links(m))
+        ) || readOnly || replacingVector(r, sig)
+            || lexicalSeal(r, n, sig, ModuleInput_links(m))
             || (
             contains(fields, "@snapshot", 0)
                 && Ty_kind(result_type(sig)) == "name"

@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 34 of the 61 slices. The unchanged module
-first fails at `ResourcePool.event` with an unsupported signature.
-It writes the current request and pending vector into the nested queue.
+Wasm now accepts at least 35 of the 61 slices. The unchanged module
+first fails at `ResourcePool.available` with an unsupported signature.
+It scans for a free slot recursively, with a map lookup at each step.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -461,7 +461,7 @@ It writes the current request and pending vector into the nested queue.
 | Lease | `issue`, `generation`, `slotOf`, `blank` |
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
-| Local collection access | `stamp`, `changed`, `pending` |
+| Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe` |
 | Observers | `inspect`, `inspectState`, `inspectOnce` |
 | Mode checks | `manual`, `queued` |
@@ -553,6 +553,20 @@ Changing the function to append a request, adding a precondition
 or passing a computed receiver invalidates the projection. The JS
 controls exercise all three native language behaviors. A vector
 still cannot cross the scalar procedure boundary.
+
+[EventTrace](../../tests/resources/portable/event.rs.wvl) exercises
+the original `event` replacement. Request IDs are evaluated once and
+in order. The old vectors, queue limit, latest request and a stored
+claim remain readable after two replacements. Routing the latest
+request to the current field changes the result on all targets.
+
+Scalar targets accept a checked, pure replacement with a frame-local
+input record, a scalar and a local vector. The replacement record can
+read generated fields from the original nested record or use the new
+arguments. It cannot make another collection call. The controls reject
+a guard that the original replacement lacked and an unevaluated vector
+expression at the call site. JS enforces the guard and handles the
+computed argument.
 
 ## Probing a receipt without consuming its slot
 

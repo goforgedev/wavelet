@@ -1,0 +1,63 @@
+module EventTrace
+
+import ResourcePool (
+    Queue,
+    Owner,
+    State,
+    Access,
+    Requests,
+    Claims,
+    Claim,
+    modelQueue,
+    pending,
+    event
+)
+
+export
+    main
+
+fn seen(x: Int) -> Int needs { Console }
+{
+    let printed = print(x);
+    x
+}
+
+fn main() -> Int needs { Console }
+{
+    let owner = modelQueue(7, 1, 3);
+    let base = invoke(owner, Resume());
+    let baseQueue = State_queue(base);
+    let emptyClaims = Queue_claims(baseQueue);
+    let liveClaims = Claims_put(emptyClaims, 0, Claim(1, 55, 0));
+    let marked = with_Queue_claims(baseQueue, liveClaims);
+    let initial = with_State_queue(base, marked);
+    let empty = pending(initial);
+    let waiting = Requests_push(empty, 20);
+    let first = event(initial, seen(1), waiting);
+    let initialQueue = State_queue(initial);
+    let saved = pending(first);
+    let both = Requests_push(saved, 22);
+    let second = event(first, seen(2), both);
+    let current = pending(second);
+    let prior = pending(first);
+    let original = pending(initial);
+    let q = State_queue(second);
+    let p = State_queue(first);
+    let left = Requests_get(prior, 0);
+    let right = Requests_get(current, 1);
+    let claims = Queue_claims(q);
+    let claimCount = Claims_len(claims);
+    let preserved = Claims_get(claims, 0);
+    if Queue_limit(q) == 3 && Queue_latest(q) == Queue_latest(initialQueue)
+        && Queue_current(p) == 1 && Queue_current(q) == 2
+        && Requests_len(original) == 0 && Requests_len(prior) == 1
+        && Requests_len(current) == 2 && claimCount == 1
+        && Claim_deadline(preserved) == 55
+    {
+        left + right
+    }
+    else
+    {
+        0
+    }
+}

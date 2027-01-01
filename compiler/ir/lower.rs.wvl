@@ -56,7 +56,8 @@ export
     flowShape,
     indexFlow,
     indexLookup,
-    vectorProjection
+    vectorProjection,
+    replacingVector
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -907,9 +908,33 @@ fn valueArgument(env: Plan, n: Node, i: Int, s: State) -> State
         }
         else
         {
-            lower_expr(env, arg, s)
+            if Plan_opening(env) && arity(arg) == 1 && selector(env, arg) >= 0
+                && Node_tag(operand_at(arg, 0)) == "var"
+                && localMember(
+                env,
+                n,
+                i,
+                result_type(
+                    Globals_get(World_globals(Plan_world(env)), Node_value(arg))
+                )
+            )
+            {
+                localGetter(env, arg, s)
+            }
+            else
+            {
+                lower_expr(env, arg, s)
+            }
         }
     }
+}
+
+fn localGetter(env: Plan, arg: Node, s: State) -> State
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(arg));
+    let fields = localFields(Plan_records(env), result_type(sig));
+    let p = Projection(Node_value(operand_at(arg, 0)), selector(env, arg), 2);
+    projectLanes(arg, p, fields, 0, advance(s, 2))
 }
 
 fn initialConstructor(env: Plan, n: Node) -> Bool
@@ -1061,6 +1086,13 @@ fn localMember(env: Plan, n: Node, i: Int, t: Ty) -> Bool
         && (
         productConstructor(env, k, result_type(Globals_get(g, k)))
             || (i == 1 && selector(env, n) >= 0)
+            || (
+            i == 2 && NamesByOp_has(Plan_links(env), k)
+                && Makers_has(
+                Records_makers(Plan_records(env)),
+                NamesByOp_get(Plan_links(env), k)
+            ) && replacingVector(Plan_records(env), Globals_get(g, k))
+        )
     )
 }
 
@@ -5733,7 +5765,113 @@ fn snapshotIdentity(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
 }
 
+// A pure, same-type nested record replacement may receive a local
+// immutable vector. Its history index and length are strict arguments
+// of the inline expansion, never normal procedure parameters.
+fn replacingVector(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 3 && Names_len(Ty_needs(sig)) == 0
+        && Ty_kind(result_type(sig)) == "name"
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && Ty_name(Args_get(args, 0)) == Ty_name(result_type(sig))
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && scalarOutput(Args_get(args, 1))
+        && Ty_kind(Args_get(args, 2)) == "name"
+        && NamesByOp_has(Records_maps(r), Ty_name(Args_get(args, 2)))
+        && Names_len(localFields(r, Args_get(args, 2))) == 2
+}
+
+fn replacementShape(env: Plan, n: Node) -> Bool
+{
+    arity(n) == 6 && Node_tag(operand_at(n, 3)) == "result"
+        && Node_tag(operand_at(n, 4)) == "let"
+        && Node_tag(operand_at(n, 5)) == "body"
+        && replacementBody(
+        env,
+        n,
+        operand_at(operand_at(n, 4), 0),
+        operand_at(operand_at(n, 5), 0)
+    )
+}
+
+fn replacementBody(env: Plan, n: Node, q: Node, update: Node) -> Bool
+{
+    let src = operand_at(n, 0);
+    arity(q) == 1 && selector(env, q) >= 0 && sameLocal(operand_at(q, 0), src)
+        && arity(update) == 2 && selector(env, update) == selector(env, q)
+        && sameLocal(operand_at(update, 0), src) && directArmCall(n, q)
+        && directArmCall(n, update)
+        && replacementRecord(env, n, operand_at(update, 1))
+}
+
+fn replacementRecord(env: Plan, n: Node, x: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let k = Node_value(x);
+    Node_tag(x) == "call" && Globals_has(g, k)
+        && productConstructor(env, k, result_type(Globals_get(g, k)))
+        && replacementFields(env, n, x, 0)
+}
+
+fn replacementFields(env: Plan, n: Node, x: Node, i: Int) -> Bool
+{
+    i == arity(x)
+        || (
+        replacementField(env, n, operand_at(x, i))
+            && replacementFields(env, n, x, i + 1)
+    )
+}
+
+fn replacementField(env: Plan, n: Node, x: Node) -> Bool
+{
+    sameLocal(x, operand_at(n, 1)) || sameLocal(x, operand_at(n, 2))
+        || (
+        arity(x) == 1 && selector(env, x) >= 0
+            && sameLocal(operand_at(x, 0), operand_at(n, 4))
+    )
+}
+
+fn replaceVector(env: Plan, n: Node, fields: Names) -> Block
+{
+    let xs = operand_at(n, 2);
+    let zero = State(Ops_empty(), 0, Roots_empty());
+    let index = stampRoot(stampVar(zero, "vec_index"), mapName(xs));
+    let sizeArg = stampRoot(stampVar(index, "vec_count"), lengthName(xs));
+    let s = phase(env, n, "let", 0, sizeArg);
+    let update = operand_at(operand_at(n, 5), 0);
+    let step = updateArguments(env, update, s);
+    let b = finishMaker(env, n, Step_state(step), Step_inputs(step), fields);
+    let args = Block_params(b);
+    if Names_len(args) > 0 && Block_name(b) != ""
+    {
+        with_Block_params(
+            b,
+            Names_push(
+                Names_set(args, Names_len(args) - 1, "vec_index"),
+                "vec_count"
+            )
+        )
+    }
+    else
+    {
+        b
+    }
+}
+
 fn updateSnapshot(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    if replacingVector(Plan_records(env), sig) && replacementShape(env, n)
+    {
+        replaceVector(with_Plan_opening(env, true), n, fields)
+    }
+    else
+    {
+        otherUpdate(env, n, sig, fields)
+    }
+}
+
+fn otherUpdate(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     let count = Args_len(Ty_args(sig));
     if Ty_kind(result_type(sig)) == "name" && Names_len(Ty_needs(sig)) == 0
