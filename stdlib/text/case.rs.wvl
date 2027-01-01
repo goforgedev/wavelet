@@ -4,7 +4,9 @@ import CaseData (
     upperRows,
     lowerRows,
     titleRows,
-    foldRows
+    foldRows,
+    printRows,
+    graphicRows
 )
 
 export
@@ -16,7 +18,9 @@ export
     toLower,
     toTitle,
     capitalize,
-    equalFold
+    equalFold,
+    isPrint,
+    isGraphic
 
 fn digit(data: Text, i: Int) -> Int
 {
@@ -324,4 +328,23 @@ fn equalFold(a: Text, b: Text) -> Bool
             }
         }
     }
+}
+
+fn isPrint(c: Int) -> Bool
+{
+    let data = printRows();
+    if c < 128
+    {
+        c >= 32 && c < 127
+    }
+    else
+    {
+        lookup(data, 0, text_len(data) / 10, c) >= 0
+    }
+}
+
+fn isGraphic(c: Int) -> Bool
+{
+    let data = graphicRows();
+    isPrint(c) || lookup(data, 0, text_len(data) / 10, c) >= 0
 }

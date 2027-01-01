@@ -28,6 +28,13 @@ func differs(r rune) bool {
 }
 func caseInput() {
 	for r := rune(-1); r <= unicode.MaxRune+1; r++ {
+		if r > 255 && !printableEdge(r) && !printableEdge(r+1) && r%4096 != 0 && r <= unicode.MaxRune {
+			continue
+		}
+		check("isPrint", unicode.IsPrint(r), r)
+		check("isGraphic", unicode.IsGraphic(r), r)
+	}
+	for r := rune(-1); r <= unicode.MaxRune+1; r++ {
 		if r > 127 && r < unicode.MaxRune && !differs(r) && !differs(r-1) && !differs(r+1) && r%4096 != 0 {
 			continue
 		}

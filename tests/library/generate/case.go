@@ -56,7 +56,7 @@ func main() {
 		panic("expected Unicode 15.0.0")
 	}
 	fmt.Println("module CaseData")
-	fmt.Println("export upperRows,lowerRows,titleRows,foldRows")
+	fmt.Println("export upperRows,lowerRows,titleRows,foldRows,printRows,graphicRows")
 	notice, err := os.ReadFile("stdlib/text/UNICODE-LICENSE.txt")
 	if err != nil {
 		panic(err)
@@ -85,5 +85,17 @@ func main() {
 			return -1
 		}
 		return v
+	})
+	ranges("printRows", func(c rune) rune {
+		if unicode.IsPrint(c) {
+			return c
+		}
+		return -1
+	})
+	ranges("graphicRows", func(c rune) rune {
+		if !unicode.IsPrint(c) && unicode.IsGraphic(c) {
+			return c
+		}
+		return -1
 	})
 }

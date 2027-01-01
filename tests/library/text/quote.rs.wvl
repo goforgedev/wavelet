@@ -1,0 +1,37 @@
+module QuoteChecks
+
+import TextQuote (
+    quote,
+    quoteToASCII,
+    quoteToGraphic,
+    quoteRune,
+    quoteRuneToASCII,
+    quoteRuneToGraphic,
+    canBackquote
+)
+import TextCase (
+    isPrint,
+    isGraphic
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let s = "🐢\t\u0000\u00a0";
+    if quote(s) == "\"🐢\\t\\x00\\u00a0\""
+        && quoteToASCII(s) == "\"\\U0001f422\\t\\x00\\u00a0\""
+        && quoteToGraphic(s) == "\"🐢\\t\\x00\u00a0\""
+        && quoteRune(39) == "'\\''" && quoteRune(55296) == "'�'"
+        && quoteRuneToASCII(1114112) == "'\\ufffd'"
+        && quoteRuneToGraphic(160) == "'\u00a0'" && isGraphic(160)
+        && !isPrint(160) && !canBackquote("a\ufeff") && canBackquote("🐢\t")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

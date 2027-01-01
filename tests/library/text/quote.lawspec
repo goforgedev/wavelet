@@ -1,0 +1,41 @@
+unit library.quote
+
+plain of type Text -> Text
+graphic of type Text -> Text
+ascii of type Text -> Text
+single of type Int32 -> Text
+allow of type Text -> Bool
+starts of type Text -> Bool
+stops of type Text -> Bool
+
+law "|Graphic and printable have different space rules| is
+  definition:
+    plain " " = "\"\\u00a0\"" and graphic " " = "\" \"" and ascii "🐢" =
+      "\"\\U0001f422\""
+  end definition
+end law
+
+law "|Wrapping always supplies both delimiters| is
+  definition:
+    for all (s of type Text) =>
+      starts (plain s) and stops (plain s) and starts (ascii s) and stops (
+        graphic s)
+    end for all
+  end definition
+end law
+
+law "|A forbidden backquote character rules out a raw spelling| is
+  definition:
+    for all (s of type Text) =>
+      not (allow (s ++ "\n")) and not (allow ("\n" ++ s))
+    end for all
+  end definition
+end law
+
+law "|Invalid rune values become replacement characters| is
+  definition:
+    single 55296 = "'�'" and single -1 = "'�'" and single 1114112 = "'�'"
+  end definition
+end law
+
+end unit

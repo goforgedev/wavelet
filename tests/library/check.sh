@@ -91,3 +91,5 @@ verify text case TextCase 's/point(titleRows(), c)/point(upperRows(), c)/' \
     'Uppercase and titlecase follow simple mappings' stdlib/text/case_data.rs.wvl
 verify text list_case TextListCase 's/mapped(xs, capitalize)/mapped(xs, toUpper)/' \
     'Capitalize each preserves the remainder of each item' stdlib/text/{search,replace,parts,list,case_data,case}.rs.wvl
+verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
+    'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl

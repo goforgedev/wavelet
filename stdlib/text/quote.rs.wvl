@@ -1,0 +1,187 @@
+module TextQuote
+
+import TextCase (
+    isPrint,
+    isGraphic
+)
+import TextSearch (
+    utf8Width
+)
+
+export
+    quote,
+    quoteToASCII,
+    quoteToGraphic,
+    quoteRune,
+    quoteRuneToASCII,
+    quoteRuneToGraphic,
+    canBackquote
+
+fn hex(c: Int, width: Int) -> Text
+{
+    if width == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(
+            hex(c / 16, width - 1),
+            char_text(text_at("0123456789abcdef", c % 16))
+        )
+    }
+}
+
+fn escaped(c: Int) -> Text
+{
+    if c >= 7 && c <= 13
+    {
+        char_text(text_at("abtnvfr", c - 7))
+    }
+    else
+    {
+        if c < 32 || c == 127
+        {
+            text_concat("x", hex(c, 2))
+        }
+        else
+        {
+            if c < 65536
+            {
+                text_concat("u", hex(c, 4))
+            }
+            else
+            {
+                text_concat("U", hex(c, 8))
+            }
+        }
+    }
+}
+
+fn atom(c: Int, q: Int, mode: Int) -> Text
+{
+    let plain = if mode == 1
+    {
+        c >= 32 && c < 127
+    }
+    else
+    {
+        if mode == 2
+        {
+            isGraphic(c)
+        }
+        else
+        {
+            isPrint(c)
+        }
+    };
+    if c == 92 || c == q
+    {
+        text_concat("\\", char_text(char_of(c)))
+    }
+    else
+    {
+        if plain
+        {
+            char_text(char_of(c))
+        }
+        else
+        {
+            text_concat("\\", escaped(c))
+        }
+    }
+}
+
+fn body(s: Text, mode: Int) -> Text
+{
+    let n = text_len(s);
+    let mid = n / 2;
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if n == 1
+        {
+            atom(char_code(text_at(s, 0)), 34, mode)
+        }
+        else
+        {
+            text_concat(
+                body(text_slice(s, 0, mid), mode),
+                body(text_slice(s, mid, n), mode)
+            )
+        }
+    }
+}
+
+fn surround(s: Text, q: Text) -> Text
+{
+    text_concat(q, text_concat(s, q))
+}
+
+fn wrap(c: Int, mode: Int) -> Text
+{
+    let point = if utf8Width(c) == 0
+    {
+        65533
+    }
+    else
+    {
+        c
+    };
+    surround(atom(point, 39, mode), "'")
+}
+
+fn quote(s: Text) -> Text
+{
+    surround(body(s, 0), "\"")
+}
+
+fn quoteToASCII(s: Text) -> Text
+{
+    surround(body(s, 1), "\"")
+}
+
+fn quoteToGraphic(s: Text) -> Text
+{
+    surround(body(s, 2), "\"")
+}
+
+fn quoteRune(c: Int) -> Text
+{
+    wrap(c, 0)
+}
+
+fn quoteRuneToASCII(c: Int) -> Text
+{
+    wrap(c, 1)
+}
+
+fn quoteRuneToGraphic(c: Int) -> Text
+{
+    wrap(c, 2)
+}
+
+fn canBackquote(s: Text) -> Bool
+{
+    let n = text_len(s);
+    let h = n / 2;
+    let c = if n == 1
+    {
+        char_code(text_at(s, 0))
+    }
+    else
+    {
+        32
+    };
+    if n < 2
+    {
+        (c >= 32 || c == 9) && c != 96 && c != 127 && c != 65279
+    }
+    else
+    {
+        canBackquote(text_slice(s, 0, h)) && canBackquote(text_slice(s, h, n))
+    }
+}

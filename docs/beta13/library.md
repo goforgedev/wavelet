@@ -53,6 +53,9 @@ byte strings are outside the portable Text interface.
 | [TextCase](../../stdlib/text/case.rs.wvl) upperRune, lowerRune, titleRune, simpleFold | [Go Unicode tests](https://github.com/golang/go/blob/go1.26.5/src/unicode/letter_test.go#L286-L329) and [SimpleFold](https://github.com/golang/go/blob/go1.26.5/src/unicode/letter_test.go#L425-L452) | Unicode 15.0.0 simple mappings. Invalid input integers remain unchanged. Simple folding visits each equivalent scalar in order and wraps. |
 | toUpper, toLower, toTitle, equalFold, capitalize | [Go strings](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1738-L1761) and [XGo Capitalize](https://github.com/qiniu/x/blob/v1.19.3/stringutil/utils.go#L40-L51) | Convert scalars independently. capitalize uppercases only the first scalar. equalFold compares simple folding classes and does no normalization. |
 | [TextListCase](../../stdlib/text/list_case.rs.wvl) upperEach, lowerEach, titleEach, capitalizeEach | [XGo case methods](https://github.com/qiniu/x/blob/v1.19.3/stringslice/stringslice.go#L26-L60) | Applies the corresponding TextCase operation through TextList.mapped. JS vector profile only. |
+| TextCase isPrint, isGraphic | [Go Unicode](https://github.com/golang/go/blob/go1.26.5/src/unicode/graphic.go) | Graphic scalars include Unicode space separators beyond ASCII space. |
+| [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
+| quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -76,8 +79,8 @@ The JS run checks the original vector after a derived value is computed.
 ### Unicode tables
 
 The [generator](../../tests/library/generate/case.go) calls the installed
-Go Unicode API for each point. It packs the nonidentity intervals and
-exceptions to ordinary two-member folds. The
+Go Unicode API for each point. It packs the nonidentity intervals,
+exceptions to ordinary two-member folds, and printable or graphic ranges. The
 [generated Wavelet module](../../stdlib/text/case_data.rs.wvl) includes
 the [Unicode notice](../../stdlib/text/UNICODE-LICENSE.txt).
 The test suite regenerates it and requires an exact match.
@@ -146,11 +149,12 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
 | TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |
 | TextList | [5 laws](../../tests/library/text/list.lawspec) | Repeat each element once too often | [4,430](../../tests/library/oracle/list.go) |
-| TextCase | [5 laws](../../tests/library/text/case.lawspec) | Use uppercase mapping for titlecase | [18,436](../../tests/library/oracle/case.go) |
+| TextCase | [5 laws](../../tests/library/text/case.lawspec) | Use uppercase mapping for titlecase | [24,530](../../tests/library/oracle/case.go) |
 | TextListCase | [3 laws](../../tests/library/text/list_case.lawspec) | Uppercase every scalar instead of the initial one | [648](../../tests/library/oracle/list_case.go) |
+| TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
-Float, Quote, Unquote and slice Cap. Integer conversion has the fallback
+Float, Unquote and slice Cap. Integer conversion has the fallback
 semantics above. Index results count scalars unless named Byte.
 Collection-returning functions require the JS vector profile. The table
 records callable functions and their differences from the reference,

@@ -1,0 +1,57 @@
+module Bindings
+
+import TextQuote (
+    quote,
+    quoteToASCII,
+    quoteToGraphic,
+    quoteRune,
+    canBackquote
+)
+import TextSearch (
+    hasPrefix,
+    hasSuffix
+)
+
+export
+    bind_plain,
+    bind_graphic,
+    bind_ascii,
+    bind_single,
+    bind_allow,
+    bind_starts,
+    bind_stops
+
+fn bind_plain(s: Text) -> Text
+{
+    quote(s)
+}
+
+fn bind_graphic(s: Text) -> Text
+{
+    quoteToGraphic(s)
+}
+
+fn bind_ascii(s: Text) -> Text
+{
+    quoteToASCII(s)
+}
+
+fn bind_single(c: Int) -> Text
+{
+    quoteRune(c)
+}
+
+fn bind_allow(s: Text) -> Bool
+{
+    canBackquote(s)
+}
+
+fn bind_starts(s: Text) -> Bool
+{
+    hasPrefix(s, "\"")
+}
+
+fn bind_stops(s: Text) -> Bool
+{
+    hasSuffix(s, "\"")
+}
