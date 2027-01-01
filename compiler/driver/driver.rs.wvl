@@ -83,7 +83,8 @@ import IRLower (
     productFields,
     Maker,
     Makers,
-    producer
+    producer,
+    registerReceipt
 )
 import IRValidate (
     validate
@@ -548,7 +549,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_products(r),
             Records_offsets(r),
             Records_makers(r),
-            Records_maps(r)
+            Records_maps(r),
+            Records_seals(r)
         )
     }
     else
@@ -574,7 +576,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_products(r),
             Records_offsets(r),
             Records_makers(r),
-            Records_maps(r)
+            Records_maps(r),
+            Records_seals(r)
         )
     }
     else
@@ -715,7 +718,10 @@ fn singleton(src: Source, w: World, n: Node, r: Records) -> Records
     if Ty_name(result_type(sig)) == path && Args_len(Ty_args(sig)) == 0
     {
         with_Records_carriers(
-            r,
+            with_Records_seals(
+                r,
+                NameSet_insert(Records_seals(r), cat(":", path))
+            ),
             NamesByOp_put(Records_carriers(r), path, "Int")
         )
     }
@@ -1219,7 +1225,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     if path != entry && Names_len(fields) > 0
         && !Makers_has(Records_makers(r), path)
     {
-        checkedMaker(r, m, path, n, fields)
+        registerReceipt(checkedMaker(r, m, path, n, fields), n, path, sig)
     }
     else
     {

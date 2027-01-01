@@ -210,7 +210,7 @@ fn take(p:Owner)->Int {Pair_key(consume(p))}
 fn main()->Int {take(linear(Pair(42,1)))}'
 
 # Exercise the actual definitions without importing the unrelated
-# queue, closures or multi-field pool state into a scalar build.
+# queue, data structures or multi-field pool state into a scalar build.
 pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
     echo 'module PoolScope'
@@ -225,6 +225,52 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
     echo 'export Stamps'
     sed -n '/^type Stamps = Map</,+1p' "$pool"
 } > "$work/stamps.rs.wvl"
+
+# The test boundary exposes reveal to exercise direct partial application.
+{
+   echo 'module PoolScope'
+   echo 'import PoolProtocol (sameIdentity)'
+   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank'
+   sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
+       /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
+       /^enum Access$/,/^}$/p; /^type Lease =/p; /^fn reveal(/,/^}$/p;
+       /^fn issue(/,/^}$/p; /^fn generation(/,/^}$/p;
+       /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p' "$pool"
+} > "$work/lease-api.rs.wvl"
+
+lease_case() {
+    local name=$1 body=$2
+    cat > "$work/$name.rs.wvl" <<WVL
+module LeaseControl
+import PoolScope (Key, Scope, Lease, Proof, Access, issue, slotOf, generation)
+export main
+fn change(p:Proof,k:Access)->Proof{
+    Proof(Proof_pool(p),Proof_slot(p),Proof_generation(p)+1)
+}
+fn access()->Access needs {Console}{let seen=print(66);Resume()}
+fn unrelated(k:Access)->Proof{Proof(Key(1,Replay()),1,42)}
+fn main()->Int needs {Console}{
+    let key=Key(1,Replay());
+    let p=Proof(key,20,21);
+    let t=issue(key,20,22);
+    $body
+}
+WVL
+}
+lease_case changedLease 'let a=change(p);generation(a)+slotOf(a)'
+lease_case computedAccess 'Proof_slot(t(access()))+generation(t)'
+lease_case otherFunction 'generation(unrelated)'
+lease_case badAccess 'Proof_slot(t(1))+generation(t)'
+lease_reject() {
+    local name=$1 pattern=$2
+    if "$compiler" build --target "$target" --entry LeaseControl.main \
+        "${lease[@]}" "$work/$name.rs.wvl" -o "$work/bad" >"$work/log" 2>&1; then
+        echo "$target accepted unsupported receipt $name" >&2
+        exit 1
+    fi
+    grep -Fq "$pattern" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    test ! -e "$work/bad"
+}
 
 enumScope='enum Scope{Replay, Live(token:ResourceId)}'
 fixture forged "$enumScope
@@ -436,6 +482,27 @@ for target do
         cat "$work/out" "$work/err" >&2
         exit 1
     fi
+    lease=("$base/../../../stdlib/resources/pool_protocol.rs.wvl"
+        "$work/lease-api.rs.wvl")
+    "$compiler" run --target "$target" --entry LeaseTrace.main \
+        "${lease[@]}" "$base/lease.rs.wvl" >"$work/out"
+    printf '1\n20\n22\n30\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    lease_reject badAccess 'expected PoolScope.Access'
+    for id in changedLease otherFunction computedAccess; do
+        if [[ $target == js ]]; then
+            "$compiler" run --target js --entry LeaseControl.main \
+                "${lease[@]}" "$work/$id.rs.wvl" >"$work/out"
+            if [[ $id == computedAccess ]]; then
+                printf '66\n42\n' >"$work/expected"
+            else
+                printf '42\n' >"$work/expected"
+            fi
+            diff -u "$work/expected" "$work/out"
+        else
+            lease_reject "$id" unsupported
+        fi
+    done
     maps=("$work/stamps.rs.wvl" "$base/stamps.rs.wvl")
     "$compiler" run --target "$target" --entry StampTrace.main \
         "${maps[@]}" >"$work/out"

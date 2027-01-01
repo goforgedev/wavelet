@@ -1,0 +1,62 @@
+module LeaseTrace
+
+import PoolScope (
+    Key,
+    Scope,
+    Lease,
+    Proof,
+    Access,
+    reveal,
+    issue,
+    slotOf,
+    generation,
+    blank,
+    samePool
+)
+
+export
+    main
+
+fn trace(x: Int) -> Int needs { Console }
+{
+    let seen = print(x);
+    x
+}
+
+fn accept(key: Key, t: Lease) -> Bool
+{
+    samePool(key, Proof_pool(t(Resume())))
+}
+
+// Verify the original lease API, a direct partial, a copied lease,
+// a stale receipt, an empty receipt and an unrelated live identity.
+fn main() -> Int needs { State, Console }
+{
+    let first = Key(trace(1), Live(fresh_resource()));
+    let other = Key(1, Live(fresh_resource()));
+    let ticket = issue(first, trace(20), trace(22));
+    let stale = issue(first, 20, 21);
+    let empty = blank();
+    let direct = reveal(Proof(first, 20, 22));
+    let duplicate = ticket;
+    let chosen = if trace(30) == 30
+    {
+        duplicate
+    }
+    else
+    {
+        stale
+    };
+    if accept(first, direct) && generation(direct) == 22
+        && accept(first, chosen) && !accept(other, ticket)
+        && generation(chosen) == 22 && generation(stale) == 21
+        && accept(first, stale) && generation(empty) == 0 && slotOf(empty) == -1
+        && generation(duplicate) == 22 && slotOf(chosen) == slotOf(ticket)
+    {
+        slotOf(chosen) + generation(ticket)
+    }
+    else
+    {
+        0
+    }
+}

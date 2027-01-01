@@ -144,6 +144,27 @@ function parameters, tasks sent to arbitrary workers or general closures.
 The JS pool tests exercise the complete dynamic queue and a deliberately
 weakened completion law.
 
+## Repeated reads of a sealed receipt
+
+[LeaseTrace](../../tests/resources/portable/lease.rs.wvl) uses the pool’s
+`Lease`, `Access`, `reveal`, `issue`, `blank`, `generation` and `slotOf`.
+The test extracts those definitions and exports `reveal` locally to
+check a direct partial application too. A checked pure function that
+simply returns its captured product, given a singleton access token,
+can carry that product’s original fields through a helper. The compiler
+checks the defining body and the actual nominal token. It preserves the
+order of captured values and can expand a direct return of another
+validated producer. This is how `blank` calls `issue`.
+
+The trace checks a repeated ticket, a stale generation, a conditional
+selection, a blank ticket and a distinct live pool with the same label.
+Its output must be `1 20 22 30 42`. A raw integer fails as an access
+token. A different function of the same type, a producer that changes
+the generation and a computed access token with an observable effect
+are not eligible. Those three controls execute on JS, where the effect
+must print 66 before 42. The other scalar toolchains must reject them
+before creating an artifact.
+
 ## Local stamp snapshots
 
 [StampTrace](../../tests/resources/portable/stamps.rs.wvl) uses the pool’s

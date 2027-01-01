@@ -45,7 +45,8 @@ export
     productFields,
     Maker,
     Makers,
-    producer
+    producer,
+    registerReceipt
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -67,7 +68,8 @@ struct Records
     products: Layouts,
     offsets: FlagsByName,
     makers: Makers,
-    maps: NamesByOp
+    maps: NamesByOp,
+    seals: NameSet
 }
 
 struct Plan
@@ -77,7 +79,8 @@ struct Plan
     optimize: Bool,
     records: Records,
     links: NamesByOp,
-    aliases: NamesByOp
+    aliases: NamesByOp,
+    receipts: NameSet
 }
 
 // Only project from a checked local. In particular, never inline a
@@ -108,13 +111,211 @@ fn noRecords() -> Records
         Layouts_empty(),
         FlagsByName_empty(),
         Makers_empty(),
-        NamesByOp_empty()
+        NamesByOp_empty(),
+        NameSet_empty()
+    )
+}
+
+// A pure identity producer can seal its first argument until an
+// explicit singleton access token is supplied. A matching type alone
+// says nothing about the body. Admit only a checked two-argument
+// producer whose entire result is the unchanged first product.
+fn receiptKey(a: Ty, p: Ty) -> Text
+{
+    text_concat(":", text_concat(Ty_name(a), text_concat(":", Ty_name(p))))
+}
+
+fn registerReceipt(r: Records, n: Node, path: Text, sig: Ty) -> Records
+{
+    let args = Ty_args(sig);
+    if Args_len(args) == 2 && arity(n) == 4 && !Ty_once(sig)
+        && Names_len(Ty_needs(sig)) == 0 && Makers_has(Records_makers(r), path)
+        && Node_tag(operand_at(n, 0)) == "field"
+        && Node_tag(operand_at(n, 1)) == "field"
+        && Node_tag(operand_at(n, 3)) == "body"
+    {
+        receiptBody(r, n, path, sig, operand_at(operand_at(n, 3), 0))
+    }
+    else
+    {
+        r
+    }
+}
+
+fn receiptBody(r: Records, n: Node, path: Text, sig: Ty, body: Node) -> Records
+{
+    let p = Args_get(Ty_args(sig), 0);
+    let key = Args_get(Ty_args(sig), 1);
+    if Node_tag(body) == "var"
+        && Node_value(body) == Node_value(operand_at(n, 0))
+        && Ty_kind(p) == "name" && Ty_kind(key) == "name"
+        && Ty_kind(result_type(sig)) == "name"
+        && Ty_name(result_type(sig)) == Ty_name(p)
+        && Layouts_has(Records_products(r), Ty_name(p))
+        && NameSet_has(Records_seals(r), text_concat(":", Ty_name(key)))
+    {
+        with_Records_seals(
+            r,
+            NameSet_insert(
+                NameSet_insert(Records_seals(r), path),
+                receiptKey(key, p)
+            )
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn receiptType(r: Records, t: Ty) -> Bool
+{
+    Ty_kind(t) == "fn" && !Ty_once(t) && Names_len(Ty_needs(t)) == 0
+        && Args_len(Ty_args(t)) == 1
+        && Ty_kind(Args_get(Ty_args(t), 0)) == "name"
+        && Ty_kind(result_type(t)) == "name"
+        && NameSet_has(
+        Records_seals(r),
+        receiptKey(Args_get(Ty_args(t), 0), result_type(t))
+    )
+}
+
+fn lowerPlan(source: Environment, n: Node, r: Records, links: NamesByOp) -> Plan
+{
+    let env = Plan(
+        Environment_world(source),
+        Environment_types(source),
+        Environment_optimize(source),
+        r,
+        links,
+        NamesByOp_empty(),
+        NameSet_empty()
+    );
+    if NameSet_len(Records_seals(r)) == 0
+    {
+        env
+    }
+    else
+    {
+        with_Plan_receipts(env, receiptLocals(env, n, 0, NameSet_empty()))
+    }
+}
+
+fn receiptLocals(env: Plan, n: Node, i: Int, out: NameSet) -> NameSet
+{
+    if i == arity(n)
+    {
+        out
+    }
+    else
+    {
+        receiptLocals(
+            env,
+            n,
+            i + 1,
+            receiptLocal(env, n, i, operand_at(n, i), out)
+        )
+    }
+}
+
+fn receiptLocal(env: Plan, n: Node, i: Int, item: Node, out: NameSet) -> NameSet
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let ok = if Node_tag(item) == "field" && i < Args_len(Ty_args(sig))
+    {
+        receiptType(Plan_records(env), Args_get(Ty_args(sig), i))
+    }
+    else
+    {
+        Node_tag(item) == "let" && receiptSource(env, operand_at(item, 0), out)
+    };
+    if ok
+    {
+        NameSet_insert(out, Node_value(item))
+    }
+    else
+    {
+        out
+    }
+}
+
+fn receiptSource(env: Plan, n: Node, locals: NameSet) -> Bool
+{
+    let k = Node_value(n);
+    let links = Plan_links(env);
+    if Node_tag(n) == "var"
+    {
+        NameSet_has(locals, k)
+    }
+    else
+    {
+        if Node_tag(n) == "if"
+        {
+            receiptSource(env, operand_at(n, 1), locals)
+                && receiptSource(env, operand_at(n, 2), locals)
+        }
+        else
+        {
+            Node_tag(n) == "call" && NamesByOp_has(links, k)
+                && Makers_has(
+                Records_makers(Plan_records(env)),
+                NamesByOp_get(links, k)
+            ) && receiptCall(env, n, NamesByOp_get(links, k))
+        }
+    }
+}
+
+fn receiptCall(env: Plan, n: Node, path: Text) -> Bool
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let r = Plan_records(env);
+    (arity(n) == 1 && NameSet_has(Records_seals(r), path))
+        || (
+        arity(n) == Args_len(Ty_args(sig)) && receiptType(r, result_type(sig))
+    )
+}
+
+// Do not evaluate an arbitrary access expression twice or drop a
+// discarded argument. Only a checked nullary constructor can disappear.
+fn opensReceipt(env: Plan, n: Node, start: Int) -> Bool
+{
+    let token = operand_at(n, 0);
+    let k = Node_value(token);
+    NameSet_has(Plan_receipts(env), Node_value(n)) && Node_tag(token) == "call"
+        && arity(token) == 0
+        && NameSet_has(World_constructors(Plan_world(env)), k)
+        && !NamesByOp_has(Plan_links(env), k)
+        && NameSet_has(
+        Records_seals(Plan_records(env)),
+        receiptKey(
+            Args_get(Plan_types(env), start),
+            Args_get(Plan_types(env), start + 1)
+        )
+    )
+}
+
+fn sealsReceipt(env: Plan, n: Node, t: Ty) -> Bool
+{
+    let k = Node_value(n);
+    let links = Plan_links(env);
+    arity(n) == 1 && receiptType(Plan_records(env), t)
+        && NamesByOp_has(links, k)
+        && NameSet_has(
+        Records_seals(Plan_records(env)),
+        NamesByOp_get(links, k)
     )
 }
 
 fn productFields(records: Records, t: Ty) -> Names
 {
-    let raw = erased(t);
+    let raw = if receiptType(records, t)
+    {
+        result_type(t)
+    }
+    else
+    {
+        erased(t)
+    };
     let fields = Records_products(records);
     if Ty_kind(raw) == "name" && Layouts_has(fields, Ty_name(raw))
     {
@@ -427,6 +628,7 @@ fn emit(env: Plan, n: Node, first: Int, step: Step) -> State
         && (
         wrapper(w, Node_value(n)) || directField(env, n)
             || productConstructor(env, Node_value(n), raw)
+            || sealsReceipt(env, n, raw)
     )
     {
         advance(s, 1)
@@ -737,6 +939,10 @@ fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
         if Names_len(
             productFields(Plan_records(env), Args_get(Plan_types(env), start))
         ) > 0
+            && (
+            Ty_kind(Args_get(Plan_types(env), start)) != "fn"
+                || NameSet_has(Plan_receipts(env), Node_value(n))
+        )
         {
             Projection(Node_value(n), 0, 1)
         }
@@ -749,7 +955,14 @@ fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
     {
         if Node_tag(n) == "call" && arity(n) == 1
         {
-            projectField(env, n, start, none)
+            if opensReceipt(env, n, start)
+            {
+                Projection(Node_value(n), 0, 2)
+            }
+            else
+            {
+                projectField(env, n, start, none)
+            }
         }
         else
         {
@@ -2419,7 +2632,7 @@ fn resultFields(code: Ops, regs: Regs, fields: Names, i: Int) -> Bool
     )
 }
 
-fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
+fn completeMaker(env: Plan, n: Node, s: State) -> Block
 {
     let touch = Op(
         "const.Int",
@@ -2432,16 +2645,20 @@ fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
         1
     );
     let names = params(env, n, 0, Names_empty());
-    let lanes = bindLanes(s, "return", regs, 0);
-    let roots = Roots_push(State_roots(lanes), Root("body", "", size(s)));
+    let roots = Roots_push(State_roots(s), Root("body", "", size(s)));
+    Block(Node_value(n), names, Ops_push(State_code(s), touch), roots)
+}
+
+fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
+{
     if Regs_len(regs) == Names_len(fields)
         && resultFields(State_code(s), regs, fields, 0)
     {
-        Block(Node_value(n), names, Ops_push(State_code(s), touch), roots)
+        completeMaker(env, n, bindLanes(s, "return", regs, 0))
     }
     else
     {
-        Block("", names, Ops_empty(), Roots_empty())
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
     }
 }
 
@@ -2449,6 +2666,72 @@ fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
 {
     let s = phase(env, n, "let", 0, State(Ops_empty(), 0, Roots_empty()));
     let expression = operand_at(operand_at(n, arity(n) - 1), 0);
+    let k = Node_value(expression);
+    let links = Plan_links(env);
+    let makers = Records_makers(Plan_records(env));
+    if Node_tag(expression) == "call" && NamesByOp_has(links, k)
+        && !shadowed(n, arity(n) - 1, k)
+        && Makers_has(makers, NamesByOp_get(links, k))
+        && Args_len(Ty_args(Globals_get(World_globals(Plan_world(env)), k))) ==
+        arity(expression)
+    {
+        forwardMaker(
+            env,
+            n,
+            s,
+            expression,
+            fields,
+            Makers_get(makers, NamesByOp_get(links, k))
+        )
+    }
+    else
+    {
+        expressionMaker(env, n, s, expression, fields)
+    }
+}
+
+// A tail call to an already validated producer uses its return
+// bindings directly. Never discard the argument or validation roots.
+fn forwardMaker(
+    env: Plan,
+    n: Node,
+    s: State,
+    expression: Node,
+    fields: Names,
+    m: Maker
+) -> Block
+{
+    let step = operands(
+        env,
+        expression,
+        0,
+        Step(s, Regs_empty(), Tests_empty())
+    );
+    if Maker_width(m) == Names_len(fields)
+        && Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(m))
+    )
+    {
+        completeMaker(
+            env,
+            n,
+            expandMaker(Step_state(step), m, Step_inputs(step), "return")
+        )
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
+fn expressionMaker(
+    env: Plan,
+    n: Node,
+    s: State,
+    expression: Node,
+    fields: Names
+) -> Block
+{
     let body = strictValue(env, expression, s);
     let regs = operandsSince(
         State_code(body),
@@ -2467,14 +2750,7 @@ fn producer(
     fields: Names
 ) -> Block
 {
-    let env = Plan(
-        Environment_world(source),
-        Environment_types(source),
-        Environment_optimize(source),
-        records,
-        links,
-        NamesByOp_empty()
-    );
+    let env = lowerPlan(source, n, records, links);
     if plainBody(n, 0)
     {
         makerBlock(env, n, fields)
@@ -2492,14 +2768,7 @@ fn lowerRecords(
     links: NamesByOp
 ) -> Block
 {
-    let env = Plan(
-        Environment_world(source),
-        Environment_types(source),
-        Environment_optimize(source),
-        records,
-        links,
-        NamesByOp_empty()
-    );
+    let env = lowerPlan(source, n, records, links);
     let initial = State(Ops_empty(), 0, Roots_empty());
     let pre = phase(env, n, "requires", 0, initial);
     let assignments = phase(env, n, "let", 0, pre);
