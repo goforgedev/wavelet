@@ -38,6 +38,25 @@ fn split(b: Bytes, i: Int) -> Int
     }
 }
 
+fn byteCase(tag: Int) -> VectorCase
+{
+    if tag == 79
+    {
+        VectorCase("Octets", "at", "Bytes")
+    }
+    else
+    {
+        if tag == 87
+        {
+            VectorCase("LawDialects", "first", "Bytes")
+        }
+        else
+        {
+            VectorCase("InterfaceLiterals", "asciiEnd", "Bytes")
+        }
+    }
+}
+
 fn vectorCase(tag: Int) -> VectorCase
 {
     if tag == 67
@@ -52,16 +71,9 @@ fn vectorCase(tag: Int) -> VectorCase
         }
         else
         {
-            if tag == 79 || tag == 87
+            if tag == 79 || tag == 87 || tag == 65
             {
-                if tag == 79
-                {
-                    VectorCase("Octets", "at", "Bytes")
-                }
-                else
-                {
-                    VectorCase("LawDialects", "first", "Bytes")
-                }
+                byteCase(tag)
             }
             else
             {
@@ -209,7 +221,7 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
 }
 
 // B flag, D digit, M comment, P operator, V vector, R scalar,
-// C copy, O byte, W byte scan, S nominal vector element.
+// C copy, O byte, W byte scan, A clipped scan, S nominal vector element.
 // Tag, view name, NUL, rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
@@ -222,7 +234,8 @@ fn main() -> Int needs { State, Streams }
         || (
         byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
             && byte_at(b, 0) != 86 && byte_at(b, 0) != 79 && byte_at(b, 0) != 83
-            && byte_at(b, 0) != 87 && classifier(byte_at(b, 0)) == ""
+            && byte_at(b, 0) != 65 && byte_at(b, 0) != 87
+            && classifier(byte_at(b, 0)) == ""
     )
     {
         0

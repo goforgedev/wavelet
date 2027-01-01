@@ -970,8 +970,10 @@ in both directions for all seven views. It covers Boolean, vector
 and scalar results, including the standard byte reader. Every view
 must reject both a read past the end and a postcondition confusing
 a missing byte with a zero byte. The bounded scan must reject a read
-at the exclusive end. A changed byte predicate must earn its own
-receipt even though the endpoint theorem is unchanged.
+at the exclusive end. The two-limit scan must reject a missing
+input bound even if the requested end is still checked. Changing
+either the equality test in `first` or the threshold in `asciiEnd`
+requires a fresh receipt despite preserving its endpoint theorem.
 For the digit classifier the same
 receipt must work with either open or closed equivalent bounds. Adding
 negative inputs to the implementation only must fail. Narrowing both

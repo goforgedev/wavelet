@@ -32,6 +32,10 @@ awk -f tests/verify/scan.awk stdlib/lawspec/dialects.rs.wvl >"$tmp/src/first.rs.
 "$wvl" format "$tmp/src/first.rs.wvl"
 sed 's/i < limit/i <= limit/' "$tmp/src/first.rs.wvl" >"$tmp/src/unsafeend.rs.wvl"
 sed 's/== 32/== 31/' "$tmp/src/first.rs.wvl" >"$tmp/src/newcode.rs.wvl"
+awk -f tests/verify/ascii.awk compiler/interfaces/literals.rs.wvl >"$tmp/src/ascii.rs.wvl"
+"$wvl" format "$tmp/src/ascii.rs.wvl"
+sed 's/i >= byte_len(src) || //' "$tmp/src/ascii.rs.wvl" >"$tmp/src/unclipped.rs.wvl"
+sed 's/> 127/> 126/' "$tmp/src/ascii.rs.wvl" >"$tmp/src/newcut.rs.wvl"
 # The first change preserves the classified set. The second is wrong
 # only below the byte range. The third is a different valid classifier.
 {
@@ -142,6 +146,7 @@ check() {
     if [[ $1 == P || $1 == M ]]; then base=markers; fi
     if [[ $1 == D ]]; then base=digit; fi
     if [[ $1 == S ]]; then base=${5:-payload}; fi
+    if [[ $1 == A ]]; then base=ascii; fi
     if [[ $1 == W ]]; then base=first; fi
     if [[ $1 == O ]]; then base=octet; fi
     if [[ $1 == V ]]; then base=vector_values; fi
@@ -172,6 +177,9 @@ for view in rs py ml ex lisp law logo; do
     check S "$view" "$view/renamedcase.$view.wvl" 2
     check S "$view" "$view/record.$view.wvl" 42 record
     check S "$view" "$view/retyped.$view.wvl" 2 record
+    check A "$view" "$view/ascii.$view.wvl" 42
+    check A "$view" "$view/unclipped.$view.wvl" 1
+    check A "$view" "$view/newcut.$view.wvl" 2
     check W "$view" "$view/first.$view.wvl" 42
     check W "$view" "$view/unsafeend.$view.wvl" 1
     check W "$view" "$view/newcode.$view.wvl" 2
