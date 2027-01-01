@@ -1,0 +1,31 @@
+module QueryLinks
+
+import UrlQuery (
+    Query,
+    del,
+    set,
+    add,
+    search,
+    issue
+)
+
+export
+    related,
+    link
+
+fn related(q: Query) -> Query
+{
+    add(set(del(q, "page"), "pane", "reader"), "layer", "Topology + places")
+}
+
+fn link(path: Text, q: Query) -> Text
+{
+    if issue(q) == ""
+    {
+        text_concat(path, search(q))
+    }
+    else
+    {
+        ""
+    }
+}

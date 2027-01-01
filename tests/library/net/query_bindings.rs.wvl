@@ -1,0 +1,105 @@
+module Bindings
+
+import TextList (
+    Pieces
+)
+import UrlQuery (
+    Query,
+    empty,
+    parseQuery,
+    fromSearch,
+    issue,
+    get,
+    has,
+    all,
+    keys,
+    add,
+    set,
+    del,
+    encode,
+    search
+)
+
+export
+    bind_sortedKeys,
+    bind_semicolon,
+    bind_emptyValue,
+    bind_roundTrip,
+    bind_immutable,
+    bind_badTail,
+    bind_question
+
+fn bind_sortedKeys() -> Bool
+{
+    let q = fromSearch("?z=2&%61=z&z=1&a=a");
+    let values = all(q, "z");
+    encode(q) == "a=z&a=a&z=2&z=1" && search(q) == "?a=z&a=a&z=2&z=1"
+        && get(q, "z") == "2" && Pieces_len(values) == 2
+        && Pieces_get(values, 1) == "1"
+}
+
+fn closed(q: Query) -> Bool
+{
+    issue(q) != "" && encode(q) == "" && search(q) == ""
+        && Pieces_len(keys(q)) == 0 && issue(set(q, "k", "v")) == issue(q)
+}
+
+fn bind_semicolon() -> Bool
+{
+    closed(parseQuery("a=1&b;c=d"))
+        && encode(parseQuery("a%3bb=c")) == "a%3Bb=c"
+}
+
+fn bind_emptyValue() -> Bool
+{
+    let q = parseQuery("&&k&=v&x=&");
+    has(q, "k") && get(q, "k") == "" && !has(q, "j") && get(q, "j") == ""
+        && encode(q) == "=v&k=&x=" && get(q, "") == "v"
+}
+
+fn bind_roundTrip(k: Text, v: Text) -> Bool
+{
+    let q = add(empty(), k, v);
+    let encoded = encode(q);
+    let restored = parseQuery(encoded);
+    if issue(q) == ""
+    {
+        issue(restored) == "" && has(restored, k) && get(restored, k) == v
+            && encode(restored) == encoded
+    }
+    else
+    {
+        closed(q)
+    }
+}
+
+fn bind_immutable(v: Text) -> Bool
+{
+    let original = parseQuery("pane=map&pane=both");
+    let next = set(original, "pane", v);
+    encode(original) == "pane=map&pane=both" && (
+        if issue(next) != ""
+        {
+            closed(next)
+        }
+        else
+        {
+            get(next, "pane") == v && Pieces_len(all(next, "pane")) == 1
+                && search(del(next, "pane")) == ""
+        }
+    )
+}
+
+fn bind_badTail(v: Text) -> Bool
+{
+    let link = search(add(empty(), "q", v));
+    closed(fromSearch(text_concat(link, "&invalid=%")))
+        && closed(parseQuery("q=x&invalid=%ff"))
+}
+
+fn bind_question() -> Bool
+{
+    encode(parseQuery("?p=x")) == "%3Fp=x"
+        && encode(fromSearch("??p=x")) == "%3Fp=x"
+        && get(fromSearch("?key=A+B%2B%E6%96%87"), "key") == "A B+文"
+}

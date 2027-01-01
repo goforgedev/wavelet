@@ -108,6 +108,12 @@ verify() {
         reject_mutation js 'Decoding stops at the byte budget' \
             "${law[@]}" --bindings "$noBudget"
         "$wvl" web Base64Probe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == UrlQuery ]]; then
+        local semicolon="$work/semicolon.rs.wvl"
+        sed 's/contains(s, ";")/false/' "$src" >"$semicolon"
+        reject_mutation js 'Literal semicolons cannot expose earlier settings' \
+            "${law[@]}" --bindings "$semicolon"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == ContentType ]]; then
         local longer="$work/long-sample.rs.wvl"
         sed 's/window(v, 0, 512)/window(v, 0, 513)/' "$src" >"$longer"
@@ -146,7 +152,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -556,6 +562,10 @@ fi
 verify net content_type ContentType 's/i != 12/true/' \
     'An MP4 version field is not a brand' stdlib/encoding/byte_view.rs.wvl
 bash "$d/net/check.sh" "$wvl" "$work"
+verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
+    'Encoding sorts keys without reordering duplicate values' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
+bash "$d/net/routes/check.sh" "$wvl" "$work"
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

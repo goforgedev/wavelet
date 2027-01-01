@@ -14,7 +14,7 @@ io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads 
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/http	ContentType	DetectContentType over at most the first 512 bytes of an input window
-net/url	EscapedText	Query value and path component escaping
+net/url	EscapedText,UrlQuery	Query and path escaping, strict query parsing, multi-valued updates and sorted encoding
 os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors
 path	SlashPath,SlashMatch	Lexical slash paths and wildcard matching
 slices	TextSlice,TextOrder	Reslicing, Clip, stable sort, adjacent compaction and binary search

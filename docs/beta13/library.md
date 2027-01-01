@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 23 public package paths to
-33 of the 35 in-memory modules exercised here. IntRange and RangeCursor track
+34 of the 36 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -106,6 +106,7 @@ in this suite only.
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
+| [UrlQuery](../../stdlib/net/query.rs.wvl) parseQuery, fromSearch, get, has, all, keys, add, set, del, encode, search | [Go Values and ParseQuery](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L885-L1020) and [query tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1511-L1587) | Immutable query settings and canonical links, preserving duplicate values on JS. |
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
 | [BinaryBase64](../../stdlib/encoding/binary_base64.rs.wvl) standard, urlSafe, encodedLen, decodedLen, scan, encode, decode | [Go encoding schemes](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L107-L152), [decoder](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L302-L423) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L218-L396) | Bounded binary windows with separate standard and URL alphabets. |
 | [BinaryHex](../../stdlib/encoding/binary_hex.rs.wvl) scan, encode, decode, decodePrefix, encodedLen, decodedLen | [Go byte encoding](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex.go#L39-L124) and [error tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/hex/hex_test.go#L30-L126) | Raw ByteView inputs, lowercase output, mixed case decoding and a diagnostic prefix mode on JS. |
@@ -554,6 +555,54 @@ uses `u32be` for the file code, file size, record numbers and content
 lengths. Shape types and coordinates are little-endian. The
 [optional Natural Earth check](../encoding.md#inspect-the-layer)
 runs the two orders together on a pinned source archive.
+
+### URL query values
+
+Include `TextSearch`, `TextReplace`, `TextParts`, `TextList`, `TextOrder`,
+`EscapedText` and `UrlQuery`. Pass the contents after the first question
+mark to `parseQuery`, or use `fromSearch` to strip one optional leading
+question mark from a DOM or HTTP search string. Pass only the query.
+The parser does not split a full address or remove a fragment.
+
+```text
+let initial = fromSearch("?layer=Relief&pane=map&layer=Roads");
+let changed = add(set(initial, "pane", "reader"), "q", "A+B 文");
+search(changed)
+```
+
+This returns `?layer=Relief&layer=Roads&pane=reader&q=A%2BB+%E6%96%87`.
+`encode` omits the question mark. Both functions return empty text for
+an empty query. `keys` returns distinct decoded keys in Go order.
+`all` preserves arrival order for each key. Use `has` to distinguish
+an empty first value from an absent key when calling `get`. Start a
+new query with `empty()`. `set` replaces all values for a key and
+`del` removes the key. Updates leave the original unchanged.
+
+Check `issue(q) == ""` before using a link. A malformed escape,
+non-scalar UTF-8, unescaped semicolon or exceeded budget discards all
+settings. Further updates preserve the error. Go returns its other good
+settings alongside a parse error and can represent invalid UTF-8.
+The Wavelet profile allows up to 256 settings, including empty ones
+between separators, 16,384 input scalars and 16,384 encoded ASCII bytes.
+The optional leading question mark is outside these limits.
+
+The [shared link builder](../../tests/library/net/links.rs.wvl) takes
+the current query, resets pagination, switches panes and adds a layer.
+The [Node handler](../../tests/library/net/query_host.rs.wvl) follows
+the routes used by [NodeChecks](../../tests/node/service.rs.wvl).
+It rejects both a bad query and a valid input that would exceed the
+budget when updated. The [Go probe](../../tests/library/net/routes/check.go)
+compares 18 one-shot responses, including following the returned links.
+`WVL_LIBRARY_HTTP=1` runs the same requests against an ephemeral
+loopback listener and checks the HTTP status codes.
+The [history test](../../tests/library/net/query_page.rs.wvl) uses
+`DOMPage.pushAddress`, `replaceAddress`, `searchString` and `query`
+with the same link builder. The gate always builds the page. Run both
+live checks with Node 26 and Chrome installed.
+
+```sh
+WVL_LIBRARY_HTTP=1 WVL_LIBRARY_BROWSER=1 bash tests/library/check.sh /absolute/path/to/wvl
+```
 
 ### Content type detection
 
@@ -1052,7 +1101,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 35 modules have 207 laws and 520,345 direct comparisons altogether.
+The 36 modules have 214 laws and 524,856 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1129,7 +1178,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 35 | 207 |
+| JS | 36 | 214 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1159,6 +1208,7 @@ Target counts include IntRange and three word modules on every target.
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
+| UrlQuery | [7 laws](../../tests/library/net/query.lawspec) | Emit unsorted keys or permit literal semicolons | [4,511](../../tests/library/oracle/query.go) |
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |
 | BinaryBase64 | [7 laws](../../tests/library/encoding/binary_base64.lawspec) | Ignore unused bits or exceed the byte budget | [27,400](../../tests/library/oracle/binary_base64.go) |
 | BinaryHex | [6 laws](../../tests/library/encoding/binary_hex.lawspec) | Misread uppercase digits or allow a lone trailing digit | [4,869](../../tests/library/oracle/binary_hex.go) |

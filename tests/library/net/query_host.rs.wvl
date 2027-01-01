@@ -1,0 +1,85 @@
+module QueryHost
+
+import UrlQuery (
+    Query,
+    fromSearch,
+    issue,
+    get,
+    has,
+    all,
+    search
+)
+import QueryLinks (
+    related,
+    link
+)
+import TextList (
+    Pieces
+)
+import JsonWrite (
+    quote,
+    boolean,
+    decimal
+)
+import HttpHost (
+    replyStatus
+)
+
+export
+    serve
+
+fn reject(code: Int) -> Text
+{
+    if replyStatus(code)
+    {
+        "{\"error\":true}"
+    }
+    else
+    {
+        "{}"
+    }
+}
+
+fn body(q: Query, next: Query) -> Text
+{
+    let first = text_concat("{\"key\":", quote(get(q, "key")));
+    let second = text_concat(
+        first,
+        text_concat(",\"empty\":", boolean(has(q, "empty")))
+    );
+    let third = text_concat(
+        second,
+        text_concat(",\"layers\":", decimal(Pieces_len(all(q, "layer"))))
+    );
+    let current = text_concat(
+        third,
+        text_concat(",\"canonical\":", quote(search(q)))
+    );
+    let target = text_concat(",\"next\":", quote(link("/search", next)));
+    text_concat(current, text_concat(target, "}"))
+}
+
+fn checked(q: Query, next: Query) -> Text
+{
+    if issue(q) == "" && issue(next) == ""
+    {
+        body(q, next)
+    }
+    else
+    {
+        reject(400)
+    }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    let q = fromSearch(query);
+    if method == "GET" && (path == "/read/🐢" || path == "/search")
+    {
+        checked(q, related(q))
+    }
+    else
+    {
+        reject(404)
+    }
+}

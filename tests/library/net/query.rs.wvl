@@ -1,0 +1,36 @@
+module QueryProbe
+
+import UrlQuery (
+    empty,
+    parseQuery,
+    fromSearch,
+    issue,
+    has,
+    get,
+    add,
+    set,
+    del,
+    encode,
+    search
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let q = fromSearch("?key=A+B%2B%E6%96%87&empty&key=x");
+    let changed = set(del(q, "empty"), "key", "+");
+    let rejected = parseQuery("before=k&x=%80&after=y");
+    if issue(q) == "" && get(q, "key") == "A B+文" && has(q, "empty")
+        && search(changed) == "?key=%2B" && encode(add(empty(), "", "")) == "="
+        && issue(rejected) != "" && encode(rejected) == ""
+        && !has(rejected, "before")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

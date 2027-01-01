@@ -1,0 +1,75 @@
+module QueryHistory
+
+import DOM (
+    find,
+    setText
+)
+import DOMPage (
+    query,
+    searchString,
+    pushAddress,
+    replaceAddress,
+    location,
+    pathPart
+)
+import UrlQuery (
+    Query,
+    fromSearch,
+    issue,
+    get,
+    has,
+    all,
+    search
+)
+import QueryLinks (
+    related,
+    link
+)
+import TextList (
+    Pieces
+)
+
+export
+    main
+
+fn verify(q: Query) -> Bool
+{
+    let layers = all(q, "layer");
+    issue(q) == "" && get(q, "key") == "A B+文" && query("key") == get(q, "key")
+        && has(q, "empty") && !has(q, "page") && get(q, "pane") == "reader"
+        && Pieces_len(layers) == 3 && Pieces_get(layers, 0) == "Relief"
+        && Pieces_get(layers, 1) == "Roads"
+        && Pieces_get(layers, 2) == "Topology + places"
+        && pathPart(0) == "search" && query("layer") == "Relief"
+        && searchString() == search(q)
+}
+
+fn move() -> Bool
+{
+    let q = fromSearch(searchString());
+    let bad = fromSearch("?key=ok&key=%ff");
+    let href = link("/search", related(q));
+    link("/search", bad) == "" && replaceAddress(href)
+        && verify(fromSearch(searchString()))
+}
+
+fn main() -> Bool
+{
+    let initial = location();
+    let url =
+        "/read/ISA/1?pane=map&layer=Relief&empty&key=A+B%2B%E6%96%87&page=2&lay\
+|er=Roads";
+    let changed = pushAddress(url) && move();
+    let home = replaceAddress(initial) && location() == initial;
+    setText(
+        find("app"),
+        if changed && home
+        {
+            "Query history passed"
+        }
+        else
+        {
+            "Query history failed"
+        }
+    )
+}

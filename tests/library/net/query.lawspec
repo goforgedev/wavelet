@@ -1,0 +1,59 @@
+unit library.urlquery
+
+sortedKeys of type () -> Bool
+semicolon of type () -> Bool
+emptyValue of type () -> Bool
+roundTrip of type Text -> Text -> Bool
+immutable of type Text -> Bool
+badTail of type Text -> Bool
+question of type () -> Bool
+
+law "|Encoding sorts keys without reordering duplicate values| is
+  definition:
+    sortedKeys ()
+  end definition
+end law
+
+law "|Literal semicolons cannot expose earlier settings| is
+  definition:
+    semicolon ()
+  end definition
+end law
+
+law "|A bare setting is present even with an empty value| is
+  definition:
+    emptyValue ()
+  end definition
+end law
+
+law "|A key and value retain spelling across canonical encoding| is
+  definition:
+    for all (k of type Text) (v of type Text) =>
+      roundTrip k v
+    end for all
+  end definition
+end law
+
+law "|Replacing all values leaves earlier links unchanged| is
+  definition:
+    for all (v of type Text) =>
+      immutable v
+    end for all
+  end definition
+end law
+
+law "|Malformed escapes invalidate the complete link| is
+  definition:
+    for all (s of type Text) =>
+      badTail s
+    end for all
+  end definition
+end law
+
+law "|Only a search string consumes its first question mark| is
+  definition:
+    question ()
+  end definition
+end law
+
+end unit

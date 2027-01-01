@@ -36,6 +36,8 @@ byte strings for the integer oracle and the Wasm section inspector.
 generated browser scripts and linked assets in interoperability tests.
 [Content type detection](encoding.md#inspect-a-content-type) identifies
 headers from a byte window or a bounded Reader grant.
+[URL query values](beta13/library.md#url-query-values) preserve duplicate
+keys and canonicalize links shared by browser history and the Node host.
 
 ## What to reuse
 

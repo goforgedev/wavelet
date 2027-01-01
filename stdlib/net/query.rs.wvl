@@ -1,0 +1,347 @@
+module UrlQuery
+
+import TextSearch (
+    index,
+    contains,
+    trimPrefix
+)
+import TextReplace (
+    afterMatches
+)
+import TextList (
+    Pieces,
+    split,
+    join
+)
+import TextOrder (
+    sorted
+)
+import EscapedText (
+    validEscapes,
+    queryEscape,
+    queryUnescape
+)
+
+export
+    Query,
+    empty,
+    parseQuery,
+    fromSearch,
+    issue,
+    has,
+    get,
+    all,
+    keys,
+    add,
+    set,
+    del,
+    encode,
+    search
+
+// Keep values in arrival order, sorting only the distinct decoded keys
+// for output. Width includes one separator for every pair, even the last.
+struct Group
+{
+    values: Pieces,
+    width: Int
+}
+
+type Table = Map<Text,
+    Group>
+
+struct Query
+{
+    names: Pieces,
+    groups: Table,
+    count: Int,
+    width: Int,
+    error: Text
+}
+
+fn empty() -> Query
+{
+    Query(Pieces_empty(), Table_empty(), 0, 0, "")
+}
+
+fn issue(q: Query) -> Text
+{
+    Query_error(q)
+}
+
+fn bad(reason: Text) -> Query
+{
+    with_Query_error(empty(), reason)
+}
+
+fn keys(q: Query) -> Pieces
+{
+    sorted(Query_names(q))
+}
+
+fn has(q: Query, k: Text) -> Bool
+{
+    Table_has(Query_groups(q), k)
+}
+
+fn group(q: Query, k: Text) -> Group
+{
+    if has(q, k)
+    {
+        Table_get(Query_groups(q), k)
+    }
+    else
+    {
+        Group(Pieces_empty(), 0)
+    }
+}
+
+fn all(q: Query, k: Text) -> Pieces
+{
+    Group_values(group(q, k))
+}
+
+fn get(q: Query, k: Text) -> Text
+{
+    if has(q, k)
+    {
+        Pieces_get(all(q, k), 0)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn insert(q: Query, k: Text, v: Text) -> Query
+{
+    let g = group(q, k);
+    let width = text_len(queryEscape(k)) + text_len(queryEscape(v)) + 2;
+    let names = if has(q, k)
+    {
+        Query_names(q)
+    }
+    else
+    {
+        Pieces_push(Query_names(q), k)
+    };
+    let next = Group(Pieces_push(Group_values(g), v), Group_width(g) + width);
+    if Query_width(q) + width > 16385
+    {
+        bad("encoded query too long")
+    }
+    else
+    {
+        Query(
+            names,
+            Table_put(Query_groups(q), k, next),
+            Query_count(q) + 1,
+            Query_width(q) + width,
+            ""
+        )
+    }
+}
+
+fn add(q: Query, k: Text, v: Text) -> Query
+{
+    if issue(q) != ""
+    {
+        q
+    }
+    else
+    {
+        if Query_count(q) >= 256
+        {
+            bad("too many settings")
+        }
+        else
+        {
+            if text_len(k) > 16384 || text_len(v) > 16384
+            {
+                bad("encoded query too long")
+            }
+            else
+            {
+                insert(q, k, v)
+            }
+        }
+    }
+}
+
+fn without(xs: Pieces, k: Text, i: Int, out: Pieces) -> Pieces
+{
+    if i == Pieces_len(xs)
+    {
+        out
+    }
+    else
+    {
+        without(
+            xs,
+            k,
+            i + 1,
+            if Pieces_get(xs, i) == k
+            {
+                out
+            }
+            else
+            {
+                Pieces_push(out, Pieces_get(xs, i))
+            }
+        )
+    }
+}
+
+fn del(q: Query, k: Text) -> Query
+{
+    let g = group(q, k);
+    if !has(q, k)
+    {
+        q
+    }
+    else
+    {
+        Query(
+            without(Query_names(q), k, 0, Pieces_empty()),
+            Table_remove(Query_groups(q), k),
+            Query_count(q) - Pieces_len(Group_values(g)),
+            Query_width(q) - Group_width(g),
+            ""
+        )
+    }
+}
+
+fn set(q: Query, k: Text, v: Text) -> Query
+{
+    add(del(q, k), k, v)
+}
+
+fn pair(q: Query, k: Text, v: Text) -> Query
+{
+    if validEscapes(k) && validEscapes(v)
+    {
+        add(q, queryUnescape(k, ""), queryUnescape(v, ""))
+    }
+    else
+    {
+        bad("malformed query escape")
+    }
+}
+
+fn field(q: Query, s: Text) -> Query
+{
+    let cut = index(s, "=");
+    if s == ""
+    {
+        q
+    }
+    else
+    {
+        if contains(s, ";")
+        {
+            bad("unescaped semicolon")
+        }
+        else
+        {
+            if cut < 0
+            {
+                pair(q, s, "")
+            }
+            else
+            {
+                pair(
+                    q,
+                    text_slice(s, 0, cut),
+                    text_slice(s, cut + 1, text_len(s))
+                )
+            }
+        }
+    }
+}
+
+fn load(q: Query, xs: Pieces, i: Int) -> Query
+{
+    if i == Pieces_len(xs) || issue(q) != ""
+    {
+        q
+    }
+    else
+    {
+        load(field(q, Pieces_get(xs, i)), xs, i + 1)
+    }
+}
+
+fn parseQuery(s: Text) -> Query
+{
+    if text_len(s) > 16384
+    {
+        bad("query too long")
+    }
+    else
+    {
+        if afterMatches(s, "&", 256) >= 0
+        {
+            bad("too many settings")
+        }
+        else
+        {
+            load(empty(), split(s, "&"), 0)
+        }
+    }
+}
+
+fn fromSearch(s: Text) -> Query
+{
+    parseQuery(trimPrefix(s, "?"))
+}
+
+fn entries(xs: Pieces, key: Text, i: Int, out: Pieces) -> Pieces
+{
+    if i == Pieces_len(xs)
+    {
+        out
+    }
+    else
+    {
+        entries(
+            xs,
+            key,
+            i + 1,
+            Pieces_push(out, text_concat(key, queryEscape(Pieces_get(xs, i))))
+        )
+    }
+}
+
+fn emit(q: Query, xs: Pieces, i: Int, out: Pieces) -> Pieces
+{
+    if i == Pieces_len(xs)
+    {
+        out
+    }
+    else
+    {
+        row(q, xs, i, out, Pieces_get(xs, i))
+    }
+}
+
+fn row(q: Query, xs: Pieces, i: Int, out: Pieces, k: Text) -> Pieces
+{
+    let prefix = text_concat(queryEscape(k), "=");
+    emit(q, xs, i + 1, entries(all(q, k), prefix, 0, out))
+}
+
+fn encode(q: Query) -> Text
+{
+    join(emit(q, keys(q), 0, Pieces_empty()), "&")
+}
+
+fn search(q: Query) -> Text
+{
+    if Query_count(q) == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat("?", encode(q))
+    }
+}
