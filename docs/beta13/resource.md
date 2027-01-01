@@ -450,9 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 42 of the 61 slices. The unchanged module
-first fails at `ResourcePool.without` with an unsupported signature.
-That recursive filter depends on its mutually recursive copy step.
+Wasm now accepts at least 44 of the 61 slices. The unchanged module
+first fails at `ResourcePool.cancel` with an unsupported signature.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -463,6 +462,7 @@ That recursive filter depends on its mutually recursive copy step.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
+| Stable filtering | `without`, `copyNext` |
 | Queue admission | `admit`, `submit` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
@@ -487,6 +487,25 @@ operations and preconditions inside the selected branches, then merges
 the resulting record fields. Each stage still requires local snapshots
 and a proven scan bound. A transition past 3,900 IR operations is refused.
 The native frame limit also applies to operations following a transition.
+
+[The vector filter](../../tests/resources/portable/filter.rs.wvl) runs
+the original mutually recursive `without` and `copyNext` in a standalone
+module. The second entry checks its first read even on an empty input.
+A legal end index on the first entry returns the original accumulator.
+The checks cover repeated IDs, preserved order, nonzero starts,
+nonempty accumulators and the old source vector after filtering. The
+same suite renames both functions and the vector type, changes the
+linked predicate and exercises a trapping predicate on a live item.
+
+The two functions must alternate, preserve source and key, advance by
+exactly one after each read and append only the observed element. Reads
+use the immutable caller history. Every source element needs at least
+one existing write, so the count of preceding writes bounds the work,
+including conditional snapshots. The compiler guards predicate calls
+by the actual length and refuses more than 64 candidate writes or an
+expansion over 3,900 operations. Even unrelated writes count toward the
+bound. The JS backend keeps ordinary recursion. The other targets reject
+a cycle that skips the end check, a zero increment or a changed source.
 
 State parameters, arbitrary returned snapshots, general callbacks,
 recursive cancellation and the full ownership API still require more

@@ -93,6 +93,9 @@ import IRLower (
     Scan,
     Scans,
     Transitions,
+    Filters,
+    filterPeer,
+    indexFilter,
     transitionInputs,
     indexTransition,
     scanInputs,
@@ -485,6 +488,7 @@ fn lowered(m: ModuleInput, n: Node, out: Output, block: Block) -> Output
     let iface = ModuleInput_symbols(m);
     let found = Output_found(out) || entry_ok(src, Output_entry(out), n);
     let failure = if Scans_len(Records_scans(Output_records(out))) > 0
+        || Filters_len(Records_filters(Output_records(out))) > 0
     {
         scanError(Block_code(block), 0)
     }
@@ -677,7 +681,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_bridges(r),
             Records_flows(r),
             Records_scans(r),
-            Records_transitions(r)
+            Records_transitions(r),
+            Records_filters(r)
         )
     }
     else
@@ -709,7 +714,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_bridges(r),
             Records_flows(r),
             Records_scans(r),
-            Records_transitions(r)
+            Records_transitions(r),
+            Records_filters(r)
         )
     }
     else
@@ -1279,6 +1285,7 @@ fn updateLinks(w: World, r: Records, s: Updates, ops: Ops, i: Int) -> Updates
         || (
         NamesByOp_len(Records_carriers(r)) == 0
             && Makers_len(Records_makers(r)) == 0
+            && Filters_len(Records_filters(r)) == 0
     )
     {
         s
@@ -1298,6 +1305,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
         || Flows_has(Records_flows(Output_records(out)), key)
         || Scans_has(Records_scans(Output_records(out)), key)
         || Transitions_has(Records_transitions(Output_records(out)), key)
+        || Filters_has(Records_filters(Output_records(out)), key)
         || vectorProjection(Output_records(out), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)
     {
@@ -1641,7 +1649,7 @@ fn makerAt(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     if Node_tag(n) == "fn"
     {
         indexLookup(
-            registerMaker(r, m, n, entry),
+            registerFilter(registerMaker(r, m, n, entry), m, n, entry),
             n,
             Interface_world(ModuleInput_symbols(m)),
             ModuleInput_links(m),
@@ -1651,6 +1659,58 @@ fn makerAt(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     else
     {
         r
+    }
+}
+
+fn registerFilter(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
+{
+    let peer = filterPeer(n);
+    if peer == "" || NamesByOp_len(Records_maps(r)) == 0
+    {
+        r
+    }
+    else
+    {
+        localFilter(r, m, n, peer, entry)
+    }
+}
+
+fn localFilter(r: Records, m: ModuleInput, n: Node, peer: Text, entry: Text) ->
+    Records
+{
+    let src = ModuleInput_src(m);
+    let path = join(unit_name(src), ".", Node_value(n));
+    let other = join(unit_name(src), ".", peer);
+    let i = localPeer(src, peer, 0);
+    if i < declarations(src) && entry != path && entry != other
+        && !Filters_has(Records_filters(r), path)
+    {
+        indexFilter(
+            r,
+            Interface_world(ModuleInput_symbols(m)),
+            ModuleInput_links(m),
+            n,
+            item(src, i),
+            path,
+            other
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn localPeer(src: Source, name: Text, i: Int) -> Int
+{
+    if i == declarations(src)
+        || (Node_tag(item(src, i)) == "fn" && Node_value(item(src, i)) == name)
+    {
+        i
+    }
+    else
+    {
+        localPeer(src, name, i + 1)
     }
 }
 
@@ -1676,7 +1736,10 @@ fn makers(
     entry: Text
 ) -> Records
 {
-    if Layouts_len(Records_products(r)) == 0 || i == Files_len(files)
+    if (
+        Layouts_len(Records_products(r)) == 0
+            && NamesByOp_len(Records_maps(r)) == 0
+    ) || i == Files_len(files)
     {
         r
     }
@@ -1727,6 +1790,7 @@ fn resolvedMakers(
     if Makers_len(Records_makers(r)) == Makers_len(Records_makers(next))
         && Flows_len(Records_flows(r)) == Flows_len(Records_flows(next))
         && Scans_len(Records_scans(r)) == Scans_len(Records_scans(next))
+        && Filters_len(Records_filters(r)) == Filters_len(Records_filters(next))
         && Transitions_len(Records_transitions(r)) == Transitions_len(
         Records_transitions(next)
     )

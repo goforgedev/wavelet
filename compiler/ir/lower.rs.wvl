@@ -57,6 +57,9 @@ export
     Scan,
     Scans,
     Transitions,
+    Filters,
+    filterPeer,
+    indexFilter,
     transitionInputs,
     indexTransition,
     scanInputs,
@@ -137,6 +140,25 @@ struct Transition
 type Transitions = Map<Text,
     Transition>
 
+struct Filter
+{
+    predicate: Text,
+    forced: Bool
+}
+
+type Filters = Map<Text,
+    Filter>
+
+struct FilterLoop
+{
+    history: State,
+    plan: Filter,
+    xs: Node,
+    key: Text,
+    start: Text,
+    bound: Int
+}
+
 struct Records
 {
     carriers: NamesByOp,
@@ -151,7 +173,8 @@ struct Records
     bridges: Bridges,
     flows: Flows,
     scans: Scans,
-    transitions: Transitions
+    transitions: Transitions,
+    filters: Filters
 }
 
 struct ReadGuard
@@ -209,7 +232,8 @@ fn noRecords() -> Records
         Bridges_empty(),
         Flows_empty(),
         Scans_empty(),
-        Transitions_empty()
+        Transitions_empty(),
+        Filters_empty()
     )
 }
 
@@ -5677,6 +5701,7 @@ fn transitionField(s: State, flag: Text, a: Int, b: Int, ty: Text) -> State
 fn exportTransition(r: Records, s: State) -> State
 {
     if Transitions_len(Records_transitions(r)) == 0
+        && Filters_len(Records_filters(r)) == 0
     {
         s
     }
@@ -5804,6 +5829,417 @@ fn transitionSize(n: Node, i: Int) -> Int
     }
 }
 
+// Recognize a checked pair of tail calls on the same immutable
+// Vec<Int>. Record only the user predicate and whether entry requires
+// one read before the end test. Both declarations are still checked.
+fn filterPeer(n: Node) -> Text
+{
+    if arity(n) == 6 && Node_tag(operand_at(n, 4)) == "result"
+        && Node_tag(operand_at(n, 5)) == "body"
+    {
+        filterBranch(n, operand_at(operand_at(n, 5), 0))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn filterBranch(n: Node, x: Node) -> Text
+{
+    if Node_tag(x) == "if" && Node_tag(operand_at(x, 0)) == "=="
+        && sameLocal(operand_at(x, 1), operand_at(n, 3))
+        && Node_tag(operand_at(x, 2)) == "call" && arity(operand_at(x, 2)) == 4
+        && directArmCall(n, x) && sameArguments(n, operand_at(x, 2), 0)
+    {
+        Node_value(operand_at(x, 2))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn sameArguments(n: Node, x: Node, i: Int) -> Bool
+{
+    i == arity(x)
+        || (
+        sameLocal(operand_at(x, i), operand_at(n, i))
+            && sameArguments(n, x, i + 1)
+    )
+}
+
+fn filterShape(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let out = result_type(sig);
+    Args_len(args) == 4 && Names_len(Ty_needs(sig)) == 0
+        && Ty_kind(out) == "name"
+        && NamesByOp_has(Records_maps(r), Ty_name(out))
+        && Names_len(localFields(r, out)) == 2
+        && Ty_name(Args_get(args, 0)) == Ty_name(out)
+        && Ty_name(Args_get(args, 3)) == Ty_name(out)
+        && Ty_name(Args_get(args, 1)) == "Int"
+        && Ty_name(Args_get(args, 2)) == "Int"
+}
+
+fn indexFilter(
+    r: Records,
+    w: World,
+    links: NamesByOp,
+    n: Node,
+    m: Node,
+    path: Text,
+    peer: Text
+) -> Records
+{
+    let env = lowerPlan(Environment(w, Args_empty(), true), n, r, links);
+    let cond = operand_at(operand_at(operand_at(n, 5), 0), 0);
+    let g = World_globals(w);
+    if arity(m) == 8 && Node_tag(operand_at(m, 4)) == "result"
+        && Node_tag(operand_at(m, 5)) == "let"
+        && Node_tag(operand_at(m, 6)) == "let"
+        && Node_tag(operand_at(m, 7)) == "body"
+        && !shadowed(m, 5, Node_value(operand_at(m, 5)))
+        && !shadowed(m, 6, Node_value(operand_at(m, 6)))
+        && filterShape(r, Globals_get(g, Node_value(n)))
+        && filterShape(r, Globals_get(g, Node_value(m)))
+        && NamesByOp_has(links, Node_value(n))
+        && NamesByOp_get(links, Node_value(n)) == path
+        && NamesByOp_has(links, Node_value(m))
+        && NamesByOp_get(links, Node_value(m)) == peer
+        && sameLocal(operand_at(cond, 0), operand_at(n, 2))
+        && filterLength(env, n, operand_at(cond, 1))
+        && filterRead(env, m, operand_at(operand_at(m, 5), 0))
+        && filterChoice(env, m, operand_at(operand_at(m, 6), 0))
+        && filterTail(n, m, operand_at(operand_at(m, 7), 0))
+    {
+        saveFilter(r, links, path, peer, operand_at(operand_at(m, 6), 0))
+    }
+    else
+    {
+        r
+    }
+}
+
+fn filterLength(env: Plan, n: Node, x: Node) -> Bool
+{
+    arity(x) == 1 && stampOperation(env, x) == "length"
+        && sameLocal(operand_at(x, 0), operand_at(n, 0))
+}
+
+fn filterRead(env: Plan, m: Node, x: Node) -> Bool
+{
+    arity(x) == 2 && stampOperation(env, x) == "get" && directArmCall(m, x)
+        && sameLocal(operand_at(x, 0), operand_at(m, 0))
+        && sameLocal(operand_at(x, 1), operand_at(m, 2))
+}
+
+fn filterChoice(env: Plan, m: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "if" && directArmCall(m, x)
+        && Node_tag(operand_at(x, 0)) == "not"
+        && filterPredicate(env, m, operand_at(operand_at(x, 0), 0))
+        && sameLocal(operand_at(x, 1), operand_at(m, 3))
+        && filterPush(env, m, operand_at(x, 2))
+}
+
+fn filterPush(env: Plan, m: Node, x: Node) -> Bool
+{
+    arity(x) == 2 && stampOperation(env, x) == "push"
+        && sameLocal(operand_at(x, 0), operand_at(m, 3))
+        && sameLocal(operand_at(x, 1), operand_at(m, 5))
+}
+
+fn filterPredicate(env: Plan, m: Node, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let g = World_globals(Plan_world(env));
+    Node_tag(x) == "call" && arity(x) == 2 && NamesByOp_has(Plan_links(env), k)
+        && Globals_has(g, k) && Args_len(Ty_args(Globals_get(g, k))) == 2
+        && Names_len(Ty_needs(Globals_get(g, k))) == 0
+        && Ty_name(result_type(Globals_get(g, k))) == "Bool"
+        && sameLocal(operand_at(x, 0), operand_at(m, 5))
+        && sameLocal(operand_at(x, 1), operand_at(m, 1))
+}
+
+fn filterTail(n: Node, m: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "call" && arity(x) == 4 && Node_value(x) == Node_value(n)
+        && directArmCall(m, x) && sameLocal(operand_at(x, 0), operand_at(m, 0))
+        && sameLocal(operand_at(x, 1), operand_at(m, 1))
+        && Node_tag(operand_at(x, 2)) == "+"
+        && sameLocal(operand_at(operand_at(x, 2), 0), operand_at(m, 2))
+        && scanLiteral(operand_at(operand_at(x, 2), 1), "1")
+        && sameLocal(operand_at(x, 3), operand_at(m, 6))
+}
+
+fn saveFilter(r: Records, links: NamesByOp, path: Text, peer: Text, x: Node) ->
+    Records
+{
+    let key = Node_value(operand_at(operand_at(x, 0), 0));
+    let predicate = text_concat("@via.", NamesByOp_get(links, key));
+    let first = Filters_put(Records_filters(r), path, Filter(predicate, false));
+    with_Records_filters(r, Filters_put(first, peer, Filter(predicate, true)))
+}
+
+// Every reachable vector element has a distinct write in the original
+// history. Count those candidate writes once, before any appends.
+// Conditional versions may reduce the runtime length, never increase it.
+fn writeBound(xs: Roots, i: Int, bound: Int) -> Int
+{
+    if i == Roots_len(xs)
+    {
+        bound
+    }
+    else
+    {
+        writeBound(
+            xs,
+            i + 1,
+            if isStamp(xs, i)
+            {
+                bound + 1
+            }
+            else
+            {
+                bound
+            }
+        )
+    }
+}
+
+fn filterTarget(env: Plan, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && arity(x) == 4 && NamesByOp_has(links, k)
+        && Filters_has(
+        Records_filters(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+}
+
+fn filterCallSite(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let path = NamesByOp_get(Plan_links(env), Node_value(x));
+    let f = Filters_get(Records_filters(Plan_records(env)), path);
+    let xs = operand_at(x, 0);
+    let kept = operand_at(x, 3);
+    if Node_tag(xs) == "var" && vectorLocal(s, xs)
+        && (
+        (Node_tag(kept) == "var" && vectorLocal(s, kept))
+            || (arity(kept) == 0 && stampOperation(env, kept) == "vector")
+    )
+    {
+        prepareFilter(env, item, x, s, f, xs, kept)
+    }
+    else
+    {
+        rejectScan(
+            env,
+            item,
+            advance(s, transitionSize(x, 0) - 1),
+            "filter requires local vector arguments"
+        )
+    }
+}
+
+fn prepareFilter(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    f: Filter,
+    xs: Node,
+    kept: Node
+) -> State
+{
+    let key = scanName(s, "key");
+    let start = scanName(s, "from");
+    let a = stampRoot(lower_expr(env, operand_at(x, 1), advance(s, 1)), key);
+    let b = stampRoot(lower_expr(env, operand_at(x, 2), a), start);
+    let seed = filterVar(b);
+    let ready = if Node_tag(kept) == "var"
+    {
+        aliasSnapshot(b, kept, seed)
+    }
+    else
+    {
+        emptyVector(b, seed)
+    };
+    let bound = writeBound(State_roots(s), 0, 0);
+    let loop = FilterLoop(s, f, xs, key, start, bound);
+    filterLoop(env, item, loop, seed, filterRange(loop, ready), 0)
+}
+
+fn filterVar(s: State) -> Node
+{
+    Node(
+        "var",
+        text_concat("flow:copy_", localNumber(size(s))),
+        1,
+        1,
+        Children_empty()
+    )
+}
+
+// The forced peer performs a checked read even at the end position.
+// A negative or overlong start also fails before the first predicate.
+fn filterRange(loop: FilterLoop, s: State) -> State
+{
+    let start = FilterLoop_start(loop);
+    let xs = FilterLoop_xs(loop);
+    let cmp = if Filter_forced(FilterLoop_plan(loop))
+    {
+        "<"
+    }
+    else
+    {
+        "<="
+    };
+    let low = stampNode(
+        stampConst(stampVar(s, start), 0),
+        size(s),
+        ">=",
+        "",
+        "Bool"
+    );
+    let high = stampNode(
+        stampVar(stampVar(low, start), lengthName(xs)),
+        size(low),
+        cmp,
+        "",
+        "Bool"
+    );
+    let ok = stampNode(high, size(s), "and", "", "Bool");
+    with_State_roots(
+        ok,
+        Roots_push(State_roots(ok), Root("requires", "", size(ok) - 1))
+    )
+}
+
+fn filterLoop(
+    env: Plan,
+    item: Node,
+    loop: FilterLoop,
+    kept: Node,
+    s: State,
+    i: Int
+) -> State
+{
+    if size(s) > 3900 || FilterLoop_bound(loop) > 64
+    {
+        rejectScan(
+            env,
+            item,
+            s,
+            "filter requires at most 64 writes and 3900 operations"
+        )
+    }
+    else
+    {
+        if i == FilterLoop_bound(loop)
+        {
+            aliasSnapshot(s, kept, item)
+        }
+        else
+        {
+            filterStep(env, item, loop, kept, s, i, filterVar(s))
+        }
+    }
+}
+
+fn filterStep(
+    env: Plan,
+    item: Node,
+    loop: FilterLoop,
+    kept: Node,
+    s: State,
+    i: Int,
+    next: Node
+) -> State
+{
+    let index = scanName(s, "index");
+    let active = scanName(s, "active");
+    let value = scanName(s, "element");
+    let sum = stampNode(
+        stampConst(stampVar(s, FilterLoop_start(loop)), i),
+        size(s),
+        "+",
+        "",
+        "Int"
+    );
+    let bound = stampRoot(sum, index);
+    let t = stampNode(
+        stampVar(stampVar(bound, index), lengthName(FilterLoop_xs(loop))),
+        size(bound),
+        "<",
+        "",
+        "Bool"
+    );
+    let base = stampRoot(t, active);
+    let loaded = filterGet(loop, base, index, active, value);
+    let ready = filterTest(loop, loaded, active, value, next);
+    let after = filterAppend(ready, kept, next, value);
+    filterLoop(env, item, loop, next, after, i + 1)
+}
+
+fn filterGet(loop: FilterLoop, s: State, index: Text, active: Text, value: Text)
+    -> State
+{
+    let src = FilterLoop_history(loop);
+    let walked = matchingVersion(src, index, mapName(FilterLoop_xs(loop)), s);
+    let found = stampFound(walked);
+    let ok = stampNode(
+        negateFlag(found, active),
+        size(walked),
+        "or",
+        "",
+        "Bool"
+    );
+    stampRoot(
+        checkedValue(State_roots(src), stampCursor(walked), ok, 0, 1),
+        value
+    )
+}
+
+// Execute the actual linked predicate once per live element. The
+// inactive suffix only copies the current version and length.
+fn filterTest(loop: FilterLoop, s: State, active: Text, value: Text, next: Node)
+    -> State
+{
+    let begin = flagValue(s, active);
+    let args = stampVar(stampVar(begin, value), FilterLoop_key(loop));
+    let test = stampNode(
+        args,
+        size(begin),
+        "call2",
+        Filter_predicate(FilterLoop_plan(loop)),
+        "Bool"
+    );
+    let end = stampNode(test, size(test), "const.Bool", "false", "Bool");
+    stampRoot(
+        stampNode(end, size(s), "if", "", "Bool"),
+        text_concat("mb_", Node_value(next))
+    )
+}
+
+fn filterAppend(s: State, kept: Node, next: Node, value: Text) -> State
+{
+    let keys = pushKeys(s, kept, next);
+    let label = text_concat(stampPrefix(Node_value(next)), "0");
+    let data = stampRoot(stampVar(keys, value), label);
+    let version = pushVersion(
+        data,
+        next,
+        kept,
+        Roots_len(State_roots(s)) + 1,
+        true
+    );
+    pushLength(version, next, kept, kept, true)
+}
+
 fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
@@ -5823,7 +6259,15 @@ fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
         }
         else
         {
-            otherStatement(env, n, i, item, call, s)
+            if Node_tag(item) == "let" && filterTarget(env, call)
+                && !shadowed(n, i, Node_value(call))
+            {
+                filterCallSite(env, item, call, s)
+            }
+            else
+            {
+                otherStatement(env, n, i, item, call, s)
+            }
         }
     }
 }

@@ -1,0 +1,111 @@
+module FilterTrace
+
+import TicketList (
+    Requests,
+    without,
+    copyNext
+)
+
+export
+    main,
+    badRead,
+    past,
+    negative,
+    checked,
+    zero,
+    skip
+
+fn main() -> Int
+{
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 3);
+    let b = Requests_push(a, 7);
+    let c = Requests_push(b, 5);
+    let d = Requests_push(c, 7);
+    let filtered = without(d, 7, 0, Requests_empty());
+    let x = Requests_get(filtered, 0);
+    let y = Requests_get(filtered, 1);
+    let old = Requests_get(d, 1);
+    if x == 3 && y == 5 && old == 7 && Requests_len(d) == 4
+        && Requests_len(filtered) == 2 && checked() == 42 && zero() == 42
+        && skip() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn checked() -> Int
+{
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 8);
+    let b = Requests_push(a, 9);
+    let c = Requests_push(b, 7);
+    let result = copyNext(c, 7, 1, a);
+    let x = Requests_get(result, 0);
+    let y = Requests_get(result, 1);
+    if x == 8 && y == 9 && Requests_len(result) == 2 && Requests_len(a) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn zero() -> Int
+{
+    let xs = Requests_empty();
+    let result = without(xs, 4, 0, xs);
+    if Requests_len(result) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn skip() -> Int
+{
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 9);
+    let result = without(a, 7, 1, a);
+    let value = Requests_get(result, 0);
+    if value == 9 && Requests_len(result) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn badRead() -> Int
+{
+    let xs = Requests_empty();
+    let result = copyNext(xs, 4, 0, xs);
+    Requests_len(result)
+}
+
+fn past() -> Int
+{
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 1);
+    let result = without(a, 4, 2, xs);
+    Requests_len(result)
+}
+
+fn negative() -> Int
+{
+    let xs = Requests_empty();
+    let a = Requests_push(xs, 1);
+    let result = without(a, 4, 0 - 1, xs);
+    Requests_len(result)
+}
