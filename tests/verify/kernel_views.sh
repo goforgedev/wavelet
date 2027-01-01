@@ -26,6 +26,12 @@ cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"
 "$wvl" format "$tmp/src/octet.rs.wvl"
 sed 's/i < byte_len/i <= byte_len/' "$tmp/src/octet.rs.wvl" > "$tmp/src/overrun.rs.wvl"
 sed 's/result == -1/result == 0/' "$tmp/src/octet.rs.wvl" > "$tmp/src/wrongmissing.rs.wvl"
+# The endpoint theorem quantifies over arbitrary decisions, but
+# its receipt still identifies which predicate the caller used.
+awk -f tests/verify/scan.awk stdlib/lawspec/dialects.rs.wvl >"$tmp/src/first.rs.wvl"
+"$wvl" format "$tmp/src/first.rs.wvl"
+sed 's/i < limit/i <= limit/' "$tmp/src/first.rs.wvl" >"$tmp/src/unsafeend.rs.wvl"
+sed 's/== 32/== 31/' "$tmp/src/first.rs.wvl" >"$tmp/src/newcode.rs.wvl"
 # The first change preserves the classified set. The second is wrong
 # only below the byte range. The third is a different valid classifier.
 {
@@ -136,6 +142,7 @@ check() {
     if [[ $1 == P || $1 == M ]]; then base=markers; fi
     if [[ $1 == D ]]; then base=digit; fi
     if [[ $1 == S ]]; then base=${5:-payload}; fi
+    if [[ $1 == W ]]; then base=first; fi
     if [[ $1 == O ]]; then base=octet; fi
     if [[ $1 == V ]]; then base=vector_values; fi
     if [[ $1 == R ]]; then base=other_index; fi
@@ -165,6 +172,9 @@ for view in rs py ml ex lisp law logo; do
     check S "$view" "$view/renamedcase.$view.wvl" 2
     check S "$view" "$view/record.$view.wvl" 42 record
     check S "$view" "$view/retyped.$view.wvl" 2 record
+    check W "$view" "$view/first.$view.wvl" 42
+    check W "$view" "$view/unsafeend.$view.wvl" 1
+    check W "$view" "$view/newcode.$view.wvl" 2
     check O "$view" "$view/octet.$view.wvl" 42
     check O "$view" "$view/overrun.$view.wvl" 1
     check O "$view" "$view/wrongmissing.$view.wvl" 1
@@ -184,7 +194,7 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/rename.$view.wvl" 42 take
     check C "$view" "$view/modified.$view.wvl" 1 take
     check C "$view" "$view/stub.$view.wvl" 1 take
-    echo "$view replayed Boolean, digit, marker, byte, payload, vector, scalar and copy claims, caught errors and drift"
+    echo "$view replayed Boolean, digit, marker, byte, scan, payload, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1
 check V unknown src/vector_values.rs.wvl 1

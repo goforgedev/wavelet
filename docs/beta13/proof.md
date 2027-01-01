@@ -927,7 +927,10 @@ checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It covers Boolean, vector
 and scalar results, including the standard byte reader. Every view
 must reject both a read past the end and a postcondition confusing
-a missing byte with a zero byte. For the digit classifier the same
+a missing byte with a zero byte. The bounded scan must reject a read
+at the exclusive end. A changed byte predicate must earn its own
+receipt even though the endpoint theorem is unchanged.
+For the digit classifier the same
 receipt must work with either open or closed equivalent bounds. Adding
 negative inputs to the implementation only must fail. Narrowing both
 the claim and implementation produces a valid, different receipt.
