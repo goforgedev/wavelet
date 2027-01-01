@@ -106,6 +106,55 @@ fn tryBytes(b: Int) -> Bool needs { State }
     )
 }
 
+// Each high and low word occurs twice. The two diagonals include all
+// four corners, unpaired surrogates have separate failure checks.
+fn nibble(i: Int) -> Text
+{
+    char_text(text_at("0123456789abcdef", i))
+}
+
+fn unit(x: Int) -> Text
+{
+    text_concat(
+        "\\u",
+        text_concat(
+            text_concat(nibble(x / 4096), nibble(x / 256 % 16)),
+            text_concat(nibble(x / 16 % 16), nibble(x % 16))
+        )
+    )
+}
+
+fn pairAt(h: Int, l: Int) -> Bool needs { State }
+{
+    let both = text_concat(unit(h), unit(l));
+    let token = start(utf8(text_concat("\"", text_concat(both, "\""))));
+    let original = 65536 + (h - 55296) * 1024 + l - 56320;
+    isString(token) && done(next(token))
+        && textValue(token) == char_text(char_of(original))
+}
+
+fn diagonals(lo: Int, hi: Int) -> Bool needs { State }
+{
+    let m = (lo + hi) / 2;
+    if lo == hi
+    {
+        pairAt(55296 + m, 56320 + m) && pairAt(55296 + m, 57343 - m)
+    }
+    else
+    {
+        diagonals(lo, m) && diagonals(m + 1, hi)
+    }
+}
+
+fn malformed() -> Bool needs { State }
+{
+    failed(start(utf8("\"\\ud800\""))) && failed(start(utf8("\"\\udc00\"")))
+        && failed(start(utf8("\"\\udc00\\udc00\"")))
+        && failed(start(utf8("\"\\udbff\\udbff\"")))
+        && failed(start(utf8("\"\\ud800\\ue000\"")))
+        && failed(start(utf8("\"\\ud800\\udc0G\"")))
+}
+
 // A custom step intentionally disagrees with the default decoder.
 // Its result is outside the proof of appendHex.
 fn custom(v: Int, digit: Int) -> Int
@@ -116,7 +165,8 @@ fn custom(v: Int, digit: Int) -> Int
 fn main() -> Int needs { State }
 {
     let token = startWith(b"\x22\x5cuFFFF\x22", custom);
-    if tryBytes(0) && isString(token) && textValue(token) == "A"
+    if tryBytes(0) && diagonals(0, 1023) && malformed() && isString(token)
+        && textValue(token) == "A"
     {
         42
     }

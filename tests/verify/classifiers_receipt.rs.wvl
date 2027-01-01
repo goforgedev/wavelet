@@ -11,6 +11,8 @@ import KernelTerm (
     atom,
     get_arg,
     same,
+    two,
+    variable,
     one,
     four,
     ap
@@ -297,6 +299,54 @@ fn radixCases(r: Receipt, src: Bytes, large: Bool) -> Bool needs { State }
     )
 }
 
+// Request just the composition from the four-part proof. Its two
+// arguments and result are relative to the three checked bases.
+fn projection(r: Receipt) -> Term
+{
+    let a = get_arg(get_arg(Receipt_claim(r), 1), 0);
+    let b = get_arg(a, 1);
+    let c = get_arg(b, 1);
+    let f = get_arg(get_arg(c, 1), 0);
+    let identity = two("lam", f, variable(0));
+    let low = two("lam", get_arg(c, 0), identity);
+    let high = two("lam", get_arg(b, 0), low);
+    ap(ap(Receipt_proof(r), f), two("lam", get_arg(a, 0), high))
+}
+
+fn pairExample(f: Term, h: Int, l: Int, v: Int) -> Bool needs { State }
+{
+    let ans = normalize(ap(ap(f, digits(h, 10)), digits(l, 10)), 500000);
+    Answer_error(ans) == ""
+        && same(
+        Answer_value(ans),
+        digits(v, 20),
+        stack_push(stack_new(), 500000)
+    )
+}
+
+fn pairCases(r: Receipt, src: Bytes) -> Bool needs { State }
+{
+    let changed = utf8(
+        "module JsonStream\nfn pairCode(h:Int,l:Int)->Int requires { (1<=h &&\
+| h<=1024) && (56320<=l && l<=57343) } proves { 65536<=result &&\
+| result<=1114111 } { (h-1)*1024+(l-56320)+65536 }"
+    );
+    let moved = certify(changed, "JsonStream", "pairCode");
+    let t = projection(r);
+    pairExample(t, 0, 0, 0) && pairExample(t, 1023, 1023, 1048575)
+        && pairExample(t, 1, 2, 1026)
+        && recheck(moved, changed, "JsonStream", "pairCode", 500000)
+        && !recheck(r, changed, "JsonStream", "pairCode", 500000)
+        && !recheck(moved, src, "JsonStream", "pairCode", 500000)
+        && !recheck(
+        with_Receipt_proof(r, Receipt_proof(moved)),
+        src,
+        "JsonStream",
+        "pairCode",
+        500000
+    )
+}
+
 fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
     State }
 {
@@ -307,13 +357,22 @@ fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
     else
     {
         owner == "Octets" || (
-            if tag == 72
+            if tag == 83
             {
-                checkDigit(get_arg(Receipt_claim(r), 1), 0)
+                pairCases(r, src)
             }
             else
             {
-                fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+                (
+                    if tag == 72
+                    {
+                        checkDigit(get_arg(Receipt_claim(r), 1), 0)
+                    }
+                    else
+                    {
+                        fullTable(get_arg(Receipt_claim(r), 1), owner, 0)
+                    }
+                )
             }
         )
     }
@@ -327,7 +386,7 @@ fn sourceName(tag: Int) -> Text
     }
     else
     {
-        if tag == 74 || tag == 72 || tag == 82 || tag == 76
+        if tag == 74 || tag == 72 || tag == 82 || tag == 76 || tag == 83
         {
             "JsonStream"
         }
@@ -383,7 +442,14 @@ fn sourceKey(tag: Int) -> Text
                         }
                         else
                         {
-                            "digit"
+                            if tag == 83
+                            {
+                                "pairCode"
+                            }
+                            else
+                            {
+                                "digit"
+                            }
                         }
                     }
                 }

@@ -9,6 +9,7 @@ import KernelTerm (
     good,
     atom,
     variable,
+    universe,
     ap,
     pi_ty,
     one,
@@ -1022,13 +1023,18 @@ fn op2(n: Node, kind: Text) -> Bool
     Node_tag(n) == kind && count(n) == 2
 }
 
+fn rangeFor(n: Node, key: Text) -> Bool
+{
+    op2(n, "and") && op2(arg(n, 0), "<=")
+        && Node_tag(arg(arg(n, 0), 0)) == "literal"
+        && slot(arg(arg(n, 0), 1), key) && op2(arg(n, 1), "<=")
+        && slot(arg(arg(n, 1), 0), key)
+        && Node_tag(arg(arg(n, 1), 1)) == "literal"
+}
+
 fn bitWidth(n: Node, key: Text) -> Int
 {
-    if op2(n, "and") && op2(arg(n, 0), "<=")
-        && Node_tag(arg(arg(n, 0), 0)) == "literal"
-        && Node_value(arg(arg(n, 0), 0)) == "0" && slot(arg(arg(n, 0), 1), key)
-        && op2(arg(n, 1), "<=") && slot(arg(arg(n, 1), 0), key)
-        && Node_tag(arg(arg(n, 1), 1)) == "literal"
+    if rangeFor(n, key) && Node_value(arg(arg(n, 0), 0)) == "0"
     {
         maskWidth(Node_value(arg(arg(n, 1), 1)), 1, 1)
     }
@@ -1087,6 +1093,175 @@ fn joinedWidth(h: Int, l: Int, out: Int, multiplier: Node) -> Term
     }
 }
 
+// Translated fields use at most 21 bits per endpoint. Keep their
+// actual subtractions and final addition in the proposition alongside
+// the offsets read independently from the three closed intervals.
+fn shiftedLiteral(n: Node) -> Int
+{
+    let s = Node_value(n);
+    if Node_tag(n) == "literal" && text_len(s) > 0 && text_len(s) <= 7
+        && char_code(text_at(s, 0)) != 48
+    {
+        decimal(s, 0, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn shiftWidth(lo: Int, hi: Int, w: Int, mask: Int) -> Int
+{
+    if lo <= 0 || hi > 2097151 || hi <= lo || w > 21
+    {
+        -1
+    }
+    else
+    {
+        if lo + mask == hi
+        {
+            w
+        }
+        else
+        {
+            shiftWidth(lo, hi, w + 1, mask * 2 + 1)
+        }
+    }
+}
+
+fn coordinate(n: Node) -> Int
+{
+    shiftedLiteral(arg(arg(n, 0), 0))
+}
+
+fn distanceWidth(n: Node) -> Int
+{
+    shiftWidth(coordinate(n), shiftedLiteral(arg(arg(n, 1), 1)), 1, 1)
+}
+
+fn offsetBits(k: Int, x: Int) -> Term
+{
+    if k == 0
+    {
+        one("nil", bit())
+    }
+    else
+    {
+        four(
+            "cons",
+            bit(),
+            widthNat(k - 1),
+            if x % 2 == 0
+            {
+                no()
+            }
+            else
+            {
+                yes()
+            },
+            offsetBits(k - 1, x / 2)
+        )
+    }
+}
+
+fn equalityAt(n: Node, offset: Node) -> Term
+{
+    let x = shiftedLiteral(offset);
+    if x > 0 && x <= 2097151
+    {
+        three(
+            "Eq",
+            bits(widthNat(21)),
+            offsetBits(21, coordinate(n)),
+            offsetBits(21, x)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+// Church product of three equalities and the normalized composition.
+// A consumer may demand any component, including each base equality.
+fn bundle(a: Term, b: Term, c: Term, f: Term) -> Term
+{
+    if good(a) && good(b) && good(c) && good(f)
+    {
+        pi_ty(
+            universe(0),
+            pi_ty(
+                pi_ty(a, pi_ty(b, pi_ty(c, pi_ty(f, variable(4))))),
+                variable(1)
+            )
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn rebased(hi: Node, lo: Node, out: Node, add: Node) -> Term
+{
+    let pair = arg(add, 0);
+    let product = arg(pair, 0);
+    let t = joinedWidth(
+        distanceWidth(hi),
+        distanceWidth(lo),
+        distanceWidth(out),
+        arg(product, 1)
+    );
+    bundle(
+        equalityAt(hi, arg(arg(product, 0), 1)),
+        equalityAt(lo, arg(arg(pair, 1), 1)),
+        equalityAt(out, arg(add, 1)),
+        t
+    )
+}
+
+fn offsetOperand(n: Node, name: Text) -> Bool
+{
+    op2(n, "-") && slot(arg(n, 0), name)
+}
+
+fn rebasedClaim(n: Node, guard: Node, rhs: Node) -> Term
+{
+    let x = Node_value(arg(n, 0));
+    let y = Node_value(arg(n, 1));
+    let post = arg(arg(n, 4), 0);
+    if x != y && op2(guard, "and") && rangeFor(arg(guard, 0), x)
+        && rangeFor(arg(guard, 1), y) && rangeFor(post, "result")
+        && op2(rhs, "+") && op2(arg(rhs, 0), "+")
+        && op2(arg(arg(rhs, 0), 0), "*")
+        && offsetOperand(arg(arg(arg(rhs, 0), 0), 0), x)
+        && offsetOperand(arg(arg(rhs, 0), 1), y)
+    {
+        rebased(arg(guard, 0), arg(guard, 1), post, rhs)
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn baseRefl(t: Term) -> Term
+{
+    two("refl", get_arg(t, 0), get_arg(t, 1))
+}
+
+fn bundleWitness(t: Term) -> Term
+{
+    let useAll = get_arg(get_arg(t, 1), 0);
+    let b = get_arg(useAll, 1);
+    let c = get_arg(b, 1);
+    let f = get_arg(get_arg(c, 1), 0);
+    let high = ap(variable(0), baseRefl(get_arg(useAll, 0)));
+    let low = ap(high, baseRefl(get_arg(b, 0)));
+    let result = ap(low, baseRefl(get_arg(c, 0)));
+    two("lam", universe(0), two("lam", useAll, ap(result, shiftWitness(f))))
+}
+
 fn shiftClaim(n: Node, guard: Node, rhs: Node) -> Term
 {
     let x = Node_value(arg(n, 0));
@@ -1103,7 +1278,7 @@ fn shiftClaim(n: Node, guard: Node, rhs: Node) -> Term
     }
     else
     {
-        bad()
+        rebasedClaim(n, guard, rhs)
     }
 }
 
@@ -1327,7 +1502,14 @@ fn witness(t: Term, meter: Stack) -> Term needs { State }
         }
         else
         {
-            prove(t, meter)
+            if Term_tag(t) == "pi" && Term_tag(get_arg(t, 0)) == "U"
+            {
+                bundleWitness(t)
+            }
+            else
+            {
+                prove(t, meter)
+            }
         }
     }
 }

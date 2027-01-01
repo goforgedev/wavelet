@@ -353,6 +353,19 @@ fn hex4(combine: HexStep, c: Cursor, n: Int, v: Int) -> Escape
     }
 }
 
+fn pairCode(high: Int, low: Int) -> Int
+    requires
+    {
+        (55296 <= high && high <= 56319) && (56320 <= low && low <= 57343)
+    }
+    proves
+    {
+        65536 <= result && result <= 1114111
+    }
+{
+    (high - 55296) * 1024 + (low - 56320) + 65536
+}
+
 fn pair(high: Int, low: Escape) -> Escape
 {
     let b = Escape_code(low);
@@ -368,11 +381,7 @@ fn pair(high: Int, low: Escape) -> Escape
         }
         else
         {
-            Escape(
-                65536 + (high - 55296) * 1024 + b - 56320,
-                Escape_after(low),
-                ""
-            )
+            Escape(pairCode(high, b), Escape_after(low), "")
         }
     }
 }

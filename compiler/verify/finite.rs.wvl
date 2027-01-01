@@ -64,6 +64,13 @@ struct Interval
     hi: Int
 }
 
+struct Radix
+{
+    high: Interval,
+    low: Interval,
+    result: Interval
+}
+
 struct Witness
 {
     env: Values,
@@ -3167,19 +3174,21 @@ fn wordBound(n: Node) -> Int
     }
 }
 
-fn wordRange(n: Node, key: Text) -> Int
+fn wordRange(n: Node, key: Text) -> Interval
 {
     if pairOp(n, "and") && pairOp(operand(n, 0), "<=")
-        && constantIs(operand(operand(n, 0), 0), "0")
         && variableIs(operand(operand(n, 0), 1), key)
         && pairOp(operand(n, 1), "<=")
         && variableIs(operand(operand(n, 1), 0), key)
     {
-        wordBound(operand(operand(n, 1), 1))
+        Interval(
+            wordBound(operand(operand(n, 0), 0)),
+            wordBound(operand(operand(n, 1), 1))
+        )
     }
     else
     {
-        -1
+        Interval(0, -1)
     }
 }
 
@@ -3188,53 +3197,120 @@ fn maskBound(v: Int) -> Bool
     v == 1 || (v > 1 && v % 2 == 1 && maskBound(v / 2))
 }
 
-fn scaledDigit(n: Node, guard: Node, body: Node) -> Bool
+fn extent(span: Interval) -> Int
 {
-    let high = Node_value(operand(n, 0));
-    let low = Node_value(operand(n, 1));
-    high != low && pairOp(guard, "and")
-        && maskBound(wordRange(operand(guard, 0), high))
-        && maskBound(wordRange(operand(guard, 1), low)) && pairOp(body, "+")
-        && variableIs(operand(body, 1), low) && pairOp(operand(body, 0), "*")
-        && variableIs(operand(operand(body, 0), 0), high)
-        && wordBound(operand(operand(body, 0), 1)) - 1 == wordRange(
-        operand(guard, 1),
-        low
+    if Interval_lo(span) < 0
+    {
+        -1
+    }
+    else
+    {
+        Interval_hi(span) - Interval_lo(span)
+    }
+}
+
+fn ranges(n: Node) -> Radix
+{
+    let guard = operand(operand(n, 3), 0);
+    Radix(
+        wordRange(operand(guard, 0), Node_value(operand(n, 0))),
+        wordRange(operand(guard, 1), Node_value(operand(n, 1))),
+        wordRange(operand(operand(n, 4), 0), "result")
     )
+}
+
+fn normalizedInput(n: Node, name: Text, d: Interval) -> Bool
+{
+    if Interval_lo(d) == 0
+    {
+        variableIs(n, name)
+    }
+    else
+    {
+        pairOp(n, "-") && variableIs(operand(n, 0), name)
+            && wordBound(operand(n, 1)) == Interval_lo(d)
+    }
+}
+
+fn scaledDigit(n: Node, bounds: Radix, body: Node) -> Bool
+{
+    let h = Radix_high(bounds);
+    let l = Radix_low(bounds);
+    maskBound(extent(h)) && maskBound(extent(l))
+        && extent(Radix_result(bounds)) >= 0 && pairOp(body, "+")
+        && normalizedInput(operand(body, 1), Node_value(operand(n, 1)), l)
+        && pairOp(operand(body, 0), "*")
+        && normalizedInput(
+        operand(operand(body, 0), 0),
+        Node_value(operand(n, 0)),
+        h
+    ) && wordBound(operand(operand(body, 0), 1)) - 1 == extent(l)
+}
+
+fn translated(d: Interval) -> Bool
+{
+    Interval_lo(d) > 0 && Interval_hi(d) <= 2097151
+}
+
+// With positive 21-bit endpoints both subtractions must normalize
+// exactly to zero, and the output must restore its declared base.
+fn composition(n: Node, bounds: Radix, body: Node) -> Bool
+{
+    let h = Radix_high(bounds);
+    let l = Radix_low(bounds);
+    let d = Radix_result(bounds);
+    if Interval_lo(d) == 0
+    {
+        Interval_lo(h) == 0 && Interval_lo(l) == 0
+            && scaledDigit(n, bounds, body)
+    }
+    else
+    {
+        translated(h) && translated(l) && translated(d) && pairOp(body, "+")
+            && wordBound(operand(body, 1)) == Interval_lo(d)
+            && scaledDigit(n, bounds, operand(body, 0))
+    }
 }
 
 fn radixForm(n: Node) -> Bool
 {
     size(n) == 6 && appendField(operand(n, 0), "Int")
         && appendField(operand(n, 1), "Int")
+        && Node_value(operand(n, 0)) != Node_value(operand(n, 1))
         && Node_tag(operand(n, 2)) == "result"
         && Node_value(operand(n, 2)) == "Int"
         && unaryClause(operand(n, 3), "requires")
         && unaryClause(operand(n, 4), "proves")
         && unaryClause(operand(n, 5), "body")
-        && wordRange(operand(operand(n, 4), 0), "result") >= 0
-        && scaledDigit(n, operand(operand(n, 3), 0), operand(operand(n, 5), 0))
+        && pairOp(operand(operand(n, 3), 0), "and")
+        && composition(n, ranges(n), operand(operand(n, 5), 0))
 }
 
 // Both terms are monotone. Check the corner before evaluating either
 // operation. That corner also witnesses any false upper bound.
 fn radixProof(n: Node) -> Verdict
 {
-    let guard = operand(operand(n, 3), 0);
+    let bounds = ranges(n);
+    let h = Radix_high(bounds);
+    let l = Radix_low(bounds);
+    let d = Radix_result(bounds);
     let high = Node_value(operand(n, 0));
     let low = Node_value(operand(n, 1));
-    let h = wordRange(operand(guard, 0), high);
-    let l = wordRange(operand(guard, 1), low);
-    let limit = wordRange(operand(operand(n, 4), 0), "result");
-    let w = assign(Witness(Values_empty(), ""), high, h, false);
-    let counter = Witness_label(assign(w, low, l, false));
-    if h > (9223372036854775807 - l) / (l + 1)
+    let w = assign(Witness(Values_empty(), ""), high, Interval_hi(h), false);
+    let counter = Witness_label(assign(w, low, Interval_hi(l), false));
+    let room = 9223372036854775807 - Interval_lo(d) - extent(l);
+    if extent(h) > room / (extent(l) + 1)
     {
         Verdict(false, text_concat("signed overflow for ", counter))
     }
     else
     {
-        checkCorner(n, h * (l + 1) + l, limit, counter)
+        checkCorner(
+            n,
+            extent(h) * (extent(l) + 1) + extent(l),
+            extent(d),
+            counter
+        )
     }
 }
 

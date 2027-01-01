@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Five private functions carry their contracts in the library itself.
+Six private functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -717,12 +717,13 @@ The normal project builds check them before running the callers.
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
+| [JsonStream.pairCode](../../stdlib/encoding/json_stream.rs.wvl) | A guarded pair yields U+10000 through U+10FFFF | JSON surrogate decoding |
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all five proofs.
+compiler, but cannot itself check all six proofs.
 The parser, number grammar and complete path policy remain outside
-these five claims. In particular, the archive reader treats slash as
+these six claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -813,6 +814,48 @@ It does not establish the invariant at every recursive call of
 `hex4` or place a contract on the custom `HexStep` supplied to
 `startWith` or `nextWith`. The tests exercise a deliberately
 different callback.
+
+### Translated fields and surrogate pairs
+
+A JSON high surrogate occupies 55296 through 56319. A low surrogate
+occupies 56320 through 57343. After subtracting their respective
+bases, both inputs fit ten bits. The same radix check then applies.
+
+```rust
+fn pairCode(high: Int, low: Int) -> Int
+    requires {
+        (55296 <= high && high <= 56319) && (56320 <= low && low <= 57343)
+    }
+    proves { 65536 <= result && result <= 1114111 }
+{
+    (high - 55296) * 1024 + (low - 56320) + 65536
+}
+```
+
+The translated form permits positive interval endpoints up to 21 bits.
+The checker requires exact base subtractions and a final addition of
+the output base. It subtracts that base from the available signed
+headroom before checking the product and sum. The unshifted form
+retains its 63-bit ceiling.
+
+Independent replay constructs a conjunction using a polymorphic
+function that supplies four proofs to its consumer. Three equalities
+compare the literal offsets with their declared bases as 21-bit
+vectors. Each must type-check by reflexivity. The fourth component
+is the original composition proof on normalized inputs. The source
+translation interprets these interval coordinates and their widths.
+A coherent move to a different origin with unchanged widths can pass
+on its own but cannot reuse the original receipt.
+
+The live caller `unicode` excludes isolated low surrogates and `pair`
+checks the second escape before invoking this helper. These guards
+remain checked at runtime. The proof checks the arithmetic assuming
+the two guards, and does not prove the enclosing parser or any
+user-supplied decoder callback. The public tests check 2,048 pairs
+across the two diagonals, six malformed sequences and two mutations
+that admit an out-of-range argument. A separate test exports the
+private body in scratch and compares every permitted pair against
+JavaScript's `String.fromCharCode(h,l).codePointAt(0)`.
 
 ### Operator pairs and comment markers
 
@@ -1307,7 +1350,7 @@ modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
 octets in each of five public cases, including the final byte of JSON
 Unicode escapes with prefixes `000` and `FFF`. Independent replay
 checks the same files and normalizes all 1,024 table entries plus
-the hexadecimal accumulation witness. The 23 negative controls
+the hexadecimal accumulation witness. The 31 negative controls
 include stripping each proof, changing a digit value, leaving a
 hole in an interval and returning zero for invalid input. Even
 matching edits to both sides must fail for unguarded subtraction

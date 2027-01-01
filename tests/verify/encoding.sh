@@ -26,9 +26,10 @@ check U "$bytes" 42
 check J "$json" 42
 check H "$json" 42
 check R "$json" 42
+check S "$json" 42
 check Z "$zip" 42
 
-# Only negative controls get scratch files. Check the diagnostic,
+# For a changed declaration check the diagnostic,
 # the absence of an artifact and the independent kernel verdict.
 reject() {
     local tag=$1 owner=$2 key=$3 src=$4 change=$5 diagnostic=$6
@@ -119,4 +120,47 @@ for (const d of [min, -1n, 16n, max])
     assert.throws(()=>appendHex(hi,d), /requires failed/)
 JS
 )
-echo '1,280 public byte cases, 1,024 table entries and two radix widths passed with 23 negative proof controls'
+# Compare the very same private body with an independent decoder on
+# the complete permitted domain. Only this scratch module exports it.
+{
+    echo 'module JsonStream'
+    echo 'export pairCode'
+    sed -n '/^fn pairCode(/,/^}/p' "$json"
+} > "$tmp/pairs.rs.wvl"
+"$wvl" web JsonStream "$tmp/pairs.rs.wvl" -o "$tmp/pairs.mjs"
+(
+    cd "$tmp"
+    node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {pairCode} from './pairs.mjs'
+for (let h=0xd800; h<0xdc00; h++) {
+    for (let l=0xdc00; l<0xe000; l++) {
+        const expected = String.fromCharCode(h,l).codePointAt(0)
+        assert.equal(pairCode(BigInt(h),BigInt(l)), BigInt(expected))
+    }
+}
+JS
+)
+echo 'All 1,048,576 legal pairs matched codePointAt'
+stripped S pairCode "$json"
+reject S JsonStream pairCode "$json" 's/1114111/1114110/' \
+    'proof failed for high=56319, low=57343' "$bytes"
+for change in 's/high - 55296/high - 55295/' 's/low - 56320/low - 56321/' \
+    's/+ 65536/+ 65535/' 's/low <= 57343/low <= 57344/' \
+    's/\* 1024/* 1023/' 's/low - 56320/high - 56320/'; do
+    reject S JsonStream pairCode "$json" "$change" \
+        'proof needs lower and upper Int bounds' "$bytes"
+done
+# The two caller checks are runtime obligations. Admitting one
+# additional high or low unit must trip the helper precondition.
+for change in 's/x >= 56320/x >= 56321/' 's/b < 56320/b < 56319/'; do
+    sed "$change" "$json" > "$tmp/caller.rs.wvl"
+    if "$wvl" exec EncodingCalls.main "$bytes" "$tmp/caller.rs.wvl" "$zip" \
+        tests/verify/encoding.rs.wvl > "$tmp/log" 2>&1; then
+        echo "accepted a surrogate outside the guarded pair" >&2
+        exit 1
+    fi
+    grep -Fq 'requires failed' "$tmp/log" || { cat "$tmp/log"; exit 1; }
+done
+echo '1,280 public byte cases, 1,024 table entries and 2,048 valid surrogate pairs passed'
+echo '31 negative proof controls and two broken caller guards rejected'
