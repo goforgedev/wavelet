@@ -28,7 +28,7 @@ BUNDLE=".artifacts/$VERSION/release"
 cat "$BUNDLE/manifest.json"
 ```
 
-Build exports the committed tree, rebuilds the compiler, emits example pages and packages a ZIP and an npm tarball. The [release plan](../compiler/driver/release.rs.wvl) defines the package metadata and acceptance commands. Checks compare the commit, checksums, license, compiler stages and installed executables. They exercise both packages in temporary directories with reference-toolchain fallback disabled. Both archives check Wasm execution and an alternate entry. The ZIP also runs the proof, formatter, browser and WebGL checks. Run the [target matrix](targets.md#checking-the-compiler) with the packaged executable on hosts with the corresponding tools.
+Build exports the committed tree, rebuilds the compiler, emits example pages and packages a ZIP and two npm tarballs. The [release plan](../compiler/driver/release.rs.wvl) defines the package metadata and acceptance commands. Checks compare the commit, checksums, license, compiler stages and installed executables. They exercise both packages in temporary directories with reference-toolchain fallback disabled. The Wavelet archives check Wasm execution and an alternate entry. The ZIP also runs the proof, formatter, browser and WebGL checks. Run the [target matrix](targets.md#checking-the-compiler) with the packaged executable on hosts with the corresponding tools.
 
 Build refuses to overwrite a bundle. If a check fails after a source change, move the old bundle aside, commit the fix and build again. Give any already published version a new number.
 

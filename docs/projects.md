@@ -47,7 +47,7 @@ Direct execution prints the return value. A project property target checks it an
 
 ## Run a LawSpec unit
 
-The [compiler project](../compiler/lawspec/wavelet.rs.wvl) registers both a self-contained unit and a unit with a Wavelet adapter. From this checkout, use the [combined build](targets.md#rebuild-from-the-beta3-seed).
+The [compiler project](../compiler/lawspec/wavelet.rs.wvl) registers both a self-contained unit and a unit with a Wavelet adapter. From this checkout, use the [matching build](format.md#bootstrap-from-the-previous-npm-release).
 
 ```sh
 wvl project compiler/lawspec rules

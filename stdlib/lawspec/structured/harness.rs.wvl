@@ -3,6 +3,7 @@ module LawHarness
 import LawUnit (
     Cursor,
     Fields,
+    fieldType,
     Field,
     start,
     next,
@@ -696,27 +697,33 @@ fn guideFrom(h: Harness, title: Text, c: Cursor, prior: Names) -> Harness
 {
     let k = at(c, 1);
     let list = cat("#", k);
-    if !ok(c) || next(c) != "(" || !name(k) || at(c, 2) != "::"
-        || contains(prior, k, 0) || contains(prior, list, 0)
+    if !ok(c) || next(c) != "(" || !name(k) || contains(prior, k, 0)
+        || contains(prior, list, 0)
     {
         h
     }
     else
     {
-        if at(c, 3) == "Int32"
+        guideCarrier(h, title, fieldType(take(c, 2)), prior, k)
+    }
+}
+
+fn guideCarrier(h: Harness, title: Text, t: Cursor, prior: Names, k: Text) ->
+    Harness
+{
+    if ok(t) && next(t) == "Int32"
+    {
+        guideField(h, title, take(t, 1), k, prior)
+    }
+    else
+    {
+        if ok(t) && next(t) == "List" && name(at(t, 1)) && at(t, 2) == ")"
         {
-            guideField(h, title, c, k, prior)
+            guideFrom(h, title, take(t, 3), Names_push(prior, cat("#", k)))
         }
         else
         {
-            if at(c, 3) == "List" && name(at(c, 4)) && at(c, 5) == ")"
-            {
-                guideFrom(h, title, take(c, 6), Names_push(prior, list))
-            }
-            else
-            {
-                h
-            }
+            h
         }
     }
 }
@@ -778,21 +785,21 @@ fn endpoint(c: Cursor, prior: Names, strict: Bool) -> Bound
 fn guideField(h: Harness, title: Text, c: Cursor, k: Text, prior: Names) ->
     Harness
 {
-    if at(c, 4) == ")"
+    if next(c) == ")"
     {
-        guideFrom(h, title, take(c, 5), Names_push(prior, k))
+        guideFrom(h, title, take(c, 1), Names_push(prior, k))
     }
     else
     {
-        if at(c, 4) == "where" && at(c, 5) == k
-            && (at(c, 6) == ">=" || at(c, 6) == ">")
+        if next(c) == "where" && at(c, 1) == k
+            && (at(c, 2) == ">=" || at(c, 2) == ">")
         {
             guideUpper(
                 h,
                 title,
                 k,
                 prior,
-                endpoint(take(c, 7), prior, at(c, 6) == ">")
+                endpoint(take(c, 3), prior, at(c, 2) == ">")
             )
         }
         else

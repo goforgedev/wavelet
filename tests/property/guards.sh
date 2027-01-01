@@ -122,6 +122,35 @@ fi
 grep -F 'failed law Every index' log
 replay missing lawCase2 '[[0n, 0n], 1n]'
 
+# Both binder spellings must select the identical plan and replay key.
+for unit in window cuts; do
+    sed 's/::/of type/g' "$unit.lawspec" >"$unit-long.lawspec"
+    "$wvl" spec hegel "$unit-long.lawspec" --count 128 -o "$unit-long"
+    cmp "$unit/laws.json" "$unit-long/laws.json"
+    "$wvl" spec test "$unit-long.lawspec" --engine standalone --count 128
+done
+
+# An explicit choice for the first field leaves the later guards live.
+cat >starts.lawspec <<'LAW'
+harness page.boundaries for sample.page is
+  strategy starts :: Int32 is
+    one of 81235, 81236, 81237
+  end strategy
+  for law "|Dependent offsets stay inside the delivered page|
+    use starts for start
+  end for law
+end harness
+LAW
+"$wvl" spec hegel window-long.lawspec --harness starts.lawspec \
+    --count 128 -o mixed
+node - <<'JS'
+const assert = require('node:assert/strict')
+const [first, ...rest] = require('./mixed/laws.json').laws[0].types
+assert.equal(first, 'Int32:one:81235:81236:81237')
+assert.deepEqual(rest, require('./window/laws.json').laws[0].types.slice(1))
+JS
+node mixed/test.mjs
+
 # Finite enum ordinals are constructed by the checked Wavelet model.
 # Only Brass makes the changed witness impossible. Require exact replay.
 cp "$base"/examples/lawspec/views/canonical/choice.lawspec .

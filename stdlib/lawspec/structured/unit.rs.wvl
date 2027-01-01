@@ -63,6 +63,7 @@ export
     retainBoundary,
     upcoming,
     readType,
+    fieldType,
     kind,
     visible,
     conflicts,

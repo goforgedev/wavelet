@@ -1,6 +1,6 @@
 # Foreign functions and browser dependencies
 
-A Wavelet module imports named functions from a typed `foreign` declaration. The compiler lowers those signatures into function nodes before checking callers. The linker selects providers, the target emits its bindings, and a host resolves the artifact. No application callback builds source text. This development compiler needs the [combined seed](targets.md#rebuild-from-the-beta3-seed).
+A Wavelet module imports named functions from a typed `foreign` declaration. The compiler lowers those signatures into function nodes before checking callers. The linker selects providers, the target emits its bindings, and a host resolves the artifact. No application callback builds source text. To start with beta.12, use the [bootstrap script](format.md#bootstrap-from-the-previous-npm-release).
 
 ## A JS or TypeScript dependency in a page or file
 

@@ -201,6 +201,10 @@ nonzero exit. It cannot yield a passing test or a counterexample.
 These direct adapters still exclude opaque handles and arbitrary
 LawSpec functions.
 
+The two binder spellings `of type` and `::` share an annotation parser.
+A harness selecting values for `start` overrides just that field. The
+generator still computes `stop` and `focus` from the earlier draws.
+
 For [list cuts](../examples/lawspec/views/py/cuts.py.lawspec), the JS model
 draws the list first. It measures the current draw again during shrinking
 so the second value stays inside the interval. In `laws.json`, `#0` means

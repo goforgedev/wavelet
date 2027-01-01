@@ -77,6 +77,7 @@ import LawUnit (
     refinementName,
     includeType,
     readType,
+    fieldType,
     checkedName,
     checkedModel,
     finiteChoices,
@@ -527,7 +528,7 @@ fn opaqueDeclaration(c: Cursor, s: State, d: TypeDef) -> Progress
 
 fn external(c: Cursor, s: State, n: Text) -> Progress
 {
-    let pos = annotation(checkedName(c));
+    let pos = fieldType(checkedName(c));
     if hasName(State_scope(s), n)
     {
         error(c, cat("duplicate declaration ", n))
@@ -755,21 +756,9 @@ fn parameters(u: Scope, c: Cursor, fs: Fields) -> Parameters
                 u,
                 fs,
                 at(c, 1),
-                readType(u, annotation(checkedName(take(c, 1))))
+                readType(u, fieldType(checkedName(take(c, 1))))
             )
         }
-    }
-}
-
-fn annotation(c: Cursor) -> Cursor
-{
-    if next(c) == "::"
-    {
-        take(c, 1)
-    }
-    else
-    {
-        want(want(c, "of"), "type")
     }
 }
 
@@ -1519,7 +1508,7 @@ fn bindDomain(u: Scope, d: Domain) -> Domain
             }
             else
             {
-                bindInput(u, d, n, annotation(checkedName(take(c, 1))))
+                bindInput(u, d, n, fieldType(checkedName(take(c, 1))))
             }
         }
         else
@@ -1832,12 +1821,10 @@ fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
         if next(c) == "for"
         {
             quantify(
-                if (
-                    State_moduleName(s) == ""
-                        || (
-                        State_hegel(s) && Harness_target(State_harness(s)) == ""
-                    )
-                ) && at(c, 1) == "all"
+                // Explicit harness choices take priority per field.
+                // A selection for one binder leaves later bounds intact.
+                if (State_moduleName(s) == "" || State_hegel(s))
+                    && at(c, 1) == "all"
                 {
                     with_State_harness(
                         s,
