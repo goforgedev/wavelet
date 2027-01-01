@@ -204,6 +204,14 @@ fn verdict(kind: Text, answer: Text) -> Text
 }
 
 fn combine(a: Words, b: Words, i: Int) -> Words
+    requires
+    {
+        0 <= i && i <= Words_len(b)
+    }
+    proves
+    {
+        Words_len(result) == Words_len(a) + (Words_len(b) - i)
+    }
 {
     if i == Words_len(b)
     {

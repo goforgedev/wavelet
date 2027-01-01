@@ -45,7 +45,16 @@ excerpt 1 "$root/compiler/driver/run.rs.wvl" append "$names" Names args files
 excerpt 2 "$root/compiler/driver/kit.rs.wvl" bindSources "$names" Names paths inputs
 excerpt 3 "$root/compiler/types/state.rs.wvl" appendNames "$names" Names out more
 excerpt 4 lists.rs.wvl lawAppend_List_Text lists.rs.wvl List_Text xs ys
-excerpt 5 "$smt" combine "$smt" Words a b
+# Replay the actual production contract without rewriting either
+# the implementation or its clauses. Replay needs a single local alias.
+{
+    printf 'module SMT\nexport\n    combine\n'
+    grep '^type Words = Vec<Text>$' "$smt"
+    sed -n '/^fn combine(/,/^}/p' "$smt"
+} >combine.rs.wvl
+kernel 5 combine.rs.wvl 42
+"$wvl" web SMT combine.rs.wvl -o combine.mjs
+"$wvl" web SMT "$smt" -o full.mjs
 grammar="$root/stdlib/parsing/grammar.rs.wvl"
 excerpt 7 "$grammar" concatValues "$grammar" Values left right
 
@@ -87,20 +96,6 @@ WVL
     "$root"/compiler/symbols/table.rs.wvl lex.rs.wvl -o lexer.cjs
 test "$(node lexer.cjs </dev/null)" = 42
 
-# Also exercise the whole SMT module, retaining the other declarations.
-awk '/^export$/ {print; print "    main,"; next}
-     /^fn combine\(/ {print; print "    requires {0 <= i && i <= Words_len(b)}"
-        print "    proves {Words_len(result)==Words_len(a)+(Words_len(b)-i)}";next}
-     {print}' "$smt" > full.rs.wvl
-cat >>full.rs.wvl <<'WVL'
-fn main()->Int {
-    let a=Words_push(Words_empty(),"A");
-    let b=Words_push(a,"B");
-    let c=combine(a,b,1);
-    if Words_len(c)==2 && Words_get(c,1)=="B" {42} else {0}
-}
-WVL
-test "$("$wvl" run full.rs.wvl)" = 42
 for type in Int Bool UInt Char; do
     sed "s/Text/$type/g" combine.rs.wvl > "$type.rs.wvl"
     kernel 6 "$type.rs.wvl" 42
@@ -136,9 +131,9 @@ reject() {
     deny "$1.rs.wvl"
     kernel 5 "$1.rs.wvl" 1
 }
-reject lower 's/i >= 0/i >= -1/'
+reject lower 's/0 <= i/-1 <= i/'
 reject upper 's/i <= Words_len(b)/i <= Words_len(a)/'
-reject empty 's/i >= 0/i < 0/'
+reject empty 's/0 <= i/i < 0/'
 reject delta 's/Words_len(b) - i/Words_len(b) + i/'
 reject sum 's/Words_len(a) +/Words_len(b) +/'
 reject base 's/^        a$/        b/'
@@ -195,8 +190,8 @@ for (let n=0;n<=12;n++) {
 }
 const cases={Int:[-(2n**63n),2n**63n-1n],Char:['🦭','Ω'],Bool:[true,false]}
 for (const mod of ['append','bindSources','appendNames','lawAppend_List_Text',
-                   'combine','concatValues',...Object.keys(cases)]) {
-    const run=(await import('./'+mod+'.mjs'))[mod in cases?'combine':mod]
+                   'combine','full','concatValues',...Object.keys(cases)]) {
+    const run=(await import('./'+mod+'.mjs'))[mod==='full'||mod in cases?'combine':mod]
     const [x,y]=mod==='concatValues'?cases.Int:cases[mod]??['שלום','🦭']
     for (const n of [0,1,3,8,64]) {
         const b=Object.freeze(Array.from({length:n},(_,j)=>j%3?x:y))

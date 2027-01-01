@@ -1,0 +1,99 @@
+module DependencyCheck
+
+import SMT (
+    Words,
+    Table,
+    Param,
+    Params,
+    Goal,
+    Goals
+)
+import IRProof (
+    Proof
+)
+import Depends (
+    Exit,
+    Exits,
+    Dependency,
+    Dependencies,
+    compare_paths
+)
+import Verification (
+    Outcome,
+    Outcomes,
+    discharge
+)
+
+export
+    query,
+    facts,
+    checked
+
+fn one(x: Text) -> Words
+{
+    Words_push(Words_empty(), x)
+}
+
+// Both exits compute the absolute cursor position. An unrelated
+// offset is present on each run. Compare every exit pair under
+// equality of both inputs, or only the offset for the false claim.
+fn goalsWith(cursor: Bool) -> Goals
+{
+    let s = Params_push(Params_empty(), Param("cursor", "Int"));
+    let base = Proof(
+        "position",
+        Params_push(s, Param("offset", "Int")),
+        Goals_empty()
+    );
+    let old = Table_put(
+        Table_put(Table_empty(), "cursor", "x0"),
+        "offset",
+        "x1"
+    );
+    let a = Exit(
+        Table_put(old, "position", "x0"),
+        one("(>= x0 0)"),
+        "position:1"
+    );
+    let b = Exit(
+        Table_put(old, "position", "(- x0)"),
+        one("(< x0 0)"),
+        "position:2"
+    );
+    let exits = Exits_push(Exits_push(Exits_empty(), a), b);
+    let inputs = one("offset");
+    let keys = if cursor
+    {
+        Words_push(inputs, "cursor")
+    }
+    else
+    {
+        inputs
+    };
+    let deps = Dependencies_push(
+        Dependencies_empty(),
+        Dependency("position", keys)
+    );
+    Proof_goals(compare_paths(base, old, exits, deps))
+}
+
+fn query(cursor: Bool, i: Int) -> Text
+{
+    Goal_query(Goals_get(goalsWith(cursor), i))
+}
+
+fn facts(cursor: Bool, i: Int) -> Words
+{
+    Goal_facts(Goals_get(goalsWith(cursor), i))
+}
+
+fn checked(solver: Text, cursor: Bool, a: Text, b: Text, c: Text) -> Bool
+{
+    let goals = goalsWith(cursor);
+    let answers = Words_push(Words_push(one(a), b), c);
+    let outcomes = discharge(solver, goals, answers);
+    Goals_len(goals) == 3 && Outcomes_len(outcomes) == 3
+        && Outcome_accepted(Outcomes_get(outcomes, 0))
+        && Outcome_accepted(Outcomes_get(outcomes, 1))
+        && Outcome_accepted(Outcomes_get(outcomes, 2))
+}

@@ -64,12 +64,13 @@ claim.
 ## A length indexed by two inputs and a cursor
 
 [SMT.combine](../../compiler/verify/smt.rs.wvl) copies an unread
-suffix onto a destination. The [append test](../../tests/verify/append.sh)
-adds these contracts to a temporary copy.
+suffix onto a destination. The contract lives on this helper in the
+verification library. The [append test](../../tests/verify/append.sh)
+compiles the whole module and independently replays its declaration.
 
 ```rust
 fn combine(a: Words, b: Words, i: Int) -> Words
-    requires { i >= 0 && i <= Words_len(b) }
+    requires { 0 <= i && i <= Words_len(b) }
     proves { Words_len(result) == Words_len(a) + (Words_len(b) - i) }
 {
     if i == Words_len(b) { a }
@@ -81,7 +82,7 @@ Both vector lengths and the starting cursor can vary independently within
 the guard. At the upper bound the destination already has the required
 length. Otherwise the cursor is a valid read position. Pushing one item
 and advancing by one preserves the required sum and decreases the number
-of unread items. The checker also accepts `0 <= i` for the lower bound
+of unread items. The checker also accepts `i >= 0` for the lower bound
 and `i >= Words_len(b)` as the stopping condition.
 
 [Independent replay][evidence] reads the declaration again. It checks
@@ -103,6 +104,22 @@ these terms. The interpretation of the source cursor and primitive
 vector operations remains part of the trusted translation. An arbitrary
 recursive program, general subtraction and a proof of machine resource
 bounds remain outside this rule.
+
+[Depends.compare_paths](../../compiler/verify/depends.rs.wvl) uses
+this helper to append input equalities to the path assumptions for
+two executions. The [dependency test](../../tests/verify/dependency.sh)
+runs the actual query builder. It compares two branches that compute
+an absolute position. When the input cursor and an unrelated offset
+agree, the two outputs must agree. If only the offsets agree, cursors
+1 and −2 demonstrate a difference. The kernel proves the vector
+length. The dependency verdict separately trusts the symbolic
+translation and the pinned Z3 executable.
+
+The beta.12 bootstrap seed cannot check these recursive contracts.
+The [bootstrap list](../../compiler/driver/kit.rs.wvl) includes the
+scanner and grammar, and omits the optional SMT verification library.
+Build the compiler first, then compile this library with the rebuilt
+compiler. No special compiler path bypasses proof checking.
 
 ## A return length equal to a bounded argument
 
@@ -596,8 +613,8 @@ The append gate extracts the signatures and bodies of
 [SMT.combine](../../compiler/verify/smt.rs.wvl),
 [Grammar.concatValues](../../stdlib/parsing/grammar.rs.wvl) and the append helper
 generated from [LawSpec lists](../../tests/lawspec/units/lists.lawspec).
-It adds contracts only in scratch and also runs the full SMT module
-there. Independent replay checks the six standalone declarations,
+The SMT declaration carries its own contract. The other five receive
+contracts in scratch. Independent replay checks all six standalone declarations,
 specializes their witnesses and rejects tampered receipts. Fourteen
 mutations cover guards, length arithmetic, control flow, source identity,
 read indices and recursion. Runtime tests exercise every cursor in
@@ -608,6 +625,18 @@ and exercises three successive dedents through `Lexer.close_layout`.
 Both recursive functions compile in all seven views, each with a
 rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
+
+The optional dependency gate requires
+[Z3](https://github.com/Z3Prover/z3) reporting exactly
+`Z3 version 5.1.0 - 64 bit`, as required by
+[Verification.discharge](../../compiler/verify/replay.rs.wvl).
+It rejects a mutation of the real helper, tests each exit pair for both
+claims and checks a concrete counterexample, an unknown answer and a
+wrong solver version.
+
+```sh
+bash tests/verify/dependency.sh "$out/wvl"
+```
 
 For the target gate, install the [platform tools](../targets.md) and
 configure `WVL_AMD64_IMAGE` for emulated Linux if needed. Use one of
