@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Use the pinned dependency installed by check.sh or a private temp prefix.
+set -euo pipefail
+wvl=$(command -v "${1:?pass the compiler}")
+case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
+base=$(cd "$(dirname "$0")/../.." && pwd)
+work=$(mktemp -d "${2:-${TMPDIR:-/tmp}}/guards.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+if [[ $# -eq 1 ]]; then
+    npm install --ignore-scripts --no-fund --no-audit --prefix "$work" \
+        @hegeldev/hegel@0.6.11
+fi
+export WVL_REFERENCE="$work/none"
+unset WVL_LAW WVL_REPLAY WVL_SEED WVL_COUNT WVL_CASE
+cp "$base"/tests/lawspec/refined/{ordered,paired,narrow}.lawspec .
+sed 's/a < b/not (a = -1 and b = 2)/' paired.lawspec > false.lawspec
+sed 's/b > a/b > a and b < a/' paired.lawspec > empty.lawspec
+sed 's/s.lo < s.hi/s.lo = s.hi/' ordered.lawspec > nested.lawspec
+sed 's/x >= -3 and x <= 3/x > 81105 and x < 81108/' paired.lawspec > far.lawspec
+sed 's/a < b/a != 81106/' far.lawspec > farFalse.lawspec
+for name in paired ordered narrow far false empty nested farFalse; do
+    "$wvl" spec hegel "$name.lawspec" --count 512 --seed 42 -o "$name"
+done
+for name in paired ordered narrow far; do
+    for seed in 42 7331; do
+        WVL_SEED=$seed node "$name/test.mjs" >log
+        grep -F "Hegel passed lawCase1" log
+        if [[ $name == ordered ]]; then
+            grep -F "Hegel passed lawCase2" log
+        fi
+    done
+done
+if node empty/test.mjs >log 2>&1; then exit 1; fi
+grep -Eq 'FilterTooMuch|Unsatisfiable' log
+replay() {
+    local name=$1 key=$2 example=$3
+    if node "$name/test.mjs" >fail 2>&1; then exit 1; fi
+    grep -F "failed law $key " fail
+    grep -F 'const draw_1 =' fail >draw
+    grep -F "$example" draw
+    local blob
+    blob=$(sed -n 's/.*reproduceFailure("\([^"]*\)").*/\1/p' fail)
+    test -n "$blob"
+    if WVL_LAW=$key WVL_REPLAY="$blob" node "$name/test.mjs" >log 2>&1; then
+        exit 1
+    fi
+    grep -F "failed law $key " log
+    grep -F 'const draw_1 =' log >again
+    cmp draw again
+}
+replay false lawCase1 '[-1n, 2n]'
+replay farFalse lawCase1 '[81106n, 81107n]'
+replay nested lawCase2 '[[0,'
+echo "Hegel guarded pairs and nested data passed with replay"

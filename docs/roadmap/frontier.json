@@ -702,7 +702,7 @@
     "needs": [
       "guardPairs"
     ],
-    "note": "Scalar pairs ran on nine targets and Chrome. All 14 pinned named_ranges cases passed five seeds in JS and Chrome using temporary bindings. Hegel filtered every narrow pair and refused the record.",
+    "note": "Scalar pairs ran on nine targets and Chrome. All 14 pinned named_ranges cases passed five seeds in JS and Chrome using temporary bindings. Before hegelDomain, Hegel filtered every narrow pair and refused the record.",
     "done": true
   },
   {
@@ -713,7 +713,8 @@
       "guardEngines"
     ],
     "note": "Translate narrow pair guards into constructive Hegel draws and support the nested record. Retain rejection of impossible domains and deliberately false laws.",
-    "done": false
+    "done": true,
+    "evidence": "tests/property/guards.sh runs JS Hegel on ordered, paired and narrow, including a shifted range. It checks failure, shrinking and exact replay for two false pairs and one false nested record, plus an impossible-domain health failure. No arbitrary predicate solver."
   },
   {
     "group": "Wavelet",

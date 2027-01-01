@@ -31,6 +31,113 @@ fn directVerdict() -> Text
     text_concat(a, text_concat(b, c))
 }
 
+fn landmarks() -> Text
+{
+    let x0 = text_concat("", "  const anchors=model.lawLandmarks?.()||\"\";\n");
+    let x1 = text_concat(
+        x0,
+        "  for(const raw of anchors.split(\", \").filter(Boolean)){\n"
+    );
+    let x2 = text_concat(x1, "    const n=BigInt(raw);\n");
+    let x3 = text_concat(
+        x2,
+        "    for(const v of [n,-n])for(const d of [0n,1n,-1n,2n,-2n]){\n"
+    );
+    let x4 = text_concat(x3, "      const point=v+d;\n");
+    let x5 = text_concat(
+        x4,
+        "      if(point>=-2147483648n&&point<=2147483647n&&!points.includes(poi\
+|nt))\n"
+    );
+    let x6 = text_concat(x5, "        points.push(point);\n");
+    let x7 = text_concat(x6, "    }\n");
+    let x8 = text_concat(x7, "  }\n");
+    let x9 = text_concat(x8, "  const pairs=[];\n");
+    x9
+}
+
+fn strategies() -> Text
+{
+    let v0 = text_concat(
+        "",
+        "// Bias toward admissible pairs without excluding values outside the\
+| probe set.\n"
+    );
+    let v1 = text_concat(
+        v0,
+        "// Every candidate still passes through the original property and its\
+| guard.\n"
+    );
+    let v2 = text_concat(v1, "function argumentsFor(types,eligible,path){\n");
+    let v3 = text_concat(
+        v2,
+        "  const full=g.tuples(...types.map(t=>generator(t,path)));\n"
+    );
+    let v4 = text_concat(
+        v3,
+        "  if(!eligible||types.join(\",\")!==\"Int32,Int32\")return full;\n"
+    );
+    let v5 = text_concat(v4, "  const points=[0n];\n");
+    let v6 = text_concat(v5, "  for(let i=1n;i<=8n;i++)points.push(i,-i);\n");
+    let v7 = text_concat(v6, "  points.push(-2147483648n,2147483647n);\n");
+    let v8 = text_concat(v7, landmarks());
+    let v9 = text_concat(v8, "  for(const x of points)for(const y of\
+| points)\n");
+    let v10 = text_concat(v9, "    if(eligible(x,y))pairs.push([x,y]);\n");
+    let v11 = text_concat(v10, "  if(!pairs.length)return full;\n");
+    let v12 = text_concat(v11, "  const focus=g.sampledFrom(pairs);\n");
+    let v13 = text_concat(
+        v12,
+        "  return g.composite(tc=>{\n    const pair=tc.draw(full);\n    return\
+| eligible(...pair)?pair:tc.draw(focus);\n  });\n"
+    );
+    let v14 = text_concat(v13, "}\n");
+    let v15 = text_concat(v14, "function data(type,path){\n");
+    let v16 = text_concat(v15, "  if(type.startsWith(\"Maybe_\")){\n");
+    let v17 = text_concat(v16, "    const name=type.slice(6);\n");
+    let v18 = text_concat(
+        v17,
+        "    const empty=model[\"Absent_\"+name],some=model[\"Present_\"+name];\
+|\n"
+    );
+    let v19 = text_concat(
+        v18,
+        "    if(empty&&some)return g.oneOf(g.just(empty()),generator(name,path)\
+|.map(some));\n"
+    );
+    let v20 = text_concat(v19, "  }\n");
+    let v21 = text_concat(
+        v20,
+        "  const fields=model[\"lawFields_\"+type],make=model[\"Data_\"+type];\\
+|n"
+    );
+    let v22 = text_concat(
+        v21,
+        "  if(!fields||!make)throw Error(\"unsupported Hegel domain \"+type);\n"
+    );
+    let v23 = text_concat(
+        v22,
+        "  if(path.includes(type))throw Error(\"recursive Hegel domain\
+| \"+type);\n"
+    );
+    let v24 = text_concat(
+        v23,
+        "  const shape=fields(),types=shape?shape.split(\", \"):[];\n"
+    );
+    let v26 = text_concat(v24, "  const valid=model[\"lawDomain_\"+type];\n");
+    let v27 = text_concat(
+        v26,
+        "  const eligible=valid?((...xs)=>valid(make(...xs))):null;\n"
+    );
+    let v28 = text_concat(
+        v27,
+        "  return argumentsFor(types,eligible,path.concat(type)).map(xs=>make(.\
+|..xs));\n"
+    );
+    let v29 = text_concat(v28, "}\n");
+    v29
+}
+
 fn runner(ts: Bool, direct: Bool) -> Text
 {
     let s0 = "import { Hegel, generators as g } from \"@hegeldev/hegel\";\n";
@@ -77,13 +184,31 @@ fn runner(ts: Bool, direct: Bool) -> Text
         "if(blob&&!only)throw Error(\"set WVL_LAW to replay a specific\
 | law\");\n"
     );
-    let s10 = text_concat(s9, "function generator(type){\n");
+    let s10 = text_concat(
+        s9,
+        if direct
+        {
+            "function generator(type){\n"
+        }
+        else
+        {
+            text_concat(strategies(), "function generator(type,path=[]){\n")
+        }
+    );
     let s11 = text_concat(s10, "  if(type===\"Bool\")return g.booleans();\n");
     let s12 = text_concat(s11, "  if(type===\"Text\")return g.text();\n");
     let s13 = text_concat(
         s12,
-        "  if(type.startsWith(\"List_\"))return g.arrays(generator(type.slice(5\
-|)));\n"
+        if direct
+        {
+            "  if(type.startsWith(\"List_\"))return g.arrays(generator(type.sli\
+|ce(5)));\n"
+        }
+        else
+        {
+            "  if(type.startsWith(\"List_\"))return g.arrays(generator(type.sli\
+|ce(5),path));\n"
+        }
     );
     let s14 = text_concat(
         s13,
@@ -102,7 +227,14 @@ fn runner(ts: Bool, direct: Bool) -> Text
     let s18 = text_concat(s17, "  }\n");
     let s19 = text_concat(
         s18,
-        "  throw Error(\"unsupported Hegel domain \"+type);\n"
+        if direct
+        {
+            "  throw Error(\"unsupported Hegel domain \"+type);\n"
+        }
+        else
+        {
+            "  return data(type,path);\n"
+        }
     );
     let s20 = text_concat(s19, "}\n");
     let s21 = text_concat(
@@ -123,12 +255,31 @@ fn runner(ts: Bool, direct: Bool) -> Text
         s25,
         "    throw Error(\"law signature mismatch \"+key);\n"
     );
-    let s27 = text_concat(s26, "  const draws=types.map(generator);\n");
+    let s27 = text_concat(
+        s26,
+        if direct
+        {
+            "  const draws=types.map(generator);\n"
+        }
+        else
+        {
+            "  const eligible=model[key+\"Eligible\"];\n  const\
+| draws=eligible?argumentsFor(types,eligible,[]):types.map(t=>generator(t));\n"
+        }
+    );
     let s28 = text_concat(s27, "  const title=key+\" \"+name;\n");
     let s29 = text_concat(s28, "  const run=new Hegel(tc=>{\n");
     let s30 = text_concat(
         s29,
-        "    const args=draws.map(strategy=>tc.draw(strategy));\n"
+        if direct
+        {
+            "    const args=draws.map(strategy=>tc.draw(strategy));\n"
+        }
+        else
+        {
+            "    const args=eligible?tc.draw(draws):draws.map(strategy=>tc.draw\
+|(strategy));\n"
+        }
     );
     let s31 = text_concat(
         s30,

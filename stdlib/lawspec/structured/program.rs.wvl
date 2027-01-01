@@ -105,6 +105,7 @@ export
     browserUnit,
     counted,
     generateUnit,
+    hegelUnit,
     extended,
     namesText
 
@@ -165,7 +166,9 @@ struct State
     quantified: Int,
     domains: Text,
     browser: Bool,
-    symbolic: Fields
+    symbolic: Fields,
+    hegel: Bool,
+    extra: Exports
 }
 
 enum Progress
@@ -225,21 +228,32 @@ fn extended(source: Text) -> Bool
 
 fn compileUnit(source: Text, seed: Int, count: Int) -> Program
 {
-    process(source, seed, count, "", false)
+    process(source, seed, count, "", false, false)
 }
 
 fn browserUnit(source: Text, seed: Int, count: Int) -> Program
 {
-    process(source, seed, count, "", true)
+    process(source, seed, count, "", true, false)
 }
 
 fn generateUnit(source: Text, moduleName: Text) -> Program
 {
-    process(source, 0, 0, moduleName, false)
+    process(source, 0, 0, moduleName, false, false)
 }
 
-fn process(source: Text, seed: Int, count: Int, moduleName: Text, browser: Bool)
-    -> Program
+fn hegelUnit(source: Text, moduleName: Text) -> Program
+{
+    process(source, 0, 0, moduleName, false, true)
+}
+
+fn process(
+    source: Text,
+    seed: Int,
+    count: Int,
+    moduleName: Text,
+    browser: Bool,
+    hegel: Bool
+) -> Program
 {
     let c = want(start(source), "unit");
     let state = State(
@@ -257,7 +271,9 @@ fn process(source: Text, seed: Int, count: Int, moduleName: Text, browser: Bool)
         0,
         "",
         browser,
-        Fields_empty()
+        Fields_empty(),
+        hegel,
+        Exports("", "")
     );
     let result = steps(MoreDeclarations(path(c), state), text_len(source) + 1);
     cases(
@@ -2750,15 +2766,211 @@ fn cellText(c: Cursor, limit: Int, out: Text) -> Text
 }
 
 // Preserve the declared domains before target lowering erases integer widths.
-fn domains(fs: Fields, i: Int, out: Text) -> Text
+// The JS Hegel profile can draw small legal tuples before trying the
+// complete numeric range. The helper evaluates only the typed guard.
+// Neither ordinary public models nor native profiles get extra exports.
+fn hegelPair(fs: Fields) -> Bool
 {
-    if i == Fields_len(fs)
+    Fields_len(fs) == 2 && Field_ty(Fields_get(fs, 0)) == "Int32"
+        && Field_ty(Fields_get(fs, 1)) == "Int32"
+}
+
+fn hegelGuard(s: State, fs: Fields, q: Claim, key: Text) -> State
+{
+    let k = cat(key, "Eligible");
+    let x = State_extra(s);
+    if State_hegel(s) && hegelPair(fs) && Claim_guard(q) != "true"
+        && Names_len(State_bindings(s)) == 0
     {
-        cat(out, "\n")
+        with_State_extra(
+            s,
+            Exports(
+                comma(Exports_names(x), k),
+                cat(
+                    Exports_wrappers(x),
+                    generated(k, argsText(fs, 0, ""), "Bool", Claim_guard(q))
+                )
+            )
+        )
     }
     else
     {
-        domains(fs, i + 1, comma(out, Field_ty(Fields_get(fs, i))))
+        s
+    }
+}
+
+fn recordAPI(c: Cursor, ts: Types, i: Int, api: Exports) -> Exports
+{
+    if i == Types_len(ts)
+    {
+        api
+    }
+    else
+    {
+        recordAPI(c, ts, i + 1, hegelRecord(c, Types_get(ts, i), api))
+    }
+}
+
+fn fieldTypes(fs: Fields, i: Int, out: Text) -> Text
+{
+    if i == Fields_len(fs)
+    {
+        out
+    }
+    else
+    {
+        fieldTypes(fs, i + 1, comma(out, Field_ty(Fields_get(fs, i))))
+    }
+}
+
+fn hegelRecord(c: Cursor, d: TypeDef, x: Exports) -> Exports
+{
+    let t = TypeDef_name(d);
+    let shape = cat("lawFields_", t);
+    let guard = domainKey(t);
+    let value = join("\"", fieldTypes(TypeDef_fields(d), 0, ""), "\"");
+    let names = comma(Exports_names(x), shape);
+    let code = generated(shape, "", "Text", value);
+    if TypeDef_shape(d) == "record"
+    {
+        Exports(
+            if contains(Cursor_helpers(c), guard, 0)
+            {
+                comma(names, guard)
+            }
+            else
+            {
+                names
+            },
+            cat(Exports_wrappers(x), code)
+        )
+    }
+    else
+    {
+        x
+    }
+}
+
+// Gather numeric landmarks from checked field and refinement predicates.
+// These are hints. Only the compiled guard can authorize a draw.
+fn marks(c: Cursor, i: Int, end: Int, out: Names) -> Names
+{
+    let mid = i + (end - i) / 2;
+    if i >= end || Names_len(out) >= 8
+    {
+        out
+    }
+    else
+    {
+        if i + 1 == end
+        {
+            addMark(out, next(with_Cursor_index(c, i)))
+        }
+        else
+        {
+            marks(c, mid, end, marks(c, i, mid, out))
+        }
+    }
+}
+
+fn addMark(out: Names, n: Text) -> Names
+{
+    if text_len(n) <= 10 && number(n) && !contains(out, n, 0)
+    {
+        Names_push(out, n)
+    }
+    else
+    {
+        out
+    }
+}
+
+fn markFields(c: Cursor, rs: Restrictions, i: Int, out: Names) -> Names
+{
+    if i == Restrictions_len(rs) || Names_len(out) >= 8
+    {
+        out
+    }
+    else
+    {
+        markFields(
+            c,
+            rs,
+            i + 1,
+            marks(
+                c,
+                Restriction_begin(Restrictions_get(rs, i)),
+                Restriction_stop(Restrictions_get(rs, i)),
+                out
+            )
+        )
+    }
+}
+
+fn markTypes(c: Cursor, ts: Types, i: Int, out: Names) -> Names
+{
+    if i == Types_len(ts) || Names_len(out) >= 8
+    {
+        out
+    }
+    else
+    {
+        markTypes(
+            c,
+            ts,
+            i + 1,
+            markFields(c, TypeDef_restrictions(Types_get(ts, i)), 0, out)
+        )
+    }
+}
+
+fn markExports(c: Cursor, ts: Types, x: Exports) -> Exports
+{
+    let ns = markTypes(c, ts, 0, Names_empty());
+    let body = join("\"", namesText(ns, 0, ""), "\"");
+    let code = generated("lawLandmarks", "", "Text", body);
+    if Names_len(ns) == 0
+    {
+        x
+    }
+    else
+    {
+        Exports(
+            comma(Exports_names(x), "lawLandmarks"),
+            cat(Exports_wrappers(x), code)
+        )
+    }
+}
+
+fn hegelAPI(c: Cursor, s: State, bindings: Text, names: Text) -> Exports
+{
+    let x = State_extra(s);
+    if State_hegel(s) && bindings == ""
+    {
+        markExports(
+            c,
+            Scope_history(State_scope(s)),
+            recordAPI(
+                c,
+                Scope_history(State_scope(s)),
+                0,
+                with_Exports_names(
+                    x,
+                    if Exports_names(x) == ""
+                    {
+                        names
+                    }
+                    else
+                    {
+                        comma(names, Exports_names(x))
+                    }
+                )
+            )
+        )
+    }
+    else
+    {
+        Exports(names, "")
     }
 }
 
@@ -2795,8 +3007,11 @@ fn libraryLaw(c: Cursor, s: State, n: Text, fs: Fields, q: Claim, key: Text) ->
     MoreDeclarations(
         c,
         with_State_domains(
-            with_State_generated(more, cat(State_generated(s), code)),
-            cat(State_domains(s), domains(fs, 0, ""))
+            with_State_generated(
+                hegelGuard(more, fs, q, key),
+                cat(State_generated(s), code)
+            ),
+            join(State_domains(s), fieldTypes(fs, 0, ""), "\n")
         )
     )
 }
@@ -3773,7 +3988,11 @@ fn library(
     {
         caseNames(laws, 1, comma(exports, "LawVerdict"))
     };
-    let api = publicAPI(Scope_functions(State_scope(s)), 0, Exports(names, ""));
+    let api = publicAPI(
+        Scope_functions(State_scope(s)),
+        0,
+        hegelAPI(c, s, bindings, names)
+    );
     let moduleName = State_moduleName(s);
     if Exports_names(api) == ""
     {

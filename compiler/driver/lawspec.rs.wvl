@@ -15,6 +15,7 @@ import LawProgram (
     Program,
     compileUnit,
     generateUnit,
+    hegelUnit,
     extended,
     namesText
 )
@@ -890,7 +891,14 @@ fn checked(o: Options, source: Text) -> Job needs { State }
         if Options_moduleName(o) != ""
         {
             outputLibrary(
-                generateUnit(source, Options_moduleName(o)),
+                if Options_view(o) == "hegel" && Options_target(o) == "js"
+                {
+                    hegelUnit(source, Options_moduleName(o))
+                }
+                else
+                {
+                    generateUnit(source, Options_moduleName(o))
+                },
                 Options_view(o)
             )
         }

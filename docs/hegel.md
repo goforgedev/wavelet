@@ -86,9 +86,35 @@ declarations, the compiled module, the law names and declared types in
 needed for subsequent runs. Commit the npm lockfile for consistent installs.
 The direct runner supports examples, Bool, Text, signed integers up to 64 bits,
 unsigned integers through 32 bits and lists of those types. It rejects
-unsupported draws. Opaque handles, records, UInt64 and arbitrary-precision
+unsupported draws. Opaque handles, UInt64 and arbitrary-precision
 integers still need additional generator support. This path uses structured
 LawSpec or native law declarations in any of the seven syntax views.
+
+The default JavaScript engine can also draw local, nonrecursive records,
+Maybe and nested lists in a self-contained structured unit. The compiler
+supplies constructor field types and checked guard functions. Other
+targets retain their documented profiles. Try the [ordered intervals
+example](../tests/lawspec/refined/ordered.lawspec).
+
+```sh
+lawspec hegel tests/lawspec/refined/ordered.lawspec --seed 42 --count 512
+bash tests/property/guards.sh /path/to/wvl
+```
+
+For a guarded pair of Int32 values, including two-field records, Hegel
+draws across the original integer widths. When the guard rejects the
+pair, a second draw selects from known eligible candidates, if any.
+The generator checks a bounded grid near zero, at signed limits and
+around up to eight numeric literals in checked field and refinement
+predicates. A surviving input still passes the original law's guard.
+Only the guard is used to choose replacements. No binding implementation
+is probed to populate the grid.
+
+The grid can miss legal inputs. In that case ordinary generation and
+Hegel's filtering checks still apply. Excessive filtering fails the run
+and does not establish that a predicate is unsatisfiable. The regression
+also checks an interval above 81,000, two independent seeds, failure of
+deliberately false properties and exact replay of their minimized draws.
 
 To reproduce a counterexample, copy the blob from the engine's
 `reproduceFailure` message and select the reported law. For example, after
