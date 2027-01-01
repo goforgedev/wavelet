@@ -245,8 +245,8 @@ fn compileRequest() -> Text
     let line12 = text_concat(
         line11,
         "    const [,source,data,runtime,entry,ty,error]=M['TargetCompiler.comp\
-|ileTo'](rt,target,request,read,sourceFiles,paths=>sourceFiles(paths,false,true\
-|),output?path.basename(output):'');\n"
+|ileSources'](rt,target,request,selected,header,allViews,paths=>sourceFiles(pat\
+|hs,false,true),output?path.basename(output):'');\n"
     );
     let line13 = text_concat(
         line12,
@@ -460,6 +460,44 @@ fn launch() -> Text
     line27
 }
 
+// The resolver indexes siblings without formatting them. Only selected
+// source files go through the mutating formatter and the source snapshot.
+fn selection() -> Text
+{
+    let s10 = text_concat("", "    const headers=new Map()\n");
+    let s11 = text_concat(s10, "    function header(file){\n");
+    let s12 = text_concat(
+        s11,
+        "      if(!headers.has(file))headers.set(file,fs.readFileSync(file))\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "      const text=new TextDecoder('utf8',{fatal:true}).decode(headers.g\
+|et(file))\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "      return Buffer.from(M['Formatter.logical'](text))\n"
+    );
+    let s15 = text_concat(s14, "    }\n");
+    let s16 = text_concat(s15, "    function selected(file){\n");
+    let s17 = text_concat(
+        s16,
+        "      if(!snapshot.has(file)&&headers.has(file)&&!fs.readFileSync(file\
+|).equals(headers.get(file)))\n"
+    );
+    let s18 = text_concat(
+        s17,
+        "        throw Error('source changed during resolution: '+file)\n"
+    );
+    let s19 = text_concat(s18, "      return read(file)\n");
+    let s20 = text_concat(s19, "    }\n");
+    text_concat(
+        s20,
+        "  const allViews=(paths,standard)=>sourceFiles(paths,standard,true);\n"
+    )
+}
+
 fn review() -> Text
 {
     let s0 = "";
@@ -492,38 +530,10 @@ fn review() -> Text
 |r,SEED.footer,SEED.grantHeader,SEED.grantFooter);\n"
     );
     let s9 = text_concat(s8, "    const files=expandRunDirectory(args)\n");
-    let s10 = text_concat(s9, "    const headers=new Map()\n");
-    let s11 = text_concat(s10, "    function header(file){\n");
-    let s12 = text_concat(
-        s11,
-        "      if(!headers.has(file))headers.set(file,fs.readFileSync(file))\n"
-    );
-    let s13 = text_concat(
-        s12,
-        "      const text=new TextDecoder('utf8',{fatal:true}).decode(headers.g\
-|et(file))\n"
-    );
-    let s14 = text_concat(
-        s13,
-        "      return Buffer.from(M['Formatter.logical'](text))\n"
-    );
-    let s15 = text_concat(s14, "    }\n");
-    let s16 = text_concat(s15, "    function selected(file){\n");
-    let s17 = text_concat(
-        s16,
-        "      if(!snapshot.has(file)&&headers.has(file)&&!fs.readFileSync(file\
-|).equals(headers.get(file)))\n"
-    );
-    let s18 = text_concat(
-        s17,
-        "        throw Error('source changed during resolution: '+file)\n"
-    );
-    let s19 = text_concat(s18, "      return read(file)\n");
-    let s20 = text_concat(s19, "    }\n");
     let s21 = text_concat(
-        s20,
+        s9,
         "    const [,status,msg,body]=M['WaveletKit.inspect'](rt,files,selected\
-|,header,(paths,standard)=>sourceFiles(paths,standard,true));\n"
+|,header,allViews);\n"
     );
     let s22 = text_concat(
         s21,
@@ -728,7 +738,10 @@ fn browserBundle() -> Text
 
 fn main() -> Text
 {
-    let commands = text_concat(text_concat(verify(), review()), help());
+    let commands = text_concat(
+        text_concat(verify(), text_concat(selection(), review())),
+        help()
+    );
     let build = text_concat(compileRequest(), platform());
     let execute = text_concat(tool(), launch());
     text_concat(

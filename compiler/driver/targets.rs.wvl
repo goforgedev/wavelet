@@ -100,6 +100,7 @@ import HostedRuntime (
 export
     Product,
     compileTo,
+    compileSources,
     compile
 
 struct Product
@@ -212,11 +213,24 @@ fn compile(
     siblings: ListSources
 ) -> Product needs { State }
 {
+    requestSources(rt, t, args, readSource, readSource, list, siblings)
+}
+
+fn requestSources(
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource,
+    header: ReadSource,
+    list: ListSources,
+    siblings: ListSources
+) -> Product needs { State }
+{
     if t == "js" || t == "ts" || t == "wasm" || t == "arm64-macos"
         || t == "x86_64-linux" || t == "jvm" || t == "clr" || t == "go"
         || t == "beam" || t == "beam-lib"
     {
-        targetRequest(rt, t, args, readSource, list, siblings)
+        targetRequest(rt, t, args, readSource, header, list, siblings)
     }
     else
     {
@@ -631,11 +645,12 @@ fn targetRequest(
     t: Text,
     args: Names,
     readSource: ReadSource,
+    header: ReadSource,
     list: ListSources,
     siblings: ListSources
 ) -> Product needs { State }
 {
-    let cmd = command(args, readSource, list);
+    let cmd = command(args, header, list);
     if Invocation_problem(cmd) == ""
     {
         resolve(rt, t, Invocation_args(cmd), readSource, siblings)
@@ -704,6 +719,20 @@ fn compileTo(
     file: Text
 ) -> Product needs { State }
 {
+    compileSources(rt, t, args, readSource, readSource, list, siblings, file)
+}
+
+fn compileSources(
+    rt: Runtime,
+    t: Text,
+    args: Names,
+    readSource: ReadSource,
+    header: ReadSource,
+    list: ListSources,
+    siblings: ListSources,
+    file: Text
+) -> Product needs { State }
+{
     let size = text_len(file);
     if t != "beam-lib"
     {
@@ -715,7 +744,7 @@ fn compileTo(
             }
             else
             {
-                targetRequest(rt, t, args, readSource, list, siblings)
+                targetRequest(rt, t, args, readSource, header, list, siblings)
             }
         }
         else
@@ -729,6 +758,7 @@ fn compileTo(
                         cat("live:", file),
                         args,
                         readSource,
+                        header,
                         list,
                         siblings
                     )
@@ -743,7 +773,7 @@ fn compileTo(
             }
             else
             {
-                compile(rt, t, args, readSource, list, siblings)
+                requestSources(rt, t, args, readSource, header, list, siblings)
             }
         }
     }
@@ -757,6 +787,7 @@ fn compileTo(
                 cat("beam-lib:", text_slice(file, 0, size - 4)),
                 args,
                 readSource,
+                header,
                 list,
                 siblings
             )

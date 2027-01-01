@@ -40,5 +40,8 @@ module.exports = function projectFrame(text) {
     "(native?!f.endsWith(ext[target]):!M['LawCommand.bindingSource'](f))")
   swap("bindings.some(f=>!f.endsWith('.rs.wvl'))",
     "bindings.some(f=>!M['LawCommand.bindingSource'](f))")
+  swap("M['RunSources.command'](args,read,sourceFiles)",
+    "M['RunSources.command'](args,header,allViews)")
+  swap('const files=names.map(read);','const files=names.map(selected);')
   return text
 }

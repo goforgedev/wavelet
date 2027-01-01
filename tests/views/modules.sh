@@ -53,4 +53,30 @@ reject 'private.ml.wvl:' "$work/private.ml.wvl" "$work/ml/numbers.ml.wvl"
 reject 'multiple exported main' "$work/ml/app.ml.wvl" "$work/law/app.law.wvl"
 printf 'module Broken\nexport main\nmain : Int\nmain = if true then 42\n' >"$work/bad.ml.wvl"
 reject 'bad.ml.wvl:' "$work/bad.ml.wvl"
+# Import a single named file. Discover the dependency from a different view
+# without reading unrelated bodies into the formatter. Preserve exact bytes
+# for nonparticipants, including a valid but noncanonical source.
+mkdir "$work/siblings"
+cp "$work/law/app.law.wvl" "$work/siblings/"
+entry=$work/siblings/app.law.wvl
+printf 'module Extra\nexport z\nfn z()->Int{0}\n' > "$work/siblings/extra.rs.wvl"
+printf 'module Broken\nexport incomplete\ndef incomplete(' > "$work/siblings/broken.py.wvl"
+cp "$work/siblings/extra.rs.wvl" "$work/extra"
+cp "$work/siblings/broken.py.wvl" "$work/broken"
+for form in py rs ml ex logo lisp law; do
+    source=$work/siblings/numbers.$form.wvl
+    cp "$work/$form/numbers.$form.wvl" "$source"
+    test "$("$wvl" run "$entry")" = 42
+    test "$("$wvl" run --target wasm "$entry")" = 42
+    rm "$source"
+done
+sed 's/Int) -> Int/Int)->Int/' "$work/py/numbers.py.wvl" > "$work/siblings/numbers.py.wvl"
+"$wvl" build --target js "$entry" -o "$work/inferred.cjs"
+test "$(node "$work/inferred.cjs")" = 42
+cmp "$work/py/numbers.py.wvl" "$work/siblings/numbers.py.wvl"
+cmp "$work/extra" "$work/siblings/extra.rs.wvl"
+cmp "$work/broken" "$work/siblings/broken.py.wvl"
+cp "$work/ml/numbers.ml.wvl" "$work/siblings/"
+reject 'ambiguous module Math' "$entry"
+test "$("$wvl" run --target wasm "$entry" "$work/siblings/numbers.py.wvl")" = 42
 echo 'Named modules passed in seven views.'
