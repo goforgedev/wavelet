@@ -1134,9 +1134,159 @@ fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
     }
 }
 
+// A conditional product has several output registers, while the
+// target conditionals each return one scalar. Bind the predicate once.
+// Then put each pair of original field trees under a scalar if in
+// field order. No branch expression runs before the predicate.
+fn copyRange(src: Ops, i: Int, last: Int, offset: Int, out: Ops) -> Ops
+{
+    if i > last
+    {
+        out
+    }
+    else
+    {
+        copyRange(
+            src,
+            i + 1,
+            last,
+            offset,
+            Ops_push(
+                out,
+                copied(Ops_get(src, i), NamesByOp_empty(), "", offset)
+            )
+        )
+    }
+}
+
+fn moveTree(src: Ops, last: Int, s: State) -> State
+{
+    let start = Op_first(Ops_get(src, last));
+    with_State_code(
+        s,
+        copyRange(src, start, last, size(s) - start, State_code(s))
+    )
+}
+
+fn eitherField(src: Ops, op: Op, name: Text, left: Int, right: Int, s: State) ->
+    State
+{
+    let condition = Ops_get(src, Regs_get(Op_inputs(op), 0));
+    let test = fieldVar(s, condition, name);
+    let yes = moveTree(src, left, test);
+    let no = moveTree(src, right, yes);
+    let args = Regs_push(
+        Regs_push(Regs_push(Regs_empty(), size(s)), size(yes) - 1),
+        size(no) - 1
+    );
+    let select = Op(
+        "if",
+        Op_value(op),
+        args,
+        Tests_empty(),
+        Op_ty(Ops_get(src, left)),
+        size(s),
+        Op_line(op),
+        Op_column(op)
+    );
+    with_State_code(no, Ops_push(State_code(no), select))
+}
+
+fn chooseFields(src: Ops, op: Op, name: Text, i: Int, width: Int, s: State) ->
+    State
+{
+    let args = Op_inputs(op);
+    if i == width
+    {
+        s
+    }
+    else
+    {
+        chooseFields(
+            src,
+            op,
+            name,
+            i + 1,
+            width,
+            eitherField(
+                src,
+                op,
+                name,
+                Regs_get(args, i + 1),
+                Regs_get(args, i + 1 + width),
+                s
+            )
+        )
+    }
+}
+
+fn guardFields(before: State, after: State, op: Op, width: Int) -> State
+{
+    let key = text_concat("g_", localNumber(size(before)));
+    let src = State_code(after);
+    let value = Regs_get(Op_inputs(op), 0);
+    let saved = moveTree(src, value, before);
+    let roots = Roots_push(
+        State_roots(saved),
+        Root("let", key, size(saved) - 1)
+    );
+    chooseFields(
+        src,
+        op,
+        key,
+        0,
+        width,
+        State(State_code(saved), State_cursor(after), roots)
+    )
+}
+
+fn productChoice(env: Plan, before: State, after: State, op: Op) -> State
+{
+    let fields = productFields(Plan_records(env), Op_ty(op));
+    let width = Names_len(fields);
+    if Op_code(op) == "if" && width > 1
+        && Regs_len(Op_inputs(op)) == 1 + 2 * width
+    {
+        guardFields(before, after, op, width)
+    }
+    else
+    {
+        after
+    }
+}
+
+fn strictValue(env: Plan, n: Node, s: State) -> State
+{
+    let body = lower_expr(env, n, s);
+    if Node_tag(n) == "if"
+        && Layouts_len(Records_products(Plan_records(env))) > 0
+        && size(body) > size(s)
+    {
+        productChoice(env, s, body, Ops_get(State_code(body), size(body) - 1))
+    }
+    else
+    {
+        body
+    }
+}
+
+fn valueStart(before: State, after: State) -> Int
+{
+    let roots = State_roots(after);
+    if Roots_len(roots) > Roots_len(State_roots(before))
+    {
+        Root_register(Roots_get(roots, Roots_len(roots) - 1)) + 1
+    }
+    else
+    {
+        size(before)
+    }
+}
+
 fn ordinaryRoot(env: Plan, item: Node, s: State) -> State
 {
-    bind_root(env, size(s), lower_expr(env, operand_at(item, 0), s), item)
+    let body = strictValue(env, operand_at(item, 0), s);
+    bind_root(env, valueStart(s, body), body, item)
 }
 
 // An accessor on a computed product must evaluate even the fields
@@ -1694,10 +1844,10 @@ fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
 {
     let s = phase(env, n, "let", 0, State(Ops_empty(), 0, Roots_empty()));
     let expression = operand_at(operand_at(n, arity(n) - 1), 0);
-    let body = lower_expr(env, expression, s);
+    let body = strictValue(env, expression, s);
     let regs = operandsSince(
         State_code(body),
-        size(s),
+        valueStart(s, body),
         size(body),
         Regs_empty()
     );

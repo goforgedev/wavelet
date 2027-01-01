@@ -371,8 +371,23 @@ for target do
             exit 1
         fi
     done
+    choices=("${products[0]}" "${products[1]}" "$base/choice.rs.wvl")
+    "$compiler" run --target "$target" --entry ProductChoice.main \
+        "${choices[@]}" >"$work/out"
+    printf '10\n10\n20\n22\n30\n40\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    if "$compiler" run --target "$target" --entry ProductChoice.fail \
+        "${choices[@]}" >"$work/out" 2>"$work/err"; then
+        echo "$target discarded the selected fault" >&2
+        exit 1
+    fi
+    if grep -Fxq 66 "$work/out" "$work/err" || ! grep -Eiq \
+        "$trapPattern|badarith|DivideByZero" "$work/out" "$work/err"; then
+        cat "$work/out" "$work/err" >&2
+        exit 1
+    fi
     reject resultEffect 'undeclared effects'
-    for id in borrowed record nestedStruct productReturn computedBinder; do
+    for id in borrowed record nestedStruct productReturn computedBinder dynamicProduct; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \
             "$base/transfer.rs.wvl" "$work/$id.rs.wvl")
         test "$answer" = 42
@@ -429,7 +444,7 @@ for target do
         reject wrongPayload 'unsupported signature'
         reject unsupportedCase 'unsupported operation switch'
         reject lazyBinder 'unsupported operation switch'
-        for id in once productVariant guardedResult dynamicProduct cyclic variant; do
+        for id in once productVariant guardedResult cyclic variant; do
             reject "$id" 'unsupported signature'
         done
     fi

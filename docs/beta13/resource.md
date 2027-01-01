@@ -114,11 +114,15 @@ The two identities must differ even when both printed labels match.
 The portable suite also covers forward references, duplicated or abandoned
 linear results, missing State permission, and refusal to drop a precondition.
 
-This pass requires a straight-line producer with at most 4096 instructions
-including its validation root. Producers with contracts or conditional
-product results stay unsupported. Calls inside conditions and unbound nested
-calls are outside the expansion rule. The compiler does not hoist effects
-out of conditional branches or add a global return buffer.
+A producer can use at most 4096 instructions including the validation
+root. A top-level conditional product at a let or producer result binds
+its predicate once. Every scalar field then selects its own branch lazily,
+in field order. [ProductChoice](../../tests/resources/portable/choice.rs.wvl)
+returns a previous receipt on a generation mismatch, chooses a fresh
+receipt after a match and transfers a linear owner through a conditional.
+It must print `10 10 20 22 30 40 42`. A separate entry must trap before
+printing 66. Producers with contracts, arbitrary nested product choices
+and unbound nested producer calls stay outside this expansion rule.
 
 ## One-use local task
 

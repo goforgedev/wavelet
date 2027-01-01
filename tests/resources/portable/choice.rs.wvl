@@ -1,0 +1,107 @@
+module ProductChoice
+
+import PoolScope (
+    Proof,
+    Key,
+    Scope,
+    samePool
+)
+
+export
+    main,
+    fail
+
+type Work = linear Proof
+
+fn trace(n: Int) -> Int needs { Console }
+{
+    let logged = print(n);
+    n
+}
+
+fn gate(id: Int, ok: Bool) -> Bool needs { Console }
+{
+    let logged = print(id);
+    ok
+}
+
+fn divide(n: Int) -> Int
+{
+    42 / n
+}
+
+// Only the selected branch may evaluate fields. A faulty left tag
+// or generation must not leak from an unselected alternative.
+fn renew(key: Key, current: Proof, match: Int) -> Proof needs { Console }
+{
+    if gate(10, Proof_generation(current) == match)
+    {
+        Proof(key, trace(20), trace(22))
+    }
+    else
+    {
+        current
+    }
+}
+
+fn finish(t: Work, key: Key) -> Int
+{
+    let p = consume(t);
+    if samePool(key, Proof_pool(p))
+    {
+        Proof_slot(p) + Proof_generation(p)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let original = Key(12, Live(fresh_resource()));
+    let other = Key(13, Live(fresh_resource()));
+    let prior = Proof(original, 1, 2);
+    let stale = renew(other, prior, 3);
+    let next = renew(other, stale, 2);
+    let selected = if gate(30, false)
+    {
+        Key(divide(0), Replay())
+    }
+    else
+    {
+        other
+    };
+    let owner = linear(next);
+    let chosen = if gate(40, true)
+    {
+        owner
+    }
+    else
+    {
+        owner
+    };
+    let answer = finish(chosen, selected);
+    if samePool(original, Proof_pool(stale)) && Proof_generation(stale) == 2
+        && Proof_generation(next) == 22
+    {
+        answer
+    }
+    else
+    {
+        0
+    }
+}
+
+fn fail() -> Int needs { Console }
+{
+    let chosen = if gate(50, true)
+    {
+        Proof(Key(1, Replay()), divide(0), trace(66))
+    }
+    else
+    {
+        Proof(Key(2, Replay()), 4, 5)
+    };
+    Proof_generation(chosen)
+}
