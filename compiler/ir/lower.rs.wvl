@@ -1390,7 +1390,7 @@ fn localLane(fields: Names, i: Int) -> Text
 
 fn nextLane(n: Node, p: Projection, fields: Names, i: Int, s: State) -> State
 {
-    let name = lane(Projection_name(p), Projection_offset(p) + i);
+    let name = makerLane(Projection_name(p), Projection_offset(p) + i);
     let op = Op(
         "var",
         name,
@@ -4282,9 +4282,26 @@ fn directBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
         && FlagsByName_has(
         Records_bridges(Plan_records(env)),
         NamesByOp_get(links, k)
-    ) && Node_tag(operand_at(x, 0)) == "var"
-        && NameSet_has(Plan_receipts(env), Node_value(operand_at(x, 0)))
+    ) && bridgeOwner(env, n, operand_at(x, 0))
         && checkedCallback(env, n, i, x, operand_at(x, 1))
+}
+
+fn bridgeOwner(env: Plan, n: Node, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    if Node_tag(x) == "var"
+    {
+        NameSet_has(Plan_receipts(env), k)
+    }
+    else
+    {
+        Node_tag(x) == "call" && NamesByOp_has(links, k)
+            && Makers_has(
+            Records_makers(Plan_records(env)),
+            NamesByOp_get(links, k)
+        ) && receiptCall(env, x, NamesByOp_get(links, k)) && directArmCall(n, x)
+    }
 }
 
 fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
@@ -4318,28 +4335,90 @@ fn directObserver(env: Plan, k: Text, single: Bool) -> Bool
     )
 }
 
-// The owner is already a strict local. Evaluate a single explicit
-// capture before reading any of those lanes or running the receiver.
-// Neither the callback nor its captured value leaves this frame.
+// Materialize a checked owner expression before the receiver.
+// Failure in the owner must preempt even a failing capture.
 fn applyBridge(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let owner = operand_at(x, 0);
+    if Node_tag(owner) == "var"
+    {
+        deliverOwner(env, item, x, s, advance(s, 1), Node_value(owner))
+    }
+    else
+    {
+        produceOwner(env, item, x, s, owner)
+    }
+}
+
+fn produceOwner(env: Plan, item: Node, x: Node, s: State, owner: Node) -> State
+{
+    let maker = armBuilder(env, owner);
+    let step = writeInputs(env, owner, 0, Step(s, Regs_empty(), Tests_empty()));
+    let name = temporary(Step_state(step));
+    if Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        deliverOwner(
+            env,
+            item,
+            x,
+            s,
+            preparedCall(Step_state(step), maker, Step_inputs(step), name),
+            name
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+// A single explicit capture, when present, is evaluated before
+// entering the receiver. It cannot leave the caller's frame.
+fn deliverOwner(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text
+) -> State
 {
     let cb = operand_at(x, 1);
     if explicitTask(cb, "bind")
     {
-        bindReceiver(env, item, x, s, cb)
+        bindReceiver(env, item, x, s, base, name, cb)
     }
     else
     {
-        applyReceiver(env, item, x, s, advance(s, 2), Node_value(cb))
+        applyReceiver(
+            env,
+            item,
+            x,
+            s,
+            base,
+            name,
+            advance(base, 1),
+            Node_value(cb)
+        )
     }
 }
 
-fn bindReceiver(env: Plan, item: Node, x: Node, s: State, cb: Node) -> State
+fn bindReceiver(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    base: State,
+    name: Text,
+    cb: Node
+) -> State
 {
-    let value = lower_expr(env, operand_at(cb, 1), advance(s, 2));
+    let value = lower_expr(env, operand_at(cb, 1), advance(base, 1));
     if Ty_once(Args_get(Plan_types(env), State_cursor(value)))
         && Regs_len(
-        operandsSince(State_code(value), size(s), size(value), Regs_empty())
+        operandsSince(State_code(value), size(base), size(value), Regs_empty())
     ) == 1
     {
         applyReceiver(
@@ -4347,6 +4426,8 @@ fn bindReceiver(env: Plan, item: Node, x: Node, s: State, cb: Node) -> State
             item,
             x,
             s,
+            base,
+            name,
             advance(value, 1),
             Node_value(operand_at(cb, 0))
         )
@@ -4362,6 +4443,8 @@ fn applyReceiver(
     item: Node,
     x: Node,
     s: State,
+    base: State,
+    name: Text,
     args: State,
     callback: Text
 ) -> State
@@ -4377,13 +4460,7 @@ fn applyReceiver(
     );
     let owner = operand_at(x, 0);
     let fields = productFields(r, Args_get(Ty_args(sig), last - 1));
-    let value = projectLanes(
-        owner,
-        Projection(Node_value(owner), 0, 1),
-        fields,
-        0,
-        args
-    );
+    let value = projectLanes(owner, Projection(name, 0, 1), fields, 0, args);
     let regs = operandsSince(
         State_code(value),
         size(args),
@@ -4400,7 +4477,7 @@ fn applyReceiver(
             item,
             maker,
             appendReport(value, regs, offset, width),
-            size(s)
+            size(base)
         )
     }
     else

@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 33 of the 61 slices. The unchanged module
+Wasm now accepts 33 of the 61 slices. The unchanged module
 first fails at `ResourcePool.pending` with an unsupported signature.
 It projects the queue of pending request IDs from the pool state.
 
@@ -495,6 +495,15 @@ An arithmetic failure in the captured argument traps before the receiver
 runs. These requirements apply to all targets. The scalar profiles
 currently inline only a known receiver with one scalar capture, passed
 directly at the observer call. JS also accepts a captured linear record.
+
+[NestedObserver](../../tests/resources/portable/nested-observer.rs.wvl)
+checks the original manual consumer's entry expression with a short
+diagnostic receiver. The test compares both entry bodies byte for byte.
+For a model owner, the argument trace prints the pool label, capacity,
+slot and captured value once, in that order, then returns the captured
+value. A failing capacity guard prevents both the slot computation and
+capture. The scalar implementation keeps each intermediate owner in a
+compiler-generated local instead of evaluating it again for the report.
 
 ## Probing a receipt without consuming its slot
 

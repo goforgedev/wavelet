@@ -418,6 +418,7 @@ source "$base/arms.sh"
 source "$base/decisions.sh"
 source "$base/probe.sh"
 source "$base/observe.sh"
+source "$base/nested-observer.sh"
 for target do
     request_probes
     status_probes
@@ -438,6 +439,7 @@ for target do
     decision_probes
     probe_probes
     observe_probes
+    nested_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

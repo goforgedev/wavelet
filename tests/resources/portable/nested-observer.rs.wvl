@@ -1,0 +1,76 @@
+module NestedObserver
+
+import ResourcePool (
+    Owner,
+    Report,
+    Access,
+    State,
+    finish,
+    openPool,
+    modelPool,
+    checkout,
+    inspectState,
+    inspectOnce
+)
+
+export
+    main,
+    order,
+    trap
+
+type Tagged = linear Int
+
+fn seen(value: Int) -> Int needs { Console }
+{
+    let count = print(value);
+    value
+}
+
+fn held(o: Owner, r: Report) -> Int needs { State }
+{
+    let state = invoke(o, Resume());
+    if Report_status(r) == "granted" && Report_held(r) == 1
+        && Report_status(State_last(state)) == "granted"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn accept(t: Tagged, o: Owner, r: Report) -> Int
+{
+    let score = consume(t);
+    let done = finish(o);
+    if Report_held(done) == 1 && Report_status(r) == "granted"
+    {
+        score
+    }
+    else
+    {
+        0
+    }
+}
+
+fn order() -> Int needs { Console }
+{
+    inspectOnce(
+        checkout(modelPool(seen(7), seen(1)), seen(0)),
+        bind(accept, linear(seen(42)))
+    )
+}
+
+fn trap() -> Int needs { Console }
+{
+    inspectOnce(
+        checkout(modelPool(seen(7), seen(-1)), seen(0)),
+        bind(accept, linear(seen(42)))
+    )
+}
+
+fn main() -> Int needs { State }
+{
+    inspectState(checkout(openPool(7, 1), 0), held)
+}
