@@ -1,0 +1,18 @@
+unit native.point
+
+type Point is a record {
+  x :: Int32
+  y :: Int32
+}
+end type
+first of type Point -> Int32
+
+law "|Projection| is
+  definition:
+    for all (p :: Point) =>
+      first p = p.x
+    end for all
+  end definition
+end law
+
+end unit

@@ -2,6 +2,7 @@ module RustHegel
 
 export
     direct,
+    structured,
     main,
     manifest
 
@@ -107,7 +108,7 @@ fn checker() -> Text
     s14
 }
 
-fn setup(local: Bool) -> Text
+fn setup(local: Bool, many: Bool) -> Text
 {
     let s0 = "fn main() {\n";
     let s1 = text_concat(s0, "    let seed = number(\"WVL_SEED\", 42);\n");
@@ -120,7 +121,7 @@ fn setup(local: Bool) -> Text
         s5,
         if local
         {
-            replay()
+            replay(many)
         }
         else
         {
@@ -156,12 +157,19 @@ fn setup(local: Bool) -> Text
     s18
 }
 
-fn property(local: Bool) -> Text
+fn property(local: Bool, many: Bool) -> Text
 {
     let s0 = "        Hegel::new(|tc: TestCase| {\n";
     let s1 = text_concat(
         s0,
-        "            let x = tc.draw(generators::integers::<i32>());\n"
+        if many
+        {
+            vectorDraw()
+        }
+        else
+        {
+            "            let x = tc.draw(generators::integers::<i32>());\n"
+        }
     );
     let s2 = text_concat(s1, "            let status = cmd\n");
     let s3 = text_concat(
@@ -173,7 +181,17 @@ fn property(local: Bool) -> Text
 | error(e));\n");
     let s6 = if local
     {
-        text_concat(s1, "            match Some(verdict(x)) {\n")
+        text_concat(
+            s1,
+            if many
+            {
+                "            match Some(verdict(&x)) {\n"
+            }
+            else
+            {
+                "            match Some(verdict(x)) {\n"
+            }
+        )
     }
     else
     {
@@ -182,7 +200,15 @@ fn property(local: Bool) -> Text
     let s7 = text_concat(s6, "                Some(0) => passed += 1,\n");
     let s8 = text_concat(
         s7,
-        "                Some(1) => panic::panic_any(Falsified(x)),\n"
+        if many
+        {
+            "                Some(1) => panic::panic_any(Falsified(render(&x)))\
+|,\n"
+        }
+        else
+        {
+            "                Some(1) => panic::panic_any(Falsified(x)),\n"
+        }
     );
     let s9 = text_concat(s8, "                Some(2) => {\n");
     let s10 = text_concat(s9, "                    discarded += 1;\n");
@@ -245,8 +271,8 @@ fn results() -> Text
 fn main() -> Text
 {
     let head = text_concat(imports(), settings());
-    let body = text_concat(checker(), setup(false));
-    let tail = text_concat(property(false), results());
+    let body = text_concat(checker(), setup(false, false));
+    let tail = text_concat(property(false, false), results());
     text_concat(head, text_concat(body, tail))
 }
 
@@ -272,7 +298,7 @@ fn replayCase() -> Text
     l6
 }
 
-fn source() -> Text
+fn source(many: Bool) -> Text
 {
     let l0 = "use hegel::{Database, Hegel, NondeterminismStrictness, Phase};\n";
     let l1 = text_concat(
@@ -281,10 +307,30 @@ fn source() -> Text
     );
     let l2 = text_concat(l1, "use std::{env, panic, process};\n");
     let l3 = text_concat(l2, "\n");
-    let l4 = text_concat(l3, "struct Falsified(i32);\n");
+    let l4 = text_concat(
+        l3,
+        if many
+        {
+            vector()
+        }
+        else
+        {
+            "struct Falsified(i32);\n"
+        }
+    );
     let l5 = text_concat(l4, "\n");
     let l6 = text_concat(l5, "@BINDING@\n");
-    let l7 = text_concat(l6, "fn verdict(x: i32) -> u8 {\n");
+    let l7 = text_concat(
+        l6,
+        if many
+        {
+            "fn verdict(x: &[i32]) -> u8 {\n"
+        }
+        else
+        {
+            "fn verdict(x: i32) -> u8 {\n"
+        }
+    );
     let l8 = text_concat(l7, "    @EXPRESSION@\n");
     let l9 = text_concat(l8, "}\n");
     let l10 = text_concat(l9, "\n");
@@ -293,12 +339,22 @@ fn source() -> Text
 
 fn direct() -> Text
 {
-    let head = text_concat(source(), settings());
-    let body = text_concat(setup(true), property(true));
+    runner(false)
+}
+
+fn structured() -> Text
+{
+    runner(true)
+}
+
+fn runner(many: Bool) -> Text
+{
+    let head = text_concat(source(many), settings());
+    let body = text_concat(setup(true, many), property(true, many));
     text_concat(head, text_concat(body, results()))
 }
 
-fn replay() -> Text
+fn replay(many: Bool) -> Text
 {
     let a =
         "    if env::var_os(\"WVL_REPLAY\").is_some() || env::var_os(\"WVL_LAW\\
@@ -306,5 +362,91 @@ fn replay() -> Text
     let b =
         "        error(\"select lawCase1 and use WVL_CASE for replay\");\n   \
 | }\n";
-    text_concat(text_concat(a, b), replayCase())
+    text_concat(
+        text_concat(a, b),
+        if many
+        {
+            vectorReplay()
+        }
+        else
+        {
+            replayCase()
+        }
+    )
+}
+
+fn vector() -> Text
+{
+    let n0 = "struct Falsified(String);\n";
+    let n1 = text_concat(n0, "const WIDTH: usize = @WIDTH@;\n");
+    let n2 = text_concat(n1, "fn render(values: &[i32]) -> String {\n");
+    let n3 = text_concat(
+        n2,
+        "    let parts: Vec<_> = values.iter().map(i32::to_string).collect();\n"
+    );
+    let n4 = text_concat(n3, "    format!(\"[{}]\", parts.join(\",\"))\n");
+    let n5 = text_concat(n4, "}\n");
+    n5
+}
+
+fn vectorDraw() -> Text
+{
+    let n0 =
+        "            let cases = generators::vecs(generators::integers::<i32>()\
+|)\n";
+    let n1 = text_concat(n0, "                .min_size(WIDTH)\n");
+    let n2 = text_concat(
+        n1,
+        "                .max_size(if WIDTH == 0 { 32 } else { WIDTH });\n"
+    );
+    let n3 = text_concat(n2, "            let x = tc.draw(cases);\n");
+    n3
+}
+
+fn vectorReplay() -> Text
+{
+    let n0 = "    if let Some(case) = env::var_os(\"WVL_CASE\") {\n";
+    let n1 = text_concat(
+        n0,
+        "        let raw = case.to_str().unwrap_or_else(||error(\"invalid\
+| text\"));\n"
+    );
+    let n2 = text_concat(
+        n1,
+        "        let body = raw.strip_prefix('[').and_then(|s|s.strip_suffix(']\
+|'))\n"
+    );
+    let n3 = text_concat(
+        n2,
+        "            .unwrap_or_else(||error(\"invalid vector\"));\n"
+    );
+    let n4 = text_concat(
+        n3,
+        "        let x: Vec<i32> = if body.is_empty() { vec![] } else {\n"
+    );
+    let n5 = text_concat(
+        n4,
+        "            body.split(',').take(33).map(|s|s.parse().unwrap_or_else(|\
+|_|error(\"invalid Int32\"))).collect()\n"
+    );
+    let n6 = text_concat(n5, "        };\n");
+    let n7 = text_concat(
+        n6,
+        "        if x.len() > 32 || (WIDTH > 0 && x.len() != WIDTH) ||\
+| render(&x) != raw {\n"
+    );
+    let n8 = text_concat(n7, "            error(\"invalid shape\");\n");
+    let n9 = text_concat(n8, "        }\n");
+    let n10 = text_concat(
+        n9,
+        "        if verdict(&x) != 1 { error(\"counterexample did not\
+| reproduce\"); }\n"
+    );
+    let n11 = text_concat(
+        n10,
+        "        eprintln!(\"replayed WVL_CASE={raw}\");\n"
+    );
+    let n12 = text_concat(n11, "        process::exit(1);\n");
+    let n13 = text_concat(n12, "    }\n");
+    n13
 }

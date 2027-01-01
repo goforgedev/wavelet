@@ -15,7 +15,16 @@ const anchor = String.raw`      if(!candidate[2]&&candidate[1].trim().split(/[,\
         t=>!t||/^(List_)*(Bool|Text|Int64|U?Int(8|16|32))$/.test(t)))`
 const pieces = text.split(anchor)
 if (pieces.length !== 2) throw Error('expected the beta.12 Hegel transport')
-fs.writeFileSync(process.argv[3], pieces.join('      if(!candidate[2])'),
+const host = pieces.join('      if(!candidate[2])')
+const frame = fs.readFileSync('tools/convert/frame.cjs','utf8')
+const begin = 'function unaryHegel('
+const end = 'function hegelTransport('
+const index = host.indexOf(begin)
+const last = host.indexOf(end, index)
+if (index < 0 || last < 0 || frame.split(begin).length !== 2)
+    throw Error('expected the direct Hegel transport')
+const direct = frame.slice(frame.indexOf(begin)).trimEnd()
+fs.writeFileSync(process.argv[3], host.slice(0,index) + direct + '\n' + host.slice(last),
     {flag:'wx', mode:0o755})
 JS
 "$tmp/first" rebuild -o "$tmp/again"

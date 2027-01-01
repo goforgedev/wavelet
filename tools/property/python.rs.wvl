@@ -2,6 +2,7 @@ module PythonHegel
 
 export
     direct,
+    structured,
     main,
     manifest
 
@@ -79,7 +80,7 @@ fn checker() -> Text
     s15
 }
 
-fn setup(local: Bool) -> Text
+fn setup(local: Bool, many: Bool) -> Text
 {
     let s0 = "def main():\n";
     let s1 = text_concat(s0, "    import hegel\n");
@@ -92,7 +93,7 @@ fn setup(local: Bool) -> Text
         s6,
         if local
         {
-            replay()
+            replay(many)
         }
         else
         {
@@ -105,14 +106,35 @@ fn setup(local: Bool) -> Text
         "    cases = hegel.generators.integers(-(2**31), 2**31 - 1)\n"
     );
     let s10 = text_concat(s9, "\n");
-    s10
+    if many
+    {
+        text_concat(
+            s10,
+            "    cases = hegel.generators.lists(cases, min_size=WIDTH,\
+| max_size=WIDTH or 32)\n"
+        )
+    }
+    else
+    {
+        s10
+    }
 }
 
-fn property(local: Bool) -> Text
+fn property(local: Bool, many: Bool) -> Text
 {
     let s0 = "    def check(tc):\n";
     let s1 = text_concat(s0, "        nonlocal passed, discarded\n");
-    let s2 = text_concat(s1, "        x = tc.draw(cases)\n");
+    let s2 = text_concat(
+        s1,
+        if many
+        {
+            "        x = Vector(tc.draw(cases))\n"
+        }
+        else
+        {
+            "        x = tc.draw(cases)\n"
+        }
+    );
     let s3 = text_concat(
         s2,
         "        env = dict(os.environ, WVL_CASE=str(x))\n"
@@ -210,7 +232,7 @@ fn results() -> Text
 fn main() -> Text
 {
     let head = text_concat(imports(), checker());
-    let body = text_concat(setup(false), property(false));
+    let body = text_concat(setup(false, false), property(false, false));
     let tail = text_concat(settings(), results());
     text_concat(head, text_concat(body, tail))
 }
@@ -259,16 +281,89 @@ fn source() -> Text
 
 fn direct() -> Text
 {
-    let head = text_concat(source(), numbers());
-    let body = text_concat(setup(true), property(true));
+    runner(false)
+}
+
+fn structured() -> Text
+{
+    runner(true)
+}
+
+fn runner(many: Bool) -> Text
+{
+    let start = if many
+    {
+        text_concat(vector(), source())
+    }
+    else
+    {
+        source()
+    };
+    let head = text_concat(start, numbers());
+    let body = text_concat(setup(true, many), property(true, many));
     text_concat(head, text_concat(body, text_concat(settings(), results())))
 }
 
-fn replay() -> Text
+fn replay(many: Bool) -> Text
 {
     let a =
         "    if os.getenv(\"WVL_LAW\", \"lawCase1\") != \"lawCase1\" or\
 | \"WVL_REPLAY\" in os.environ:\n";
     let b = "        error(\"select lawCase1 and use WVL_CASE for replay\")\n";
-    text_concat(text_concat(a, b), replayCase())
+    text_concat(
+        text_concat(a, b),
+        if many
+        {
+            vectorReplay()
+        }
+        else
+        {
+            replayCase()
+        }
+    )
+}
+
+fn vector() -> Text
+{
+    let n0 = "import json\n";
+    let n1 = text_concat(n0, "WIDTH = @WIDTH@\n");
+    let n2 = text_concat(n1, "\n");
+    let n3 = text_concat(n2, "class Vector(tuple):\n");
+    let n4 = text_concat(n3, "    def __str__(self):\n");
+    let n5 = text_concat(
+        n4,
+        "        return json.dumps(self, separators=(\",\", \":\"))\n"
+    );
+    n5
+}
+
+fn vectorReplay() -> Text
+{
+    let n0 = "    if 'WVL_CASE' in os.environ:\n";
+    let n1 = text_concat(n0, "        raw = os.environ['WVL_CASE']\n");
+    let n2 = text_concat(n1, "        data = json.loads(raw)\n");
+    let n3 = text_concat(
+        n2,
+        "        if type(data) is not list or len(data) > 32 or (WIDTH and\
+| len(data) != WIDTH):\n"
+    );
+    let n4 = text_concat(n3, "            error(\"invalid shape\")\n");
+    let n5 = text_concat(
+        n4,
+        "        if any(type(n) is not int or not -(2**31) <= n < 2**31 for n\
+| in data):\n"
+    );
+    let n6 = text_concat(n5, "            error(\"invalid Int32\")\n");
+    let n7 = text_concat(n6, "        x = Vector(data)\n");
+    let n8 = text_concat(n7, "        if str(x) != raw or verdict(x) != 1:\n");
+    let n9 = text_concat(
+        n8,
+        "            error(\"counterexample did not reproduce\")\n"
+    );
+    let n10 = text_concat(
+        n9,
+        "        print(f\"replayed WVL_CASE={x}\", file=sys.stderr)\n"
+    );
+    let n11 = text_concat(n10, "        raise SystemExit(1)\n");
+    n11
 }

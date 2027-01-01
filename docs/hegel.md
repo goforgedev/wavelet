@@ -8,7 +8,7 @@ The LawSpec source remains the definition of the test.
 
 ## Test an implementation directly
 
-Use a matching beta.12 compiler. The generated test calls the supplied
+Use a compiler matching this checkout. The generated test calls the supplied
 implementation in its own process. Java, Go, .NET, Python and Rust use
 their own test runtimes after generation. The JavaScript and TypeScript
 projects run in Node 26. The JS generator uses Node's experimental type
@@ -44,6 +44,32 @@ name in the specification, for instance `copy` in
 Their generator inspects the parsed verdict tree, preserves discard and
 rejects wider adapters. A false copy that returns zero from seven onward
 shrinks to seven. Set `WVL_CASE=7` to replay that example.
+
+The beta.13 source also supports one list of Int32 or one flat record
+of up to 32 Int32 fields in a single comparison law with a matching
+external function. The original declaration determines the widths.
+The checked LawModel determines which field or length is compared.
+Hegel draws lists of zero through 32 elements and records with exactly
+one draw per field. Unsupported shapes fail during generation.
+
+* For [the length example](../tests/property/direct/list.lawspec), supply
+  Python `def size(xs): return len(xs)` or Rust
+  `pub fn size(xs: &[i32]) -> i32 { xs.len() as i32 }`. Python receives a
+  fresh list. Mutation cannot change the expected length or replay.
+* For [the point example](../tests/property/direct/point.lawspec), supply
+  a Python `Point` constructor accepting named fields and a `first(p)`
+  function. In Rust supply `pub struct Point { pub x: i32, pub y: i32 }`
+  and `pub fn first(p: Point) -> i32 { p.x }` in the bindings module.
+
+The [native gate](../tests/property/direct/structured.sh) changes the
+projection to read y and the length implementation to truncate at two.
+With seed 42 both engines reduce the examples to `[0,1]` and `[0,0]`
+respectively. Replay a failing project with `WVL_CASE='[0,1]'` followed
+by `python runner.py` or `cargo run` in its directory. Use compact signed
+decimal JSON arrays in field declaration order. Invalid inputs and
+passing replays return 3. A reproduced falsification returns 1.
+These direct adapters do not handle nested records, opaque handles or
+arbitrary LawSpec functions.
 
 For a regular structured test, `lawspec test FILE` prefers Hegel when
 the client is installed in the current project and the domain is

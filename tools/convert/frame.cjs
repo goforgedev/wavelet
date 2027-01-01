@@ -125,35 +125,40 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const py = target === 'python'
   const api = py ? 'PythonHegel' : 'RustHegel'
   const fail = () => {
-    throw Error('expected one Int32 comparison law and its optional Int32 adapter')
+    throw Error('expected one comparison law on Int32, List Int32 or a flat Int32 record')
   }
-  if (laws.length !== 1 || laws[0].types.join(',') !== 'Int32') fail()
-  const result = M['UnaryBridge.project'](code, py)
+  if (laws.length !== 1 || laws[0].types.length !== 1) fail()
+  const type = laws[0].types[0]
+  const scalar = type === 'Int32'
+  const result = scalar ? M['UnaryBridge.project'](code, py) :
+    unit && M['UnaryBridge.structured'](unit, code, py)
   if (!result) fail()
-  const [name, expression] = result.split('\n')
+  const [header, expression] = result.split('\n')
+  const [name, kind, ...fields] = header.trim().split(' ')
   if (!expression || bindings.length !== Number(!!name)) fail()
+  if (!scalar) {
+    if (!name || (kind === 'List_Int32' ? type !== kind || fields.length :
+        kind !== 'Data_' + type || !fields.length)) fail()
+  }
   let link = ''
   if (!py) fs.mkdirSync(require('node:path').join(dir, 'src'))
   if (name) {
-    if (!M["UnaryBridge.signature"](unit,name)) fail()
-    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name)) fail()
+    if (scalar && !M['UnaryBridge.signature'](unit, name)) fail()
+    for (const id of [name,type,...fields]) {
+      if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id)) fail()
+      if (!py && ['_', 'self', 'Self', 'super', 'crate'].includes(id)) fail()
+    }
+    link = M['UnaryBridge.implementation'](name,type,fields,py)
     put(py ? 'bindings.py' : 'src/bindings.rs', fs.readFileSync(bindings[0]))
-    link = py ? [
-      'import bindings',
-      'def linked(x):',
-      '    if type(x) is not int or not -(2**31) <= x < 2**31:',
-      '        error("expected Int32 input")',
-      '    value = getattr(bindings, "' + name + '")(x)',
-      '    if type(value) is not int or not -(2**31) <= value < 2**31:',
-      '        error("expected Int32 result")',
-      '    return value'
-    ].join('\n') : 'mod bindings;\nfn linked(x: i32) -> i32 { bindings::' + name + '(x) }'
   }
-  const runner = emit(target, api + '.direct')
+  const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
+    .replace('@WIDTH@', String(fields.length))
     .replace('@BINDING@', link).replace('@EXPRESSION@', expression)
     .replace('"WVL_SEED", 42', '"WVL_SEED", ' + seed)
     .replace('"WVL_COUNT", 100', '"WVL_COUNT", ' + count)
   put(py ? 'runner.py' : 'src/main.rs', runner)
   put(py ? 'requirements.txt' : 'Cargo.toml', emit(target, api + '.manifest'))
-  put('laws.json', JSON.stringify({laws,seed:Number(seed),count:Number(count)},null,2)+'\n')
+  const meta = {laws,seed:Number(seed),count:Number(count)}
+  if (!scalar) meta.fields = fields
+  put('laws.json', JSON.stringify(meta,null,2)+'\n')
 }
