@@ -1,0 +1,78 @@
+module Bindings
+
+import Calendar (
+    leapYear,
+    monthLength,
+    dayIndex,
+    unixEpoch,
+    calendarYear,
+    calendarMonth,
+    monthDay,
+    yearDay,
+    weekday
+)
+
+export
+    bind_leaps,
+    bind_bounds,
+    bind_inverse,
+    bind_ordinal,
+    bind_cycle,
+    bind_monthEnd
+
+fn natural(x: Int, m: Int) -> Int
+{
+    (x % m + m) % m
+}
+
+fn bind_leaps() -> Bool
+{
+    leapYear(0) && !leapYear(1900) && leapYear(2000) && !leapYear(2100)
+        && monthLength(1900, 2) == 28 && monthLength(2000, 2) == 29
+        && dayIndex(1900, 2, 29) == -1 && dayIndex(2000, 2, 29) >= 0
+}
+
+fn bind_bounds() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -hi - 1;
+    dayIndex(0, 1, 1) == 0 && dayIndex(9999, 12, 31) == 3652424
+        && dayIndex(10000, 1, 1) == -1 && dayIndex(-1, 1, 1) == -1
+        && dayIndex(2027, 0, 1) == -1 && dayIndex(2027, 2, 0) == -1
+        && dayIndex(hi, hi, hi) == -1 && dayIndex(lo, lo, lo) == -1
+        && calendarYear(3652425) == -1 && calendarMonth(-1) == -1
+        && monthDay(lo) == -1 && yearDay(hi) == -1 && weekday(hi) == -1
+}
+
+fn bind_inverse(n: Int) -> Bool
+{
+    let i = natural(n, 3652425);
+    dayIndex(calendarYear(i), calendarMonth(i), monthDay(i)) == i
+}
+
+fn bind_ordinal(n: Int) -> Bool
+{
+    let i = natural(n, 3652424);
+    yearDay(i) == i - dayIndex(calendarYear(i), 1, 1) + 1
+        && unixEpoch() == dayIndex(1970, 1, 1) && weekday(unixEpoch()) == 4
+        && weekday(0) == 6 && weekday(i + 1) == (weekday(i) + 1) % 7
+}
+
+fn bind_cycle(n: Int) -> Bool
+{
+    let i = natural(n, 3652425 - 146097);
+    let next = i + 146097;
+    calendarYear(next) == calendarYear(i) + 400
+        && calendarMonth(next) == calendarMonth(i)
+        && monthDay(next) == monthDay(i) && weekday(next) == weekday(i)
+}
+
+fn bind_monthEnd(y: Int, m: Int) -> Bool
+{
+    let year = natural(y, 10000);
+    let month = natural(m, 12) + 1;
+    let d = monthLength(year, month);
+    let i = dayIndex(year, month, d);
+    i >= 0 && monthDay(i) == d && dayIndex(year, month, d + 1) == -1
+        && (i == 3652424 || monthDay(i + 1) == 1)
+}

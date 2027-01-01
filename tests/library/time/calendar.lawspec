@@ -1,0 +1,54 @@
+unit library.calendar
+
+leaps of type () -> Bool
+bounds of type () -> Bool
+inverse of type Int32 -> Bool
+ordinal of type Int32 -> Bool
+cycle of type Int32 -> Bool
+monthEnd of type Int32 -> Int32 -> Bool
+
+law "|Century years need a four hundred year boundary| is
+  definition:
+    leaps ()
+  end definition
+end law
+
+law "|Invalid dates and ordinals have no calendar fields| is
+  definition:
+    bounds ()
+  end definition
+end law
+
+law "|Every supported day index recovers its date| is
+  definition:
+    for all (n of type Int32) =>
+      inverse n
+    end for all
+  end definition
+end law
+
+law "|Year day counts from one and weekday counts from Sunday| is
+  definition:
+    for all (n of type Int32) =>
+      ordinal n
+    end for all
+  end definition
+end law
+
+law "|A Gregorian cycle spans exactly 146097 days and whole weeks| is
+  definition:
+    for all (n of type Int32) =>
+      cycle n
+    end for all
+  end definition
+end law
+
+law "|Month ends refuse the following day without normalization| is
+  definition:
+    for all (y of type Int32) (m of type Int32) =>
+      monthEnd y m
+    end for all
+  end definition
+end law
+
+end unit

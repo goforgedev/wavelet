@@ -1,0 +1,31 @@
+module DateProbe
+
+import Calendar (
+    dayIndex,
+    unixEpoch,
+    calendarYear,
+    calendarMonth,
+    monthDay,
+    yearDay,
+    weekday
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let day = dayIndex(2000, 2, 29);
+    if dayIndex(1900, 2, 29) == -1 && dayIndex(1582, 10, 10) >= 0
+        && calendarYear(day) == 2000 && calendarMonth(day) == 2
+        && monthDay(day) == 29 && yearDay(day) == 60 && weekday(day) == 2
+        && unixEpoch() == 719528 && weekday(unixEpoch()) == 4
+        && dayIndex(9999, 12, 31) == 3652424
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

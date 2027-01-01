@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 29 public package paths to
-44 of the 46 in-memory modules exercised here. IntRange and RangeCursor track
+45 of the 47 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -161,6 +161,7 @@ in this suite only.
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
+| [Calendar](../../stdlib/time/calendar.rs.wvl) dayIndex, calendarYear, calendarMonth, monthDay, yearDay, weekday | [Go Date](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1722-L1790), [calendar fields](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L810-L918) and [month lengths](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1289-L1301) | Gregorian civil dates for years 0000 through 9999 on nine scalar targets. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
 | [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
@@ -1364,6 +1365,29 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### Gregorian dates
+
+[Calendar](../../stdlib/time/calendar.rs.wvl) uses integer days in
+the proleptic Gregorian calendar, including year zero. Pass a year,
+one-based month and one-based day to `dayIndex`. The supported indices
+range from 0 at 0000-01-01 to 3,652,424 at 9999-12-31.
+`unixEpoch()` returns the index of 1970-01-01. Subtract that value
+to count days relative to the Unix epoch.
+
+`calendarYear`, `calendarMonth`, `monthDay` and `yearDay` recover
+calendar fields from the index. `weekday` counts from Sunday at zero
+and `yearDay` from January 1 at one. Out-of-range dates, months or
+indices return −1. `leapYear` returns false outside this year range.
+Go Date normalizes inputs such as April 31. This library rejects
+them. It does not read a clock, model historical calendar changes or
+resolve a local time zone.
+
+The [Go oracle](../../tests/library/oracle/calendar.go) compares month
+boundaries and seeded dates against time.Date and UTC Unix seconds.
+Set `WVL_LIBRARY_CALENDAR_CYCLE=1` to exercise six extra comparisons
+on each of 146,097 days in a complete 400-year Gregorian cycle.
+That raises the Calendar check from 6,662 to 883,244 comparisons.
+
 ### Signed durations
 
 Use [Duration](../../stdlib/time/duration.rs.wvl) for intervals in signed
@@ -1571,7 +1595,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 46 modules have 288 laws and 554,876 direct comparisons altogether.
+The 47 modules have 294 laws and 561,538 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1620,7 +1644,7 @@ LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
 executables currently lack Text. IntRange, PortableBits, VarintWord,
-Duration and WordArithmetic also run on Wasm.
+Duration, Calendar and WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -1648,13 +1672,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 46 | 288 |
-| TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
-| Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
+| JS | 47 | 294 |
+| TS, Go, JVM, CLR and BEAM, each | 19 | 111 |
+| Wasm, arm64-macos and x86_64-linux, each | 6 | 34 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include IntRange, Duration and three word modules on every target.
+Target counts include IntRange, Duration, Calendar and three word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -1699,6 +1723,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
+| Calendar | [6 laws](../../tests/library/time/calendar.lawspec) | Drop the four-hundred-year leap correction | [6,662](../../tests/library/oracle/calendar.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
 | Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |

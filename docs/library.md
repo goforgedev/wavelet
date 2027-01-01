@@ -5,8 +5,9 @@ Use Go's [standard packages](https://pkg.go.dev/std) and [toolchain](https://go.
 The [portable library checks](beta13/library.md) cover selected
 [Go operations](beta13/go-references.tsv) and map individual
 [XGo method references](beta13/xgo-coverage.tsv) to tested Wavelet
-functions. Word operations, [varint octets](beta13/library.md#variable-length-integers)
-[integer ranges](beta13/library.md#integer-ranges)
+functions. Word operations, [varint octets](beta13/library.md#variable-length-integers),
+[integer ranges](beta13/library.md#integer-ranges),
+[Gregorian dates](beta13/library.md#gregorian-dates)
 and [signed durations](beta13/library.md#signed-durations)
 run across the nine-target profile. The six text targets support
 [duration text](beta13/library.md#duration-text), signed and unsigned integer

@@ -1,0 +1,202 @@
+module Calendar
+
+export
+    leapYear,
+    monthLength,
+    dayIndex,
+    calendarYear,
+    calendarMonth,
+    monthDay,
+    yearDay,
+    weekday,
+    unixEpoch
+
+// Proleptic Gregorian dates in the four-digit civil range, including
+// year zero. Indices are relative to January 1 of year zero. All valid
+// indices are nonnegative, so -1 is an unambiguous failure.
+fn leapYear(y: Int) -> Bool
+{
+    y >= 0 && y < 10000 && y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+}
+
+fn monthLength(y: Int, m: Int) -> Int
+{
+    if m < 1 || m > 12 || y < 0 || y >= 10000
+    {
+        -1
+    }
+    else
+    {
+        if m == 2
+        {
+            if leapYear(y)
+            {
+                29
+            }
+            else
+            {
+                28
+            }
+        }
+        else
+        {
+            if m == 4 || m == 6 || m == 9 || m == 11
+            {
+                30
+            }
+            else
+            {
+                31
+            }
+        }
+    }
+}
+
+// Count leap days in completed years [0,y), including year zero.
+fn start(y: Int) -> Int
+{
+    y * 365 + (y + 3) / 4 - (y + 99) / 100 + (y + 399) / 400
+}
+
+fn offset(y: Int, m: Int) -> Int
+{
+    let adjust = if m < 3
+    {
+        0
+    }
+    else
+    {
+        if leapYear(y)
+        {
+            1
+        }
+        else
+        {
+            2
+        }
+    };
+    (367 * m - 362) / 12 - adjust
+}
+
+fn dayIndex(y: Int, m: Int, d: Int) -> Int
+{
+    if d < 1 || d > monthLength(y, m)
+    {
+        -1
+    }
+    else
+    {
+        start(y) + offset(y, m) + d - 1
+    }
+}
+
+fn unixEpoch() -> Int
+{
+    start(1970)
+}
+
+fn supported(i: Int) -> Bool
+{
+    i >= 0 && i < start(10000)
+}
+
+fn findYear(i: Int, a: Int, b: Int) -> Int
+{
+    let mid = (a + b) / 2;
+    if mid == a
+    {
+        a
+    }
+    else
+    {
+        if start(mid) > i
+        {
+            findYear(i, a, mid)
+        }
+        else
+        {
+            findYear(i, mid, b)
+        }
+    }
+}
+
+fn calendarYear(i: Int) -> Int
+{
+    if supported(i)
+    {
+        findYear(i, 0, 10000)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn yearDay(i: Int) -> Int
+{
+    if supported(i)
+    {
+        i - start(calendarYear(i)) + 1
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn findMonth(y: Int, d: Int, a: Int, b: Int) -> Int
+{
+    let mid = (a + b) / 2;
+    if mid == a
+    {
+        a
+    }
+    else
+    {
+        if offset(y, mid) > d
+        {
+            findMonth(y, d, a, mid)
+        }
+        else
+        {
+            findMonth(y, d, mid, b)
+        }
+    }
+}
+
+fn calendarMonth(i: Int) -> Int
+{
+    if supported(i)
+    {
+        findMonth(calendarYear(i), yearDay(i) - 1, 1, 13)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn monthDay(i: Int) -> Int
+{
+    if supported(i)
+    {
+        yearDay(i) - offset(calendarYear(i), calendarMonth(i))
+    }
+    else
+    {
+        -1
+    }
+}
+
+// Sunday is zero, as in Go. Year zero began on a Saturday.
+fn weekday(i: Int) -> Int
+{
+    if supported(i)
+    {
+        (i + 6) % 7
+    }
+    else
+    {
+        -1
+    }
+}
