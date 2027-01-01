@@ -18,6 +18,7 @@ io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads 
 io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 log/slog	StructuredLog	Level strings, thresholds, JSON scalar attributes with a trusted group and replacement policy
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
+math/rand/v2	Pcg	PCG raw words, skip ahead and bounded positive Int64N draws with explicit rejection budgets
 net/http	ContentType,HttpRoutes,HttpProblem	Content detection over 512 bytes, fixed-depth method-aware routes, StatusText and checked JSON problem replies
 net/url	EscapedText,UrlQuery,LocalRoute	Query and path escaping, strict multi-value queries, canonical encoding and local reference resolution
 os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors

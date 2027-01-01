@@ -1,0 +1,59 @@
+unit library.pcg
+
+words of type () -> Bool
+bounded of type Int32 -> Int32 -> Int32 -> Bool
+reject of type () -> Bool
+invalid of type () -> Bool
+advance of type Int32 -> Int32 -> Bool
+partition of type Int32 -> Int32 -> Bool
+large of type () -> Bool
+
+law "|Seed order and output permutation agree with Go| is
+  definition:
+    words ()
+  end definition
+end law
+
+law "|A bounded choice stays inside its exclusive upper bound| is
+  definition:
+    for all (x of type Int32) (y of type Int32) (n of type Int32) =>
+      bounded x y n
+    end for all
+  end definition
+end law
+
+law "|A rejected draw consumes budget and advances the replay cursor| is
+  definition:
+    reject ()
+  end definition
+end law
+
+law "|Invalid bounds and budgets never yield a choice| is
+  definition:
+    invalid ()
+  end definition
+end law
+
+law "|A zero skip is the identity and a unit skip takes one step| is
+  definition:
+    for all (x of type Int32) (y of type Int32) =>
+      advance x y
+    end for all
+  end definition
+end law
+
+law "|Adjacent raw partitions reach the same combined cursor| is
+  definition:
+    for all (a of type Int32) (b of type Int32) =>
+      partition a b
+    end for all
+  end definition
+end law
+
+law "|A skip can reach the largest signed step count| is
+  definition:
+    large ()
+  end definition
+end law
+
+end unit

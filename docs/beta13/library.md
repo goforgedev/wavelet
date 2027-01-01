@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link 29 public package paths to
-46 of the 48 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link 30 public package paths to
+47 of the 49 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -161,6 +161,7 @@ in this suite only.
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
+| [Pcg](../../stdlib/math/pcg.rs.wvl) nextHigh, nextLow, uint64, advanceHigh, advanceLow, int64n, drawCount | [Go PCG](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/pcg.go#L18-L105) and [Int64N rejection](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/rand.go#L63-L128) | Advance a two-word state and replay bounded draws on all nine targets. |
 | [Calendar](../../stdlib/time/calendar.rs.wvl) dayIndex, calendarYear, calendarMonth, monthDay, yearDay, weekday | [Go Date](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1722-L1790), [calendar fields](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L810-L918) and [month lengths](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1289-L1301) | Gregorian civil dates for years 0000 through 9999 on nine scalar targets. |
 | [Rfc3339](../../stdlib/time/rfc3339.rs.wvl) format, formatNano, unixSeconds, nanosecond, offsetMinutes and normalize | [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6), [Go formatting](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L18-L80) and [parsing](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L82-L154) | Exact fixed offsets, dates and fractional seconds on the six Text profiles. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
@@ -1382,6 +1383,40 @@ can return −1 without error even for "-2" or "-5x". Wavelet rejects both.
 The oracle checks this case using Go's 64-bit parser and an explicit range
 of −1 to 0.
 
+### PCG worker sampling
+
+Use `Pcg` with `WordArithmetic` to reproduce Go's `math/rand/v2.NewPCG`.
+Pass the seed words in high, low order. Each Wavelet Int carries a 64-bit
+pattern, including negative values for words with the high bit set.
+`uint64(hi, lo)` returns the next raw output. To consume it, compute
+`nextHigh(hi, lo)` and `nextLow(lo)` from the original pair. For a
+nonnegative raw draw count `k`, `advanceHigh(hi, lo, k)` and
+`advanceLow(lo, k)` compose the affine transition by repeated squaring
+modulo 2¹²⁸. Skipping costs logarithmic work. Negative skips fail a
+precondition.
+
+For a positive Int bound `n`, `int64n(hi, lo, n, budget)` returns a
+choice in `[0, n)`. Use `drawCount` with the same arguments to advance
+both seed words by the consumed raw draws, including rejected words.
+Both functions return −1 for an invalid bound, a budget outside 1–256
+or exhausted attempts. For seeds 1 and 3 and bound 4611686018427387905,
+Go rejects the first draw. A budget of one fails. Two draws yield
+3197655477946921881. Callers can retry the same seeds with a larger
+budget if their partition permits it.
+
+The [worker check](../../tests/library/math/pcg/check.sh) submits
+16 jobs out of order to a three-slot Node pool. Each job starts at its
+assigned offset, samples within eight raw draws and reports those eight
+raw words. The test reassembles the 128 words, compares the choices
+and counts against a single Go stream, replays the first and last jobs,
+and rejects a one-word overlap. Partition by raw positions. Distinct
+partitions do not imply statistical independence. This deterministic
+sampler is unsuitable for secrets. LawSpec retains its own replay sequence.
+
+```sh
+bash tests/library/math/pcg/check.sh /absolute/path/to/wvl
+```
+
 ### Gregorian dates
 
 [Calendar](../../stdlib/time/calendar.rs.wvl) uses integer days in
@@ -1644,7 +1679,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 48 modules have 302 laws and 582,223 direct comparisons altogether.
+The 49 modules have 309 laws and 593,609 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1693,7 +1728,7 @@ LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
 executables currently lack Text. IntRange, PortableBits, VarintWord,
-Duration, Calendar and WordArithmetic also run on Wasm.
+Duration, Calendar, Pcg and WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -1721,13 +1756,13 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 48 | 302 |
-| TS, Go, JVM, CLR and BEAM, each | 20 | 119 |
-| Wasm, arm64-macos and x86_64-linux, each | 6 | 34 |
+| JS | 49 | 309 |
+| TS, Go, JVM, CLR and BEAM, each | 21 | 126 |
+| Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
 
 Go differential comparisons exercise the web export of each module.
 The standalone matrix exercises the listed laws directly on each runner.
-Target counts include IntRange, Duration, Calendar and three word modules on every target.
+Target counts include IntRange, Duration, Calendar, Pcg and three word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
@@ -1772,6 +1807,7 @@ Target counts include IntRange, Duration, Calendar and three word modules on eve
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
+| Pcg | [7 laws](../../tests/library/math/pcg.lawspec) | Alter the DXSM multiplier, bypass rejection or overlap job partitions | [11,386](../../tests/library/oracle/pcg.go) |
 | Calendar | [6 laws](../../tests/library/time/calendar.lawspec) | Drop the four-hundred-year leap correction | [6,662](../../tests/library/oracle/calendar.go) |
 | Rfc3339 | [8 laws](../../tests/library/time/rfc3339.lawspec) | Reverse the UTC adjustment or treat an unknown offset as UTC | [20,685](../../tests/library/oracle/rfc3339.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |

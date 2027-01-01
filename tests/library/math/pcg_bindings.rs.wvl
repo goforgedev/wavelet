@@ -1,0 +1,97 @@
+module Bindings
+
+import Pcg (
+    nextHigh,
+    nextLow,
+    uint64,
+    advanceHigh,
+    advanceLow,
+    int64n,
+    drawCount
+)
+
+export
+    bind_words,
+    bind_bounded,
+    bind_reject,
+    bind_invalid,
+    bind_advance,
+    bind_partition,
+    bind_large
+
+fn bind_words() -> Bool
+{
+    uint64(1, 2) == -4254312276578863856
+        && uint64(nextHigh(1, 2), nextLow(2)) == -7075502816630018964
+        && uint64(advanceHigh(1, 2, 4), advanceLow(2, 4)) == 4321634407747778896
+}
+
+fn positive(n: Int) -> Int
+{
+    if n < 0
+    {
+        -n
+    }
+    else
+    {
+        n
+    }
+}
+
+fn bind_bounded(x: Int, y: Int, n: Int) -> Bool
+{
+    let limit = positive(n) + 1;
+    let choice = int64n(x, y, limit, 8);
+    let steps = drawCount(x, y, limit, 8);
+    if choice == -1
+    {
+        steps == -1
+    }
+    else
+    {
+        choice >= 0 && choice < limit && steps >= 1 && steps <= 8
+    }
+}
+
+fn bind_reject() -> Bool
+{
+    let n = 4611686018427387905;
+    let chosen = int64n(1, 3, n, 2);
+    let hi = nextHigh(1, 3);
+    let lo = nextLow(3);
+    chosen == 3197655477946921881 && drawCount(1, 3, n, 2) == 2
+        && int64n(1, 3, n, 1) == -1 && drawCount(1, 3, n, 1) == -1
+        && int64n(hi, lo, n, 1) == chosen && drawCount(hi, lo, n, 1) == 1
+}
+
+fn bind_invalid() -> Bool
+{
+    int64n(0, 0, 0, 10) == -1 && int64n(0, 0, -1, 10) == -1
+        && int64n(1, 2, 1, 1) == 0 && drawCount(1, 2, 1, 1) == 1
+        && int64n(1, 2, 3, 0) == -1 && drawCount(1, 2, 3, 257) == -1
+}
+
+fn bind_advance(x: Int, y: Int) -> Bool
+{
+    advanceHigh(x, y, 0) == x && advanceLow(y, 0) == y
+        && advanceHigh(x, y, 1) == nextHigh(x, y)
+        && advanceLow(y, 1) == nextLow(y)
+}
+
+fn bind_partition(x: Int, y: Int) -> Bool
+{
+    let a = positive(x % 64);
+    let b = positive(y % 64);
+    let hi = advanceHigh(x, y, a);
+    let lo = advanceLow(y, a);
+    advanceHigh(hi, lo, b) == advanceHigh(x, y, a + b)
+        && advanceLow(lo, b) == advanceLow(y, a + b)
+}
+
+fn bind_large() -> Bool
+{
+    let n = 9223372036854775807;
+    let hi = advanceHigh(1, 2, n - 1);
+    let lo = advanceLow(2, n - 1);
+    nextHigh(hi, lo) == advanceHigh(1, 2, n) && nextLow(lo) == advanceLow(2, n)
+}

@@ -141,6 +141,12 @@ verify() {
         reject_mutation js 'A single valid final digit is incomplete' \
             "${law[@]}" --bindings "$broken"
         "$wvl" web HexProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Pcg ]]; then
+        local biased="$work/retry.rs.wvl"
+        sed 's/low < Rem64(1, 0, n)/false/' "$src" >"$biased"
+        reject_mutation js 'A rejected draw consumes budget and advances the replay cursor' \
+            "${law[@]}" --bindings "$biased"
+        "$wvl" web Pcg "$@" "$src" -o "$web"
     elif [[ "$module" == Rfc3339 ]]; then
         local unknownZone="$work/unknown-zone.rs.wvl"
         sed 's/offset(s, i) != 0/true/' "$src" >"$unknownZone"
@@ -250,7 +256,7 @@ verify() {
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|SqlScan) targets=js ;;
     esac
-    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
@@ -323,6 +329,15 @@ verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
+verify math pcg Pcg 's/-2696494805208442699/-2696494805208442698/' \
+    'Seed order and output permutation agree with Go' stdlib/math/words.rs.wvl
+if "$wvl" run --target js --entry PcgProbe.invalidStep stdlib/math/{words,pcg}.rs.wvl \
+    "$d/math/pcg.rs.wvl" >"$work/failed" 2>&1; then
+    echo 'Negative PCG advance accepted' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed"
+bash "$d/math/pcg/check.sh" "$wvl"
 verify time calendar Calendar 's/y % 400 == 0/false/' \
     'Century years need a four hundred year boundary'
 verify time rfc3339 Rfc3339 's/ - offset(s, zone(s))/ + offset(s, zone(s))/' \

@@ -1,0 +1,51 @@
+module PartitionTask
+
+import Strconv (
+    itoa,
+    formatUint
+)
+import Pcg (
+    uint64,
+    advanceHigh,
+    advanceLow,
+    nextHigh,
+    nextLow,
+    int64n,
+    drawCount
+)
+
+export
+    run
+
+// A partition is a range of raw positions. A bounded draw may consume
+// a variable number of words, so cap it at the partition boundary.
+fn words(h: Int, l: Int, left: Int) -> Text
+{
+    if left == 0
+    {
+        ""
+    }
+    else
+    {
+        text_concat(
+            text_concat(",", formatUint(uint64(h, l), 10)),
+            words(nextHigh(h, l), nextLow(l), left - 1)
+        )
+    }
+}
+
+fn run(part: Int) -> Text
+    requires
+    {
+        part >= 0 && part < 16
+    }
+{
+    let start = part * 8;
+    let h = advanceHigh(1, 3, start);
+    let l = advanceLow(3, start);
+    let n = 4611686018427387905;
+    let result = int64n(h, l, n, 8);
+    let consumed = drawCount(h, l, n, 8);
+    let pair = text_concat(itoa(result), text_concat("/", itoa(consumed)));
+    text_concat(pair, words(h, l, 8))
+}

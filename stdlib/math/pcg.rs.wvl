@@ -1,0 +1,311 @@
+module Pcg
+
+import WordArithmetic (
+    Sum64,
+    Carry64,
+    MulLow64,
+    MulHigh64,
+    Rem64
+)
+
+export
+    nextHigh,
+    nextLow,
+    uint64,
+    advanceHigh,
+    advanceLow,
+    int64n,
+    drawCount
+
+// Reproducible sampling for tests and worker jobs. Never use this for
+// secrets. Signed Int words carry the exact unsigned bit patterns.
+// Transition and DXSM constants follow Go math/rand/v2.PCG.
+// Copyright 2009 The Go Authors.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google LLC nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+fn mulHi() -> Int
+{
+    2549297995355413924
+}
+
+fn mulLo() -> Int
+{
+    4865540595714422341
+}
+
+fn addHi() -> Int
+{
+    6364136223846793005
+}
+
+fn addLo() -> Int
+{
+    1442695040888963407
+}
+
+fn affineLow(x: Int, m: Int, a: Int) -> Int
+{
+    Sum64(MulLow64(x, m), a, 0)
+}
+
+// Upper word of (x * m + a) modulo 2^128. The lowest product
+// contributes its high word and the carry from adding a's low word.
+fn affineHigh(x: Int, y: Int, m: Int, n: Int, a: Int, b: Int) -> Int
+{
+    let cross = Sum64(MulLow64(x, n), MulLow64(y, m), 0);
+    let high = Sum64(MulHigh64(y, n), cross, 0);
+    let carry = Carry64(MulLow64(y, n), b, 0);
+    Sum64(high, a, carry)
+}
+
+fn nextLow(lo: Int) -> Int
+{
+    affineLow(lo, mulLo(), addLo())
+}
+
+fn nextHigh(hi: Int, lo: Int) -> Int
+{
+    affineHigh(hi, lo, mulHi(), mulLo(), addHi(), addLo())
+}
+
+// Square the current affine transition at every bit. Taking the low
+// set bits first gives an arbitrary skip in at most 63 compositions.
+fn skipLow(x: Int, steps: Int, m: Int, a: Int) -> Int
+{
+    let y = if steps % 2 == 1
+    {
+        affineLow(x, m, a)
+    }
+    else
+    {
+        x
+    };
+    if steps < 2
+    {
+        y
+    }
+    else
+    {
+        skipLow(y, steps / 2, MulLow64(m, m), affineLow(a, m, a))
+    }
+}
+
+fn skipHigh(x: Int, y: Int, steps: Int, m: Int, n: Int, a: Int, b: Int) -> Int
+{
+    let odd = steps % 2 == 1;
+    let u = if odd
+    {
+        affineHigh(x, y, m, n, a, b)
+    }
+    else
+    {
+        x
+    };
+    let v = if odd
+    {
+        affineLow(y, n, b)
+    }
+    else
+    {
+        y
+    };
+    if steps < 2
+    {
+        u
+    }
+    else
+    {
+        skipHigh(
+            u,
+            v,
+            steps / 2,
+            affineHigh(m, n, m, n, 0, 0),
+            MulLow64(n, n),
+            affineHigh(a, b, m, n, a, b),
+            affineLow(b, n, b)
+        )
+    }
+}
+
+fn advanceLow(lo: Int, steps: Int) -> Int
+    requires
+    {
+        steps >= 0
+    }
+{
+    skipLow(lo, steps, mulLo(), addLo())
+}
+
+fn advanceHigh(hi: Int, lo: Int, steps: Int) -> Int
+    requires
+    {
+        steps >= 0
+    }
+{
+    skipHigh(hi, lo, steps, mulHi(), mulLo(), addHi(), addLo())
+}
+
+// The unsigned shifts are at least 32, so XOR changes only the low
+// half. All operands of xor32 are nonnegative, at most 32 bits.
+fn xor32(a: Int, b: Int) -> Int
+{
+    if b == 0
+    {
+        a
+    }
+    else
+    {
+        2 * xor32(a / 2, b / 2) + (a % 2 + b % 2) % 2
+    }
+}
+
+fn shiftMix(x: Int, scale: Int) -> Int
+{
+    let r = x % 4294967296;
+    let low = if r < 0
+    {
+        r + 4294967296
+    }
+    else
+    {
+        r
+    };
+    let h = (x - low) / 4294967296;
+    let high = if h < 0
+    {
+        h + 4294967296
+    }
+    else
+    {
+        h
+    };
+    (x - low) + xor32(low, high / scale)
+}
+
+fn mix(x: Int, y: Int) -> Int
+{
+    let a = MulLow64(shiftMix(x, 1), -2696494805208442699);
+    let odd = if y % 2 == 0
+    {
+        y + 1
+    }
+    else
+    {
+        y
+    };
+    MulLow64(shiftMix(a, 65536), odd)
+}
+
+fn uint64(hi: Int, lo: Int) -> Int
+{
+    mix(nextHigh(hi, lo), nextLow(lo))
+}
+
+fn powerOfTwo(n: Int) -> Bool
+{
+    n == 1 || (n % 2 == 0 && powerOfTwo(n / 2))
+}
+
+fn masked(x: Int, n: Int) -> Int
+{
+    let remainder = x % n;
+    if remainder < 0
+    {
+        remainder + n
+    }
+    else
+    {
+        remainder
+    }
+}
+
+// A negative signed low word represents an unsigned value above
+// every supported positive bound. Compute the rejection threshold
+// only in the remaining low interval [0,n).
+fn reject(low: Int, n: Int) -> Bool
+{
+    low >= 0 && low < n && low < Rem64(1, 0, n)
+}
+
+fn pick(h: Int, l: Int, n: Int, left: Int, used: Int, count: Bool) -> Int
+{
+    let x = mix(h, l);
+    let mask = powerOfTwo(n);
+    if !mask && reject(MulLow64(x, n), n)
+    {
+        if left == 1
+        {
+            -1
+        }
+        else
+        {
+            pick(nextHigh(h, l), nextLow(l), n, left - 1, used + 1, count)
+        }
+    }
+    else
+    {
+        if count
+        {
+            used
+        }
+        else
+        {
+            if mask
+            {
+                masked(x, n)
+            }
+            else
+            {
+                MulHigh64(x, n)
+            }
+        }
+    }
+}
+
+fn attempt(hi: Int, lo: Int, n: Int, budget: Int, count: Bool) -> Int
+{
+    if n <= 0 || budget < 1 || budget > 256
+    {
+        -1
+    }
+    else
+    {
+        pick(nextHigh(hi, lo), nextLow(lo), n, budget, 1, count)
+    }
+}
+
+// Invalid bounds, invalid budgets and exhausted budgets return -1.
+// On success advance both original seed words by drawCount raw draws.
+fn int64n(hi: Int, lo: Int, n: Int, budget: Int) -> Int
+{
+    attempt(hi, lo, n, budget, false)
+}
+
+fn drawCount(hi: Int, lo: Int, n: Int, budget: Int) -> Int
+{
+    attempt(hi, lo, n, budget, true)
+}

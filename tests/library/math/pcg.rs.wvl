@@ -1,0 +1,39 @@
+module PcgProbe
+
+import Pcg (
+    nextHigh,
+    nextLow,
+    uint64,
+    advanceHigh,
+    advanceLow,
+    int64n,
+    drawCount
+)
+
+export
+    main,
+    invalidStep
+
+fn invalidStep() -> Int
+{
+    advanceHigh(0, 0, -1)
+}
+
+fn main() -> Int
+{
+    let n = 4611686018427387905;
+    if uint64(1, 2) == -4254312276578863856
+        && nextHigh(1, 2) == -2118471263437508422
+        && nextLow(2) == -7272967841391743527
+        && advanceHigh(1, 2, 6) == -2502103370993660000
+        && advanceLow(2, 6) == 7448891240685615792 && int64n(1, 3, n, 1) == -1
+        && drawCount(1, 3, n, 2) == 2
+        && int64n(1, 3, n, 2) == 3197655477946921881
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
