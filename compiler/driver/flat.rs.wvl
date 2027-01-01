@@ -54,7 +54,9 @@ import BuildLinks (
     here
 )
 import Formatter (
-    dialect
+    dialect,
+    sourceText,
+    sourceDialect
 )
 
 export
@@ -95,8 +97,12 @@ struct Library
 
 fn style(path: Text) -> Int
 {
-    let d = dialect(path);
-    if d == "rs"
+    syntaxStyle(dialect(path))
+}
+
+fn syntaxStyle(d: Text) -> Int
+{
+    if d == "rs" || d == "java"
     {
         1
     }
@@ -126,7 +132,7 @@ fn style(path: Text) -> Int
                     }
                     else
                     {
-                        if d == "law"
+                        if d == "law" || d == "canonical"
                         {
                             7
                         }
@@ -269,8 +275,24 @@ fn collectOne(
 ) -> Parsed needs { State }
 {
     let path = Names_get(xs, i);
-    let src = loadSource(path);
-    let view = style(path);
+    let rawSource = loadSource(path);
+    let d = dialect(path);
+    let src = if d == "java"
+    {
+        utf8(sourceText(decode_utf8(rawSource), d))
+    }
+    else
+    {
+        rawSource
+    };
+    let view = if d == "canonical"
+    {
+        syntaxStyle(sourceDialect(decode_utf8(src), d))
+    }
+    else
+    {
+        style(path)
+    };
     let initial = StateRow(0, 1, Levels_push(Levels_empty(), 0), empty_table());
     let tree = if !required && view == 1 && moduleName(src) != ""
     {

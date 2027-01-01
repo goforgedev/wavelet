@@ -1,5 +1,9 @@
 module Formatter
 
+import JavaSource (
+    lowerJava,
+    printJava
+)
 import FormatTokens (
     pieceAt,
     logicalText,
@@ -43,6 +47,9 @@ export
     body,
     preamble,
     dialect,
+    sourceDialect,
+    sourceText,
+    projectJava,
     wavelet,
     ignore,
     usage
@@ -101,7 +108,36 @@ fn dialect(path: Text) -> Text
     }
 }
 
+// An unqualified basename is the default surface. Unknown explicit
+// suffixes retain the legacy formatter fallback but are not discovered.
+fn plainName(path: Text, i: Int) -> Bool
+{
+    i < 0 || text_at(path, i) == '/' || char_code(text_at(path, i)) == 92
+        || (text_at(path, i) != '.' && plainName(path, i - 1))
+}
+
 fn otherDialect(path: Text) -> Text
+{
+    let i = text_len(path) - 5;
+    if ends(path, ".java.wvl")
+    {
+        "java"
+    }
+    else
+    {
+        if wavelet(path) && i >= 0 && text_at(path, i) != '/'
+            && plainName(path, i)
+        {
+            "canonical"
+        }
+        else
+        {
+            qualified(path)
+        }
+    }
+}
+
+fn qualified(path: Text) -> Text
 {
     if ends(path, ".lisp.wvl")
     {
@@ -533,10 +569,110 @@ fn physical(result: Formatted) -> Formatted
     }
 }
 
-fn format(input: Text, d: Text) -> Formatted
+fn formatView(input: Text, d: Text) -> Formatted
 {
     let source = logical(input);
     let t = tokens(source, d);
     let c = check(t, 0, Tokens_size(t), Check("", "", false));
     physical(checked(t, d, source, c))
+}
+
+// Recognize existing unqualified Rust-style sources by a declaration,
+// ignoring strings and comments. The suffix of a named view always wins.
+fn plainSyntax(t: Tokens, i: Int) -> Text
+{
+    if i == Tokens_size(t) || raw(t, i) == "function"
+    {
+        "law"
+    }
+    else
+    {
+        if raw(t, i) == "fn" && (raw(t, i + 2) == "(" || raw(t, i + 2) == "<")
+        {
+            "rs"
+        }
+        else
+        {
+            plainSyntax(t, i + 1)
+        }
+    }
+}
+
+fn sourceDialect(input: Text, d: Text) -> Text
+{
+    if d == "canonical"
+    {
+        plainSyntax(tokens(logical(input), "law"), 0)
+    }
+    else
+    {
+        d
+    }
+}
+
+fn sourceText(input: Text, d: Text) -> Text
+{
+    if d == "java"
+    {
+        lowerJava(logical(input))
+    }
+    else
+    {
+        input
+    }
+}
+
+// Java is a surface over Wavelet. Re-lower the proposed rendering and
+// compare all Rust-view tokens, including comments, before writing it.
+fn projectJava(rust: Text) -> Formatted
+{
+    if rust == ""
+    {
+        Formatted("", "invalid Java source view")
+    }
+    else
+    {
+        checkedJava(formatView(rust, "rs"))
+    }
+}
+
+fn checkedJava(formatted: Formatted) -> Formatted
+{
+    if Formatted_error(formatted) != ""
+    {
+        formatted
+    }
+    else
+    {
+        renderJava(logical(Formatted_text(formatted)))
+    }
+}
+
+fn renderJava(src: Text) -> Formatted
+{
+    let emitted = printJava(src);
+    let restored = lowerJava(emitted);
+    let a = tokens(src, "rs");
+    let b = tokens(restored, "rs");
+    if src == "" || emitted == "" || restored == ""
+        || Tokens_size(a) != Tokens_size(b) || !same(a, b, 0, Tokens_size(a))
+    {
+        Formatted("", "invalid Java view or conversion changed source tokens")
+    }
+    else
+    {
+        physical(Formatted(emitted, ""))
+    }
+}
+
+fn format(input: Text, d: Text) -> Formatted
+{
+    if d == "java"
+    {
+        projectJava(sourceText(input, d))
+    }
+    else
+    {
+        formatView(input, sourceDialect(input, d))
+    }
 }

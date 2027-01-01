@@ -55,7 +55,19 @@ fn fields(c: Pos, out: Node) -> Read
     }
     else
     {
-        Read(expect(after, ")"), more)
+        nextGroup(expect(after, ")"), more)
+    }
+}
+
+fn nextGroup(c: Pos, out: Node) -> Read
+{
+    if !stuck(c) && style(c) == 7 && peek(c, "(")
+    {
+        fields(next(c), out)
+    }
+    else
+    {
+        Read(c, out)
     }
 }
 

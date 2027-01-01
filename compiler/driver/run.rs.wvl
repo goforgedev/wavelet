@@ -15,6 +15,9 @@ import BuildLinks (
 )
 import Formatter (
     dialect,
+    wavelet,
+    sourceText,
+    sourceDialect,
     body,
     preamble
 )
@@ -117,8 +120,10 @@ fn structured(xs: Names, i: Int) -> Bool
 fn sourcePath(s: Text) -> Bool
 {
     let n = text_len(s);
-    n > 7 && text_slice(s, 0, 1) != "-"
-        && (text_slice(s, n - 7, n) == ".rs.wvl" || dialect(s) != "rs")
+    n > 4 && wavelet(s) && text_slice(s, 0, 1) != "-"
+        && (
+        (n > 7 && text_slice(s, n - 7, n) == ".rs.wvl") || dialect(s) != "rs"
+    )
 }
 
 // Both source profiles accept the default target or explicit JavaScript.
@@ -207,8 +212,26 @@ fn sharedHeader(path: Text, b: Bytes) -> Bytes
     }
     else
     {
-        viewHeader(tokens(decode_utf8(b), d))
+        selectedHeader(decode_utf8(b), d)
     }
+}
+
+fn selectedHeader(input: Text, d: Text) -> Bytes
+{
+    let syntax = sourceDialect(input, d);
+    viewHeader(
+        tokens(
+            sourceText(input, d),
+            if syntax == "java"
+            {
+                "rs"
+            }
+            else
+            {
+                syntax
+            }
+        )
+    )
 }
 
 fn viewHeader(t: Tokens) -> Bytes

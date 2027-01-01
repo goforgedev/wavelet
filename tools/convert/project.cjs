@@ -2,11 +2,11 @@
 function projectManifest(dir) {
   const path = require('node:path')
   const candidates = fs.readdirSync(dir, {withFileTypes: true})
-    .filter(item => viewFile(item) && item.name.split('.')[0] === 'wavelet'
-      && item.name.split('.').length === 3)
+    .filter(item => viewFile(item) && (item.name === 'wavelet.wvl'
+      || (item.name.split('.')[0] === 'wavelet' && item.name.split('.').length === 3)))
     .map(item => item.name).sort()
   if (candidates.length !== 1)
-    throw Error(dir + ': expected one wavelet.FORM.wvl manifest, found ' +
+    throw Error(dir + ': expected one wavelet.FORM.wvl or wavelet.wvl manifest, found ' +
       (candidates.join(', ') || 'none') + '. Pass a manifest file explicitly.')
   return path.join(dir, candidates[0])
 }
@@ -15,12 +15,12 @@ function projectSources(cwd, pattern, file, standard) {
   const glob = name => fs.globSync(name, {cwd}).sort()
   const matches = glob(pattern)
   // Respect every successful pattern, including deliberately mixed projects.
-  // Only retry a missing, view-qualified local Wavelet pattern. @std remains
+  // Only retry a missing, recognized local Wavelet pattern. @std remains
   // anchored to the installed library. Data and LawSpec paths stay literal.
   if (matches.length || standard || !pattern.endsWith('.wvl')) return matches
   const dialect = M['Formatter.dialect']
   const src = dialect(pattern), dest = dialect(file)
-  if (src === dest || !pattern.endsWith('.' + src + '.wvl')) return matches
+  if (src === dest || (src !== 'canonical' && !pattern.endsWith('.' + src + '.wvl'))) return matches
   return glob(M['ViewConversion.outputName'](pattern, src, dest))
 }
 
@@ -45,3 +45,5 @@ module.exports = function projectFrame(text) {
   swap('const files=names.map(read);','const files=names.map(selected);')
   return text
 }
+
+module.exports.discovery = () => [projectManifest, projectSources, ''].join('\n')

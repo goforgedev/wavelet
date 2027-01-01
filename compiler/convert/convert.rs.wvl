@@ -34,6 +34,9 @@ import FormatTokens (
 )
 import Formatter (
     logical,
+    sourceText,
+    sourceDialect,
+    projectJava,
     Formatted,
     format,
     body,
@@ -75,16 +78,16 @@ struct Context
 fn usage() -> Text
 {
     "wvl convert --to FORM [--from FORM] [--check] [-o NEW_DIRECTORY] [PATH]\n \
-| Forms: rs, py, ml, logo, ex, lisp, law. PATH defaults to the current\
-| directory.\n  Recursively convert .wvl sources, preserving relative paths.\n \
-| Default output: a fresh wavelet-FORM directory under the current directory.\n\
-|  --check validates and lists the plan without writing.\n"
+| Forms: canonical (.wvl), rs, py, ml, logo, ex, lisp, law, java. PATH defaults\
+| to the current directory.\n  Recursively convert .wvl sources, preserving\
+| relative paths.\n  Default output: a fresh wavelet-FORM directory under the\
+| current directory.\n  --check validates and lists the plan without writing.\n"
 }
 
 fn supported(d: Text) -> Bool
 {
     d == "rs" || d == "py" || d == "ml" || d == "logo" || d == "ex"
-        || d == "lisp" || d == "law"
+        || d == "lisp" || d == "law" || d == "canonical" || d == "java"
 }
 
 fn excluded(name: Text) -> Bool
@@ -101,7 +104,14 @@ fn excluded(name: Text) -> Bool
 
 fn suffix(d: Text) -> Text
 {
-    join(".", d, ".wvl")
+    if d == "canonical"
+    {
+        ".wvl"
+    }
+    else
+    {
+        join(".", d, ".wvl")
+    }
 }
 
 fn outputName(name: Text, from: Text, to: Text) -> Text
@@ -130,26 +140,33 @@ fn tokenCount(t: Tokens, i: Int, d: Text, n: Int) -> Int
     let stop = s == ")" || (s == "]" && raw(t, i - 2) != "[")
         || (d == "logo" && s == "->")
         || (d == "ml" && row(t, i) != row(t, i - 1));
-    if i >= Tokens_size(t) || stop
+    if d == "law" && s == ")" && raw(t, i + 1) == "("
     {
-        n
+        tokenCount(t, i + 2, d, n)
     }
     else
     {
-        tokenCount(
-            t,
-            i + 1,
-            d,
-            n + if (d == "ml" && s == "->") || (d != "ml" && s == ":")
-                || (d == "law" && s == "of" && raw(t, i + 1) == "type")
-            {
-                1
-            }
-            else
-            {
-                0
-            }
-        )
+        if i >= Tokens_size(t) || stop
+        {
+            n
+        }
+        else
+        {
+            tokenCount(
+                t,
+                i + 1,
+                d,
+                n + if (d == "ml" && s == "->") || (d != "ml" && s == ":")
+                    || (d == "law" && s == "of" && raw(t, i + 1) == "type")
+                {
+                    1
+                }
+                else
+                {
+                    0
+                }
+            )
+        }
     }
 }
 
@@ -253,7 +270,31 @@ fn signatures(t: Tokens, i: Int, end: Int, d: Text, names: Arities) -> Arities
     }
 }
 
+fn lowered(d: Text) -> Text
+{
+    if d == "java"
+    {
+        "rs"
+    }
+    else
+    {
+        if d == "canonical"
+        {
+            "law"
+        }
+        else
+        {
+            d
+        }
+    }
+}
+
 fn declare(input: Text, d: Text, names: Arities) -> Arities
+{
+    declareSource(sourceText(input, d), lowered(sourceDialect(input, d)), names)
+}
+
+fn declareSource(input: Text, d: Text, names: Arities) -> Arities
 {
     let t = tokens(logical(input), d);
     signatures(t, 0, Tokens_size(t), d, names)
@@ -484,7 +525,16 @@ fn extended(src: Bytes, v: Int, names: Arities, basic: Output) -> Output needs {
 
 fn readUnit(input: Text, d: Text, names: Arities) -> File needs { State }
 {
-    readTokens(input, d, names, tokens(input, d))
+    let source = sourceText(input, d);
+    let syntax = lowered(sourceDialect(input, d));
+    if d == "java" && source == ""
+    {
+        File("", "", empty(), "invalid Java source view")
+    }
+    else
+    {
+        readTokens(source, syntax, names, tokens(source, syntax))
+    }
 }
 
 fn readTokens(input: Text, d: Text, names: Arities, t: Tokens) -> File needs {
@@ -714,6 +764,40 @@ fn printFile(t: Tokens, source: File, d: Text, to: Text) -> Text
 }
 
 fn convert(input: Text, d: Text, to: Text, names: Arities) -> Formatted needs {
+    State }
+{
+    let rawSource = sourceText(input, d);
+    if d == "java" && rawSource == ""
+    {
+        Formatted("", "invalid Java source view")
+    }
+    else
+    {
+        projected(
+            to,
+            ordinary(
+                rawSource,
+                lowered(sourceDialect(input, d)),
+                lowered(to),
+                names
+            )
+        )
+    }
+}
+
+fn projected(to: Text, value: Formatted) -> Formatted
+{
+    if to == "java" && Formatted_error(value) == ""
+    {
+        projectJava(Formatted_text(value))
+    }
+    else
+    {
+        value
+    }
+}
+
+fn ordinary(input: Text, d: Text, to: Text, names: Arities) -> Formatted needs {
     State }
 {
     let src = logical(input);

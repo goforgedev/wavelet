@@ -171,8 +171,8 @@ fn section6() -> Text
     );
     let p6 = text_concat(
         p5,
-        "      if(spec&&(M['LawCommand.sourceView'](target)||'canonical')!==to)\
-|\n"
+        "      if((spec?(M['LawCommand.sourceView'](target)||'canonical'):M['Fo\
+|rmatter.dialect'](target))!==to)\n"
     );
     let p7 = text_concat(
         p6,

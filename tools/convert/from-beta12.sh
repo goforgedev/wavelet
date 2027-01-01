@@ -12,6 +12,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     compiler/kernel/{term,reduce,infer,replay,boolean,vector}.rs.wvl \
     compiler/kernel/{views,boolean_views,vector_views,command}.rs.wvl \
     stdlib/encoding/json_write.rs.wvl compiler/driver/arguments.rs.wvl \
+    stdlib/compiler/java.rs.wvl \
     compiler/verify/affine.rs.wvl compiler/kernel/affine.rs.wvl \
     compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
     stdlib/lawspec/structured/harness.rs.wvl compiler/driver/draws.rs.wvl \
@@ -77,6 +78,7 @@ updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|sui
 updated=updated.replace(lint, '  wvl build --target TARGET [--entry Module.main] FILE... | DIR -o FILE\\n'+lint)
 updated=updated.replace('All source reads and artifact writes use H8 grants.',
     'The Node transport has direct host filesystem access.')
+updated=require('./tools/convert/plain.cjs')(updated)
 fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS
