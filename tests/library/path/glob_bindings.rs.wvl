@@ -1,0 +1,20 @@
+module Bindings
+
+import FileGlob (
+    validGlob,
+    matchesFile
+)
+
+export
+    bind_valid,
+    bind_matches
+
+fn bind_valid(s: Text) -> Bool
+{
+    validGlob(s)
+}
+
+fn bind_matches(pattern: Text, name: Text) -> Bool
+{
+    matchesFile(pattern, name)
+}

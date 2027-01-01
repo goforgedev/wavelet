@@ -117,7 +117,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -242,6 +242,9 @@ verify encoding base64 Base64 's/strict && extra/false/' \
     'Strict mode checks unused bits' stdlib/text/search.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
+verify path glob FileGlob 's/s != "\.\." \&\& index(s/true \&\& index(s/' \
+    'The prefix cannot escape the directory' stdlib/text/search.rs.wvl stdlib/path/match.rs.wvl
+bash "$d/path/glob/check.sh" "$wvl"
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
 verify io copy CopyPlan 's/sent < received/sent < 0/' \

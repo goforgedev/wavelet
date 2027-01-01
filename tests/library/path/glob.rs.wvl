@@ -1,0 +1,28 @@
+module GlobChecks
+
+import FileGlob (
+    Pattern,
+    compileGlob,
+    validGlob,
+    accepts,
+    matchesFile
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let p = compileGlob("*/[ab]?.rs.wvl");
+    if Pattern_error(p) == "" && accepts(p, "lib/bx.rs.wvl")
+        && !accepts(p, "lib/x/by.rs.wvl") && !accepts(p, "lib/x.rs.wvl")
+        && !validGlob("lib/../*") && !matchesFile("*", "..")
+        && !validGlob("a[/]b") && !validGlob("a\\/")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

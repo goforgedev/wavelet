@@ -10,7 +10,7 @@ encoding/hex	EscapedText	UTF-8 text to hex and back
 hash/crc32	Archive	Chunked CRC-32 with IEEE, Castagnoli, Koopman and other reflected polynomials
 encoding/json	JsonFormat	Compact, Indent and validation for strict scalar JSON, retaining source token spelling
 io	ReadBlock,SectionReader,CopyPlan	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks, indexed reads and bounded byte copying
-io/fs	SlashPath	ValidPath for slash paths
+io/fs	SlashPath,FileGlob	ValidPath and regular-file Glob over relative slash paths on directory grants
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/url	EscapedText	Query value and path component escaping
 os	ReadBlock	Bounded file windows with EOF on partial reads from independent directory cursors

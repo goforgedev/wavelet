@@ -1,0 +1,123 @@
+module FileGlob
+
+import TextSearch (
+    index
+)
+import SlashMatch (
+    validPattern,
+    matches
+)
+
+export
+    Pattern,
+    Parts,
+    compileGlob,
+    validGlob,
+    accepts,
+    matchesFile
+
+// A directory grant contains at most 64 nested directories and one
+// final file. Match each component independently, including character
+// classes, which can otherwise consume a slash in path.Match.
+type Parts = Vec<Text>
+
+struct Pattern
+{
+    parts: Parts,
+    error: Text
+}
+
+fn ordinary(s: Text) -> Bool
+{
+    s != "" && s != "." && s != ".." && index(s, "\u0000") < 0
+}
+
+fn part(s: Text, i: Int) -> Text
+{
+    if i < 0
+    {
+        s
+    }
+    else
+    {
+        text_slice(s, 0, i)
+    }
+}
+
+fn rest(s: Text, i: Int) -> Text
+{
+    text_slice(s, i + 1, text_len(s))
+}
+
+fn collect(s: Text, parts: Parts) -> Pattern
+{
+    let i = index(s, "/");
+    let item = part(s, i);
+    if !ordinary(item)
+    {
+        Pattern(Parts_empty(), "expected a relative file pattern")
+    }
+    else
+    {
+        if !validPattern(item)
+        {
+            Pattern(Parts_empty(), "syntax error in pattern")
+        }
+        else
+        {
+            if Parts_len(parts) >= 65
+            {
+                Pattern(Parts_empty(), "file pattern exceeds grant depth")
+            }
+            else
+            {
+                if i < 0
+                {
+                    Pattern(Parts_push(parts, item), "")
+                }
+                else
+                {
+                    collect(rest(s, i), Parts_push(parts, item))
+                }
+            }
+        }
+    }
+}
+
+fn compileGlob(pattern: Text) -> Pattern
+{
+    collect(pattern, Parts_empty())
+}
+
+fn validGlob(pattern: Text) -> Bool
+{
+    Pattern_error(compileGlob(pattern)) == ""
+}
+
+fn walk(parts: Parts, k: Int, name: Text) -> Bool
+{
+    let i = index(name, "/");
+    let file = part(name, i);
+    let final = k + 1 == Parts_len(parts);
+    if (i < 0) != final || !ordinary(file)
+        || !matches(Parts_get(parts, k), file)
+    {
+        false
+    }
+    else
+    {
+        final || walk(parts, k + 1, rest(name, i))
+    }
+}
+
+fn accepts(p: Pattern, name: Text) -> Bool
+{
+    let n = Parts_len(Pattern_parts(p));
+    Pattern_error(p) == "" && n >= 1 && n <= 65
+        && walk(Pattern_parts(p), 0, name)
+}
+
+fn matchesFile(pattern: Text, name: Text) -> Bool
+{
+    accepts(compileGlob(pattern), name)
+}

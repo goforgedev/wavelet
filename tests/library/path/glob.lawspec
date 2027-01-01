@@ -1,0 +1,42 @@
+unit library.file_glob
+
+valid of type Text -> Bool
+matches of type Text -> Text -> Bool
+
+law "|A wildcard consumes exactly one path component| is
+  definition:
+    matches "lib/*.wvl" "lib/a.wvl" and not (matches "**" "lib/a.wvl") and not (
+      matches "lib/*" "lib/maps/a.wvl")
+  end definition
+end law
+
+law "|The prefix cannot escape the directory| is
+  definition:
+    not (valid "../x") and not (valid "/x") and not (valid "a//x") and not (
+      valid "./x") and not (valid "a/")
+  end definition
+end law
+
+law "|Malformed components fail even when the directory is missing| is
+  definition:
+    not (valid "missing/[a-]") and not (valid "a[/]b") and not (matches
+      "missing/[" "missing/[")
+  end definition
+end law
+
+law "|Literal and bracket matches preserve case| is
+  definition:
+    matches "src/[ag]?" "src/ax" and not (matches "src/[ag]?" "src/Ax") and
+      matches "\\*" "*" and not (matches "\\*" "other")
+  end definition
+end law
+
+law "|A relative pattern never matches an absolute path| is
+  definition:
+    for all (s of type Text) =>
+      not (matches "*/*" ("/" ++ s))
+    end for all
+  end definition
+end law
+
+end unit

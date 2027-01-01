@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 21 public package paths to
-29 of the 31 in-memory modules exercised here. IntRange and RangeCursor track
+30 of the 32 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -112,6 +112,7 @@ in this suite only.
 | [WordArithmetic](../../stdlib/math/words.rs.wvl) Sum, Carry, Diff, Borrow | [Go Add and Sub](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L749-L808) | Separate 32 and 64-bit results. Carry and borrow inputs must be zero or one. |
 | MulHigh, MulLow, Quotient, Rem | [Go wide products and division](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L966-L1158) | Return the requested half of a double-width product. Quotient requires the unsigned upper word below the divisor. Rem accepts any upper word and a nonzero divisor. |
 | [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
+| [FileGlob](../../stdlib/path/glob.rs.wvl) compileGlob, accepts, matchesFile, validGlob and [GrantGlob](../../stdlib/path/grant_glob.rs.wvl) glob | [Go fs.Glob](https://github.com/golang/go/blob/go1.26.5/src/io/fs/glob.go#L20-L123) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/fs/glob_test.go#L27-L59) | Component matching and ordered, bounded regular-file results for an existing directory grant on JS. |
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
@@ -883,6 +884,47 @@ is false. Backslashes and colons are ordinary scalars here. Filesystem
 access still needs a host grant and host-specific path checks. The
 lexical helper cannot detect symbolic links or approve file access.
 
+### Glob over a directory grant
+
+Use `GrantGlob.glob(d, pattern, maxMatches)` with an active Directory,
+the Files effect and modules TextSearch, SlashMatch, FileGlob and
+GrantGlob. Check `FilesFound_error(result)`. An empty message with
+zero paths is a valid result for a missing file or empty tree. Invalid
+patterns and excess matches return an error with zero paths. A missing,
+denied or revoked Directory fails at the grant boundary. The caller
+owns its lifetime. No file contents are opened.
+
+The grant snapshot contains only regular files. The host walks up to
+64 levels of directories and 10,000 entries, ordering each directory
+by UTF-8 bytes. The glob preserves that order. For example, matching
+`*/*` under sibling directories `a` and `a-` visits `a/z` before
+`a-/x`. Sorting the entire path string would reverse those two.
+Each query scans the snapshot. Large immutable result vectors can cost
+quadratic work. Bound the number of results for your consumer.
+
+`FileGlob.compileGlob(pattern)` validates the components once for reuse
+with `accepts(compiled, name)`. Each component uses [SlashMatch](#wildcard-matching).
+A slash always separates components. Backslash escapes a character,
+including a literal backslash. `**` matches one component. This profile
+accepts only nonempty relative slash paths, rejects NUL, empty, `.` and
+`..` components and limits the pattern to 65 components. This is
+stricter than Go on unusual or noncanonical path spellings. Windows
+volume rules and native separators are outside this POSIX test profile.
+
+The [Go oracle](../../tests/library/oracle/glob.go) compares pattern
+membership with fs.Glob over a synthetic filesystem. The
+[grant test](../../tests/library/path/glob/check.go) compares 26 queries
+on each of four trees, filtering Go results to regular files. It stages
+the actual compiler and standard library, an empty directory and a
+fixture with punctuation, multibyte and newline names. The checks also
+require rejection of a revoked directory, a missing grant, a missing
+root and a symlink in the tree. Grant errors are not treated as empty
+matches. The 104 grant queries are separate from the table totals.
+
+```sh
+bash tests/library/path/glob/check.sh /absolute/path/to/wvl
+```
+
 ### Wildcard matching
 
 A star or question mark cannot consume a slash. An explicit character
@@ -904,7 +946,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 31 modules have 179 laws and 468,485 direct comparisons altogether.
+The 32 modules have 184 laws and 476,195 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -981,7 +1023,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 31 | 179 |
+| JS | 32 | 184 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1015,6 +1057,7 @@ Target counts include IntRange and three word modules on every target.
 | VarintWord | [5 laws](../../tests/library/math/varword.lawspec) | Clear the sign marker on negative values | [10,832](../../tests/library/oracle/varword.go) |
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
+| FileGlob | [5 laws](../../tests/library/path/glob.lawspec) | Accept a parent directory in a relative pattern | [7,710](../../tests/library/oracle/glob.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |

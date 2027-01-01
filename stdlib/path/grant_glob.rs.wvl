@@ -1,0 +1,101 @@
+module GrantGlob
+grants
+
+import FileGlob (
+    Pattern,
+    compileGlob,
+    accepts
+)
+
+export
+    FilesFound,
+    Paths,
+    glob
+
+type Paths = Vec<Text>
+
+struct FilesFound
+{
+    paths: Paths,
+    error: Text
+}
+
+fn problem(error: Text) -> FilesFound
+{
+    FilesFound(Paths_empty(), error)
+}
+
+fn include(s: FilesFound, path: Text, limit: Int) -> FilesFound
+{
+    let paths = FilesFound_paths(s);
+    if Paths_len(paths) >= limit
+    {
+        problem("file match limit exceeded")
+    }
+    else
+    {
+        FilesFound(Paths_push(paths, path), "")
+    }
+}
+
+fn consider(p: Pattern, s: FilesFound, path: Text, limit: Int) -> FilesFound
+{
+    if accepts(p, path)
+    {
+        include(s, path, limit)
+    }
+    else
+    {
+        s
+    }
+}
+
+// The directory snapshot visits UTF-8 names in component order. Keep
+// that order even where sorting the joined path strings would differ.
+fn scan(d: Directory, p: Pattern, s: FilesFound, limit: Int, i: Int, n: Int) ->
+    FilesFound needs { Files }
+{
+    if n == 0 || FilesFound_error(s) != ""
+    {
+        s
+    }
+    else
+    {
+        if n == 1
+        {
+            consider(p, s, source_path(d, i), limit)
+        }
+        else
+        {
+            scan(
+                d,
+                p,
+                scan(d, p, s, limit, i, n / 2),
+                limit,
+                i + n / 2,
+                n - n / 2
+            )
+        }
+    }
+}
+
+fn glob(d: Directory, pattern: Text, maxMatches: Int) -> FilesFound needs {
+    Files }
+{
+    let p = compileGlob(pattern);
+    if Pattern_error(p) != ""
+    {
+        problem(Pattern_error(p))
+    }
+    else
+    {
+        if maxMatches < 0
+        {
+            problem("negative file match limit")
+        }
+        else
+        {
+            scan(d, p, problem(""), maxMatches, 0, source_count(d))
+        }
+    }
+}
