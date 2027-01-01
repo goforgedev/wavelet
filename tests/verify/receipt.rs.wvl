@@ -4,7 +4,16 @@ import Octets (
     read_source
 )
 import KernelTerm (
-    atom
+    atom,
+    universe,
+    Term,
+    two
+)
+import Kernel (
+    Answer,
+    infer,
+    check,
+    normalize
 )
 import KernelReplay (
     Receipt
@@ -52,7 +61,28 @@ fn examine(src: Bytes) -> Int needs { State }
     }
 }
 
+// U(max) is the last representable rank. It can be inferred as
+// the sort of U(max-1), but there is no higher representable sort.
+fn universes() -> Bool needs { State }
+{
+    let top = 9223372036854775807;
+    let t = universe(top);
+    let last = infer(universe(top - 1), 128);
+    Answer_error(last) == "" && Term_tag(Answer_value(last)) == "U"
+        && Term_index(Answer_value(last)) == top
+        && Answer_error(infer(t, 128)) != ""
+        && Answer_error(check(atom("Bool"), t, 128)) != ""
+        && Answer_error(normalize(two("lam", t, atom("true")), 128)) != ""
+}
+
 fn main() -> Int needs { Input, State }
 {
-    examine(read_source(buffer_new()))
+    if universes()
+    {
+        examine(read_source(buffer_new()))
+    }
+    else
+    {
+        0
+    }
 }

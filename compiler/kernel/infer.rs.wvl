@@ -534,7 +534,15 @@ fn synth(t: Term, env: Terms, meter: Stack) -> Term needs { State }
     {
         if k == "U"
         {
-            universe(Term_index(t) + 1)
+            // Forming the sort also has to fit the level representation.
+            if Term_index(t) < 9223372036854775807
+            {
+                universe(Term_index(t) + 1)
+            }
+            else
+            {
+                bad()
+            }
         }
         else
         {
