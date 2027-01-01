@@ -1,0 +1,87 @@
+module OwnerIdentity
+
+import ResourcePool (
+    Scope,
+    Key,
+    issue,
+    initial,
+    submit,
+    settle,
+    finishQueue,
+    Dispatch
+)
+
+export
+    main
+
+// Both identities have the same label, slot and generation. The
+// holder can retire its own slot but cannot retire the other pool's.
+// The pool stops only when the first settlement actually retires it.
+fn choose(same: Bool) -> Int needs { State }
+{
+    let x = fresh_resource();
+    let other = fresh_resource();
+    let id = if same
+    {
+        x
+    }
+    else
+    {
+        other
+    };
+    let origin = Key(9, Live(x));
+    let dest = Key(9, Live(id));
+    let q = initial(origin, 1, 1);
+    let mine = issue(origin, 0, 1);
+    let theirs = issue(dest, 0, 1);
+    let active = submit(q, 42);
+    let pending = settle(active, theirs, true);
+    let final = finishQueue(settle(pending, mine, false));
+    if Dispatch_stopped(final)
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
+
+// Keep a direct pair of fresh calls too. Reading the same earlier
+// value is different from allocating twice at the same label.
+fn distinct() -> Int needs { State }
+{
+    let x = fresh_resource();
+    let id = fresh_resource();
+    let origin = Key(9, Live(x));
+    let dest = Key(9, Live(id));
+    let q = initial(origin, 1, 1);
+    let mine = issue(origin, 0, 1);
+    let theirs = issue(dest, 0, 1);
+    let active = submit(q, 42);
+    let pending = settle(active, theirs, true);
+    let final = finishQueue(settle(pending, mine, false));
+    if Dispatch_stopped(final)
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State }
+{
+    let same = choose(true);
+    let wrong = choose(false);
+    let two = distinct();
+    if same == 1 && wrong == 0 && two == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

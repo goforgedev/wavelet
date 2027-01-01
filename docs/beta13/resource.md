@@ -505,9 +505,9 @@ six-function caller must also run on all nine targets. The three request
 paths give 22201, 20201 and 20211 before expiry and their negatives
 upon retirement. The first two paths withdraw one of the pending
 requests. The third leaves both waiting. In the measured Wasm plan,
-7,730 temporary operations compacted to 3,830 emitted operations.
-That leaves only 70 operations in each budget. The earlier plan had
-already reached 8,366 temporary operations during the first settlement.
+5,989 temporary operations compacted to 2,089 emitted operations.
+The same entry previously needed 7,730 and 3,830 respectively, close
+to the limits of 7,800 and 3,900.
 
 Run the unmodified consumer directly with a rebuilt compiler.
 
@@ -530,7 +530,7 @@ or retire it. Neither result can grant a new request. At runtime the
 code still decides which of the two outcomes applies.
 
 The proof follows lexical scalar bindings and qualified links to pure
-Int and Bool helpers with at most eight arguments, one expression
+Int and Bool helpers with at most eight flattened arguments, one expression
 body, up to four preconditions and at most 128 checked operations.
 The analysis tracks an exact value or two possible integer values.
 A comparison can exclude an alternative only if the sets are disjoint.
@@ -539,14 +539,46 @@ signed arithmetic. Addition and subtraction require both operands
 within one million of zero. No arithmetic is removed from the program.
 
 A decision may examine 1,024 operations through eight levels of helper
-calls. A local lookup searches at most 1,024 preceding roots. A wide
-call reserves work for later arguments and the callee. Unknown results
+calls. A unique earlier binding can be followed through at most 64
+copy steps. A repeated name requires a lexical lookup through at most
+1,024 preceding roots. The immutable index groups names by length
+modulo 64 and always compares the complete name. A wide call reserves
+work for later arguments and the callee. Unknown results
 keep both guarded arms. Existing constraints on admissible transitions
 still apply to the entire declaration, even to an unreachable arm.
 [Control cases](../../tests/resources/portable/proved-choices.sh)
 exercise a renamed helper with the opposite predicate, a failing
 precondition, overflow before a known result and short circuiting that
 avoids the same overflow.
+
+[The live queue](../../tests/resources/queue/main.rs.wvl) exercises
+a different listener chain. Cancelling request 2 hands the slot to 3.
+The old ticket cannot retire that slot. Returning the new ticket and
+closing the queue yields 42.
+
+```sh
+"$out/wvl" run --target wasm --entry LiveQueue.main \
+    stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+    tests/resources/queue/main.rs.wvl
+```
+
+The proof can follow projections of plain products and a pure reusable
+receipt getter whose entire lowered body reads one input column.
+It recognizes two reads of the very same evaluated fresh resource by
+its lexical binding. Separate calls have distinct roots. Equality of
+different fresh roots remains unknown. A branch with different possible
+origins retains its runtime check. The proof also distinguishes a fresh
+root from the replay marker. Calls, preconditions and runtime identity
+comparisons still run.
+
+[Queue controls](../../tests/resources/portable/real-queue.sh) change
+the cancelled ID, then shadow the generation function with a local
+callback. The first returns zero. The second returns zero on JS and
+is refused on the scalar profiles. A private test copy exposes the
+key and ticket constructors for [two pools with matching labels, slots
+and generations](../../tests/resources/portable/identity-branch.rs.wvl).
+A conditional and two separate allocations verify that only the
+matching identity may retire the slot.
 
 [Nested submissions](../../tests/resources/portable/queued-pair.rs.wvl)
 use the same two statements as the original `held` listener. The test

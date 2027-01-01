@@ -101,7 +101,6 @@ import IRLower (
     indexWorker,
     workerInputs,
     scalarFormula,
-    lower,
     viewInputs,
     indexView,
     indexTransition,
@@ -1704,7 +1703,34 @@ fn methodCandidate(r: Records, m: ModuleInput, n: Node, path: Text) -> Records
     let env = Environment(w, Trace_types(Context_trace(c)), true);
     if Context_error(c) == ""
     {
-        storeMethod(r, lower(env, n), links, path)
+        if arityOfReceipt(w, n)
+        {
+            storeRead(r, lowerRecords(env, n, r, links), links, path)
+        }
+        else
+        {
+            storeMethod(r, lowerRecords(env, n, r, links), links, path)
+        }
+    }
+    else
+    {
+        r
+    }
+}
+
+fn arityOfReceipt(w: World, n: Node) -> Bool
+{
+    let args = Ty_args(Globals_get(World_globals(w), Node_value(n)));
+    Args_len(args) == 1 && Ty_kind(Args_get(args, 0)) == "fn"
+}
+
+fn storeRead(r: Records, b: Block, links: NamesByOp, path: Text) -> Records
+{
+    let code = Block_code(b);
+    if Ops_len(code) == 1 && Op_code(Ops_get(code, 0)) == "var"
+        && Names_len(Block_params(b)) <= 8
+    {
+        storeMethod(r, b, links, path)
     }
     else
     {

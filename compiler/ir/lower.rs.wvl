@@ -170,8 +170,10 @@ struct FilterLoop
     bound: Int
 }
 
-type CopyIndex = Map<Text,
+type CopyPage = Map<Text,
     Int>
+type CopyIndex = Map<Int,
+    CopyPage>
 
 struct WorkerEntry
 {
@@ -231,6 +233,7 @@ struct Facts
     links: NamesByOp,
     labels: Names,
     arguments: Values,
+    index: CopyIndex,
     roots: Roots,
     code: Ops,
     origin: Int
@@ -6524,9 +6527,32 @@ fn scalarFormula(r: Records, sig: Ty, n: Node, path: Text) -> Bool
     NameSet_len(Records_seals(r)) > 0 && NamesByOp_len(Records_maps(r)) > 0
         && !Makers_has(Records_methods(r), path)
         && scalarOutput(result_type(sig)) && Names_len(Ty_needs(sig)) == 0
-        && count <= 8 && scalarParams(args, 0) && arity(n) >= count + 2
-        && arity(n) <= count + 6 && Node_tag(operand_at(n, count)) == "result"
+        && count <= 8 && (proofInputs(r, args, 0) || receiptProjection(r, args))
+        && arity(n) >= count + 2 && arity(n) <= count + 6
+        && Node_tag(operand_at(n, count)) == "result"
         && formulaParts(n, count + 1)
+}
+
+fn proofInputs(r: Records, args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        Ty_kind(Args_get(args, i)) == "name"
+            && (
+            workerCapture(r, Args_get(args, i))
+                || Ty_name(Args_get(args, i)) == "ResourceId"
+                || NameSet_has(Records_scopes(r), Ty_name(Args_get(args, i)))
+        ) && proofInputs(r, args, i + 1)
+    )
+}
+
+// A single reusable immutable receipt may expose a scalar field.
+// The driver checks the lowered method has only one variable read.
+// No user function is executed here and identities stay opaque.
+fn receiptProjection(r: Records, args: Args) -> Bool
+{
+    Args_len(args) == 1 && receiptType(r, Args_get(args, 0))
+        && !Ty_once(Args_get(args, 0)) && workerCapture(r, Args_get(args, 0))
 }
 
 fn scalarParams(args: Args, i: Int) -> Bool
@@ -6583,6 +6609,7 @@ fn decisionFact(env: Plan, s: State) -> Fact
         Plan_links(env),
         Names_empty(),
         Values_empty(),
+        factIndex(State_roots(s)),
         State_roots(s),
         State_code(s),
         Plan_origin(env)
@@ -6607,8 +6634,17 @@ fn factOp(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int) -> Fact
     let tag = Op_code(op);
     let k = Op_value(op);
     if !scalarOutput(Op_ty(op))
+        && !(Ty_name(Op_ty(op)) == "ResourceId" && tag == "var")
     {
-        unknown(fuel)
+        if Ty_name(Op_ty(op)) == "ResourceId" && tag == "call0"
+            && k == "@replay"
+        {
+            singleton("ResourceId", 0, fuel)
+        }
+        else
+        {
+            unknown(fuel)
+        }
     }
     else
     {
@@ -6715,21 +6751,226 @@ fn preceding(xs: Roots, i: Int, k: Text, limit: Int) -> Int
     }
 }
 
+// The same definition index used by copy compaction can locate a
+// unique earlier binding in a long frame. Ambiguous names still use
+// lexical lookup. Never follow a definition at or after this use.
+fn factIndex(xs: Roots) -> CopyIndex
+{
+    if Roots_len(xs) > 1024 && Roots_len(xs) <= 7800
+    {
+        copyDefinitions(xs, 0, CopyIndex_empty())
+    }
+    else
+    {
+        CopyIndex_empty()
+    }
+}
+
 fn factVar(f: Facts, k: Text, prior: Int, fuel: Int, depth: Int) -> Fact
 {
-    let i = preceding(Facts_roots(f), prior, k, 1024);
+    let index = Facts_index(f);
+    let i = if positionHas(index, k) && positionAt(index, k) >= 0
+        && positionAt(index, k) < prior
+    {
+        copyOrigin(
+            State(Facts_code(f), 0, Facts_roots(f)),
+            positionAt(index, k),
+            index,
+            64
+        )
+    }
+    else
+    {
+        preceding(Facts_roots(f), prior, k, 1024)
+    };
     if i < 0
     {
         unknown(fuel)
     }
     else
     {
-        factAt(f, Root_register(Roots_get(Facts_roots(f), i)), i, fuel, depth)
+        factBinding(
+            f,
+            i,
+            Root_register(Roots_get(Facts_roots(f), i)),
+            fuel,
+            depth
+        )
+    }
+}
+
+// A verified copy is a name for a previously evaluated value. Locate
+// it through at most 64 compiler-equivalent whole-root aliases.
+// Parameters, duplicate definitions and computed roots stop the walk.
+fn copyOrigin(s: State, i: Int, index: CopyIndex, left: Int) -> Int
+{
+    if left == 0 || !copyCandidate(s, i, index)
+    {
+        i
+    }
+    else
+    {
+        copyOrigin(
+            s,
+            positionAt(index, Op_value(rootOp(s, i))),
+            index,
+            left - 1
+        )
+    }
+}
+
+// Only a direct fresh allocation already bound to this exact let
+// may supply a live symbol. Aliases follow earlier lexical bindings.
+// Unbound calls, branch expressions and arbitrary helpers do not
+// create symbols. The reserved replay marker has its own identity.
+fn factBinding(f: Facts, i: Int, reg: Int, fuel: Int, depth: Int) -> Fact
+{
+    let op = Ops_get(Facts_code(f), reg);
+    if Ty_name(Op_ty(op)) == "ResourceId" && Op_code(op) == "call0"
+        && Op_value(op) == "fresh_resource" && Op_first(op) == reg
+        && rootBoundary(Facts_roots(f), i) == reg && fuel > 0
+    {
+        singleton("ResourceId", i + 1, fuel - 1)
+    }
+    else
+    {
+        factAt(f, reg, i, fuel, depth)
     }
 }
 
 fn factExpression(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int)
     -> Fact
+{
+    let xs = Op_inputs(op);
+    if Op_code(op) == "if" && Regs_len(xs) == 3
+    {
+        factBranch(
+            f,
+            xs,
+            prior,
+            factAt(f, Regs_get(xs, 0), prior, fuel, depth),
+            depth
+        )
+    }
+    else
+    {
+        factOperation(f, i, prior, op, fuel, depth)
+    }
+}
+
+// A known condition needs only one alternative. Unknown conditions
+// retain both possibilities, with the same overall analysis limit.
+fn factBranch(f: Facts, xs: Regs, prior: Int, c: Fact, depth: Int) -> Fact
+{
+    if Fact_kind(c) == "Bool"
+    {
+        factAt(
+            f,
+            Regs_get(
+                xs,
+                if factBool(c, 1)
+                {
+                    1
+                }
+                else
+                {
+                    2
+                }
+            ),
+            prior,
+            Fact_fuel(c),
+            depth
+        )
+    }
+    else
+    {
+        factArms(
+            f,
+            xs,
+            prior,
+            depth,
+            factAt(f, Regs_get(xs, 1), prior, Fact_fuel(c), depth)
+        )
+    }
+}
+
+fn factArms(f: Facts, xs: Regs, prior: Int, depth: Int, a: Fact) -> Fact
+{
+    let b = factAt(f, Regs_get(xs, 2), prior, Fact_fuel(a), depth);
+    factChoice(a, b, Fact_fuel(b))
+}
+
+// Resolve an exact one-read helper by its checked formal. Skip
+// proving the ignored columns, which still execute before the call.
+fn factOperation(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int) ->
+    Fact
+{
+    let k = Op_code(op);
+    let field = if depth > 0 && (k == "call" || k == "call1" || k == "call2")
+    {
+        methodField(f, factLink(f, i, Op_value(op)), Regs_len(Op_inputs(op)))
+    }
+    else
+    {
+        -1
+    };
+    if field >= 0 && fuel > 0
+    {
+        factAt(f, Regs_get(Op_inputs(op), field), prior, fuel - 1, depth - 1)
+    }
+    else
+    {
+        factCompound(f, i, prior, op, fuel, depth)
+    }
+}
+
+fn methodField(f: Facts, path: Text, count: Int) -> Int
+{
+    if Makers_has(Facts_methods(f), path)
+    {
+        methodColumn(Maker_block(Makers_get(Facts_methods(f), path)), count)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn methodColumn(b: Block, count: Int) -> Int
+{
+    let code = Block_code(b);
+    if Ops_len(code) == 1 && Op_code(Ops_get(code, 0)) == "var"
+        && Names_len(Block_params(b)) == count && count <= 8
+    {
+        methodParameter(Block_params(b), Op_value(Ops_get(code, 0)), 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn methodParameter(ps: Names, k: Text, i: Int) -> Int
+{
+    if i == Names_len(ps)
+    {
+        -1
+    }
+    else
+    {
+        if Names_get(ps, i) == k
+        {
+            i
+        }
+        else
+        {
+            methodParameter(ps, k, i + 1)
+        }
+    }
+}
+
+fn factCompound(f: Facts, i: Int, prior: Int, op: Op, fuel: Int, depth: Int) ->
+    Fact
 {
     let xs = Op_inputs(op);
     let args = factOperands(
@@ -6797,7 +7038,14 @@ fn operandFact(f: Facts, xs: Regs, i: Int, prior: Int, fuel: Int, depth: Int) ->
 {
     let share = if Regs_len(xs) >= 4
     {
-        fuel / (Regs_len(xs) - i + 1)
+        if fuel > 64 * (Regs_len(xs) - i + 1)
+        {
+            fuel - 64 * (Regs_len(xs) - i)
+        }
+        else
+        {
+            fuel / (Regs_len(xs) - i + 1)
+        }
     }
     else
     {
@@ -6853,6 +7101,7 @@ fn factBody(f: Facts, m: Maker, args: Values, fuel: Int, depth: Int) -> Fact
         Maker_links(m),
         Block_params(b),
         args,
+        CopyIndex_empty(),
         Roots_empty(),
         Block_code(b),
         0
@@ -6869,68 +7118,39 @@ fn factBody(f: Facts, m: Maker, args: Values, fuel: Int, depth: Int) -> Fact
 
 fn factPrimitive(tag: Text, xs: Values, fuel: Int) -> Fact
 {
-    if tag == "if" && Values_len(xs) == 3
+    if Values_len(xs) == 1
     {
-        factChoice(
-            Values_get(xs, 0),
-            Values_get(xs, 1),
-            Values_get(xs, 2),
-            fuel
-        )
+        factUnary(tag, Values_get(xs, 0), fuel)
     }
     else
     {
-        if Values_len(xs) == 1
+        if Values_len(xs) == 2
         {
-            factUnary(tag, Values_get(xs, 0), fuel)
+            factPair(tag, Values_get(xs, 0), Values_get(xs, 1), fuel)
         }
         else
         {
-            if Values_len(xs) == 2
-            {
-                factPair(tag, Values_get(xs, 0), Values_get(xs, 1), fuel)
-            }
-            else
-            {
-                unknown(fuel)
-            }
+            unknown(fuel)
         }
     }
 }
 
-fn factChoice(c: Fact, a: Fact, b: Fact, fuel: Int) -> Fact
+fn factChoice(a: Fact, b: Fact, fuel: Int) -> Fact
 {
-    if Fact_kind(c) == "Bool"
+    if Fact_kind(a) == Fact_kind(b) && Fact_number(a) == Fact_number(b)
+        && Fact_other(a) == Fact_other(b)
     {
-        with_Fact_fuel(
-            if Fact_number(c) == 1
-            {
-                a
-            }
-            else
-            {
-                b
-            },
-            fuel
-        )
+        with_Fact_fuel(a, fuel)
     }
     else
     {
-        if Fact_kind(a) == Fact_kind(b) && Fact_number(a) == Fact_number(b)
-            && Fact_other(a) == Fact_other(b)
+        if Fact_kind(a) == "Int" && Fact_kind(b) == "Int"
         {
-            with_Fact_fuel(a, fuel)
+            Fact("Either", Fact_number(a), Fact_number(b), fuel)
         }
         else
         {
-            if Fact_kind(a) == "Int" && Fact_kind(b) == "Int"
-            {
-                Fact("Either", Fact_number(a), Fact_number(b), fuel)
-            }
-            else
-            {
-                unknown(fuel)
-            }
+            unknown(fuel)
         }
     }
 }
@@ -7048,6 +7268,18 @@ fn factSimplePair(tag: Text, x: Fact, y: Fact, fuel: Int) -> Fact
 }
 
 fn factCompare(tag: Text, k: Text, x: Int, y: Int, fuel: Int) -> Fact
+{
+    if k == "ResourceId" && x > 0 && y > 0 && x != y
+    {
+        unknown(fuel)
+    }
+    else
+    {
+        knownComparison(tag, k, x, y, fuel)
+    }
+}
+
+fn knownComparison(tag: Text, k: Text, x: Int, y: Int, fuel: Int) -> Fact
 {
     if tag == text_concat("==", k)
     {
@@ -7258,6 +7490,34 @@ fn transitionField(s: State, flag: Text, a: Int, b: Int, ty: Text) -> State
 // through checked frames. Only whole, already resolved variable trees
 // are free copies. A parameter or a repeated local spelling is never
 // a candidate on either side, even if the two types happen to match.
+// Immutable Map.put may copy the entire map. Group a large frame's
+// identifiers by length so most updates copy only a small page. Page
+// selection never substitutes for equality of the complete identifier.
+fn positionHas(index: CopyIndex, k: Text) -> Bool
+{
+    let page = text_len(k) % 64;
+    CopyIndex_has(index, page) && CopyPage_has(CopyIndex_get(index, page), k)
+}
+
+fn positionAt(index: CopyIndex, k: Text) -> Int
+{
+    CopyPage_get(CopyIndex_get(index, text_len(k) % 64), k)
+}
+
+fn positionPut(index: CopyIndex, k: Text, i: Int) -> CopyIndex
+{
+    let page = text_len(k) % 64;
+    let xs = if CopyIndex_has(index, page)
+    {
+        CopyIndex_get(index, page)
+    }
+    else
+    {
+        CopyPage_empty()
+    };
+    CopyIndex_put(index, page, CopyPage_put(xs, k, i))
+}
+
 fn copyParameters(ps: Names, i: Int, out: CopyIndex) -> CopyIndex
 {
     if i == Names_len(ps)
@@ -7266,7 +7526,7 @@ fn copyParameters(ps: Names, i: Int, out: CopyIndex) -> CopyIndex
     }
     else
     {
-        copyParameters(ps, i + 1, CopyIndex_put(out, Names_get(ps, i), -1))
+        copyParameters(ps, i + 1, positionPut(out, Names_get(ps, i), -1))
     }
 }
 
@@ -7287,10 +7547,10 @@ fn copyPosition(index: CopyIndex, r: Root, i: Int) -> CopyIndex
     let k = Root_name(r);
     if Root_action(r) == "let" && k != ""
     {
-        CopyIndex_put(
+        positionPut(
             index,
             k,
-            if CopyIndex_has(index, k)
+            if positionHas(index, k)
             {
                 -1
             }
@@ -7311,8 +7571,8 @@ fn copyCandidate(s: State, i: Int, index: CopyIndex) -> Bool
     let root = Roots_get(State_roots(s), i);
     let reg = Root_register(root);
     let k = Root_name(root);
-    Root_action(root) == "let" && CopyIndex_has(index, k)
-        && CopyIndex_get(index, k) == i && reg >= 0 && reg < size(s)
+    Root_action(root) == "let" && positionHas(index, k)
+        && positionAt(index, k) == i && reg >= 0 && reg < size(s)
         && rootBoundary(State_roots(s), i) == reg
         && Op_first(Ops_get(State_code(s), reg)) == reg
         && copySource(s, i, index, Ops_get(State_code(s), reg))
@@ -7327,12 +7587,12 @@ fn copySource(s: State, i: Int, index: CopyIndex, op: Op) -> Bool
         && (
         scalarOutput(t) || Ty_name(t) == "ResourceId" || Ty_name(t) == "Char"
             || Ty_name(t) == "Text"
-    ) && Ty_kind(t) == "name" && !Ty_once(t) && CopyIndex_has(index, k)
-        && CopyIndex_get(index, k) >= 0 && CopyIndex_get(index, k) < i
+    ) && Ty_kind(t) == "name" && !Ty_once(t) && positionHas(index, k)
+        && positionAt(index, k) >= 0 && positionAt(index, k) < i
         && copyType(
         s,
         t,
-        Root_register(Roots_get(State_roots(s), CopyIndex_get(index, k)))
+        Root_register(Roots_get(State_roots(s), positionAt(index, k)))
     )
 }
 
@@ -8543,7 +8803,7 @@ fn workerRelay(r: Records, args: Args, count: Int) -> Bool
 
 fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
 {
-    (arity(n) == count + 3 || arity(n) == count + 4 || arity(n) == count + 6)
+    (arity(n) >= count + 3 && arity(n) <= count + 7)
         && receiverProducts(r, args, count - 2)
         && workerPrefix(r, args, count - 2)
 }
@@ -8552,31 +8812,12 @@ fn listenerInputs(r: Records, n: Node, args: Args, count: Int) -> Bool
 // receipt then connects to a registered tail listener, never itself.
 fn observedListener(env: Plan, n: Node, x: Node, k: Int) -> Bool
 {
-    (arity(n) == k + 4 || arity(n) == k + 6) && localBindings(n, k + 2)
+    arity(n) >= k + 4 && arity(n) <= k + 7 && localBindings(n, k + 2)
         && fieldReceipt(env, letExpr(n, k + 2))
-        && directArmCall(n, letExpr(n, k + 2))
         && sameLocal(operand_at(letExpr(n, k + 2), 0), operand_at(n, k - 1))
+        && flowPrefix(env, n, arity(n) - 1)
         && workerBridge(env, n, arity(n) - 1, x)
-        && (arity(n) == k + 4 || observerUpdates(env, n, x, k))
         && workerName(env, Node_value(operand_at(x, 1)), "listener")
-}
-
-// A bounded pair of bindings may advance the owner between two
-// inspections. Require a single path, with no arbitrary helper or
-// effectful argument on the continuation.
-fn observerUpdates(env: Plan, n: Node, x: Node, k: Int) -> Bool
-{
-    let a = letExpr(n, k + 3);
-    let b = letExpr(n, k + 4);
-    let last = operand_at(x, 0);
-    transitionTarget(env, a) && directArmCall(n, a) && strictSteps(env, a, 2)
-        && transitionTarget(env, operand_at(a, 0))
-        && sameLocal(operand_at(operand_at(a, 0), 0), operand_at(n, k - 2))
-        && transitionTarget(env, b) && directArmCall(n, b)
-        && strictSteps(env, b, 1)
-        && sameLocal(operand_at(b, 0), operand_at(n, k + 3))
-        && transitionTarget(env, last)
-        && sameLocal(operand_at(last, 0), operand_at(n, k + 4))
 }
 
 fn listenerBody(env: Plan, n: Node, x: Node, count: Int) -> Bool
@@ -8607,7 +8848,7 @@ fn indexWorker(
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
     let role = workerRole(env, n, sig, body);
-    if role != ""
+    let indexed = if role != ""
     {
         with_Records_workers(
             r,
@@ -8621,6 +8862,16 @@ fn indexWorker(
     else
     {
         r
+    };
+    // A terminal receiver can serve both a computed dispatch and an
+    // ordinary report in the same unit. Preserve both calling forms.
+    if role == "listener" && flowShape(r, Ty_args(sig)) && closingFlow(env, n)
+    {
+        storeFlow(indexed, source, n, path, 1)
+    }
+    else
+    {
+        indexed
     }
 }
 
@@ -8643,8 +8894,10 @@ fn workerRole(env: Plan, n: Node, sig: Ty, x: Node) -> Text
     {
         if listenerInputs(Plan_records(env), n, args, Args_len(args))
         {
-            if arity(n) == Args_len(args) + 3
-                && listenerBody(env, n, x, Args_len(args))
+            if (
+                arity(n) == Args_len(args) + 3
+                    && listenerBody(env, n, x, Args_len(args))
+            ) || (arity(n) >= Args_len(args) + 4 && closingFlow(env, n))
             {
                 "listener"
             }
@@ -8981,7 +9234,7 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
         {
             if role == "listener" || role == "observer"
             {
-                statement(child, n, arity(n) - 1, phase(child, n, "let", 0, s))
+                workerResult(child, n, phase(child, n, "let", 0, s))
             }
             else
             {
@@ -9005,6 +9258,18 @@ fn workerBodyAt(child: Plan, n: Node, sink: WorkerEntry, role: Text, s: State)
                 )
             }
         }
+    }
+}
+
+fn workerResult(env: Plan, n: Node, s: State) -> State
+{
+    if failedTransition(s)
+    {
+        s
+    }
+    else
+    {
+        statement(env, n, arity(n) - 1, s)
     }
 }
 
