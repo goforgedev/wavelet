@@ -50,6 +50,11 @@ reject shadow-push "$unsupported" "$vector" \
 reject shadow-get "$unsupported" "$vector" \
     "fn check(xs:Bits,i:Int,b:Bool)->Bits $prefix {let Bits_get=wrong; $body}
     fn wrong(xs:Bits,i:Int)->Bool{false}"
+reject shadow-set "$unsupported" "$vector" \
+    'fn check(xs:Bits,i:Int,b:Bool)->Bits requires { i>=0 && i<Bits_len(xs) }
+       proves {Bits_len(result)==Bits_len(xs) && Bits_get(result,i)==b}
+       {let Bits_set=erase; Bits_set(xs,i,b)}
+     fn erase(xs:Bits,i:Int,b:Bool)->Bits{xs}'
 reject shadow-empty "$unsupported" "$vector" \
     'fn check(Bits_empty: Bool, xs: Bits)->Bits proves { Bits_len(result)==Bits_len(xs) } {xs}'
 reject projection "$unsupported" 'struct Bits { len:Int }' \

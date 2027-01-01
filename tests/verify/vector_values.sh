@@ -42,7 +42,9 @@ fn main()->Int {
     let xs=keep(top,Items_empty(),zero);
     if Items_get(xs,0)==top && Items_get(xs,1)==zero
         && Items_get(choose(xs,false,zero,top),2)==top
-        && Items_get(preserve(xs,1,top,zero),1)==zero {42} else {0}
+        && Items_get(preserve(xs,1,top,zero),1)==zero
+        && Items_get(replace(xs,1,top,zero),1)==top
+        && Items_get(xs,1)==zero {42} else {0}
 }
 WVL
         mv uint.rs.wvl values.rs.wvl
@@ -66,6 +68,16 @@ WVL
     reject erase.rs.wvl 'vector length proof failed'
     sed 's/i >= 0/i >= 0 \&\& false/' values.rs.wvl > empty.rs.wvl
     reject empty.rs.wvl 'unsupported proof fragment'
+    sed 's/Items_set(xs, i, x)/Items_set(xs, i, y)/' values.rs.wvl > wrong-value.rs.wvl
+    reject wrong-value.rs.wvl 'vector replacement proof failed'
+    sed 's/Items_set(xs, i, x)/Items_set(xs, i+1, x)/' values.rs.wvl > wrong-index.rs.wvl
+    reject wrong-index.rs.wvl 'unsupported vector proof fragment'
+    sed 's/Items_set(xs, i, x)/xs/' values.rs.wvl > no-write.rs.wvl
+    reject no-write.rs.wvl 'vector replacement proof failed'
+    sed '/^fn replace/,/^}/s/Items_get(result, i) == x/Items_get(result, i) == Items_get(xs, i)/' values.rs.wvl > old-read.rs.wvl
+    reject old-read.rs.wvl 'vector proof needs the guarded input prefix'
+    sed 's/let added = Items_push(xs, x)/let added = Items_push(Items_set(xs,i,y), x)/' values.rs.wvl > changed-prefix.rs.wvl
+    reject changed-prefix.rs.wvl 'vector proof needs the guarded input prefix'
 done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
@@ -74,13 +86,21 @@ const samples = {
   Int: [-(2n**63n),2n**63n-1n]
 }
 for (const [kind,[x,y]] of Object.entries(samples)) {
-  const {keep, singleton, choose, preserve} = await import('./'+kind+'.mjs')
+  const {keep, singleton, choose, preserve, replace} = await import('./'+kind+'.mjs')
   for (const xs of [[],[x,y],Array(4096).fill(y)]) {
     assert.deepEqual(keep(x,xs,y), [...xs,x,y])
     for (const i of [-1n, BigInt(xs.length)]) {
       assert.throws(() => preserve(xs,i,x,y), /requires failed/)
+      assert.throws(() => replace(xs,i,x,y), /requires failed/)
     }
     if (xs.length) {
+      const original = [...xs]
+      for (const i of [0, Math.floor(xs.length/2), xs.length-1]) {
+        const next = [...xs]
+        next[i] = x
+        assert.deepEqual(replace(xs,BigInt(i),x,y), next)
+        assert.deepEqual(xs, original)
+      }
       assert.deepEqual(preserve(xs,0n,x,y), [...xs,x,y])
       assert.deepEqual(preserve(xs,BigInt(xs.length-1),x,y), [...xs,x,y])
     }

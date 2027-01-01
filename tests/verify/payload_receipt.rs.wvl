@@ -51,7 +51,8 @@ fn changedType() -> Bool needs { State }
 fn main() -> Int needs { Input, State }
 {
     let src = read_source(buffer_new());
-    if !changedType() || !checkOne(src, "preserve") || !checkOne(src, "keep")
+    if !checkOne(src, "replace") || !changedType() || !checkOne(src, "preserve")
+        || !checkOne(src, "keep")
     {
         1
     }

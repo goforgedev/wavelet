@@ -30,7 +30,8 @@ struct Index
 {
     base: Text,
     step: Int,
-    writes: Writes
+    writes: Writes,
+    changed: Text
 }
 
 type Indices = Map<Text,
@@ -775,7 +776,7 @@ fn finish(c: Context, site: Node, answer: Verdict) -> Context
 // a user function with a matching spelling carries no such evidence.
 fn noIndex() -> Index
 {
-    Index("", -1, Writes_empty())
+    Index("", -1, Writes_empty(), "")
 }
 
 fn sameIndex(a: Index, b: Index) -> Bool
@@ -792,7 +793,12 @@ fn successor(a: Index, k: Int) -> Index
     }
     else
     {
-        Index(Index_base(a), Index_step(a) + k, Writes_empty())
+        Index(
+            Index_base(a),
+            Index_step(a) + k,
+            Writes_empty(),
+            Index_changed(a)
+        )
     }
 }
 
@@ -873,9 +879,33 @@ fn conditional(v: Vector, n: Node) -> Index
     if atomValue(v, operand(n, 0), "Bool") && sameIndex(a, b)
     {
         with_Index_writes(
-            a,
+            if Index_changed(a) == Index_changed(b)
+            {
+                a
+            }
+            else
+            {
+                with_Index_changed(a, "?")
+            },
             common(Index_writes(a), Index_writes(b), 0, Writes_empty())
         )
+    }
+    else
+    {
+        noIndex()
+    }
+}
+
+// A replacement can touch only the guarded source position. Keep that
+// fact through later pushes. The empty string means untouched, whereas
+// "?" denotes disagreement at a branch join and proves no read value.
+fn replaceAt(v: Vector, n: Node, xs: Index) -> Index
+{
+    if Vector_origin(v) != "" && Index_base(xs) == Vector_origin(v)
+        && variableIs(operand(n, 1), Vector_point(v))
+        && atomValue(v, operand(n, 2), Vector_payload(v))
+    {
+        with_Index_changed(xs, symbolName(operand(n, 2)))
     }
     else
     {
@@ -894,7 +924,7 @@ fn lengthOf(v: Vector, n: Node) -> Index
     {
         if generatedOp(v, n, "_empty", 0)
         {
-            Index("", 0, Writes_empty())
+            Index("", 0, Writes_empty(), "")
         }
         else
         {
@@ -905,13 +935,20 @@ fn lengthOf(v: Vector, n: Node) -> Index
             }
             else
             {
-                if Node_tag(n) == "if" && size(n) == 3
+                if generatedOp(v, n, "_set", 3)
                 {
-                    conditional(v, n)
+                    replaceAt(v, n, lengthOf(v, operand(n, 0)))
                 }
                 else
                 {
-                    noIndex()
+                    if Node_tag(n) == "if" && size(n) == 3
+                    {
+                        conditional(v, n)
+                    }
+                    else
+                    {
+                        noIndex()
+                    }
                 }
             }
         }
@@ -928,7 +965,7 @@ fn expectedIndex(v: Vector, n: Node) -> Index
     {
         if Node_tag(n) == "literal"
         {
-            successor(Index("", 0, Writes_empty()), number(Node_value(n)))
+            successor(Index("", 0, Writes_empty(), ""), number(Node_value(n)))
         }
         else
         {
@@ -969,6 +1006,7 @@ fn prefixProof(v: Vector, left: Node, right: Node) -> Verdict
     let result = Indices_get(Vector_lengths(v), "result");
     if origin != "" && guardedRead(v, left, "result")
         && guardedRead(v, right, origin) && Index_base(result) == origin
+        && Index_changed(result) == ""
     {
         Verdict(true, "")
     }
@@ -1062,6 +1100,21 @@ fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
     }
 }
 
+fn replacementProof(v: Vector, want: Node) -> Verdict
+{
+    let xs = Indices_get(Vector_lengths(v), "result");
+    if Index_base(xs) == Vector_origin(v)
+        && atomValue(v, want, Vector_payload(v))
+        && Index_changed(xs) == symbolName(want)
+    {
+        Verdict(true, "")
+    }
+    else
+    {
+        Verdict(false, "vector replacement proof failed")
+    }
+}
+
 fn compareVectors(v: Vector, left: Node, right: Node) -> Verdict
 {
     if generatedOp(v, left, "_get", 2)
@@ -1072,7 +1125,14 @@ fn compareVectors(v: Vector, left: Node, right: Node) -> Verdict
         }
         else
         {
-            lookupProof(v, left, right)
+            if Vector_point(v) != "" && guardedRead(v, left, "result")
+            {
+                replacementProof(v, right)
+            }
+            else
+            {
+                lookupProof(v, left, right)
+            }
         }
     }
     else
@@ -1221,7 +1281,7 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
 {
     if k == Vector_name(v)
     {
-        vectorParams(row(v, x, Index(x, 0, Writes_empty())), n, i + 1, last)
+        vectorParams(row(v, x, Index(x, 0, Writes_empty(), "")), n, i + 1, last)
     }
     else
     {
@@ -1262,6 +1322,7 @@ fn shadowed(c: Context, name: Text) -> Bool
         || Globals_has(Context_locals(c), text_concat(name, "_len"))
         || Globals_has(Context_locals(c), text_concat(name, "_push"))
         || Globals_has(Context_locals(c), text_concat(name, "_get"))
+        || Globals_has(Context_locals(c), text_concat(name, "_set"))
 }
 
 fn elementType(k: Text) -> Bool

@@ -86,6 +86,31 @@ bounds fail. The index is reserved for the guard and reads. Every valid
 result path must retain the guarded source as its original prefix.
 Using a different vector with the same runtime length is insufficient.
 
+## Checking an immutable update
+
+With the same interval guard, a single update keeps the vector length
+and a read at the guarded index returns the replacement. The
+[replacement fixture](../../tests/verify/vector_values.rs.wvl)
+includes a second value parameter so the negative control can write
+a value of the right type to the right place and still fail the proof.
+
+```rust
+fn replace(xs: Items, i: Int, x: Text, y: Text) -> Items
+    requires { i >= 0 && i < Items_len(xs) }
+    proves {
+        Items_len(result) == Items_len(xs)
+            && Items_get(result, i) == x
+    }
+{
+    Items_set(xs, i, x)
+}
+```
+
+The ordinary checker records the last write at the guarded position.
+Pushing other values leaves that information intact. Branches that
+disagree lose the value evidence. Even a write on only one branch
+prevents the checker from assuming that the original read is unchanged.
+
 ## Independent replay
 
 [VectorEvidence][evidence] separately reads a single rs source buffer,
@@ -150,6 +175,18 @@ of the prefixes implies equality at any valid input position. The
 guard-to-read implication belongs to the elaborator's trusted reasoning.
 The kernel checks vector equality, without an axiom about array access.
 
+For direct updates, the guard describes a decomposition into a prefix of
+length `p`, a selected element and a suffix of length `q`. Here `p = i`
+and the original length is `p + 1 + q`. The elaborator quantifies over
+both lengths and the two indexed vectors. It translates the update to
+an operation that passes the same prefix and suffix to a reader with the
+new middle value. The kernel checks the lengths through the argument
+types and the read-back equality by reduction. This trusts the source
+decomposition and the interpretation of the generated update. Replay
+only accepts a direct write at the guarded index, an unchanged-length
+clause and a read at exactly that index. The executable tests separately
+check host array behavior at the first, middle and final positions.
+
 `certify` allows 500,000 kernel steps. `recheck` takes a fresh source
 buffer and a budget for structural comparison and kernel checking.
 Parsing and elaboration are outside the meter. Use trusted input with
@@ -202,7 +239,8 @@ informed the design. The examples above are written in Wavelet.
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix or a guarded prefix read. There is no general source type carrying an arbitrary bound. |
-| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. Arbitrary updates still need proofs. |
+| Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
+| Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. General proofs about reads at a different index remain open. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
 | Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |
@@ -273,3 +311,5 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [leaneq]: https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/
 [leanclasses]: https://lean-lang.org/theorem_proving_in_lean4/Type-Classes/
 [leantactics]: https://lean-lang.org/theorem_proving_in_lean4/Tactics/
+[idreplace]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L244-L251
+[leanset]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L1183-L1195

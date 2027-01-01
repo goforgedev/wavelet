@@ -4,7 +4,8 @@ export
     keep,
     singleton,
     choose,
-    preserve
+    preserve,
+    replace
 
 type Items = Vec<Text>
 
@@ -43,6 +44,19 @@ fn preserve(xs: Items, i: Int, x: Text, y: Text) -> Items
 {
     let added = Items_push(xs, x);
     Items_push(added, y)
+}
+
+fn replace(xs: Items, i: Int, x: Text, y: Text) -> Items
+    requires
+    {
+        i >= 0 && i < Items_len(xs)
+    }
+    proves
+    {
+        Items_len(result) == Items_len(xs) && Items_get(result, i) == x
+    }
+{
+    Items_set(xs, i, x)
 }
 
 fn choose(xs: Items, flag: Bool, x: Text, y: Text) -> Items

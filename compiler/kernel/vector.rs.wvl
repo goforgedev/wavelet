@@ -175,7 +175,8 @@ fn binding(s: Scope, x: Text, idx: Term, kind: Text) -> Scope
 fn generated(alias: Text, x: Text) -> Bool
 {
     x == text_concat(alias, "_push") || x == text_concat(alias, "_get")
-        || x == text_concat(alias, "_len") || x == text_concat(alias, "_empty")
+        || x == text_concat(alias, "_set") || x == text_concat(alias, "_len")
+        || x == text_concat(alias, "_empty")
 }
 
 fn fresh(s: Scope, x: Text) -> Bool
@@ -667,8 +668,128 @@ fn guardedClaim(s: Scope, n: Node, ty: Term, from: Text, value: Term) ->
     }
 }
 
-fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, value: Term) ->
+// A legal index splits the input into a prefix of length p, one
+// selected value and a suffix of length q. The function's two natural
+// binders now stand for p and q. Its vector binder is the prefix. Add
+// the selected value and suffix as the final two implicit arguments.
+// This treatment is specific to the direct set-and-read-back shape:
+// no other use of the original vector or index is allowed here.
+fn triple(a: Term, p: Term, q: Term, out: Term) -> Term
+{
+    lam(
+        family(a, p),
+        lam(
+            raiseIndex(a, 1),
+            lam(family(raiseIndex(a, 2), raiseIndex(q, 2)), out)
+        )
+    )
+}
+
+fn applyTriple(f: Term, left: Term, focus: Term, right: Term) -> Term
+{
+    ap(ap(ap(f, left), focus), right)
+}
+
+// The observer selects the middle argument. Set passes the exact same
+// prefix and suffix to the observer with the replacement in between.
+fn update(a: Term, p: Term, q: Term, x: Term) -> Term
+{
+    let observe = triple(
+        raiseIndex(a, 3),
+        raiseIndex(p, 3),
+        raiseIndex(q, 3),
+        variable(1)
+    );
+    let middle = applyTriple(
+        observe,
+        variable(2),
+        raiseIndex(x, 3),
+        variable(0)
+    );
+    triple(a, p, q, middle)
+}
+
+fn replacement(a: Term, prefix: Vector, q: Term, x: Term, want: Term) ->
     Derivation
+{
+    let t = raiseIndex(a, 2);
+    let y = raiseIndex(want, 2);
+    let term = update(
+        t,
+        raiseIndex(Vector_index(prefix), 2),
+        raiseIndex(q, 2),
+        raiseIndex(x, 2)
+    );
+    let actual = applyTriple(
+        term,
+        raiseIndex(Vector_element(prefix), 2),
+        variable(1),
+        variable(0)
+    );
+    let equality = derived(two("refl", t, y), three("Eq", t, actual, y));
+    quantify(a, quantify(family(raiseIndex(a, 1), raiseIndex(q, 1)), equality))
+}
+
+fn lengthIs(s: Scope, n: Node, name: Text) -> Bool
+{
+    call(s, n, "_len", 1) && sameVar(arg(n, 0), name)
+}
+
+fn equals(n: Node) -> Bool
+{
+    Node_tag(n) == "==" && count(n) == 2
+}
+
+fn updateGoal(
+    s: Scope,
+    length: Node,
+    readback: Node,
+    receiver: Text,
+    write: Node
+) -> Derivation
+{
+    if equals(length) && lengthIs(s, arg(length, 0), "result")
+        && lengthIs(s, arg(length, 1), receiver) && equals(readback)
+        && reads(s, arg(readback, 0), "result")
+        && sameVar(arg(write, 0), receiver)
+        && sameVar(arg(write, 1), Scope_point(s))
+    {
+        replacement(
+            element(s),
+            bound(s, receiver, Scope_alias(s)),
+            Vector_element(bound(s, Scope_point(s), "@index")),
+            payload(s, arg(write, 2)),
+            payload(s, arg(readback, 1))
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn guardedBody(s: Scope, claim: Node, from: Text, n: Node, i: Int) -> Derivation
+{
+    let part = arg(n, i);
+    if i + 1 == count(n) && Node_tag(part) == "body" && count(part) == 1
+        && call(s, arg(part, 0), "_set", 3)
+    {
+        updateGoal(s, arg(claim, 0), arg(claim, 1), from, arg(part, 0))
+    }
+    else
+    {
+        guardedClaim(
+            s,
+            arg(claim, 1),
+            post(s, arg(claim, 0)),
+            from,
+            body(s, n, i)
+        )
+    }
+}
+
+fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, n: Node, i: Int)
+    -> Derivation
 {
     let index = Scope_point(s);
     if visible(s, index)
@@ -681,13 +802,7 @@ fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, value: Term) ->
         && Node_tag(arg(arg(upper, 1), 0)) == "var" && Node_tag(claim) == "and"
         && count(claim) == 2
     {
-        guardedClaim(
-            s,
-            arg(claim, 1),
-            post(s, arg(claim, 0)),
-            Node_value(arg(arg(upper, 1), 0)),
-            value
-        )
+        guardedBody(s, claim, Node_value(arg(arg(upper, 1), 0)), n, i)
     }
     else
     {
@@ -695,11 +810,11 @@ fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, value: Term) ->
     }
 }
 
-fn guarded(s: Scope, guard: Node, claim: Node, value: Term) -> Derivation
+fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
 {
     if Node_tag(guard) == "and" && count(guard) == 2
     {
-        guardedGoal(s, arg(guard, 0), arg(guard, 1), claim, value)
+        guardedGoal(s, arg(guard, 0), arg(guard, 1), claim, n, i)
     }
     else
     {
@@ -822,7 +937,8 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
                     s,
                     arg(arg(n, i + 1), 0),
                     arg(arg(n, i + 2), 0),
-                    body(s, n, i + 3)
+                    n,
+                    i + 3
                 )
             }
             else
