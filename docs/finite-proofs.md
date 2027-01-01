@@ -73,13 +73,14 @@ does not run during ordinary compilation.
 
 ## Reproduce
 
-When bootstrapping from the published beta.11, include the new checker
-in the first build. Later self-builds already list it.
+The example uses the pinned beta.12 compiler as its seed. For an
+installed beta.13 compiler, replace the bootstrap script invocation
+with `wvl rebuild -o "$out/wvl"`.
 
 ```sh
 out=$(mktemp -d)
 export WVL_STDLIB="$PWD/stdlib"
-bash tools/convert/from-beta11.sh wvl "$out/wvl"
+bash tools/convert/from-beta12.sh wvl "$out/wvl"
 "$out/wvl" rebuild -o "$out/again"
 cmp "$out/wvl" "$out/again"
 bash tests/verify/check.sh "$out/wvl"

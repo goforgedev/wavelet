@@ -496,11 +496,12 @@
       "liveQueueOriginal",
       "realTask",
       "poolExhaustion",
-      "incarnation"
+      "incarnation",
+      "deliveryFrame"
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
-    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery still exceeds the transient limit."
+    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery now fits under the original limits. Composite maps and full receipt traces on every target remain open."
   },
   {
     "group": "Wavelet",
@@ -3063,7 +3064,7 @@
     ],
     "done": true,
     "note": "Preserve the singleton scan bounds, predicate and final contract. Resolve worker delegation in its declaring module.",
-    "evidence": "tests/resources/portable/real-tasks.sh checks TaskChecks.main with duplicate, cyclic, trapping and malformed scan controls. QueueDelivery still exceeds the transient limit."
+    "evidence": "tests/resources/portable/real-tasks.sh checks TaskChecks.main with duplicate, cyclic, trapping and malformed scan controls. QueueDelivery now fits under the original limits. Composite maps and full receipt traces on every target remain open."
   },
   {
     "group": "Wavelet",
@@ -3120,7 +3121,7 @@
     ],
     "done": true,
     "note": "Read bounded adjacent JSON values under a grant, even when UTF-8 spans two reads.",
-    "evidence": "tests/library/encoding/json_decoder/check.sh uses 63 grant trials including 42 HTTP replies and revoked grants. These are separate from the in-memory Go comparison count."
+    "evidence": "tests/library/encoding/json_decoder/check.sh uses 63 grant trials including two batches of 23 HTTP replies and revoked grants. These are separate from the in-memory Go comparison count."
   },
   {
     "group": "LawSpec",
@@ -3188,7 +3189,7 @@
     ],
     "done": true,
     "note": "Check the shipped problem response shape, transport status and integer tokens. Reject both decimal and exponential forms for signed integer fields.",
-    "evidence": "tests/library/oracle/problem_read.go compares 2107 cases. The grant fixture carried all 42 HTTP replies and checked 36 audit cases. More route schemas remain open."
+    "evidence": "tests/library/oracle/problem_read.go compares 2107 cases. The original grant fixture carried all 42 HTTP replies and checked 36 audit cases. See schemaRead for the extended run. More route schemas remain open."
   },
   {
     "group": "LawSpec",
@@ -3247,5 +3248,18 @@
     "done": true,
     "note": "Check the generated membership guard against the same source used in the executable. Cover invalid starts and compare the exact reads in the three predicate helpers.",
     "evidence": "tests/verify/predicate.sh covers seven views, 25 altered claims and 4614 runtime calls. tests/verify/member.lawspec and the actual applications passed in Chrome. Comparator correctness and general termination remain open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "deliveryFrame",
+    "title": "Run original two-worker delivery within unchanged scalar limits",
+    "needs": [
+      "realTask",
+      "incarnation",
+      "poolExhaustion"
+    ],
+    "done": true,
+    "note": "Eliminate redundant copies inside the producer while preserving final outputs, marker observations and checks. Keep both frame limits in place.",
+    "evidence": "tests/resources/portable/real-delivery.sh checks the 60 final outcomes on nine targets plus deadline and oversize controls. The JS oracle checks intermediate events separately in tests/resources/pool/proof/check.sh. Linux x86-64 used emulation."
   }
 ]

@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| BloodLang, Rattle, Idris 2, Erlang/OTP, Go | [Two-worker queue](../../tests/resources/portable/real-delivery.sh) checks 60 outcomes per target. Copy elimination keeps this program at 6,963 transient and 3,063 emitted operations within the existing limits. | The JS oracle separately checks intermediate events. |
 | Erlang/OTP, Unison, Go+/XGo | [LiveView catalog](../../tests/live/phoenix/browser.cjs) falls back on damaged rows and rejects inconsistent counts before rendering them. | Disjoint, exhaustive dimensions on a trusted snapshot. |
 | Lean 4, Idris 2 | [Membership](../../tests/verify/member.lawspec) extends the predicate checks to 4,614 comparisons of results and reads and 25 rejected mutations. | General termination and comparator correctness remain open. |
 | Idris 2, Lean 4, Rattle | [Split points and valid indices](../../examples/lawspec/views/py/cuts.py.lawspec) follow a list as it shrinks. Hegel replay reproduces the false law at <code>[[0,0],1]</code>. | JS model, standalone and browser. |
@@ -33,7 +34,7 @@ dependencies for production qualification.
 | Lean 4, Idris 2, Rattle | [Nested quantifiers](../../examples/lawspec/views/py/quantifiers.py.lawspec) keep their own bindings and check the next condition even after an empty domain. | Booleans and payload-free enums only. |
 | Go, Lean 4, Unison, Rattle | [Checked JavaScript exports](../browser.md#checked-javascript-exports) carry record and variant identities across modules. All seven views reject a lookalike type. | Opt-in. Handles are local to one linked instance. |
 | Go, Go+/XGo, Rattle | The [text pipeline](../../tests/library/text/pipeline/check.sh) processes 131,072 Unicode pieces and matches Go. | JS collection operations with bounded input. |
-| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The Wasm plan fell from 3,830 to 2,089 operations. The [original live queue](../../tests/resources/portable/real-queue.sh) also runs on nine targets. TaskChecks also passed on all nine. QueueDelivery exceeds the compiler budget. |
+| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The Wasm plan fell from 3,830 to 2,089 operations. The [original live queue](../../tests/resources/portable/real-queue.sh) also runs on nine targets. TaskChecks and QueueDelivery also passed on all nine. The full range of pool programs remains open. |
 | Go, Go+/XGo, Rattle, Erlang/OTP | [Integer strategies](../../tests/property/direct/ranges.sh) shrank to 9 and replayed in seven direct Hegel runners. | One quantified Int32 input and one binding. |
 | Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
 | Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |
@@ -171,8 +172,12 @@ leave recorded project values and linked references open.
   and concurrent delivery remain open.
 
 [Granted JSON input](../../tests/library/encoding/json_decoder/check.sh)
-retained all 42 HTTP replies across short reads. The 63 grant cases
-are separate from the in-memory module counts. The [paired-read
+retained all 46 HTTP replies across short reads. The 63 grant cases
+and 58 audit cases are separate from the in-memory module counts.
+The [library suite](../beta13/library.md#tests) covers 59 modules,
+390 laws and 668,021 direct comparisons with Go. The grant oracle uses
+exact integers, including 9,007,199,254,740,993. An invalid log budget
+fails even when no record reaches the writer. The [paired-read
 checks](../../tests/verify/paired.sh) cover a necessary length condition
 for a successful list comparison. The runtime tests also check contents.
 
@@ -225,8 +230,9 @@ The installed tools identified themselves as beta.13, ran three LawSpec
 projects and passed the 64 conversion pairs. This rehearsal also used
 a disposable commit. The ZIP independently ran the catalog, Hegel and
 paired Wasm and BEAM build. Archive `59452f5` passed all 25 groups when
-the qualification run was split across more workers. Subsequent changes
-need their own evidence. Linux
+the qualification run was split across more workers. Archive `232b67c`
+passed all 30 groups, including the separate native Hegel and proof runs.
+Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication
