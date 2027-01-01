@@ -1,0 +1,155 @@
+module RowLifecycle
+
+import SqlRows (
+    RowOwner,
+    RowView,
+    size,
+    value,
+    withOwner,
+    finishRows,
+    discardRows
+)
+import SqlHost (
+    rowCount
+)
+
+export
+    serve
+
+fn inspect(view: RowView) -> Text
+{
+    if size(view) == 1 && value(view, 0, 0) == "reader 🐢"
+        && value(view, 0, 1) == "A B+文"
+    {
+        "true"
+    }
+    else
+    {
+        "false"
+    }
+}
+
+fn viewResult(owner: RowOwner) -> Text needs { State }
+{
+    finishRows(owner, inspect, "false")
+}
+
+fn skip(owner: RowOwner) -> Text needs { State }
+{
+    if discardRows(owner)
+    {
+        "true"
+    }
+    else
+    {
+        "false"
+    }
+}
+
+fn choose(take: Bool, owner: RowOwner) -> Text needs { State }
+{
+    if take
+    {
+        viewResult(owner)
+    }
+    else
+    {
+        skip(owner)
+    }
+}
+
+fn rounds(n: Int) -> Bool needs { State }
+{
+    if n == 0
+    {
+        true
+    }
+    else
+    {
+        withOwner(
+            "SELECT value,?1 FROM demo.entries WHERE name=?1 AND ?2='yes'",
+            "A B+文",
+            "yes",
+            bind(choose, n % 2 == 0),
+            "false"
+        ) == "true" && rounds(n - 1)
+    }
+}
+
+fn nonempty(n: Int) -> Text
+    requires
+    {
+        n > 0
+    }
+{
+    "true"
+}
+
+fn fail(view: RowView) -> Text
+{
+    nonempty(size(view) - 1)
+}
+
+fn explode(owner: RowOwner) -> Text needs { State }
+{
+    finishRows(owner, fail, "false")
+}
+
+// Hold all 64 owners simultaneously. The next select must be refused,
+// then each pending frame releases its own result before returning.
+fn capacity(left: Int, owner: RowOwner) -> Text needs { State }
+{
+    let result = if left == 1
+    {
+        withOwner("SELECT 1", "", "", explode, "full")
+    }
+    else
+    {
+        withOwner("SELECT 1", "", "", bind(capacity, left - 1), "early")
+    };
+    if discardRows(owner)
+    {
+        result
+    }
+    else
+    {
+        "failed"
+    }
+}
+
+fn full() -> Bool needs { State }
+{
+    withOwner("SELECT 1", "", "", bind(capacity, 64), "failed") == "full"
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text needs { State }
+{
+    if path == "/trap"
+    {
+        withOwner("SELECT 1", "", "", explode, "false")
+    }
+    else
+    {
+        if path == "/denied"
+        {
+            withOwner(
+                "SELECT value FROM missing.entries",
+                "",
+                "",
+                explode,
+                "true"
+            )
+        }
+        else
+        {
+            if rowCount(1) == -1 && full() && rounds(160) && full()
+            {
+                "true"
+            }
+            else
+            {
+                "false"
+            }
+        }
+    }
+}

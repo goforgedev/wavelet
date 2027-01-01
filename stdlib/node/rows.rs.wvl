@@ -8,6 +8,11 @@ import SqlHost (
 )
 
 export
+    RowOwner,
+    RowHandler,
+    withOwner,
+    finishRows,
+    discardRows,
     RowView,
     ReaderFn,
     withRows,
@@ -20,6 +25,16 @@ struct Ticket
 {
     handle: Int
 }
+
+enum RowAccess
+{
+    RedeemRows
+}
+
+type SecretId = linear Int
+type RowOwner = once fn(RowAccess) -> Int
+
+type RowHandler = fn(RowOwner) -> Text needs State
 
 type RowView = borrow Ticket
 type ReaderFn = fn(RowView) -> Text
@@ -67,4 +82,42 @@ fn withRows(
     {
         failure
     }
+}
+
+// The caller must either transfer the owner or consume it on the same
+// request. Raw SQL result identifiers remain private to this module.
+fn redeem(id: SecretId, access: RowAccess) -> Int
+{
+    consume(id)
+}
+
+fn withOwner(
+    sql: Text,
+    first: Text,
+    second: Text,
+    next: RowHandler,
+    failure: Text
+) -> Text needs { State }
+{
+    let id = selectRows(sql, first, second);
+    if id > 0
+    {
+        next(bind(redeem, linear(id)))
+    }
+    else
+    {
+        failure
+    }
+}
+
+// The owner is consumed before the callback sees its scoped view.
+fn finishRows(owner: RowOwner, useRows: ReaderFn, failure: Text) -> Text needs {
+    State }
+{
+    scoped(invoke(owner, RedeemRows()), useRows, failure)
+}
+
+fn discardRows(owner: RowOwner) -> Bool needs { State }
+{
+    releaseRows(invoke(owner, RedeemRows()))
 }

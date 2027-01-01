@@ -62,4 +62,5 @@ bad_view 'invalid or cyclic signature Leak_view' 'struct Leak {view: RowView}'
 bad_view 'escaping borrow or mutable capture' 'type Ret = fn(Int) -> Int
 fn remember(v: RowView, n: Int)->Int {size(v)+n}
 fn bad(rows: RowView) -> Ret {remember(rows)}'
+bash tests/resources/rows/check.sh "$wvl"
 echo 'Kernel, flow, ownership, contracts, solver and SQL checks passed'
