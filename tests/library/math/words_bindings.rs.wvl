@@ -1,0 +1,96 @@
+module Bindings
+
+import WordArithmetic (
+    Sum32,
+    Carry32,
+    Diff32,
+    Borrow32,
+    Sum64,
+    Carry64,
+    Diff64,
+    Borrow64,
+    MulLow32,
+    MulHigh32,
+    MulLow64,
+    MulHigh64,
+    Quotient64,
+    Rem32,
+    Rem64
+)
+
+export
+    bind_overflowStep,
+    bind_restored,
+    bind_divided,
+    bind_symmetric,
+    bind_modulo
+
+fn word(hi: Int, lo: Int) -> Int
+{
+    hi * 4294967296 + if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    }
+}
+
+fn bind_overflowStep(low: Int) -> Bool
+{
+    Quotient64(-2, low, -1) == -1 && Rem64(-2, low, -1) == 0
+}
+
+fn bind_restored(a: Int, b: Int, c: Int, d: Int, bit: Bool) -> Bool
+{
+    let carry = if bit
+    {
+        1
+    }
+    else
+    {
+        0
+    };
+    let x = word(a, b);
+    let y = word(c, d);
+    let sum = Sum64(x, y, carry);
+    let small = Sum32(x, y, carry);
+    Diff64(sum, y, carry) == x
+        && Carry64(x, y, carry) == Borrow64(sum, y, carry)
+        && Diff32(small, y, carry) == Sum32(x, 0, 0)
+        && Carry32(x, y, carry) == Borrow32(small, y, carry)
+}
+
+fn bind_divided(a: Int, b: Int, c: Int, d: Int) -> Bool
+{
+    let x = word(a, b);
+    let other = word(c, d);
+    let y = if other == 0
+    {
+        1
+    }
+    else
+    {
+        other
+    };
+    let hi = MulHigh64(x, y);
+    let lo = MulLow64(x, y);
+    Quotient64(hi, lo, y) == x && Rem64(hi, lo, y) == 0
+}
+
+fn bind_symmetric(a: Int, b: Int, c: Int, d: Int) -> Bool
+{
+    let x = word(a, b);
+    let y = word(c, d);
+    MulLow64(x, y) == MulLow64(y, x) && MulHigh64(x, y) == MulHigh64(y, x)
+        && MulLow32(x, y) == MulLow32(y, x)
+        && MulHigh32(x, y) == MulHigh32(y, x)
+}
+
+fn bind_modulo(a: Int, b: Int) -> Bool
+{
+    let x = word(a, b);
+    Rem64(x, x, 1) == 0 && Rem32(x, x, 1) == 0
+        && Rem64(2, x, 2) == Rem32(2, x, 2)
+}

@@ -1,0 +1,94 @@
+module WordChecks
+
+import WordArithmetic (
+    Sum32,
+    Carry32,
+    Diff32,
+    Borrow32,
+    Sum64,
+    Carry64,
+    Diff64,
+    Borrow64,
+    MulLow32,
+    MulHigh32,
+    MulLow64,
+    MulHigh64,
+    Quotient32,
+    Quotient64,
+    Rem32,
+    Rem64
+)
+
+export
+    main,
+    carryError,
+    borrowError,
+    quotientOverflow,
+    quotientZero,
+    narrowZero,
+    remainderZero
+
+fn carryError() -> Int
+{
+    Sum64(1, 1, 2)
+}
+
+fn borrowError() -> Int
+{
+    Diff32(1, 1, -1)
+}
+
+fn quotientOverflow() -> Int
+{
+    Quotient64(-1, 1, -1)
+}
+
+fn quotientZero() -> Int
+{
+    Quotient32(0, 1, 0)
+}
+
+fn narrowZero() -> Int
+{
+    Rem32(1, 1, 4294967296)
+}
+
+fn remainderZero() -> Int
+{
+    Rem64(-1, 1, 0)
+}
+
+fn small() -> Bool
+{
+    Sum32(-1, 0, 1) == 0 && Carry32(-1, -1, 1) == 1
+        && Diff32(0, 0, 1) == 4294967295 && Borrow32(0, -1, 1) == 1
+        && MulLow32(-1, -1) == 1 && MulHigh32(-1, -1) == 4294967294
+        && Quotient32(-2, 1, -1) == 4294967295 && Rem32(-1, -1, -1) == 0
+        && Rem32(-1, -1, 2) == 1
+}
+
+fn wide() -> Bool
+{
+    let hi = 9223372036854775807;
+    let lo = -9223372036854775807 - 1;
+    Sum64(hi, 0, 1) == lo && Sum64(-1, -1, 1) == -1 && Carry64(-1, 0, 1) == 1
+        && Diff64(lo, 0, 1) == hi && Diff64(0, -1, 1) == 0
+        && Borrow64(0, -1, 1) == 1 && MulLow64(-1, -1) == 1
+        && MulHigh64(-1, -1) == -2 && MulLow64(lo, lo) == 0
+        && MulHigh64(lo, lo) == 4611686018427387904
+        && Quotient64(-2, 1, -1) == -1 && Quotient64(hi, 0, lo) == -2
+        && Rem64(-1, -1, -1) == 0 && Rem64(-1, -1, lo) == hi
+        && Rem64(lo, lo, -1) == 1
+}
+
+fn main() -> Int
+{
+    if small() && wide()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

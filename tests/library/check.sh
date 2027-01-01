@@ -40,11 +40,13 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     if [[ "$module" == TextList* ]]; then targets=js; fi
-    if [[ "$module" == PortableBits ]]; then
+    if [[ "$module" == PortableBits || "$module" == WordArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
             targets+=" arm64-macos x86_64-linux"
         fi
+    fi
+    if [[ "$module" == PortableBits ]]; then
         sed 's/import PortableBits/import GoBits/' "$test.rs.wvl" >"$work/go_bits.rs.wvl"
         [[ $("$wvl" run --target go stdlib/go/bits.rs.wvl "$work/go_bits.rs.wvl") == 42 ]]
         echo 'GoBits import control passed'
@@ -106,3 +108,14 @@ verify text unquote TextUnquote 's/c > 255/c > 254/' \
     'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl
 verify math bits PortableBits 's/4611686018427387904/0/' \
     'The sign bit belongs to the unsigned pattern'
+verify math words WordArithmetic 's/r < 0 || !smaller/!smaller/' \
+    'Wide division preserves the bit above the accumulator'
+for entry in carryError borrowError quotientOverflow quotientZero narrowZero remainderZero; do
+    if "$wvl" run --target js --entry "WordChecks.$entry" \
+        stdlib/math/words.rs.wvl "$d/math/words.rs.wvl" \
+        >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done

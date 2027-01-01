@@ -59,6 +59,8 @@ byte strings are outside the portable Text interface.
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
 | [PortableBits](../../stdlib/math/bits.rs.wvl) LeadingZeros, TrailingZeros, Len, OnesCount | [Go bit counts](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L21-L336) and [length](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L657-L714) | 8, 16, 32 and 64-bit suffixes match GoBits. Both zero counts return the width for zero. |
 | RotateLeft, Reverse, ReverseBytes | [Go word permutations](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L337-L656) | Rotation distances are signed modulo the width. ReverseBytes has 16, 32 and 64-bit forms. |
+| [WordArithmetic](../../stdlib/math/words.rs.wvl) Sum, Carry, Diff, Borrow | [Go Add and Sub](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L749-L808) | Separate 32 and 64-bit results. Carry and borrow inputs must be zero or one. |
+| MulHigh, MulLow, Quotient, Rem | [Go wide products and division](https://github.com/golang/go/blob/go1.26.5/src/math/bits/bits_test.go#L966-L1158) | Return the requested half of a double-width product. Quotient requires the unsigned upper word below the divisor. Rem accepts any upper word and a nonzero divisor. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -80,6 +82,16 @@ The [smoke program](../../tests/library/math/bits.rs.wvl) imports all
 module and compares both runs to the expected result. It also checks the
 portable web artifact against individual Go calls on every byte, signed
 limits, powers of two, large distances and seeded 64-bit samples.
+
+WordArithmetic exposes the two values returned by Go Add, Sub, Mul and
+Div as separate functions to fit the scalar profile. For example,
+`MulHigh64(-1, -1)` is −2 and `MulLow64(-1, -1)` is 1. Together these
+are the full unsigned product of 2⁶⁴−1 with itself. The implementation
+splits each input into 32-bit halves and then 16-bit factors. In long
+division it preserves the high carry while doubling the partial remainder.
+The runner checks failure on zero divisors, overflow, invalid carry and
+invalid borrow. All 32-bit inputs except the carry or borrow truncate to
+the low word before the operation and contract checks.
 
 ### Positions and splitting
 
@@ -170,7 +182,7 @@ The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
 mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
-executables currently lack Text. PortableBits also runs on Wasm.
+executables currently lack Text. PortableBits and WordArithmetic also run on Wasm.
 To include both native runners on Apple Silicon with the local
 [Podman toolchain](../targets.md), set the image before running the suite.
 
@@ -197,6 +209,7 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
+| WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
 Float and slice Cap. Integer conversion has the fallback

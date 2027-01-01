@@ -1,0 +1,296 @@
+module WordArithmetic
+
+export
+    Sum32,
+    Carry32,
+    Diff32,
+    Borrow32,
+    Sum64,
+    Carry64,
+    Diff64,
+    Borrow64,
+    MulLow32,
+    MulHigh32,
+    MulLow64,
+    MulHigh64,
+    Quotient32,
+    Quotient64,
+    Rem32,
+    Rem64
+
+// Each limb lies in [0,2^32). Pack the upper limb as signed before
+// scaling so every intermediate fits a checked Int, including -2^63.
+fn low(x: Int) -> Int
+{
+    let r = x % 4294967296;
+    if r < 0
+    {
+        r + 4294967296
+    }
+    else
+    {
+        r
+    }
+}
+
+fn high(x: Int) -> Int
+{
+    if x < 0
+    {
+        (x - (-9223372036854775807 - 1)) / 4294967296 + 2147483648
+    }
+    else
+    {
+        x / 4294967296
+    }
+}
+
+fn pack(h: Int, l: Int) -> Int
+{
+    let signed = if h >= 2147483648
+    {
+        h - 4294967296
+    }
+    else
+    {
+        h
+    };
+    signed * 4294967296 + l
+}
+
+fn flag(b: Bool) -> Int
+{
+    if b
+    {
+        1
+    }
+    else
+    {
+        0
+    }
+}
+
+fn bit(c: Int) -> Bool
+{
+    c == 0 || c == 1
+}
+
+fn Sum32(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    low(low(x) + low(y) + c)
+}
+
+fn Carry32(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    flag(low(x) + low(y) + c >= 4294967296)
+}
+
+fn Diff32(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    low(low(x) - low(y) - c)
+}
+
+fn Borrow32(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    flag(low(x) < low(y) + c)
+}
+
+fn Sum64(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    pack(Sum32(high(x), high(y), Carry32(x, y, c)), Sum32(x, y, c))
+}
+
+fn Carry64(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    Carry32(high(x), high(y), Carry32(x, y, c))
+}
+
+fn Diff64(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    pack(Diff32(high(x), high(y), Borrow32(x, y, c)), Diff32(x, y, c))
+}
+
+fn Borrow64(x: Int, y: Int, c: Int) -> Int
+    requires
+    {
+        bit(c)
+    }
+{
+    Borrow32(high(x), high(y), Borrow32(x, y, c))
+}
+
+// Split into 16-bit factors. Even the sum of two cross products plus
+// a carry occupies fewer than 34 bits.
+fn product(a: Int, b: Int, upper: Bool) -> Int
+{
+    let a0 = a % 65536;
+    let a1 = a / 65536;
+    let b0 = b % 65536;
+    let b1 = b / 65536;
+    let first = a0 * b0;
+    let middle = a0 * b1 + a1 * b0 + first / 65536;
+    if upper
+    {
+        a1 * b1 + middle / 65536
+    }
+    else
+    {
+        (middle % 65536) * 65536 + first % 65536
+    }
+}
+
+fn MulLow32(x: Int, y: Int) -> Int
+{
+    product(low(x), low(y), false)
+}
+
+fn MulHigh32(x: Int, y: Int) -> Int
+{
+    product(low(x), low(y), true)
+}
+
+fn middle(x: Int, y: Int) -> Int
+{
+    MulHigh32(x, y) + MulLow32(high(x), y) + MulLow32(x, high(y))
+}
+
+fn MulLow64(x: Int, y: Int) -> Int
+{
+    pack(low(middle(x, y)), MulLow32(x, y))
+}
+
+fn MulHigh64(x: Int, y: Int) -> Int
+{
+    let a = high(x);
+    let b = high(y);
+    let next = high(middle(x, y)) + MulHigh32(a, y) + MulHigh32(x, b) +\
+| MulLow32(
+        a,
+        b
+    );
+    pack(MulHigh32(a, b) + high(next), low(next))
+}
+
+fn smaller(a: Int, b: Int) -> Bool
+{
+    if (a < 0) == (b < 0)
+    {
+        a < b
+    }
+    else
+    {
+        a >= 0
+    }
+}
+
+fn shifted(x: Int, incoming: Int) -> Int
+{
+    let h = high(x);
+    let l = low(x);
+    pack(low(2 * h + l / 2147483648), low(2 * l + incoming))
+}
+
+// Binary long division. Before each step r is below y. Doubling r and
+// consuming one bit can cross y at most once. A high carry means the
+// doubled value crossed 2^64, so the modular difference is required.
+fn divide(r: Int, x: Int, y: Int, q: Int, n: Int, remainder: Bool) -> Int
+{
+    let trial = shifted(r, flag(x < 0));
+    let take = r < 0 || !smaller(trial, y);
+    let next = if take
+    {
+        Diff64(trial, y, 0)
+    }
+    else
+    {
+        trial
+    };
+    let result = shifted(q, flag(take));
+    if n == 1
+    {
+        if remainder
+        {
+            next
+        }
+        else
+        {
+            result
+        }
+    }
+    else
+    {
+        divide(next, shifted(x, 0), y, result, n - 1, remainder)
+    }
+}
+
+fn Quotient64(hi: Int, lo: Int, y: Int) -> Int
+    requires
+    {
+        smaller(hi, y)
+    }
+{
+    divide(hi, lo, y, 0, 64, false)
+}
+
+fn Rem64(hi: Int, lo: Int, y: Int) -> Int
+    requires
+    {
+        y != 0
+    }
+{
+    let start = if smaller(hi, y)
+    {
+        hi
+    }
+    else
+    {
+        divide(0, hi, y, 0, 64, true)
+    };
+    divide(start, lo, y, 0, 64, true)
+}
+
+fn Quotient32(hi: Int, lo: Int, y: Int) -> Int
+    requires
+    {
+        low(hi) < low(y)
+    }
+{
+    divide(low(hi), pack(low(lo), 0), low(y), 0, 32, false)
+}
+
+fn Rem32(hi: Int, lo: Int, y: Int) -> Int
+    requires
+    {
+        low(y) != 0
+    }
+{
+    divide(low(hi) % low(y), pack(low(lo), 0), low(y), 0, 32, true)
+}

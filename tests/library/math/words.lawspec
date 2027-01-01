@@ -1,0 +1,50 @@
+unit library.words
+
+overflowStep of type Int32 -> Bool
+restored of type Int32 -> Int32 -> Int32 -> Int32 -> Bool -> Bool
+divided of type Int32 -> Int32 -> Int32 -> Int32 -> Bool
+symmetric of type Int32 -> Int32 -> Int32 -> Int32 -> Bool
+modulo of type Int32 -> Int32 -> Bool
+
+law "|Wide division preserves the bit above the accumulator| is
+  definition:
+    overflowStep 1
+  end definition
+end law
+
+law "|Addition followed by subtraction restores both limbs| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (c of type Int32) (d of type
+        Int32) (bit of type Bool) =>
+      restored a b c d bit
+    end for all
+  end definition
+end law
+
+law "|Dividing a full product recovers the factor| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (c of type Int32) (d of type
+        Int32) =>
+      divided a b c d
+    end for all
+  end definition
+end law
+
+law "|Both product halves commute| is
+  definition:
+    for all (a of type Int32) (b of type Int32) (c of type Int32) (d of type
+        Int32) =>
+      symmetric a b c d
+    end for all
+  end definition
+end law
+
+law "|Remainders exist even when the quotient overflows| is
+  definition:
+    for all (a of type Int32) (b of type Int32) =>
+      modulo a b
+    end for all
+  end definition
+end law
+
+end unit
