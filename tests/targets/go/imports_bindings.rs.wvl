@@ -5,7 +5,19 @@ import GoHTML (
     UnescapeString
 )
 import GoUTF8 (
-    FullRuneInString
+    FullRuneInString,
+    RuneLen
+)
+import GoStrings (
+    ContainsRune,
+    IndexRune
+)
+import GoUnicode (
+    ToLower,
+    ToUpper,
+    SimpleFold,
+    IsLower,
+    IsUpper
 )
 import GoURL (
     QueryEscape,
@@ -27,7 +39,9 @@ export
     bind_component,
     bind_word,
     bind_fullRune,
-    bind_literal
+    bind_literal,
+    bind_scalar,
+    bind_mapping
 
 fn bind_quoted(s: Text) -> Text
 {
@@ -67,4 +81,28 @@ fn bind_fullRune(s: Text) -> Bool
 fn bind_literal(s: Text) -> Text
 {
     QuoteMeta(s)
+}
+
+fn bind_scalar(s: Text) -> Bool
+{
+    let c = text_at(text_concat(s, "a"), 0);
+    let prefix = if c == char_of(128034)
+    {
+        "文"
+    }
+    else
+    {
+        "🐢"
+    };
+    let label = text_concat(prefix, char_text(c));
+    ContainsRune(label, c) && IndexRune(label, c) == RuneLen(text_at(prefix, 0))
+        && IndexRune(prefix, c) == -1
+}
+
+fn bind_mapping() -> Bool
+{
+    let a = char_of(66560);
+    let b = ToLower(a);
+    IsUpper(a) && IsLower(b) && char_code(b) == 66600 && ToUpper(b) == a
+        && SimpleFold(b) == a
 }

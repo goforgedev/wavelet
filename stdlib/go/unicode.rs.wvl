@@ -1,0 +1,20 @@
+foreign GoUnicode "go:unicode"
+{
+    fn IsControl(Char) -> Bool
+    fn IsDigit(Char) -> Bool
+    fn IsGraphic(Char) -> Bool
+    fn IsLetter(Char) -> Bool
+    fn IsLower(Char) -> Bool
+    fn IsMark(Char) -> Bool
+    fn IsNumber(Char) -> Bool
+    fn IsPrint(Char) -> Bool
+    fn IsPunct(Char) -> Bool
+    fn IsSpace(Char) -> Bool
+    fn IsSymbol(Char) -> Bool
+    fn IsTitle(Char) -> Bool
+    fn IsUpper(Char) -> Bool
+    fn SimpleFold(Char) -> Char
+    fn ToLower(Char) -> Char
+    fn ToTitle(Char) -> Char
+    fn ToUpper(Char) -> Char
+}

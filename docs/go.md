@@ -30,12 +30,13 @@ Run `wvl run --target go hello.rs.wvl` to get 8. The compiler resolves the impor
 | Wavelet module | Go package | Supported functions |
 | --- | --- | --- |
 | [GoBits](../stdlib/go/bits.rs.wvl) | `math/bits` | 27 fixed-width operations for population count, length, rotation, reversal and zero counts |
-| [GoStrings](../stdlib/go/strings.rs.wvl) | `strings` | 22 operations for search, comparison, casing, replacement and trimming |
+| [GoStrings](../stdlib/go/strings.rs.wvl) | `strings` | 24 operations for search, comparison, casing, replacement and trimming |
 | [GoPath](../stdlib/go/path.rs.wvl) | `path` | 5 slash-separated path operations with no filesystem access |
-| [GoUTF8](../stdlib/go/utf8.rs.wvl) | `unicode/utf8` | 3 operations for validity, scalar count and complete first rune |
+| [GoUnicode](../stdlib/go/unicode.rs.wvl) | `unicode` | 13 rune predicates, ToUpper, ToLower, ToTitle and SimpleFold |
+| [GoUTF8](../stdlib/go/utf8.rs.wvl) | `unicode/utf8` | 4 operations for validity, scalar count, complete first rune and rune width |
 | [GoURL](../stdlib/go/url.rs.wvl) | `net/url` | QueryEscape and PathEscape |
 | [GoHTML](../stdlib/go/html.rs.wvl) | `html` | EscapeString and UnescapeString |
-| [GoStrconv](../stdlib/go/strconv.rs.wvl) | `strconv` | Quote, QuoteToASCII, QuoteToGraphic, CanBackquote and FormatBool |
+| [GoStrconv](../stdlib/go/strconv.rs.wvl) | `strconv` | Quote, QuoteToASCII, QuoteToGraphic, their three QuoteRune variants, CanBackquote and FormatBool |
 | [GoRegexp](../stdlib/go/regexp.rs.wvl) | `regexp` | QuoteMeta |
 
 Go `Index` and related search functions return **byte offsets**, including −1 for no match. Wavelet `text_len` and `text_slice` work in Unicode scalars. In `"NAÏVE 🐢"`, the turtle starts at byte 7 and scalar 6. Wavelet `text_concat` combines strings. Literals use the compiler's checked scalar decoder.
@@ -46,6 +47,41 @@ For the same 27 word operations on every target, import
 [PortableBits](../stdlib/math/bits.rs.wvl) and include its Wavelet source.
 The [library suite](beta13/library.md#fixed-width-words) checks the same
 program against both modules.
+
+## Use one Unicode scalar
+
+Use Wavelet `Char` for a Go `rune` in this bridge. Select the functions
+you need, as GoStrings and GoUnicode both define ToUpper, ToLower
+and ToTitle with different signatures.
+
+```rs
+module RuneSearch
+
+import GoUnicode (
+    ToLower
+)
+import GoStrings (
+    IndexRune
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let letter = ToLower(text_at("É", 0));
+    IndexRune("🐢é", letter)
+}
+```
+
+The result is 4, the UTF-8 byte position of é. IndexRune returns −1
+on a miss. The Go runtime stores each Wavelet Char in a one-scalar
+string. The generated adapter reads its code point, passes it as a
+Go rune and checks returned rune values before constructing a Char.
+An arbitrary integer or a Text argument cannot satisfy a Char parameter.
+Invalid scalar values, including surrogate code points, trap in
+`char_of` before any foreign call. Text search never normalizes
+combining marks or clusters.
 
 ## Choose the right escaping rule
 
@@ -107,7 +143,7 @@ done
 ```
 
 The [integration test](../tests/targets/go/library.rs.wvl) checks all
-eight packages and compiles all 67 declarations. With Go 1.26.5 the
+nine packages and compiles all 90 declarations. With Go 1.26.5 the
 independent build printed 42 and the alternate `GoLibrary.greet` entry
 returned `NAÏVE 🐢`. Run the additional offline check with a compiler
 rebuilt from this source tree.
@@ -117,8 +153,9 @@ bash tests/targets/go/check.sh /absolute/path/to/wvl
 ```
 
 The [test script](../tests/targets/go/check.sh) verifies Go package
-deduplication, compares 242 results against the installed library,
-executes five [laws](../tests/targets/go/imports.lawspec) on Go, and
-requires a deliberate query/path substitution to falsify its named law.
-Each of 11 negative fixtures must fail before writing Go output and
+deduplication, compares 1,001 results against the installed library,
+executes seven [laws](../tests/targets/go/imports.lawspec) on Go, and
+requires both a query/path substitution and a mistaken byte index to
+falsify their named laws. A surrogate conversion must trap at runtime.
+Each of 15 negative fixtures must fail before writing Go output and
 report its own source path and expected diagnostic.

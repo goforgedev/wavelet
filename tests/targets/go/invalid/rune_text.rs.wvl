@@ -1,0 +1,4 @@
+foreign WrongRuneText "go:strings"
+{
+    fn ContainsRune(Text, Text) -> Bool
+}

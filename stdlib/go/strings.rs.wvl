@@ -22,4 +22,6 @@ foreign GoStrings "go:strings"
     fn TrimPrefix(Text, Text) -> Text
     fn TrimSuffix(Text, Text) -> Text
     fn ReplaceAll(Text, Text, Text) -> Text
+    fn IndexRune(Text, Char) -> Int
+    fn ContainsRune(Text, Char) -> Bool
 }

@@ -5,4 +5,7 @@ foreign GoStrconv "go:strconv"
     fn QuoteToGraphic(Text) -> Text
     fn CanBackquote(Text) -> Bool
     fn FormatBool(Bool) -> Text
+    fn QuoteRune(Char) -> Text
+    fn QuoteRuneToASCII(Char) -> Text
+    fn QuoteRuneToGraphic(Char) -> Text
 }

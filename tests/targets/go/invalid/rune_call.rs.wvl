@@ -1,0 +1,13 @@
+module ScalarRequired
+
+import GoStrings (
+    IndexRune
+)
+
+export
+    failCheck
+
+fn failCheck() -> Int
+{
+    IndexRune("a", 97)
+}

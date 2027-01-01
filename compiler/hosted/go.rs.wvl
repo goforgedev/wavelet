@@ -161,7 +161,86 @@ fn either(a: API, b: API) -> API
     }
 }
 
+fn unicodeAPI(k: Text) -> API
+{
+    if k == "ToUpper" || k == "ToLower" || k == "ToTitle" || k == "SimpleFold"
+    {
+        textAPI("Char", "Char")
+    }
+    else
+    {
+        if k == "IsControl" || k == "IsDigit" || k == "IsGraphic"
+            || k == "IsLetter" || k == "IsLower" || k == "IsMark"
+            || k == "IsNumber" || k == "IsPrint" || k == "IsPunct"
+            || k == "IsSpace" || k == "IsSymbol" || k == "IsTitle"
+            || k == "IsUpper"
+        {
+            textAPI("Char", "Bool")
+        }
+        else
+        {
+            unknown()
+        }
+    }
+}
+
+fn runeAPI(alias: Text, k: Text) -> API
+{
+    if alias == "unicode"
+    {
+        unicodeAPI(k)
+    }
+    else
+    {
+        if alias == "utf8" && k == "RuneLen"
+        {
+            textAPI("Char", "Int")
+        }
+        else
+        {
+            if alias == "strings" && (k == "IndexRune" || k == "ContainsRune")
+            {
+                textAPI(
+                    "Text, Char",
+                    if k == "IndexRune"
+                    {
+                        "Int"
+                    }
+                    else
+                    {
+                        "Bool"
+                    }
+                )
+            }
+            else
+            {
+                quoteRuneAPI(alias, k)
+            }
+        }
+    }
+}
+
+fn quoteRuneAPI(alias: Text, k: Text) -> API
+{
+    if alias == "strconv"
+        && (
+        k == "QuoteRune" || k == "QuoteRuneToASCII" || k == "QuoteRuneToGraphic"
+    )
+    {
+        textAPI("Char", "Text")
+    }
+    else
+    {
+        unknown()
+    }
+}
+
 fn api(alias: Text, k: Text) -> API
+{
+    either(runeAPI(alias, k), basicAPI(alias, k))
+}
+
+fn basicAPI(alias: Text, k: Text) -> API
 {
     if alias == "bits"
     {
@@ -316,6 +395,18 @@ fn textAlias(pkg: Text) -> Text
 
 fn aliasFor(pkg: Text) -> Text
 {
+    if pkg == "go:unicode"
+    {
+        "unicode"
+    }
+    else
+    {
+        basicAlias(pkg)
+    }
+}
+
+fn basicAlias(pkg: Text) -> Text
+{
     if pkg == "go:math/bits"
     {
         "bits"
@@ -382,6 +473,21 @@ fn operand(width: Text, i: Int, value: Text) -> Text
     }
 }
 
+// A Wavelet Char in the Go runtime is a one-scalar string. Convert
+// just that parameter, preserving byte-oriented Text operations.
+fn argument(width: Text, i: Int, field: Node) -> Text
+{
+    let value = local("go", Node_value(field));
+    if Node_value(child(field, 0)) == "Char"
+    {
+        join("rune(w_char_code(", value, "))")
+    }
+    else
+    {
+        operand(width, i, value)
+    }
+}
+
 fn args(n: Node, width: Text, i: Int, out: Text) -> Text
 {
     if i + 2 == shape(n)
@@ -394,11 +500,7 @@ fn args(n: Node, width: Text, i: Int, out: Text) -> Text
             n,
             width,
             i + 1,
-            join(
-                out,
-                comma(i),
-                operand(width, i, local("go", Node_value(child(n, i))))
-            )
+            join(out, comma(i), argument(width, i, child(n, i)))
         )
     }
 }
@@ -413,7 +515,14 @@ fn body(n: Node, alias: Text, spec: API) -> Text
     }
     else
     {
-        call
+        if API_result(spec) == "Char"
+        {
+            join("w_char_of(int64(", call, "))")
+        }
+        else
+        {
+            call
+        }
     }
 }
 

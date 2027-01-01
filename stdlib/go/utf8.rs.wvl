@@ -3,4 +3,5 @@ foreign GoUTF8 "go:unicode/utf8"
     fn RuneCountInString(Text) -> Int
     fn ValidString(Text) -> Bool
     fn FullRuneInString(Text) -> Bool
+    fn RuneLen(Char) -> Int
 }

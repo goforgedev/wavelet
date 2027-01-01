@@ -42,8 +42,8 @@ byte strings are outside the portable Text interface.
 
 ### Typed Go imports
 
-[GoBindings](../../compiler/hosted/go.rs.wvl) links 67 fixed signatures
-across eight packages. The new entries here require a rebuilt compiler
+[GoBindings](../../compiler/hosted/go.rs.wvl) links 90 fixed signatures
+across nine packages. The new entries here require a rebuilt compiler
 and the matching standard library. This target-specific comparison is
 separate from the portable package counts above.
 
@@ -53,16 +53,22 @@ separate from the portable package counts above.
 | GoHTML | [EscapeString and UnescapeString](https://github.com/golang/go/blob/go1.26.5/src/html/escape.go#L166-L216) | Escape HTML text and decode named or numeric entities once. |
 | GoStrconv | [Quoting](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote.go#L117-L153), [CanBackquote](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote.go#L203-L238), [FormatBool](https://github.com/golang/go/blob/go1.26.5/src/strconv/number.go#L28-L34) | Quote, QuoteToASCII and QuoteToGraphic produce Go string literals. FormatBool accepts a Bool directly. |
 | GoRegexp | [QuoteMeta](https://github.com/golang/go/blob/go1.26.5/src/regexp/regexp.go#L696-L727) | Literal metacharacter escaping only. |
+| GoUnicode | [Predicates](https://github.com/golang/go/blob/go1.26.5/src/unicode/graphic.go#L36-L151), [digits](https://github.com/golang/go/blob/go1.26.5/src/unicode/digit.go#L5-L15), [case and folding](https://github.com/golang/go/blob/go1.26.5/src/unicode/letter.go#L183-L389) | Single Char input and Char or Bool output. Thirteen categories, three case conversions and SimpleFold. |
+| GoStrings | [ContainsRune and IndexRune](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L70-L151) | Text and Char arguments. The first match gives the UTF-8 byte position. |
+| GoStrconv | [Rune quotation](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote.go#L156-L201) | Three Go rune literal formats for a single Char. |
+| GoUTF8 | [RuneLen](https://github.com/golang/go/blob/go1.26.5/src/unicode/utf8/utf8.go#L343-L363) | UTF-8 width in bytes for one Unicode scalar. |
 | GoUTF8 | [FullRuneInString](https://github.com/golang/go/blob/go1.26.5/src/unicode/utf8/utf8.go#L129-L150) | The first scalar is complete in any nonempty Wavelet Text. Invalid byte prefixes are outside the Text profile. |
 
 Run `bash tests/targets/go/check.sh /absolute/path/to/wvl` offline.
 The [oracle](../../tests/targets/go/oracle.go) builds Wavelet tests from
-22 inputs to all 11 new operations. Cases include embedded NULs, Unicode
-boundaries, control characters, punctuation and malformed entities.
+22 inputs to the 11 text and Boolean operations plus 33 scalars to
+all 23 new rune signatures. Cases include embedded NULs, Unicode
+boundaries, Deseret case pairs, titlecase letters, Greek final sigma,
+combining marks and malformed entities.
 The [laws](../../tests/targets/go/imports.lawspec) use seed 42 and count
 512 on Go. The runner also checks wrong signatures, missing error
-results, alias confusion and output suppression on all eleven
-invalid bindings. See [the Go bridge](../go.md).
+results, alias confusion and output suppression on all 15 compile-time
+negative fixtures. A surrogate code point must trap before conversion. See [the Go bridge](../go.md).
 
 ### Other registry entries
 

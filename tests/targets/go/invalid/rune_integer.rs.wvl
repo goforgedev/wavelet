@@ -1,0 +1,4 @@
+foreign IntegerInput "go:unicode"
+{
+    fn IsLetter(Int) -> Bool
+}

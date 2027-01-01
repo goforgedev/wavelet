@@ -1,0 +1,18 @@
+module InvalidRune
+
+import GoUnicode (
+    ToUpper
+)
+
+export
+    main
+
+fn upper(n: Int) -> Int
+{
+    char_code(ToUpper(char_of(n)))
+}
+
+fn main() -> Int
+{
+    upper(55296)
+}
