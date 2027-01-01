@@ -136,7 +136,8 @@ struct Output
     scoped: Bool,
     procedures: Procedures,
     records: Records,
-    updates: NameSet
+    updates: NameSet,
+    review: Text
 }
 
 struct Updates
@@ -237,7 +238,14 @@ fn compile_project(
 ) -> Result
 {
     let initial = Output(
-        Project_js(project),
+        if mode == "effects"
+        {
+            "function\tdeclared\trequired\tcontracts\tconsumed\n"
+        }
+        else
+        {
+            Project_js(project)
+        },
         Inputs_entry(p),
         false,
         "",
@@ -245,7 +253,8 @@ fn compile_project(
         mode == "build" && Graph_granted(g),
         Procedures_empty(),
         noRecords(),
-        NameSet_empty()
+        NameSet_empty(),
+        mode
     );
     if Project_error(project) != ""
     {
@@ -369,17 +378,85 @@ fn checked(m: ModuleInput, n: Node, out: Output, c: Context) -> Output
     }
     else
     {
-        lowered(
-            m,
-            n,
-            out,
-            lowerRecords(
-                env,
+        if Output_review(out) == "effects" || Output_review(out) == "check"
+        {
+            inspectFunction(m, n, out, c)
+        }
+        else
+        {
+            lowered(
+                m,
                 n,
-                inputRecords(Output_records(out), Environment_world(env), n),
-                ModuleInput_links(m)
+                out,
+                lowerRecords(
+                    env,
+                    n,
+                    inputRecords(Output_records(out), Environment_world(env),\
+| n),
+                    ModuleInput_links(m)
+                )
+            )
+        }
+    }
+}
+
+fn labels(xs: Names, i: Int, out: Text) -> Text
+{
+    if i == Names_len(xs)
+    {
+        out
+    }
+    else
+    {
+        labels(
+            xs,
+            i + 1,
+            join(
+                out,
+                if i == 0
+                {
+                    ""
+                }
+                else
+                {
+                    ","
+                },
+                Names_get(xs, i)
             )
         )
+    }
+}
+
+// Record the checks already performed by the type checker. No application
+// body is executed, and no target backend is needed for this query.
+fn inspectFunction(m: ModuleInput, n: Node, out: Output, c: Context) -> Output
+{
+    let src = ModuleInput_src(m);
+    let name = Node_value(n);
+    let found = Output_found(out) || entry_ok(src, Output_entry(out), n);
+    let checkedOut = with_Output_found(out, found);
+    let sig = Globals_get(
+        World_globals(Interface_world(ModuleInput_symbols(m))),
+        name
+    );
+    let tr = Context_trace(c);
+    let path = join(unit_name(src), ".", name);
+    let needsText = labels(Ty_needs(sig), 0, "");
+    let effects = labels(Trace_effects(tr), 0, "");
+    let phases = labels(Trace_contracts(tr), 0, "");
+    let taken = labels(Trace_consumed(tr), 0, "");
+    let line = join(
+        join(path, "\t", needsText),
+        "\t",
+        join(effects, "\t", join(phases, "\t", taken))
+    );
+    if Output_review(out) == "effects"
+    {
+        with_Output_js(checkedOut, join(Output_js(out), line, "\n"))
+    }
+    else
+    {
+        checkedOut
     }
 }
 
@@ -444,9 +521,19 @@ fn finish(mode: Text, rt: Runtime, granted: Bool, out: Output) -> Result
         }
         else
         {
-            if mode == "check" && (lib || Output_found(out))
+            if (mode == "check" || mode == "lint" || mode == "effects")
+                && (lib || Output_found(out))
             {
-                success("")
+                success(
+                    if mode == "effects"
+                    {
+                        Output_js(out)
+                    }
+                    else
+                    {
+                        ""
+                    }
+                )
             }
             else
             {
@@ -1002,7 +1089,8 @@ fn collect(files: Files, project: Project, entry: Text) -> Output
         false,
         Procedures_empty(),
         noRecords(),
-        NameSet_empty()
+        NameSet_empty(),
+        ""
     );
     if Project_error(project) != ""
     {

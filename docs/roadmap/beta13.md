@@ -11,6 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
 | BloodLang, Go, Erlang/OTP | [Recovery tests](../../tests/resources/outbox/README.md) exercise durable request identity, admission, restart, fairness, acknowledgement and safe pruning. | Checked local SQLite stores and a trusted route. |
 | Idris 2, Lean 4 | [Independent replay](../beta13/proof.md) covers bounded vector reads, disjoint writes, Boolean-indexed return lengths and recursive copy patterns from real sources and generated scalar list append contracts. | Specific source forms with checked assumptions. General family elaboration and arbitrary recursion remain open. |

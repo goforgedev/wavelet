@@ -136,9 +136,9 @@ wvl rebuild -o "$out/stage2.cjs"
 cmp "$out/stage2.cjs" "$out/stage3.cjs"
 ```
 
-[WaveletKit.bootstrap](compiler/driver/kit.rs.wvl) lists the inputs. Rebuild replaces the compiler modules in the seed. Its fixed host frame still supplies file and process transport, primitive bindings, bootstrap code and runtime templates. Matching bytes check reproducibility of the compiled modules under that seed. Independent bootstrap review is outstanding. Compiler emitters contain target syntax as strings. No separate host-language implementation files are tracked in this source revision.
+[WaveletKit.bootstrap](compiler/driver/kit.rs.wvl) lists the inputs. Rebuild replaces the compiler modules in the seed. Its fixed host frame still supplies file and process transport, primitive bindings, bootstrap code and runtime templates. Matching bytes check reproducibility of the compiled modules under that seed. Independent bootstrap review is outstanding. Compiler emitters contain target syntax as strings. The repository also contains host adapters, release tools and test programs in their respective host languages.
 
-The portable kit handles structured Wavelet compilation to Node, browser modules and pages, type declarations, grammars, the supported LawSpec profile and rebuilding. Set `WVL_Z3` to an absolute solver path if Z3 is outside PATH. Use `wvl --help` for commands.
+Use [wvl check and wvl effects](docs/check.md) to validate sources without executing them. The portable kit handles structured Wavelet compilation to Node, browser modules and pages, type declarations, grammars, the supported LawSpec profile and rebuilding. Set `WVL_Z3` to an absolute solver path if Z3 is outside PATH. Use `wvl --help` for commands.
 
 ## Beta scope and releases
 

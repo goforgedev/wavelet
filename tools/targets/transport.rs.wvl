@@ -460,9 +460,84 @@ fn launch() -> Text
     line27
 }
 
+fn review() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "  if(args[0]==='check'||args[0]==='effects'){\n");
+    let s2 = text_concat(
+        s1,
+        "    if(args.length===2&&['--help','-h'].includes(args[1])){\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "      console.log('wvl '+args[0]+' [--entry Module.main] FILE... |\
+| DIR')\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "      console.log('Check types, ownership, effects and contracts\
+| without running the program.')\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "      if(args[0]==='effects')console.log('Print TSV of checked\
+| function traces, including imported source modules.')\n"
+    );
+    let s6 = text_concat(s5, "      return 0\n");
+    let s7 = text_concat(s6, "    }\n");
+    let s8 = text_concat(
+        s7,
+        "    const rt=M['BuildDriver.Runtime'](sites(SEED.plain),sites(SEED.gra\
+|nts),primitiveInterface(SEED.plain),primitiveInterface(SEED.grants),SEED.heade\
+|r,SEED.footer,SEED.grantHeader,SEED.grantFooter);\n"
+    );
+    let s9 = text_concat(s8, "    const files=expandRunDirectory(args)\n");
+    let s10 = text_concat(s9, "    const headers=new Map()\n");
+    let s11 = text_concat(s10, "    function header(file){\n");
+    let s12 = text_concat(
+        s11,
+        "      if(!headers.has(file))headers.set(file,fs.readFileSync(file))\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "      const text=new TextDecoder('utf8',{fatal:true}).decode(headers.g\
+|et(file))\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "      return Buffer.from(M['Formatter.logical'](text))\n"
+    );
+    let s15 = text_concat(s14, "    }\n");
+    let s16 = text_concat(s15, "    function selected(file){\n");
+    let s17 = text_concat(
+        s16,
+        "      if(!snapshot.has(file)&&headers.has(file)&&!fs.readFileSync(file\
+|).equals(headers.get(file)))\n"
+    );
+    let s18 = text_concat(
+        s17,
+        "        throw Error('source changed during resolution: '+file)\n"
+    );
+    let s19 = text_concat(s18, "      return read(file)\n");
+    let s20 = text_concat(s19, "    }\n");
+    let s21 = text_concat(
+        s20,
+        "    const [,status,msg,body]=M['WaveletKit.inspect'](rt,files,selected\
+|,header,(paths,standard)=>sourceFiles(paths,standard,true));\n"
+    );
+    let s22 = text_concat(
+        s21,
+        "    if(status)throw Error(msg||'unsupported source profile')\n"
+    );
+    let s23 = text_concat(s22, "    if(body)process.stdout.write(body)\n");
+    let s24 = text_concat(s23, "    return 0\n");
+    let s25 = text_concat(s24, "  }\n");
+    s25
+}
+
 fn main() -> Text
 {
-    let commands = text_concat(verify(), help());
+    let commands = text_concat(text_concat(verify(), review()), help());
     let build = text_concat(compileRequest(), platform());
     let execute = text_concat(tool(), launch());
     text_concat(commands, text_concat(build, execute))

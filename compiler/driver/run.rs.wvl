@@ -55,6 +55,7 @@ export
     flatPaths,
     moduleName,
     sourcePath,
+    review,
     command
 
 // Keep filesystem access in the seed. The command and the compiler read
@@ -570,6 +571,47 @@ fn command(args: Names, loadSource: ReadSource, list: ListSources) -> Invocation
                     list
                 )
             }
+        }
+    }
+}
+
+// Resolve all checked roots, including libraries with no main and projects
+// that export more than one entry. Unknown switches never fall through to
+// a separately installed toolchain.
+fn review(args: Names, loadSource: ReadSource, list: ListSources) -> Invocation
+{
+    let o = options(args, 1, Options(Names_empty(), "", false));
+    let paths = Options_paths(o);
+    let empty = Names_empty();
+    let start = Scan(empty, empty, empty, empty);
+    let entry = Options_entry(o);
+    if Options_legacy(o) || Names_len(paths) == 0 || Names_len(paths) > 256
+        || contains(args, "--target", 0) || entry == "library"
+    {
+        fail("expected [--entry Module.main] FILE... or DIR")
+    }
+    else
+    {
+        if !structured(paths, 0)
+            || indexedName(Names_get(paths, 0), loadSource) == ""
+        {
+            Invocation(args, "")
+        }
+        else
+        {
+            choose(
+                roots(start, paths, 0, loadSource),
+                if entry == ""
+                {
+                    "library"
+                }
+                else
+                {
+                    entry
+                },
+                loadSource,
+                list
+            )
         }
     }
 }

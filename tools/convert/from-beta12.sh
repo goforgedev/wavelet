@@ -40,6 +40,9 @@ function port(prefix, suffix) {
 }
 port('      const launch=', '      launch({unit,dir,code')
 port("    if((target==='python'||target==='rust'", '      if(units||entry)throw')
+const lint = '  wvl lint FILES...'
+if(updated.split(lint).length!==2)throw Error('unexpected beta.12 help')
+updated=updated.replace(lint,'  wvl check|effects [--entry Module.main] FILE... | DIR\\n'+lint)
 fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS

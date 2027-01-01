@@ -30,7 +30,9 @@ import RunSources (
     ReadSource,
     ListSources,
     sourcePath,
-    flatPaths
+    flatPaths,
+    Invocation,
+    review
 )
 import FlatRun (
     Program,
@@ -55,6 +57,7 @@ import LawCommand (
 
 export
     version,
+    inspect,
     flat,
     Request,
     plan,
@@ -254,9 +257,9 @@ fn plan(args: Names) -> Request
 
 fn classic(rt: Runtime, p: Inputs, mode: Text, g: Graph) -> Result
 {
-    let cmd = if mode == "lint"
+    let cmd = if mode == "lint" || mode == "check" || mode == "effects"
     {
-        "check"
+        mode
     }
     else
     {
@@ -306,12 +309,12 @@ fn flat(rt: Runtime, args: Names, loadSource: ReadSource, list: ListSources) ->
         }
         else
         {
-            flatResult(rt, paths, program(paths, loadSource, list))
+            flatResult(rt, paths, program(paths, loadSource, list), "exec")
         }
     }
 }
 
-fn flatResult(rt: Runtime, paths: Names, parsed: Program) -> Result
+fn flatResult(rt: Runtime, paths: Names, parsed: Program, mode: Text) -> Result
 {
     let p = Inputs("exec", "Flat.main", paths, Blobs_empty(), "", "");
     if Program_problem(parsed) != ""
@@ -334,7 +337,7 @@ fn flatResult(rt: Runtime, paths: Names, parsed: Program) -> Result
         classic(
             rt,
             p,
-            "exec",
+            mode,
             flatGraph(
                 Names_get(paths, 0),
                 Program_root(parsed),
@@ -787,4 +790,95 @@ fn artifactCommand(o: Options, path: Text, library: Text) -> TargetInvocation
     let props = lawRuntime(core, library, "property.rs.wvl");
     let all = lawRuntime(props, library, "numbers.rs.wvl");
     targetCommand(with_Options_bindings(o, all), path)
+}
+
+fn readAll(paths: Names, readSource: ReadSource, i: Int, out: Blobs) -> Blobs
+{
+    if i == Names_len(paths)
+    {
+        out
+    }
+    else
+    {
+        readAll(
+            paths,
+            readSource,
+            i + 1,
+            Blobs_push(out, readSource(Names_get(paths, i)))
+        )
+    }
+}
+
+fn inspect(
+    rt: Runtime,
+    args: Names,
+    readSource: ReadSource,
+    header: ReadSource,
+    list: ListSources
+) -> Result needs { State }
+{
+    let call = review(args, header, list);
+    if Invocation_problem(call) != ""
+    {
+        Result(1, Invocation_problem(call), "")
+    }
+    else
+    {
+        reviewPlan(
+            rt,
+            Names_get(args, 0),
+            Invocation_args(call),
+            readSource,
+            list
+        )
+    }
+}
+
+fn reviewPlan(
+    rt: Runtime,
+    mode: Text,
+    args: Names,
+    readSource: ReadSource,
+    list: ListSources
+) -> Result needs { State }
+{
+    let req = plan(args);
+    let paths = Request_files(req);
+    if Request_mode(req) == "exec"
+    {
+        if Request_problem(req) != ""
+        {
+            Result(1, Request_problem(req), "")
+        }
+        else
+        {
+            execute(
+                rt,
+                with_Request_mode(req, mode),
+                readAll(paths, readSource, 0, Blobs_empty())
+            )
+        }
+    }
+    else
+    {
+        reviewFlat(rt, mode, flatPaths(args), readSource, list)
+    }
+}
+
+fn reviewFlat(
+    rt: Runtime,
+    mode: Text,
+    paths: Names,
+    readSource: ReadSource,
+    list: ListSources
+) -> Result needs { State }
+{
+    if Names_len(paths) == 0
+    {
+        Result(1, "expected a module or a flat program with entry main", "")
+    }
+    else
+    {
+        flatResult(rt, paths, program(paths, readSource, list), mode)
+    }
 }
