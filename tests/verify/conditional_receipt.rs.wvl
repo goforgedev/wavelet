@@ -1,0 +1,180 @@
+module BranchReceipt
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+import KernelTerm (
+    Term,
+    atom,
+    one,
+    two,
+    four,
+    same,
+    ap
+)
+import Kernel (
+    Answer,
+    infer,
+    normalize
+)
+
+export
+    main,
+    observe
+
+fn outcome(src: Bytes, name: Text) -> Int needs { State }
+{
+    let r = certify(src, "PickLength", name, "Rows");
+    let ok = recheck(r, src, "PickLength", name, "Rows", 500000);
+    if Receipt_trust(r) == "rejected" && !ok
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && ok
+        {
+            2
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn main() -> Int needs { State, Input }
+{
+    let src = read_source(buffer_new());
+    outcome(src, "insert") * 100 + outcome(src, "selectRows") * 10 + outcome(
+        src,
+        "nested"
+    )
+}
+
+// The source declaration uses Text. Its proof is parametric in the
+// payload, so instantiate A with Bool for this kernel observation.
+// Both the inferred type and the normalized witness must specialize.
+fn isResult(a: Answer, want: Term) -> Bool needs { State }
+{
+    Answer_error(a) == ""
+        && same(Answer_value(a), want, stack_push(stack_new(), 500000))
+}
+
+fn specializes(f: Term, b: Bool) -> Bool needs { State }
+{
+    let a = atom("Bool");
+    let zero = atom("zero");
+    let empty = one("nil", a);
+    let partially = ap(ap(ap(f, a), zero), empty);
+    let t = ap(
+        ap(
+            partially,
+            atom(
+                if b
+                {
+                    "true"
+                }
+                else
+                {
+                    "false"
+                }
+            )
+        ),
+        atom("true")
+    );
+    let n = if b
+    {
+        one("succ", zero)
+    }
+    else
+    {
+        zero
+    };
+    let xs = if b
+    {
+        four("cons", a, zero, atom("true"), empty)
+    }
+    else
+    {
+        empty
+    };
+    isResult(infer(t, 500000), two("Vec", a, n))
+        && isResult(normalize(t, 500000), xs)
+}
+
+fn separator(b: Bytes, i: Int) -> Int
+{
+    if i >= byte_len(b) || byte_at(b, i) == 0
+    {
+        i
+    }
+    else
+    {
+        separator(b, i + 1)
+    }
+}
+
+// The second source is independently valid, but now chooses with
+// another Boolean parameter. Swapping either witness must fail.
+fn drift(src: Bytes, changed: Bytes) -> Bool needs { State }
+{
+    let first = certify(src, "PickLength", "selectRows", "Rows");
+    let next = certify(changed, "PickLength", "selectRows", "Rows");
+    recheck(first, src, "PickLength", "selectRows", "Rows", 500000)
+        && recheck(next, changed, "PickLength", "selectRows", "Rows", 500000)
+        && !recheck(first, changed, "PickLength", "selectRows", "Rows", 500000)
+        && !recheck(next, src, "PickLength", "selectRows", "Rows", 500000)
+        && !recheck(
+        with_Receipt_claim(first, Receipt_claim(next)),
+        src,
+        "PickLength",
+        "selectRows",
+        "Rows",
+        500000
+    )
+        && !recheck(
+        with_Receipt_proof(first, Receipt_proof(next)),
+        src,
+        "PickLength",
+        "selectRows",
+        "Rows",
+        500000
+    )
+}
+
+fn testPair(src: Bytes, changed: Bytes) -> Int needs { State }
+{
+    let r = certify(src, "PickLength", "insert", "Rows");
+    if recheck(r, src, "PickLength", "insert", "Rows", 500000)
+        && specializes(Receipt_proof(r), false)
+        && specializes(Receipt_proof(r), true) && drift(src, changed)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn observe() -> Int needs { State, Input }
+{
+    let b = read_source(buffer_new());
+    let end = separator(b, 0);
+    if end >= byte_len(b)
+    {
+        0
+    }
+    else
+    {
+        testPair(byte_slice(b, 0, end), byte_slice(b, end + 1, byte_len(b)))
+    }
+}

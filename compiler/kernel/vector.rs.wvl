@@ -134,8 +134,9 @@ fn successor(t: Term) -> Term
     one("succ", t)
 }
 
-// All open length terms here are a variable or zero followed by succ.
-// Lift embedded indices across intervening lets, parameters and motives.
+// Lift length terms across intervening lets, parameters and motives.
+// The only eliminators entering a length here come from lengthChoice.
+// Their motive is closed and their three remaining operands are open.
 fn raiseIndex(t: Term, k: Int) -> Term
 {
     let name = Term_tag(t);
@@ -151,7 +152,20 @@ fn raiseIndex(t: Term, k: Int) -> Term
         }
         else
         {
-            t
+            if name == "boolElim"
+            {
+                four(
+                    name,
+                    get_arg(t, 0),
+                    raiseIndex(get_arg(t, 1), k),
+                    raiseIndex(get_arg(t, 2), k),
+                    raiseIndex(get_arg(t, 3), k)
+                )
+            }
+            else
+            {
+                t
+            }
         }
     }
 }
@@ -350,27 +364,120 @@ fn expression(s: Scope, n: Node) -> Vector
     }
 }
 
-fn bindLet(s: Scope, n: Node, i: Int, x: Text, v: Vector) -> Term
+// The first elimination selects a Nat. In the second elimination
+// its scrutinee is the bound Boolean of the motive, so the arms are
+// checked at their own lengths before application to the actual flag.
+fn lengthChoice(test: Term, yes: Term, no: Term) -> Term
+{
+    four("boolElim", lam(bit(), atom("Nat")), no, yes, test)
+}
+
+fn selectLength(a: Term, test: Term, yes: Vector, no: Vector) -> Vector
+{
+    let y = Vector_index(yes);
+    let n = Vector_index(no);
+    let index = lengthChoice(variable(0), raiseIndex(y, 1), raiseIndex(n, 1));
+    let motive = lam(bit(), family(raiseIndex(a, 1), index));
+    Vector(
+        four("boolElim", motive, Vector_element(no), Vector_element(yes), test),
+        lengthChoice(test, y, n)
+    )
+}
+
+fn branchExpression(s: Scope, n: Node) -> Vector
+{
+    if Node_tag(n) == "if"
+    {
+        if count(n) == 3 && Node_tag(arg(n, 0)) == "var"
+        {
+            selectLength(
+                element(s),
+                flag(s, arg(n, 0)),
+                branchExpression(s, arg(n, 1)),
+                branchExpression(s, arg(n, 2))
+            )
+        }
+        else
+        {
+            Vector(bad(), bad())
+        }
+    }
+    else
+    {
+        expression(s, n)
+    }
+}
+
+// Elaborate the requested index from the postcondition alone.
+// The body cannot supply the expected binders, branch order or lengths.
+fn branchIndex(s: Scope, n: Node) -> Term
+{
+    if Node_tag(n) == "if"
+    {
+        if count(n) == 3 && Node_tag(arg(n, 0)) == "var"
+        {
+            lengthChoice(
+                flag(s, arg(n, 0)),
+                branchIndex(s, arg(n, 1)),
+                branchIndex(s, arg(n, 2))
+            )
+        }
+        else
+        {
+            bad()
+        }
+    }
+    else
+    {
+        expected(s, n)
+    }
+}
+
+fn unguarded(s: Scope, n: Node, i: Int, goal: Node) -> Derivation
+{
+    if equals(goal) && lengthIs(s, arg(goal, 0), "result")
+        && Node_tag(arg(goal, 1)) == "if"
+    {
+        derived(
+            body(s, n, i, true),
+            family(element(s), branchIndex(s, arg(goal, 1)))
+        )
+    }
+    else
+    {
+        obligation(s, goal, body(s, n, i, false))
+    }
+}
+
+fn bindLet(s: Scope, n: Node, i: Int, x: Text, v: Vector, dependent: Bool) ->
+    Term
 {
     let k = Vector_index(v);
-    let rest = body(binding(s, x, k, Scope_alias(s)), n, i + 1);
+    let rest = body(binding(s, x, k, Scope_alias(s)), n, i + 1, dependent);
     ap(lam(family(element(s), k), rest), Vector_element(v))
 }
 
-fn body(s: Scope, n: Node, i: Int) -> Term
+fn body(s: Scope, n: Node, i: Int, dependent: Bool) -> Term
 {
     let part = arg(n, i);
     let key = Node_value(part);
     if Node_tag(part) == "body" && count(part) == 1 && i + 1 == count(n)
     {
-        Vector_element(expression(s, arg(part, 0)))
+        if dependent
+        {
+            Vector_element(branchExpression(s, arg(part, 0)))
+        }
+        else
+        {
+            Vector_element(expression(s, arg(part, 0)))
+        }
     }
     else
     {
         if Node_tag(part) == "let" && count(part) == 1 && fresh(s, key)
             && i + 1 < count(n)
         {
-            bindLet(s, n, i, key, expression(s, arg(part, 0)))
+            bindLet(s, n, i, key, expression(s, arg(part, 0)), dependent)
         }
         else
         {
@@ -902,7 +1009,7 @@ fn guardedBody(s: Scope, claim: Node, from: Text, n: Node, i: Int) -> Derivation
             arg(claim, 1),
             post(s, arg(claim, 0)),
             from,
-            body(s, n, i)
+            body(s, n, i, false)
         )
     }
 }
@@ -1590,7 +1697,7 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
         if k == "result" && x == Scope_alias(s) && i + 2 < count(n)
             && Node_tag(arg(n, i + 1)) == "proves" && count(arg(n, i + 1)) == 1
         {
-            obligation(s, arg(arg(n, i + 1), 0), body(s, n, i + 2))
+            unguarded(s, n, i + 2, arg(arg(n, i + 1), 0))
         }
         else
         {

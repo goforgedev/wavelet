@@ -40,9 +40,10 @@ seven Wavelet source views.
   symbolic length. Guarded forms use one or two integer parameters.
 * Use parameters, `empty`, `push`, vector-valued local bindings and
   conditionals. Push an element parameter or, for Booleans, a literal.
-  Conditions are Boolean parameters or literals. Both branches must
-  have the same symbolic length. A
-  branch join keeps each added value only if both branches agree on it.
+  Without a conditional index, both branches must have the same
+  symbolic length. A branch join keeps each added value only if both
+  branches agree on it. A conditional index can select different
+  lengths using a Boolean parameter.
 * Lengths normalize to a constant or a parameter's length plus a
   nonnegative literal offset. Accumulated offsets must stay at or
   below 1,000,000,000. This bound applies to offsets, not input lengths.
@@ -59,6 +60,50 @@ normal return, assuming well-typed values, immutable vectors and the
 specified primitive operations. Host values that violate the interface,
 resource exhaustion and correctness of machine code are outside this
 claim.
+
+## A return type indexed by a choice
+
+The [conditional example](../../tests/verify/conditional.rs.wvl)
+allows a push to depend on a parameter. The two branches return
+different lengths for every input.
+
+```rust
+fn insert(xs: Rows, add: Bool, x: Text) -> Rows
+    proves {
+        Rows_len(result) ==
+            (if add { Rows_len(xs) + 1 } else { Rows_len(xs) })
+    }
+{
+    if add { Rows_push(xs, x) } else { xs }
+}
+```
+
+The compiler follows the same Boolean parameter in the body and
+in the index. It checks both arms, preserving distinct source lengths.
+The declaration can select between two unrelated input vectors or nest
+several decisions. A fixed-length vector binding may precede the choice.
+The length clause must be a single unguarded equality. Each index
+decision must use a Boolean parameter. A constant, an arbitrary
+predicate call or another parameter with the same type fails.
+
+The optional replay constructs the family
+
+```text
+(A : U0) → (n : Nat) → (xs : Vec A n) → (add : Bool) → (x : A)
+  → Vec A (if add then succ n else n)
+```
+
+It derives the expected index from the clause and builds the witness
+from the implementation separately. Boolean elimination first selects
+a natural number. That selection gives the return type of the outer
+eliminator at each Boolean argument. The kernel therefore checks the
+empty-change arm at length `n` and the push arm at length `succ n`.
+The [receipt test](../../tests/verify/conditional_receipt.rs.wvl)
+instantiates the abstract element type with `Bool`, supplies an empty
+vector and checks both the inferred type and the normalized data for
+each selector. This checks a particular source refinement using
+existing syntax. Wavelet has no general user-defined family declaration
+in this fragment.
 
 ## Reading a bounded position
 
@@ -389,6 +434,7 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
+| Boolean-indexed return | [Idris 2 first-class types][idchoice], [Lean 4 Boolean recursor][leanchoice] | The witness uses a dependent Boolean motive and a vector family whose length can branch and nest. General computation over source types remains open. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
 | Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. |
@@ -422,6 +468,7 @@ bash tests/verify/kernel_views.sh "$out/wvl"
 bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
+bash tests/verify/conditional.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -457,6 +504,10 @@ malformed scopes and all positions from −1 through the vector length
 on inputs of length zero through five. The scalar read gate exercises
 five element types, both equality orientations, malformed and valid
 binding scopes, stale receipts, signed limits and seven source views.
+The conditional index gate checks nested choices, distinct vector
+lengths, all five payload types and twelve invalid implementations or
+clauses. It rejects replacing a proof with one from an independently
+valid declaration controlled by another parameter.
 Syntax coverage does not imply runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
@@ -489,3 +540,5 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [idreplace]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L244-L251
 [leanset]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L1183-L1195
 [iddistinct]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L248-L252
+[idchoice]: https://idris2.readthedocs.io/en/latest/tutorial/typesfuns.html#first-class-types
+[leanchoice]: https://lean-lang.org/doc/reference/latest/The-Type-System/Inductive-Types/

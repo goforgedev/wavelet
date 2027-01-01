@@ -1,0 +1,102 @@
+module PickLength
+
+export
+    insert,
+    selectRows,
+    nested
+
+type Rows = Vec<Text>
+
+// This flag is part of the result index as well as the body.
+fn insert(xs: Rows, add: Bool, x: Text) -> Rows
+    proves
+    {
+        Rows_len(result) == (
+            if add
+            {
+                Rows_len(xs) + 1
+            }
+            else
+            {
+                Rows_len(xs)
+            }
+        )
+    }
+{
+    if add
+    {
+        Rows_push(xs, x)
+    }
+    else
+    {
+        xs
+    }
+}
+
+// Neither input length is known. Keep both independent.
+fn selectRows(a: Rows, b: Rows, first: Bool, extra: Bool) -> Rows
+    proves
+    {
+        Rows_len(result) == (
+            if first
+            {
+                Rows_len(a)
+            }
+            else
+            {
+                Rows_len(b)
+            }
+        )
+    }
+{
+    if first
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+// A fixed-length let precedes two nested choices. The element type
+// and the two independently quantified input lengths remain in scope.
+fn nested(a: Rows, b: Rows, outer: Bool, x: Text, inner: Bool) -> Rows
+    proves
+    {
+        Rows_len(result) == (
+            if outer
+            {
+                if inner
+                {
+                    Rows_len(a) + 1
+                }
+                else
+                {
+                    Rows_len(b)
+                }
+            }
+            else
+            {
+                0
+            }
+        )
+    }
+{
+    let added = Rows_push(a, x);
+    if outer
+    {
+        if inner
+        {
+            added
+        }
+        else
+        {
+            b
+        }
+    }
+    else
+    {
+        Rows_empty()
+    }
+}

@@ -1603,13 +1603,56 @@ fn row(v: Vector, x: Text, l: Index) -> Vector
     with_Vector_lengths(v, Indices_put(Vector_lengths(v), x, l))
 }
 
+// When the result index branches, preserve that dependency instead
+// of merging the two candidate lengths. Check both branches against
+// the corresponding index. A constant or unrelated selector cannot
+// authorize different sizes.
+fn branchLength(v: Vector, actual: Node, wanted: Node) -> Verdict
+{
+    if Node_tag(wanted) == "if"
+    {
+        if size(wanted) == 3 && Node_tag(actual) == "if" && size(actual) == 3
+            && Node_tag(operand(wanted, 0)) == "var"
+            && atomValue(v, operand(wanted, 0), "Bool")
+            && variableIs(operand(actual, 0), Node_value(operand(wanted, 0)))
+        {
+            conjunction(
+                branchLength(v, operand(actual, 1), operand(wanted, 1)),
+                branchLength(v, operand(actual, 2), operand(wanted, 2))
+            )
+        }
+        else
+        {
+            Verdict(false, "vector proof needs the same Boolean index selector")
+        }
+    }
+    else
+    {
+        compareLength(lengthOf(v, actual), expectedIndex(v, wanted))
+    }
+}
+
+fn resultLength(v: Vector, claim: Node, actual: Node) -> Verdict
+{
+    if Vector_point(v) == "" && Node_tag(claim) == "==" && size(claim) == 2
+        && lengthOfName(v, operand(claim, 0), "result")
+        && Node_tag(operand(claim, 1)) == "if"
+    {
+        branchLength(v, actual, operand(claim, 1))
+    }
+    else
+    {
+        completeLength(v, claim, lengthOf(v, actual))
+    }
+}
+
 fn proveLength(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
 {
     let k = Node_tag(operand(n, i));
     let name = Node_value(operand(n, i));
     if k == "body" && i + 1 == size(n)
     {
-        completeLength(v, claim, lengthOf(v, operand(operand(n, i), 0)))
+        resultLength(v, claim, operand(operand(n, i), 0))
     }
     else
     {
