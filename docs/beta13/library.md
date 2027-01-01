@@ -48,6 +48,8 @@ byte strings are outside the portable Text interface.
 | queryEscape, queryUnescape, pathEscape, pathUnescape, validEscapes | [Go URL tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1046-L1118) and [allowed characters](https://github.com/golang/go/blob/go1.26.5/src/net/url/gen_encoding_table.go#L190-L193) | Escapes a single query value or a single path segment. A literal plus decodes as a space only in query mode. The complete decoded value must be UTF-8. |
 | [TextParts](../../stdlib/text/parts.rs.wvl) splitCount, splitStart, splitAt, splitAfterAt | [Go Split and SplitAfter tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L476-L546) | Count and index SplitN or SplitAfterN without materializing a vector. A zero limit yields zero parts. A negative limit is unbounded. The last part retains the unsplit remainder. |
 | fieldCount, fieldStart, fieldAt | [Go Fields tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L549-L589) | Runs of Unicode White_Space separate nonempty fields. Positions count scalars and start at zero. |
+| [TextList](../../stdlib/text/list.rs.wvl) split, splitN, splitAfter, splitAfterN, fields, length, join | [Go strings](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L289-L421) | JS vector profile. Go's nil split for limit zero becomes an empty vector. |
+| repeatEach, replaceEach, replaceAllEach, trimEach, trimSpaceEach, trimLeftEach, trimRightEach, trimPrefixEach, trimSuffixEach | [XGo string slice methods](https://github.com/qiniu/x/blob/v1.19.3/stringslice/stringslice.go#L62-L139) | Transform each element into a new vector in order. Preserve empty values. The oracle applies the corresponding Go strings operation to each element. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -61,6 +63,12 @@ zero too. An empty separator in a split instead yields the individual
 scalars. For example, `splitAt("🐢ab", "", 2, 1, "missing")` returns "ab".
 `splitStart` uses the unbounded split. Absent positions return −1.
 Repeated indexed access can rescan a prefix on each call.
+
+For the JS vector profile, compile TextSearch, TextReplace, TextParts
+and TextList together. For example,
+`join(trimSpaceEach(split(" a , b ,", ",")), "|")` returns "a|b|".
+TextList exposes no capacity because the Wavelet vector is immutable.
+The JS run checks the original vector after a derived value is computed.
 
 ### Conversion results
 
@@ -97,7 +105,7 @@ bash tests/library/check.sh /absolute/path/to/wvl
 
 The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
-mutation, and compares the compiled web module against a Go oracle. Each
+mutation, and compares the compiled web module against a Go oracle. Each scalar
 smoke test separately runs on JS, TS, Go, BEAM, JVM and CLR. Wasm and native
 executables currently lack Text. Set `WVL_LIBRARY_TARGETS=js` for a
 shorter local iteration. Set `WVL_LIBRARY_HEGEL=1` to execute the same
@@ -112,7 +120,8 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [8,541](../../tests/library/oracle/escaped.go) |
 | TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |
+| TextList | [5 laws](../../tests/library/text/list.lawspec) | Repeat each element once too often | [4,430](../../tests/library/oracle/list.go) |
 
-Still open are locale and casing, collection methods,
+Still open are locale and casing, other collection methods,
 floating-point conversions, quoting and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

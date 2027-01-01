@@ -38,7 +38,9 @@ verify() {
     grep -F "failed law $reason" "$work/failed" || { cat "$work/failed" >&2; exit 1; }
     "$wvl" web "$module" "$@" "$src" -o "$web"
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
-    for target in ${WVL_LIBRARY_TARGETS:-js ts go jvm clr beam}; do
+    local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
+    if [[ "$module" == TextList ]]; then targets=js; fi
+    for target in $targets; do
         if [[ $("$wvl" run --target "$target" "$@" "$src" "$test.rs.wvl") != 42 ]]; then
             echo "$name failed on $target" >&2
             exit 1
@@ -73,3 +75,12 @@ verify encoding escaped EscapedText 's/query \&\& c == 32/query \&\& c == 33/' \
     'A plus is only a space in query mode' stdlib/text/search.rs.wvl
 verify text parts TextParts 's/^            text_len(s)$/            text_len(s) + 1/' \
     'Empty separators split scalars without boundary fields' stdlib/text/{search,replace}.rs.wvl
+verify text list TextList 's/repeat(s, n)/repeat(s, n + 1)/' \
+    'List operations preserve empty pieces and their order' stdlib/text/{search,replace,parts}.rs.wvl
+if "$wvl" run --target js --entry ListChecks.invalid \
+    stdlib/text/{search,replace,parts,list}.rs.wvl "$d/text/list.rs.wvl" \
+    >"$work/failed" 2>&1; then
+    echo 'Unexpected success for negative repetition' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }

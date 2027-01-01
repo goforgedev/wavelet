@@ -1,0 +1,51 @@
+unit library.list
+
+rejoin of type Text -> Text -> Text
+retain of type Text -> Text -> Text
+limited of type Text -> Text
+tidy of type Text -> Text
+spread of type Text -> Text
+spaced of type Text -> Text
+original of type Text -> Text
+amount of type Text -> Text -> Int32
+
+law "|Splitting and joining gives the original value| is
+  definition:
+    for all (s of type Text) (sep of type Text) =>
+      rejoin s sep = s and retain s sep = s
+    end for all
+  end definition
+end law
+
+law "|Splitting after keeps the separator on the left| is
+  definition:
+    for all (s of type Text) =>
+      limited ("a," ++ s) = "a,|" ++ s
+    end for all
+  end definition
+end law
+
+law "|Field normalization is idempotent| is
+  definition:
+    for all (s of type Text) =>
+      spaced (spaced s) = spaced s and spaced ("　" ++ s ++ " ") = spaced s
+    end for all
+  end definition
+end law
+
+law "|List operations preserve empty pieces and their order| is
+  definition:
+    tidy "x,　, x ,," = "x||x||" and spread "🐢,,ab" = "🐢🐢||abab" and amount ",,"
+      "," = 3 and amount "" "" = 0
+  end definition
+end law
+
+law "|Trimming a list preserves the input| is
+  definition:
+    for all (s of type Text) =>
+      original s = s
+    end for all
+  end definition
+end law
+
+end unit

@@ -1,0 +1,71 @@
+module Bindings
+
+import TextList (
+    split,
+    splitAfter,
+    splitAfterN,
+    fields,
+    join,
+    repeatEach,
+    trimSpaceEach,
+    length
+)
+
+export
+    bind_rejoin,
+    bind_retain,
+    bind_limited,
+    bind_tidy,
+    bind_spread,
+    bind_spaced,
+    bind_amount,
+    bind_original
+
+fn bind_rejoin(s: Text, sep: Text) -> Text
+{
+    join(split(s, sep), sep)
+}
+
+fn bind_retain(s: Text, sep: Text) -> Text
+{
+    join(splitAfter(s, sep), "")
+}
+
+fn bind_limited(s: Text) -> Text
+{
+    join(splitAfterN(s, ",", 2), "|")
+}
+
+fn bind_tidy(s: Text) -> Text
+{
+    join(trimSpaceEach(split(s, ",")), "|")
+}
+
+fn bind_spread(s: Text) -> Text
+{
+    join(repeatEach(split(s, ","), 2), "|")
+}
+
+fn bind_spaced(s: Text) -> Text
+{
+    join(fields(s), " ")
+}
+
+fn bind_amount(s: Text, sep: Text) -> Int
+{
+    length(split(s, sep))
+}
+
+fn bind_original(s: Text) -> Text
+{
+    let items = split(s, ",");
+    let modified = trimSpaceEach(items);
+    if length(modified) == length(items)
+    {
+        join(items, ",")
+    }
+    else
+    {
+        "different length"
+    }
+}

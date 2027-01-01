@@ -1,0 +1,41 @@
+module ListChecks
+
+import TextList (
+    split,
+    splitAfterN,
+    fields,
+    length,
+    join,
+    repeatEach,
+    replaceEach,
+    trimSpaceEach
+)
+
+export
+    main,
+    invalid
+
+fn main() -> Int
+{
+    let s = "🐢, ,  b,";
+    let parts = split(s, ",");
+    let words = fields("🐢  🐢　 b");
+    if length(parts) == 4 && length(words) == 3 && join(words, ".") == "🐢.🐢.b"
+        && join(trimSpaceEach(parts), ",") == "🐢,,b,"
+        && join(repeatEach(words, 2), ":") == "🐢🐢:🐢🐢:bb"
+        && join(replaceEach(words, "🐢", "*", 1), ":") == "*:*:b"
+        && join(splitAfterN(s, ",", 2), "|") == "🐢,| ,  b,"
+        && join(parts, ",") == s
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn invalid() -> Int
+{
+    length(repeatEach(fields("x"), -1))
+}
