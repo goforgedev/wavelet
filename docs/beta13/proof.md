@@ -155,6 +155,23 @@ Compile fresh generated sources with the rebuilt compiler. The contracts
 prove the helpers' lengths and the clamped endpoints for take and drop.
 List contents and equality remain separate executable laws.
 
+### Replaying a local element declaration
+
+The kernel can check the same copy term for any element type. A
+receipt for a concrete nominal element additionally binds its local
+declaration. For an enum the identity includes the ordered case names.
+For a record it includes every field name and scalar type in order.
+Changing the declaration kind, renaming a member or exchanging members
+requires a fresh receipt, even if the alias and function signatures
+stay fixed. A comment or a different position for the vector alias
+leaves the receipt usable. Older local receipts containing only the
+nominal name must be regenerated.
+
+The parser and the translation of this declaration to a receipt label
+remain trusted. This check concerns the shape of the element used in
+the proof. It does not authenticate a source file or prove the contents
+of a copied vector.
+
 ### Replaying an imported record field
 
 [VectorEvidence](../../compiler/kernel/vector.rs.wvl) also offers
@@ -952,7 +969,12 @@ empty inputs, both equalities and two outside distances. It checks
 normalized contents and rejects incorrect lengths in the kernel.
 It also replays the generated Switch callers and a version with a
 scalar-field record, rejects fabricated values, and checks the compiler
-separately with both adapter declarations. Two-source replay checks
+separately with both adapter declarations. For append, copy, take and
+drop, each local declaration variant must compile and yield the same
+proof and claim terms. The gate tries exchanging receipts in both
+directions for a changed declaration kind, case, field, field type or
+member order. A comment and a moved alias are positive controls.
+Two-source replay checks
 the real nested pair against `LawNumbers`. Negative controls include
 a private or duplicate export, missing fields, mismatched modules,
 a generated accessor collision, stale receipts, a skipped copy and a

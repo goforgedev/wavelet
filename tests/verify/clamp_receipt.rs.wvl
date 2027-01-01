@@ -342,6 +342,50 @@ fn linked(b: Bytes, start: Int) -> Int needs { State }
     linkedCase(src, dep, alias, true) * 10 + linkedCase(src, dep, alias, false)
 }
 
+fn sameTerms(old: Receipt, fresh: Receipt) -> Bool needs { State }
+{
+    same(
+        Receipt_proof(old),
+        Receipt_proof(fresh),
+        stack_push(stack_new(), 500000)
+    )
+        && same(
+        Receipt_claim(old),
+        Receipt_claim(fresh),
+        stack_push(stack_new(), 500000)
+    )
+}
+
+fn localCase(a: Bytes, b: Bytes, name: Text, stable: Bool) -> Bool needs {\
+| State }
+{
+    let alias = "List_Switch";
+    let old = certify(a, "LawModel", name, alias);
+    let fresh = certify(b, "LawModel", name, alias);
+    sameTerms(old, fresh) && recheck(old, a, "LawModel", name, alias, 500000)
+        && recheck(fresh, b, "LawModel", name, alias, 500000)
+        && recheck(old, b, "LawModel", name, alias, 500000) == stable
+        && recheck(fresh, a, "LawModel", name, alias, 500000) == stable
+}
+
+fn localCases(src: Bytes, stable: Bool) -> Int needs { State }
+{
+    let k = stop(src, 0);
+    let a = byte_slice(src, 0, k);
+    let b = byte_slice(src, k + 1, byte_len(src));
+    if localCase(a, b, "lawAppend_List_Switch", stable)
+        && localCase(a, b, "lawCopy_List_Switch", stable)
+        && localCase(a, b, "lawSlice_takeList_Switch", stable)
+        && localCase(a, b, "lawSlice_dropList_Switch", stable)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
 // Both declarations must earn receipts. A changed provider identity or
 // changed field layout preserves the abstract theorem but must not
 // validate an earlier receipt.
@@ -353,16 +397,7 @@ fn compareLayouts(a: Bytes, b: Bytes, c: Bytes, d: Bytes) -> Int needs { State }
     let fresh = certifyImported(c, d, "LawModel", name, alias);
     if recheckImported(old, a, b, "LawModel", name, alias, 500000)
         && recheckImported(fresh, c, d, "LawModel", name, alias, 500000)
-        && same(
-        Receipt_proof(old),
-        Receipt_proof(fresh),
-        stack_push(stack_new(), 500000)
-    )
-        && same(
-        Receipt_claim(old),
-        Receipt_claim(fresh),
-        stack_push(stack_new(), 500000)
-    )
+        && sameTerms(old, fresh)
     {
         if recheckImported(old, c, d, "LawModel", name, alias, 500000)
         {
@@ -445,7 +480,14 @@ fn main() -> Int needs { State, Input }
         }
         else
         {
-            score(src, alias, true) * 10 + score(src, alias, false)
+            if tag == 76 || tag == 78
+            {
+                localCases(src, tag == 78)
+            }
+            else
+            {
+                score(src, alias, true) * 10 + score(src, alias, false)
+            }
         }
     }
 }

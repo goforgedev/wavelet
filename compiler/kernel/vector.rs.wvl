@@ -2740,7 +2740,10 @@ fn visit(
             {
                 if data == "" && dataDeclaration(ns, alias, n, "")
                 {
-                    seek(ns, i + 1, name, alias, found, x, selected)
+                    localLayout(
+                        seek(ns, i + 1, name, alias, found, x, selected),
+                        n
+                    )
                 }
                 else
                 {
@@ -3052,6 +3055,18 @@ fn hasFieldType(n: Node, x: Text, i: Int) -> Bool
         && (Node_value(arg(arg(n, i), 0)) == x || hasFieldType(n, x, i + 1))
 }
 
+fn entryName(n: Node) -> Text
+{
+    if Node_tag(n) == "case"
+    {
+        Node_value(n)
+    }
+    else
+    {
+        text_concat(Node_value(n), text_concat(":", Node_value(arg(n, 0))))
+    }
+}
+
 fn layoutName(n: Node, i: Int) -> Text
 {
     if i == count(n)
@@ -3061,14 +3076,8 @@ fn layoutName(n: Node, i: Int) -> Text
     else
     {
         text_concat(
-            Node_value(arg(n, i)),
-            text_concat(
-                ":",
-                text_concat(
-                    Node_value(arg(arg(n, i), 0)),
-                    text_concat(",", layoutName(n, i + 1))
-                )
-            )
+            entryName(arg(n, i)),
+            text_concat(",", layoutName(n, i + 1))
         )
     }
 }
@@ -3076,6 +3085,18 @@ fn layoutName(n: Node, i: Int) -> Text
 fn layout(n: Node) -> Text
 {
     text_concat(Node_value(n), text_concat("(", layoutName(n, 0)))
+}
+
+// Opaque copy proofs are polymorphic. The same proof term may still
+// typecheck after changing constructors or record fields. Bind the
+// ordered local declaration to the receipt, just as for a provider.
+fn localLayout(d: Derivation, n: Node) -> Derivation
+{
+    let shape = text_concat(Node_tag(n), text_concat(":", layout(n)));
+    with_Derivation_payload(
+        d,
+        text_concat(Derivation_payload(d), text_concat("/", shape))
+    )
 }
 
 fn withLayouts(d: Derivation, o: Text, a: Node, b: Node) -> Derivation

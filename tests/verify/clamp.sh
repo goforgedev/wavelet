@@ -156,6 +156,34 @@ struct Data_Switch { ordinal: Int, on: Bool }
 ' Switch.rs.wvl > record.rs.wvl
 "$wvl" web LawModel record.rs.wvl -o record.mjs
 kernel S record.rs.wvl 22
+# A renamed layout must still compile and produce the same abstract
+# terms. Check receipt substitution in both directions on all four
+# helpers. N preserves the layout. L changes it.
+localPair() {
+    local got
+    "$wvl" web LawModel "$2" -o "$2.mjs"
+    got=$({ printf %s "$3"; cat "$1"; printf '\0'; cat "$2"; } | node replay.cjs)
+    test "$got" = 42 || { echo "layout $1 and $2 replayed as $got"; exit 1; }
+}
+localPair Switch.rs.wvl record.rs.wvl L
+sed 's/Tag_On/Tag_Renamed/' Switch.rs.wvl > renamed-case.rs.wvl
+localPair Switch.rs.wvl renamed-case.rs.wvl L
+sed 's/Tag_On/Temp/;s/Tag_Off/Tag_On/;s/Temp/Tag_Off/' Switch.rs.wvl > case-order.rs.wvl
+localPair Switch.rs.wvl case-order.rs.wvl L
+sed 's/ordinal:/number:/' record.rs.wvl > renamed-field.rs.wvl
+localPair record.rs.wvl renamed-field.rs.wvl L
+sed 's/ordinal: Int/ordinal: Text/' record.rs.wvl > retyped.rs.wvl
+localPair record.rs.wvl retyped.rs.wvl L
+sed 's/ordinal: Int/Temp/;s/on: Bool/ordinal: Int/;s/Temp/on: Bool/' record.rs.wvl > field-order.rs.wvl
+localPair record.rs.wvl field-order.rs.wvl L
+awk '
+    /^type List_Switch =/ {next}
+    /^enum Data_Switch$/ {print "type List_Switch = Vec<Data_Switch>"}
+    {print}
+' Switch.rs.wvl > alias-first.rs.wvl
+localPair Switch.rs.wvl alias-first.rs.wvl N
+{ echo '// layout unchanged'; cat record.rs.wvl; } > noted-local.rs.wvl
+localPair record.rs.wvl noted-local.rs.wvl N
 # Same length but fabricated payload. Ordinary execution is well typed.
 sed '/^fn lawCopy_List_Switch(/,/^}/s/List_Switch_get(xs, i)/Tag_Off()/' \
     Switch.rs.wvl > fabricate.rs.wvl
