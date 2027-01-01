@@ -103,3 +103,44 @@ end harness
         ('order random', 'law forbidden is definition: true end definition end law')
     ])
     print('Standalone harness directives, dependent generators and resources passed')
+
+    guards = '''unit sample.guards
+type Empty is one of end type
+function isPositive (x of type Integer) -> Bool is
+  first matching case of x:
+    when #any if it > 0 then true
+    otherwise false
+  end case
+end function
+laws for isPositive are
+  partial because "only examples"
+end laws
+end unit
+'''
+    declarations = '''unit sample.effects
+type Status is one of | Pass | Fail end type
+ability Signal is
+  current :: Bool
+laws
+  law "|Current| is definition: current = true end definition end law
+end laws
+end ability
+handler flag for Signal with state b :: Bool start if true then true else false end if is
+  operation current by ref.read end operation
+end handler
+handlers both is flag, other end handlers
+function read (ignored :: Bool) -> Bool is
+  handle current with flag end handle
+end function
+end unit
+'''
+    roundtrip('guards', guards)
+    roundtrip('declarations', declarations)
+    malformed(guards, [('if it > 0', 'if'), ('then true', 'true'),
+                       ('partial because "only examples"', 'partial'),
+                       ('end laws', 'end law')])
+    malformed(declarations, [('by ref.read', 'by'), ('with flag end', 'with end'),
+                             ('both is flag, other', 'both is flag,'),
+                             ('start if true then', 'start if then'),
+                             ('end laws', 'end law')])
+    print('Guarded patterns, nested laws and handler boundaries passed')

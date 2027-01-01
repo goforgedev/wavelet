@@ -339,7 +339,17 @@ fn closing(key: Text, d: Text) -> Text
                     }
                     else
                     {
-                        cat("end ", key)
+                        cat(
+                            "end ",
+                            if key == "claims"
+                            {
+                                "laws"
+                            }
+                            else
+                            {
+                                key
+                            }
+                        )
                     }
                 }
                 else
@@ -422,10 +432,29 @@ fn abilityBlock(k: Text) -> Bool
 
 fn bare(key: Text) -> Bool
 {
-    key == "definition" || key == "acquire" || documentary(key)
+    key == "definition" || key == "laws" || key == "acquire" || documentary(key)
 }
 
 fn canonical(key: Text) -> Header
+{
+    if key == "laws"
+    {
+        Header("laws", "")
+    }
+    else
+    {
+        if key == "claims"
+        {
+            Header("laws for ", " are")
+        }
+        else
+        {
+            legacyHeader(key)
+        }
+    }
+}
+
+fn legacyHeader(key: Text) -> Header
 {
     if key == "exists"
     {
@@ -712,11 +741,44 @@ fn lawPart(x: Text, d: Text) -> Text
 
 fn legacyBlock(k: Text) -> Bool
 {
-    k == "resource" || k == "acquire" || k == "release" || k == "reset"
-        || k == "benchmark"
+    k == "handlers" || k == "resource" || k == "acquire" || k == "release"
+        || k == "reset" || k == "benchmark"
 }
 
 fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == "ability" && isHeader(x, "laws", d)
+    {
+        "laws"
+    }
+    else
+    {
+        if context == "laws" && isHeader(x, "law", d)
+        {
+            "law"
+        }
+        else
+        {
+            if context == "unit" && isHeader(x, "claims", d)
+            {
+                "claims"
+            }
+            else
+            {
+                if context == "unit" && isHeader(x, "handlers", d)
+                {
+                    "handlers"
+                }
+                else
+                {
+                    resourceOpening(x, context, d)
+                }
+            }
+        }
+    }
+}
+
+fn resourceOpening(x: Text, context: Text, d: Text) -> Text
 {
     if context == "unit" && isHeader(x, "resource", d)
     {
@@ -784,6 +846,7 @@ fn abilityOpening(x: Text, context: Text, d: Text) -> Text
             else
             {
                 if context == "handler" && isHeader(x, "operation", d)
+                    && !ends(x, " end operation")
                 {
                     "operation"
                 }
@@ -1191,9 +1254,10 @@ fn update(r: Rewrite, i: Int, a: Edits) -> Edits
     {
         "#"
     };
-    if i > Edits_skip(a) && raw(t, i) == sigil && raw(t, i + 1) == "S"
-        && endOffset(t, i) == col(t, i + 1) - 1 && raw(t, i + 2) == "{"
-        && mark(Flow_dialect(f)) == "#"
+    if i > Edits_skip(a) && raw(t, i) == sigil
+        && (
+        (raw(t, i + 1) == "S" && raw(t, i + 2) == "{") || raw(t, i + 1) == "any"
+    ) && endOffset(t, i) == col(t, i + 1) - 1 && mark(Flow_dialect(f)) == "#"
     {
         tokenEdit(r, i, a, i, spell(sigil, "#", "@"))
     }
@@ -1204,6 +1268,22 @@ fn update(r: Rewrite, i: Int, a: Edits) -> Edits
 }
 
 fn operatorEdit(r: Rewrite, i: Int, a: Edits) -> Edits
+{
+    let t = Rewrite_words(r);
+    let x = raw(t, i);
+    let reading = Flow_read(Rewrite_flow(r));
+    // State initializers contain expressions, not formal parameters.
+    if Rewrite_context(r) == "handler" && x == "start" && i > 0
+    {
+        with_Edits_skip(a, Tokens_size(t))
+    }
+    else
+    {
+        regularEdit(r, i, a)
+    }
+}
+
+fn regularEdit(r: Rewrite, i: Int, a: Edits) -> Edits
 {
     let t = Rewrite_words(r);
     let x = raw(t, i);
@@ -1249,6 +1329,7 @@ fn operatorEdit(r: Rewrite, i: Int, a: Edits) -> Edits
                 else
                 {
                     if Rewrite_signature(r) && plainAnnotation(r)
+                        && Rewrite_context(r) != "handler"
                     {
                         parameters(r, i, a)
                     }

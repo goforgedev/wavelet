@@ -14,7 +14,8 @@ import LawFormat (
     checkedFormat
 )
 import LegacySyntax (
-    extraHarness
+    extraHarness,
+    extraAbility
 )
 import LawHarness (
     Harness,
@@ -1846,6 +1847,7 @@ fn convertSpec(input: Text, from: Text, to: Text) -> Formatted
     {
         if next(start(source)) == "unit"
             && next(path(take(start(source), 1))) == "ability"
+            && !extraAbility(source)
         {
             checkedHarnessSpec(
                 source,
