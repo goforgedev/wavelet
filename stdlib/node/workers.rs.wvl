@@ -158,9 +158,141 @@ fn answerSource() -> Text
     s18
 }
 
+fn calculation0() -> Text
+{
+    let s0 = "";
+    let s1 = line(s0, "const isolated = new WeakMap()");
+    let s2 = line(
+        s1,
+        "export async function openCalculationPool(bytes, name, signature,\
+| settings) {"
+    );
+    let s3 = line(s2, "  const {isolate} = await import('./isolate.mjs')");
+    let s4 = line(s3, "  const key = Object.freeze({})");
+    let s5 = line(s4, "  isolated.set(key, isolate(bytes, name, signature))");
+    let s6 = line(s5, "  const pool = await openWorkerPool(key, settings)");
+    let s7 = line(s6, "  return Object.freeze({");
+    let s8 = line(s7, "    ...pool,");
+    let s9 = line(s8, "    async submit(args, options = {}) {");
+    let s10 = line(s9, "      const timeoutMs = options.timeoutMs ?? 5000");
+    let s11 = line(
+        s10,
+        "      if (timeoutMs === 0) throw RangeError('calculation requires a\
+| deadline')"
+    );
+    let s12 = line(
+        s11,
+        "      return pool.submit(args, {...options, timeoutMs})"
+    );
+    let s13 = line(s12, "    }");
+    let s14 = line(s13, "  })");
+    s14
+}
+
+fn calculation1() -> Text
+{
+    let s0 = calculation0();
+    let s1 = line(s0, "}");
+    let s2 = line(s1, "");
+    let s3 = line(s2, "function compute(entry, payload, jobs, route, grants)\
+| {");
+    let s4 = line(s3, "  const {types, start} = isolated.get(entry)");
+    let s5 = line(
+        s4,
+        "  if (!Array.isArray(payload) || payload.length !== types.length)"
+    );
+    let s6 = line(s5, "    throw TypeError('wrong argument count')");
+    let s7 = line(s6, "  const used = new Set()");
+    let s8 = line(s7, "  function current() {");
+    let s9 = line(
+        s8,
+        "    for (const token of used) if (!credentials.has(token)) return\
+| false"
+    );
+    let s10 = line(s9, "    return true");
+    let s11 = line(s10, "  }");
+    let s12 = line(s11, "  const values = types.map((type, i) => {");
+    let s13 = line(s12, "    let value = payload[i]");
+    let s14 = line(s13, "    if (value && typeof value === 'object') {");
+    s14
+}
+
+fn calculation2() -> Text
+{
+    let s0 = calculation1();
+    let s1 = line(
+        s0,
+        "      if (typeof value.source !== 'string' || Object.keys(value).lengt\
+|h !== 1)"
+    );
+    let s2 = line(s1, "        throw TypeError('expected a named source')");
+    let s3 = line(s2, "      const token = grants?.get(value.source)");
+    let s4 = line(s3, "      const data = credentials.get(token)");
+    let s5 = line(s4, "      const job = jobs.get(route.slot)");
+    let s6 = line(s5, "      if (!job || !policy.mayRead(data !== undefined,");
+    let s7 = line(
+        s6,
+        "          job.phase === gate.initial() && !job.signal?.aborted,"
+    );
+    let s8 = line(
+        s7,
+        "          job.opening === route.opening, route.generation,"
+    );
+    let s9 = line(s8, "          job.generation, job.deadline, now()))");
+    let s10 = line(s9, "        throw Error('missing or expired source\
+| grant')");
+    let s11 = line(s10, "      used.add(token)");
+    let s12 = line(s11, "      value = data.toString('utf8')");
+    let s13 = line(
+        s12,
+        "      if (type === 'Int' && /^(?:0|-?[1-9][0-9]{0,18})$/.test(value))"
+    );
+    let s14 = line(s13, "        value = BigInt(value)");
+    s14
+}
+
+fn calculation3() -> Text
+{
+    let s0 = calculation2();
+    let s1 = line(
+        s0,
+        "      if (type === 'Bool' && (value === 'true' || value === 'false'))"
+    );
+    let s2 = line(s1, "        value = value === 'true'");
+    let s3 = line(s2, "    }");
+    let s4 = line(s3, "    if (type === 'Int' && typeof value === 'bigint' &&");
+    let s5 = line(
+        s4,
+        "        BigInt.asIntN(64, value) === value) return value"
+    );
+    let s6 = line(
+        s5,
+        "    if (type === 'Bool' && typeof value === 'boolean') return value"
+    );
+    let s7 = line(s6, "    if (type === 'Char' && typeof value === 'string'\
+| &&");
+    let s8 = line(
+        s7,
+        "        value.length <= 2 && value.isWellFormed() && [...value].length\
+| === 1)"
+    );
+    let s9 = line(s8, "      return value");
+    let s10 = line(s9, "    throw TypeError('expected ' + type)");
+    let s11 = line(s10, "  })");
+    let s12 = line(s11, "  return start(values, current)");
+    let s13 = line(s12, "}");
+    let s14 = line(s13, "");
+    s14
+}
+
 fn spawnSource() -> Text
 {
-    let s0 = line("", "function spawn(entry,payload,jobs,route,grants) {");
+    let first = line("", "function spawn(entry,payload,jobs,route,grants) {");
+    let s0 = line(
+        first,
+        "  if (isolated.has(entry)) return compute(entry, payload, jobs, route,\
+| grants)"
+    );
     let s1 = line(
         s0,
         "  if (!grants) return new Worker(entry, {workerData:payload,\
@@ -340,7 +472,10 @@ fn openingSource() -> Text
         "export async function openWorkerPool(entry, {capacity=1, limit=0} =\
 | {}) {"
     );
-    let s2 = line(s1, "  const url = localEntry(entry)");
+    let s2 = line(
+        s1,
+        "  const url = isolated.has(entry) ? entry : localEntry(entry)"
+    );
     let s3 = line(s2, "  const p = await import('./pool.mjs')");
     let s4 = line(s3, "  const opening = Symbol()");
     let s5 = line(s4, "  const jobs = new Map(), pending = new Map()");
@@ -557,7 +692,7 @@ fn main() -> Text
     let part1 = text_concat(part0, optionsSource());
     let part2 = text_concat(part1, tokensSource());
     let part3 = text_concat(part2, answerSource());
-    let part4 = text_concat(part3, spawnSource());
+    let part4 = text_concat(text_concat(part3, calculation3()), spawnSource());
     let part5 = text_concat(part4, deliverySource());
     let part6 = text_concat(part5, terminationSource());
     let part7 = text_concat(part6, eventsSource());

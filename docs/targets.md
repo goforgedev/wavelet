@@ -225,3 +225,5 @@ Char. All included code must lower to the import-free Wasm profile.
 This is ahead-of-time distribution. It does not serialize closures or
 move live capabilities across machines. See the [LiveView integration](beta13/live.md)
 and [cross-language checks](../tests/targets/live/check.sh).
+
+For narrower host privileges, see the [process calculation pool](workers.md#run-a-pure-calculation-in-a-separate-process).

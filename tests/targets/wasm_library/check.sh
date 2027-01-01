@@ -8,7 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 d=tests/targets/wasm_library
 "$wvl" format --check "$d"
-cp tools/targets/scalar.mjs "$d"/*.mjs "$tmp/"
+cp tools/targets/{scalar,isolate}.mjs "$d"/*.mjs "$tmp/"
 for op in choose same scale; do
     "$wvl" build --target wasm-lib --entry "Symbols.$op" \
         "$d/scalar.rs.wvl" -o "$tmp/$op.wasm"
@@ -42,6 +42,8 @@ grep -F 'use build --target wasm-lib' "$tmp/fail"
 "$wvl" web WorkerGrants stdlib/resources/worker_grants.rs.wvl -o "$tmp/grants.mjs"
 "$wvl" web ResourcePool stdlib/resources/{pool_protocol,pool}.rs.wvl -o "$tmp/pool.mjs"
 node "$tmp/test.mjs"
+node "$tmp/isolated.mjs"
+node "$tmp/isolated.mjs" --probe
 for form in py ml ex law lisp logo; do
     "$wvl" convert "$d/scalar.rs.wvl" --to "$form" -o "$tmp/$form"
     "$wvl" build --target wasm-lib --entry Symbols.choose \

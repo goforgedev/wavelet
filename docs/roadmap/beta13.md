@@ -16,8 +16,8 @@ dependencies for production qualification.
 | Idris 2, Lean 4 | [Independent replay](../beta13/proof.md) covers bounded vector reads, disjoint writes, Boolean-indexed return lengths and recursive copy patterns from real sources and generated scalar list append contracts. | Specific source forms with checked assumptions. General family elaboration and arbitrary recursion remain open. |
 | Lean 4, Rattle, Go | [Property testing](../hegel.md) exercises structured draws, filter health, reduced failures and replay. Java, Go, Rust and Python call implementation code directly for flat records and lists of signed 32-bit values. | One structured input and one law in those four native profiles. The JS model runner also draws nested shapes and exact UInt64 values. |
 | Erlang/OTP, Unison, BloodLang | [Named BEAM modules](../targets.md#calling-wavelet-from-erlang-or-elixir) expose checked pure functions to an existing VM. The [live build](../targets.md#build-a-calculation-for-the-browser-and-beam) produces paired Wasm and Erlang artifacts with a checked deployment manifest. The [LiveView test](../beta13/live.md) executes the same public computation locally and remotely. | First-order scalar functions, deployed ahead of time. The service owns private inputs. |
-| Unison, Erlang/OTP, Idris 2 | [Worker transfers](../../tests/live/worker/check.sh) move a reply address twice while a one-use type prevents local reuse. [OTP checks](../../tests/live/actor/check.sh) cover owner monitors, cancellation and restart. | Independent single-runtime tests. Cross-runtime revocation and identity remain open. |
-| Go, Go+/XGo | [Library comparisons](../beta13/library.md) cover text, parsing, Unicode, paths, bit operations, bounded slices, stable text sorting, UTF-8 CSV record offsets and ranges. [Exact binary64 tests](../../tests/library/text/float.lawspec) cover parsing and shortest decimal output. | Operations have different target profiles. Compare at the operation level before relying on a package. |
+| Unison, Erlang/OTP, Idris 2 | [Worker transfers](../../tests/live/worker/check.sh) move a reply address twice while a one-use type prevents local reuse. [OTP checks](../../tests/live/actor/check.sh) cover owner monitors, cancellation and restart. | The [Wasm pool](../workers.md#run-a-pure-calculation-in-a-separate-process) uses fresh restricted processes for scalar calls. Cross-runtime revocation and identity remain open. |
+| Go, Go+/XGo | [Library comparisons](../beta13/library.md) cover text, parsing, Unicode, paths, bit operations, bounded slices, stable text sorting, UTF-8 CSV field positions, binary varints and ranges. [Exact binary64 tests](../../tests/library/text/float.lawspec) cover parsing and shortest decimal output. | Operations have different target profiles. Compare at the operation level before relying on a package. |
 | Go, Rattle, Lean 4, Idris 2 | [Immutable map histories](../../tests/resources/portable/stamps.rs.wvl) distinguish overwritten values from older snapshots and test missing reads. | Local integer and Claim maps on the portable profiles. Arbitrary collection signatures remain open. |
 
 LawSpec itself is implemented in the Wavelet tree. In addition to the
@@ -39,7 +39,7 @@ integrity and print the next eligible tasks.
 The integration archive at `0f5e962` passed the 20 test groups used in
 the first rehearsal. The second archive at `ab49db5` passed all 20 groups,
 including direct Python and Rust Hegel on lists and flat products.
-Subsequent changes need their own evidence. Linux
+Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet and 64 LawSpec conversion pairs. Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication

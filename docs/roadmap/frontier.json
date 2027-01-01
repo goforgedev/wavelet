@@ -597,8 +597,8 @@
       "wasmLibrary"
     ],
     "note": "Constrain ambient file and process authority outside trusted Node workers. Test attempted direct access and retained credentials.",
-    "done": false,
-    "evidence": "Wasm guest has no imports and receives one scalar. The host task and general JS worker can still retain data and use ambient authority."
+    "done": true,
+    "evidence": "tests/targets/wasm_library/isolated.mjs runs a fixed adapter in fresh Node processes. Parent environment, direct file reads/writes and process launch denied. Inputs are scalars, revocation checked at admission and delivery. Trust compiler and launcher. No untrusted JS isolation or hard memory bound."
   },
   {
     "group": "Wavelet",
@@ -885,7 +885,8 @@
       "projectedAppend"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
-    "done": false
+    "done": false,
+    "evidence": "Clamped take and drop callers now replay against the exact local copy declaration. Signed arithmetic translation and arbitrary families remain open."
   },
   {
     "group": "Wavelet",
@@ -1391,7 +1392,8 @@
     "title": "Standard library and foreign code",
     "needs": [
       "host",
-      "csvRecords"
+      "csvRecords",
+      "varintWire"
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
@@ -1843,7 +1845,7 @@
     ],
     "note": "Apply the suffix proof to scalar LawSpec list models without changing public signatures. Check emitted contracts and a faulty cursor.",
     "done": true,
-    "evidence": "tests/verify/projection.sh checks four units on JS and Chrome and runs a model consumer. Exact and compound elements retain the fallback. tests/verify/append.sh also checks take and drop slice helper bounds and mutations. Public clamping remains tested separately."
+    "evidence": "tests/verify/projection.sh runs six units through JS and Chrome. tests/verify/append.sh and clamp.sh check generated vector contracts including clamped take/drop against a local helper body. tests/verify/kernel_views.sh denies proof substitutions across seven views."
   },
   {
     "group": "Wavelet",
@@ -1892,5 +1894,16 @@
     "note": "Check the original field widths, call the implementation in the destination runtime and replay reduced failures with no CLI on PATH.",
     "done": true,
     "evidence": "tests/property/native.sh includes java/native, go/native and direct structured.sh tests. JVM and Go use native Hegel list generators. Swapped projections and truncation shrink to [0,1] and [0,0]. One external comparison per unit."
+  },
+  {
+    "group": "Wavelet",
+    "key": "varintWire",
+    "title": "Bounded variable-length integers",
+    "needs": [
+      "portableBits"
+    ],
+    "note": "Compare 64-bit grouping and byte buffers against Go. Inspect lengths from real generated binaries and reject malformed encodings.",
+    "done": true,
+    "evidence": "tests/library/check.sh compares both word and byte encoding. tests/library/wasm.mjs probes sections and bodies in two compiled Wasm fixtures. The section reader recognizes those fixture shapes only."
   }
 ]

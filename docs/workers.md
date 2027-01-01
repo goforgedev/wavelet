@@ -192,3 +192,58 @@ ignore generation, acknowledgement, cancellation or expiry must fail.
 The second suite checks the same compiled
 delivery policy with Z3 and exercises a separate test supervisor with
 simulated notices. See the [assumptions](../tests/resources/pool/proof/README.md).
+
+## Run a pure calculation in a separate process
+
+For scalar work requiring no file or service access, use a Wasm library.
+Start from the four modules built at the top of this page. The process
+adapter and scalar bridge must be trusted and deployed together.
+
+```sh
+cp tools/targets/{scalar,isolate}.mjs "$out/"
+wvl build --target wasm-lib --entry Symbols.scale \
+    tests/targets/wasm_library/scalar.rs.wvl -o "$out/scale.wasm"
+```
+
+Run this module from the output directory.
+
+```js
+import {readFileSync} from 'node:fs'
+import {createSource, openCalculationPool} from './workers.mjs'
+const bytes = readFileSync(new URL('./scale.wasm', import.meta.url))
+const pool = await openCalculationPool(bytes, 'Symbols.scale', 'Int Int',
+  {capacity: 2, limit: 4})
+const amount = createSource('21')
+try {
+  const sources = new Map([['amount', amount]])
+  console.log(await pool.submit([{source: 'amount'}], {sources})) // 42n
+  console.log(await pool.submit([9n])) // 18n
+} finally {
+  amount.revoke()
+  await pool.close()
+}
+```
+
+The parent snapshots the library once and checks its public name, types
+and absence of imports. A fresh Node process executes each job using the
+fixed scalar adapter. The public API has no JavaScript entry argument.
+The host resolves named grants only after admission and sends the selected
+scalar values and Wasm bytes over the private IPC channel. Signed integers
+use canonical decimal text. Boolean values use `true` and `false`.
+A Char is a single Unicode scalar.
+
+A revoked input cannot start a queued job or deliver a pending answer.
+Revocation cannot erase a value that a running calculation already saw.
+The supervisor waits for process closure before releasing capacity.
+A failed job retires its slot. The execution deadline defaults to 5 seconds
+and cannot be disabled. Queue waiting time is separate. The input module
+is limited to 8 MiB.
+
+The adapter starts with an empty supplied environment and checks
+[Node permissions](https://nodejs.org/api/permissions.html) before
+accepting work. This limits accidental host access. Use trusted compiler
+output. The Node permission model does not contain malicious host code,
+and this profile imposes no hard memory quota. The URL-based thread API
+retains its existing host privileges. See the [execution tests](
+../tests/targets/wasm_library/isolated.mjs) for the access, expiry, crash
+and cancellation cases.
