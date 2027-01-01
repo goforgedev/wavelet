@@ -482,7 +482,8 @@
       "scope",
       "portableProducts",
       "localStamps",
-      "framePages"
+      "framePages",
+      "queueEvent"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -884,7 +885,8 @@
       "appendInduction",
       "projectedAppend",
       "parserProducts",
-      "kernelCommand"
+      "kernelCommand",
+      "digitReplay"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -2153,5 +2155,62 @@
     "done": true,
     "note": "A new public digest invalidates the prior calculation. Restore the last committed selection on deliberate reload.",
     "evidence": "tests/live/phoenix/check.sh swaps two independently compiled BEAM/Wasm pairs. The old tab stops reads, reloads the new hash and sees fresh stock. Same protocol, single server."
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolConsumer",
+    "title": "Run a real manual checkout consumer on nine targets",
+    "needs": [
+      "portableProducts",
+      "localStamps",
+      "framePages"
+    ],
+    "done": true,
+    "note": "Inline checked continuations across the original seven-function consumer. Preserve order, owner and branch guards.",
+    "evidence": "tests/resources/portable/manual-api.sh runs the original consumer with a source subset of the pool. Guard and capture controls remain required."
+  },
+  {
+    "group": "Wavelet",
+    "key": "queueEvent",
+    "title": "Carry vector snapshots through a nested queue update",
+    "needs": [
+      "poolConsumer"
+    ],
+    "done": true,
+    "note": "Run pending, event and slot assignment. Keep prior stamps and the original request vector available.",
+    "evidence": "tests/resources/portable/check.sh compares nine backends and rejects unsupported recursive scanning. At least 36 of 61 declarations compile separately."
+  },
+  {
+    "group": "Wavelet",
+    "key": "urlRoutes",
+    "title": "Route escaped paths on the loopback server",
+    "needs": [
+      "archiveWire"
+    ],
+    "done": true,
+    "note": "Keep method and segment boundaries, reject conflicting registrations and preserve browser history.",
+    "evidence": "tests/library/check.sh with WVL_LIBRARY_HTTP=1 and WVL_LIBRARY_BROWSER=1 compares live paths and headers. tests/node/check.sh checks raw path, Allow isolation and HEAD. 2,520 Go route cases."
+  },
+  {
+    "group": "Wavelet",
+    "key": "receiptBusy",
+    "title": "Retry a blocked retirement commit in the restart fixture",
+    "needs": [
+      "checkpointFloor"
+    ],
+    "done": true,
+    "note": "Hold a competing read snapshot through COMMIT. Release only after the pending transaction reports contention.",
+    "evidence": "tests/resources/restart/run.mjs forces SQLITE_BUSY, retains the original transaction, kills the writer after commit and checks nine effects."
+  },
+  {
+    "group": "Wavelet",
+    "key": "digitReplay",
+    "title": "Replay bounded classifiers from complete encoding modules",
+    "needs": [
+      "kernelCommand"
+    ],
+    "done": true,
+    "note": "Check the JSON hex output including its negative sentinel and retain scalar boundaries through long UTF-8 sources.",
+    "evidence": "tests/host/verify.sh loads three shipped modules. tests/verify compares 1,024 byte outcomes and rejects changed maps and arithmetic over unbounded inputs."
   }
 ]

@@ -61,6 +61,25 @@ The [Hegel regression](../../tests/property/descriptions.sh) changes the
 label and replays the named failure. The template and fence checks
 leave recorded project values and linked references open.
 
+## Integration checks
+
+* Go and Go+/XGo informed typed URL queries and the
+  [route table](../../stdlib/net/routes.rs.wvl). The wire checks exercise
+  escaped separators, bodyless HEAD and 405 Allow. The browser and service
+  accept the same local references in the covered subset.
+* BloodLang, Idris 2 and Erlang/OTP informed linear handling of checkout
+  and reply rights. The [manual lease consumer](../../tests/resources/portable/manual-api.sh)
+  runs across nine targets with a subset of the pool declarations. The
+  [SQLite fixture](../../tests/resources/restart/README.md) forces a reader
+  to block receipt cleanup before killing the writer after commit.
+* The [LiveView deployment check](../beta13/live.md) changes both artifacts,
+  revokes the former tab's preview and restores the last committed address
+  after reload. The placement comparison with Unison covers named pure work.
+* The [kernel command](../check.md) checks shipped JSON, UTF-8 and ZIP
+  classifiers, including the negative JSON hex sentinel. The Idris 2 and
+  Lean 4 comparison concerns specific proof rules, with arbitrary dependent
+  families still open.
+
 ## Converted application evidence
 
 At Atlas commit `46f9f31c5`, all seven views of the 147-file
