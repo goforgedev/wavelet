@@ -1,0 +1,272 @@
+module TarWriter
+
+import Tar (
+    Member,
+    Members,
+    headerChecksum
+)
+import Archive (
+    Packed,
+    memberPath
+)
+import ByteView (
+    View,
+    view,
+    valid
+)
+
+export
+    prefixLength,
+    encodedSize,
+    fits,
+    encode
+
+// Deterministic USTAR regular files in input order. Every header
+// uses the same nonnegative Unix timestamp and uid/gid zero.
+// Restrict output to the same one MiB accepted by GzipWriter.
+type Names = Set<Text>
+
+struct Plan
+{
+    names: Names,
+    size: Int
+}
+
+fn split(s: Text, i: Int, n: Int) -> Int
+{
+    if i < n - 101 || i <= 0
+    {
+        -1
+    }
+    else
+    {
+        if char_code(text_at(s, i)) == 47
+        {
+            i
+        }
+        else
+        {
+            split(s, i - 1, n)
+        }
+    }
+}
+
+// Zero denotes a name without a prefix. For longer paths choose
+// the last slash after at most 155 prefix bytes, as Go does.
+fn prefixLength(s: Text) -> Int
+{
+    let n = text_len(s);
+    if n == 0 || n > 256 || memberPath(view(utf8(s))) == ""
+    {
+        -1
+    }
+    else
+    {
+        if n <= 100
+        {
+            0
+        }
+        else
+        {
+            split(
+                s,
+                if n <= 155
+                {
+                    n - 1
+                }
+                else
+                {
+                    155
+                },
+                n
+            )
+        }
+    }
+}
+
+fn padding(n: Int) -> Int
+{
+    (512 - n % 512) % 512
+}
+
+fn reserve(p: Plan, item: Member) -> Plan
+{
+    let key = Member_name(item);
+    let mode = Member_mode(item);
+    let v = Member_data(item);
+    let n = View_length(v);
+    let prior = Plan_size(p);
+    if mode < 0 || mode > 511 || !valid(v) || n > 1048576 - prior
+        || prefixLength(key) < 0 || Names_has(Plan_names(p), key)
+        || prior + 512 + n + padding(n) > 1048576
+    {
+        Plan(Names_empty(), -1)
+    }
+    else
+    {
+        Plan(Names_insert(Plan_names(p), key), prior + 512 + n + padding(n))
+    }
+}
+
+fn plan(files: Members, p: Plan, i: Int, n: Int) -> Plan
+{
+    let h = n / 2;
+    if n == 0 || Plan_size(p) < 0
+    {
+        p
+    }
+    else
+    {
+        if n == 1
+        {
+            reserve(p, Members_get(files, i))
+        }
+        else
+        {
+            plan(files, plan(files, p, i, h), i + h, n - h)
+        }
+    }
+}
+
+// Reserve both zero end records before considering the first file.
+fn encodedSize(files: Members, modified: Int, maxEntries: Int) -> Int
+{
+    let n = Members_len(files);
+    if modified < 0 || modified > 8589934591 || n > maxEntries || n > 2046
+    {
+        -1
+    }
+    else
+    {
+        Plan_size(plan(files, Plan(Names_empty(), 1024), 0, n))
+    }
+}
+
+fn fits(files: Members, modified: Int, maxEntries: Int, maxBytes: Int) -> Bool
+{
+    let n = encodedSize(files, modified, maxEntries);
+    n >= 0 && n <= maxBytes
+}
+
+fn zeros(out: Buffer, n: Int) -> Buffer needs { State }
+{
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        if n <= 16
+        {
+            zeros(buffer_push(out, 0), n - 1)
+        }
+        else
+        {
+            zeros(zeros(out, n / 2), n - n / 2)
+        }
+    }
+}
+
+fn digits(out: Buffer, x: Int, n: Int) -> Buffer needs { State }
+{
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        buffer_push(digits(out, x / 8, n - 1), 48 + x % 8)
+    }
+}
+
+fn octal(out: Buffer, x: Int, n: Int) -> Buffer needs { State }
+{
+    buffer_push(digits(out, x, n - 1), 0)
+}
+
+fn label(out: Buffer, s: Bytes, start: Int, end: Int, n: Int) -> Buffer needs {
+    State }
+{
+    zeros(buffer_append(out, byte_slice(s, start, end)), n - (end - start))
+}
+
+// Form one complete header before replacing the checksum field.
+fn draft(item: Member, modified: Int) -> Bytes needs { State }
+{
+    let name = Member_name(item);
+    let raw = utf8(name);
+    let splitAt = prefixLength(name);
+    let start = if splitAt == 0
+    {
+        0
+    }
+    else
+    {
+        splitAt + 1
+    };
+    let named = label(buffer_new(), raw, start, byte_len(raw), 100);
+    let mode = octal(named, Member_mode(item), 8);
+    let owners = octal(octal(mode, 0, 8), 0, 8);
+    let size = octal(owners, View_length(Member_data(item)), 12);
+    let stamp = octal(size, modified, 12);
+    let regular = buffer_push(zeros(stamp, 8), 48);
+    let magic = buffer_append(zeros(regular, 100), b"ustar\x0000");
+    let devices = octal(octal(zeros(magic, 64), 0, 8), 0, 8);
+    let prefix = label(devices, raw, 0, splitAt, 155);
+    buffer_freeze(zeros(prefix, 12))
+}
+
+fn emit(out: Buffer, item: Member, modified: Int) -> Buffer needs { State }
+{
+    let h = draft(item, modified);
+    let first = buffer_append(out, byte_slice(h, 0, 148));
+    let checksum = buffer_push(octal(first, headerChecksum(view(h)), 7), 32);
+    let complete = buffer_append(checksum, byte_slice(h, 156, 512));
+    let v = Member_data(item);
+    let start = View_start(v);
+    let n = View_length(v);
+    let payload = byte_slice(View_bytes(v), start, start + n);
+    zeros(buffer_append(complete, payload), padding(n))
+}
+
+fn all(out: Buffer, xs: Members, t: Int, i: Int, n: Int) -> Buffer needs {\
+| State }
+{
+    let h = n / 2;
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        if n == 1
+        {
+            emit(out, Members_get(xs, i), t)
+        }
+        else
+        {
+            all(all(out, xs, t, i, h), xs, t, i + h, n - h)
+        }
+    }
+}
+
+fn encode(files: Members, modified: Int, maxEntries: Int, maxBytes: Int) ->
+    Packed needs { State }
+{
+    if !fits(files, modified, maxEntries, maxBytes)
+    {
+        Packed(b"", "invalid or oversized USTAR input")
+    }
+    else
+    {
+        Packed(
+            buffer_freeze(
+                zeros(
+                    all(buffer_new(), files, modified, 0, Members_len(files)),
+                    1024
+                )
+            ),
+            ""
+        )
+    }
+}

@@ -301,9 +301,15 @@ verify() {
             exit 1
         }
         echo 'Zlib distance bypass refused'
+    elif [[ "$module" == TarWriter ]]; then
+        local duplicate="$work/tar-duplicate.rs.wvl"
+        sed 's/Names_has(Plan_names(p), key)/false/' "$src" >"$duplicate"
+        reject_mutation js 'Different data and modes cannot excuse duplicate keys' \
+            "${law[@]}" --bindings "$duplicate"
+        "$wvl" web TarBuildProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == Tar ]]; then
         local ignored="$work/ignored.rs.wvl"
-        sed 's/field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)/true/' "$src" >"$ignored"
+        sed 's/field(v, 148, 8) == headerChecksum(v)/true/' "$src" >"$ignored"
         reject_mutation js 'A changed checksum invalidates the header' \
             "${law[@]}" --bindings "$ignored"
         "$wvl" web TarProbe "$@" "$src" "$test.rs.wvl" -o "$web"
@@ -323,7 +329,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -694,6 +700,9 @@ verify image png Png 's/w \* h \* c + h > 1048576/w * h * c > 1048576/' \
 go run "$d/image/png/check.go" "$work/png.mjs"
 verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
     'Both member and payload budgets are enforced' stdlib/encoding/{byte_view,archive}.rs.wvl
+verify encoding tar_writer TarWriter 's/n <= maxBytes/n < maxBytes/' \
+    'The exact output budget includes all payload padding' stdlib/encoding/{byte_view,archive,tar}.rs.wvl
+node "$d/encoding/tar_writer/limits.mjs" "$work/tar_writer.mjs"
 bash "$d/encoding/gzip/check.sh" "$wvl"
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'

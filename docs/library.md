@@ -40,8 +40,9 @@ reuses the bounded inflater and checks each full stream with Adler-32.
 8-bit samples with explicit input and output limits.
 [Single-member gzip reading](beta13/library.md#reading-a-gzip-package),
 [stored gzip writing](beta13/library.md#writing-a-gzip-package)
-and [read-only USTAR](beta13/library.md#inspecting-ustar-files) inspect
-the LawSpec package in the optional interoperability check.
+[USTAR inspection](beta13/library.md#inspecting-ustar-files) and
+[USTAR writing](beta13/library.md#writing-ustar-packages) rebuild the
+LawSpec package in the optional interoperability check.
 [JSON compaction and indentation](beta13/library.md#formatting-json-data)
 preserve the spelling of its manifest tokens. [JSON Lines](beta13/library.md#json-lines-on-granted-streams)
 reads the real Go comparison stream through bounded grants.

@@ -261,6 +261,28 @@ permission bits. It never creates files or follows paths. The
 [LawSpec package example](beta13/library.md#inspecting-ustar-files)
 compares the listing against Go.
 
+## Write USTAR regular files
+
+Include ByteView, Archive, Tar and [TarWriter](../stdlib/encoding/tar_writer.rs.wvl)
+on JS. Construct a `Tar.Members` vector with one `Member(name, mode, view)`
+per file. `TarWriter.encode(files, modified, maxEntries, maxBytes)`
+requires State and returns a Packed result. All errors return zero bytes.
+The vector fixes file order. Use Unix seconds from zero to 8,589,934,591
+for the shared timestamp. Owner and device IDs are zero and user and
+group names are empty. Rebuilding from a listing normalizes metadata.
+
+The writer enforces the reader's regular-file names and modes. Names
+up to 100 bytes fit the name field. Longer names need a slash after
+at most 155 prefix bytes with up to 100 bytes remaining. For a valid
+name, `prefixLength` returns the prefix byte count or zero if unused.
+It returns −1 for invalid names. Paths are case sensitive.
+`encodedSize(files, modified, maxEntries)` returns the exact byte
+count, or −1 if validation fails. `fits` additionally checks the
+output budget. Count one 512-byte header per file, payloads padded
+to 512 bytes, and two final zero records. Total output cannot exceed
+1,048,576 bytes. The [package example](beta13/library.md#writing-ustar-packages)
+passes the result to GzipWriter.
+
 ## Inspect the layer
 
 `Shapefile.validate(v, maxRecords, maxPoints)` returns counts for the entire layer. Check `Summary_error` first. On failure, `Summary_offset` gives the byte offset reached by the scan. On success, `Summary_records`, `Summary_parts` and `Summary_points` describe the layer.

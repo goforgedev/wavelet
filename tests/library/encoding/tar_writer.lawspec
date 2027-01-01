@@ -1,0 +1,57 @@
+unit library.tar_writer
+
+records of type () -> Bool
+budget of type () -> Bool
+mode of type Int32 -> Bool
+name of type () -> Bool
+distinct of type () -> Bool
+stamp of type () -> Bool
+data of type Text -> Bool
+
+law "|Two zero records terminate even an empty archive| is
+  definition:
+    records ()
+  end definition
+end law
+
+law "|The exact output budget includes all payload padding| is
+  definition:
+    budget ()
+  end definition
+end law
+
+law "|Only nine permission bits are representable| is
+  definition:
+    for all (m of type Int32) =>
+      mode m and mode 511 and mode 512
+    end for all
+  end definition
+end law
+
+law "|Each path respects the reader profile| is
+  definition:
+    name ()
+  end definition
+end law
+
+law "|Different data and modes cannot excuse duplicate keys| is
+  definition:
+    distinct ()
+  end definition
+end law
+
+law "|The timestamp fills at most eleven octal digits| is
+  definition:
+    stamp ()
+  end definition
+end law
+
+law "|Padding counts bytes and invalid windows cancel the whole plan| is
+  definition:
+    for all (s of type Text) =>
+      data s
+    end for all
+  end definition
+end law
+
+end unit

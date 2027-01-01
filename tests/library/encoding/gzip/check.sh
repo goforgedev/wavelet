@@ -18,6 +18,13 @@ inputs=(stdlib/encoding/{byte_view,archive,fixed}.rs.wvl stdlib/compress/{zlib,g
 for entry in main short; do
     "$wvl" build --target js --entry "PackageStore.$entry" "${inputs[@]}" -o "$work/$entry.cjs"
 done
+packageSources=(stdlib/encoding/{byte_view,archive,fixed,tar,tar_writer}.rs.wvl
+        stdlib/compress/{zlib,gzip}.rs.wvl stdlib/io/{read,grant_read}.rs.wvl)
+"$wvl" format --check "$d/gzip/package.rs.wvl"
+for entry in main repack; do
+    "$wvl" build --target js --entry "LawPackage.$entry" "${packageSources[@]}" \
+        "$d/gzip/package.rs.wvl" -o "$work/build-$entry.cjs"
+done
 go build -o "$work/inspect" "$d/gzip/check.go"
 source_dir=$PWD/tools/npm/lawspec
 if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
@@ -84,4 +91,43 @@ if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
     store published main saved
     store published short refused
     ./inspect published-main.gz published.tar >/dev/null
+fi
+# Construct a new archive from explicit source grants. The equivalent
+# Go USTAR writer used the same metadata, so compare every tar byte.
+mkdir source
+for name in LICENSE lawspec.cjs package.json README.md; do
+    cp "$source_dir/$name" "source/$name"
+done
+printf 'ignore' >source/unlisted
+assemble() {
+    local target=$1 expected=$2 result
+    printf '{"version":1,"directories":{"source":"source"},"writers":{"output":"%s"}}\n' \
+        "$target" >build.json
+    result=$(node build-main.cjs --grants build.json --audit-grants 2>audit)
+    [[ "$result" == "$expected" ]]
+    node -e 'const a=JSON.parse(require("node:fs").readFileSync("audit","utf8"))
+        const n=process.argv[1]==="saved"?5:4
+        if(a.opened!==n || a.closed!==n || a.active || a.automatic || a.writes!==n-4) process.exit(1)' "$result"
+}
+assemble built.tgz saved
+assemble again.tgz saved
+cmp built.tgz again.tgz
+./inspect built.tgz local.tar >/dev/null
+./inspect members built.tgz local.tar
+head -c 32769 /dev/zero >source/README.md
+assemble failed.tgz 'invalid or oversized USTAR input'
+[[ ! -e failed.tgz ]]
+repack() {
+    local input=$1
+    printf '{"version":1,"readers":{"archive":"%s.tar"},"writers":{"output":"%s-copy.tgz"}}\n' \
+        "$input" "$input" >copy.json
+    [[ $(node build-repack.cjs --grants copy.json --audit-grants 2>audit) == saved ]]
+    node -e 'const a=JSON.parse(require("node:fs").readFileSync("audit","utf8"))
+        if(a.opened!==2 || a.closed!==2 || a.active || a.automatic || a.writes!==1) process.exit(1)'
+    ./inspect members "$input-copy.tgz" "$input.tar"
+}
+repack local
+cmp built.tgz local-copy.tgz
+if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
+    repack published
 fi

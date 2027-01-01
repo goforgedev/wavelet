@@ -1,0 +1,92 @@
+module TarBuildProbe
+
+import Tar (
+    Member,
+    Members,
+    Listing,
+    inspect
+)
+import TarWriter (
+    prefixLength,
+    encodedSize,
+    encode
+)
+import Archive (
+    Packed
+)
+import ByteView (
+    View,
+    view,
+    window,
+    equal
+)
+
+export
+    main,
+    empty,
+    push,
+    size,
+    pack,
+    refused,
+    splitAt
+
+fn splitAt(s: Text) -> Int
+{
+    prefixLength(s)
+}
+
+fn empty() -> Members
+{
+    Members_empty()
+}
+
+fn push(files: Members, name: Text, mode: Int, data: Bytes) -> Members
+{
+    let v = window(view(data), 1, byte_len(data) - 2);
+    Members_push(files, Member(name, mode, v))
+}
+
+fn size(files: Members, stamp: Int, limit: Int) -> Int
+{
+    encodedSize(files, stamp, limit)
+}
+
+fn pack(files: Members, stamp: Int, limit: Int, bytes: Int) -> Bytes needs {
+    State }
+{
+    Packed_data(encode(files, stamp, limit, bytes))
+}
+
+fn refused(files: Members, stamp: Int, limit: Int, bytes: Int) -> Bool needs {
+    State }
+{
+    let result = encode(files, stamp, limit, bytes);
+    Packed_error(result) != "" && byte_len(Packed_data(result)) == 0
+}
+
+fn same(item: Member, name: Text, mode: Int, raw: Bytes) -> Bool
+{
+    Member_name(item) == name && Member_mode(item) == mode
+        && equal(Member_data(item), view(raw))
+}
+
+fn main() -> Int needs { State }
+{
+    let a = push(empty(), "package/b.cjs", 493, b"!\x00\xff?");
+    let b = push(a, "package/a", 420, b"!?");
+    let archive = pack(b, 499162500, 2, 2560);
+    let parsed = inspect(view(archive), 2, 2);
+    let files = Listing_items(parsed);
+    if Listing_error(parsed) == "" && Members_len(files) == 2
+        && same(Members_get(files, 0), "package/b.cjs", 493, b"\x00\xff")
+        && same(Members_get(files, 1), "package/a", 420, b"")
+        && refused(b, 499162500, 2, 2559)
+        && refused(push(b, "package/a", 0, b"!?"), 0, 3, 4000)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

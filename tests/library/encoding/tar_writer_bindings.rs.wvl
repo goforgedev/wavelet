@@ -1,0 +1,84 @@
+module Bindings
+
+import Tar (
+    Member,
+    Members
+)
+import TarWriter (
+    prefixLength,
+    encodedSize,
+    fits
+)
+import ByteView (
+    view,
+    window
+)
+
+export
+    bind_records,
+    bind_budget,
+    bind_mode,
+    bind_name,
+    bind_distinct,
+    bind_stamp,
+    bind_data
+
+fn one(name: Text, mode: Int, b: Bytes) -> Members
+{
+    Members_push(Members_empty(), Member(name, mode, view(b)))
+}
+
+fn bind_records() -> Bool
+{
+    encodedSize(Members_empty(), 0, 0) == 1024
+        && encodedSize(one("x", 0, b""), 0, 1) == 1536
+        && encodedSize(one("x", 0, b"1"), 0, 1) == 2048
+}
+
+fn bind_budget() -> Bool
+{
+    let xs = one("x", 420, b"test");
+    fits(xs, 0, 1, 2048) && !fits(xs, 0, 1, 2047) && !fits(xs, 0, 0, 2048)
+        && !fits(xs, 0, 1, -1)
+}
+
+fn bind_mode(mode: Int) -> Bool
+{
+    let xs = one("x", mode, b"");
+    fits(xs, 0, 1, 1536) == (mode >= 0 && mode <= 511)
+}
+
+fn bind_name() -> Bool
+{
+    prefixLength("a/b/c") == 0 && prefixLength("a/../b") == -1
+        && prefixLength("a//b") == -1 && prefixLength("/a") == -1
+        && prefixLength("a.") == -1 && prefixLength("café") == -1
+}
+
+fn bind_distinct() -> Bool
+{
+    let a = one("dir/license", 511, b"");
+    let bad = Members_push(a, Member("dir/license", 0, view(b"more")));
+    let good = Members_push(a, Member("dir/other", 0, view(b"more")));
+    fits(good, 0, 2, 2560) && !fits(bad, 0, 2, 2560)
+        && !fits(one("", 0, b""), 0, 1, 1536)
+}
+
+fn bind_stamp() -> Bool
+{
+    let xs = one("x", 0, b"");
+    fits(xs, 8589934591, 1, 1536) && !fits(xs, 8589934592, 1, 1536)
+        && !fits(xs, -1, 1, 1536)
+}
+
+fn bind_data(s: Text) -> Bool
+{
+    let data = utf8(s);
+    let n = byte_len(data);
+    let xs = one("x", 511, data);
+    let invalid = Member("y", 420, window(view(data), 1, n));
+    let bad = Members_push(xs, invalid);
+    let need = 1536 + 512 * ((n + 511) / 512);
+    (need > 1048576 || encodedSize(xs, 0, 1) == need)
+        && encodedSize(bad, 0, 2) == -1
+}

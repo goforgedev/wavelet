@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-52 of the 55 in-memory modules exercised here. IntRange, RangeCursor and
+53 of the 56 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -132,6 +132,7 @@ in this suite only.
 | [Png](../../stdlib/image/png.rs.wvl) inspect, decodePng, encodePng and sizing | [PNG filters](https://www.w3.org/TR/png-3/#9Filters), [Go scanlines](https://github.com/golang/go/blob/go1.26.5/src/image/png/reader.go#L411-L785) and [chunk writer](https://github.com/golang/go/blob/go1.26.5/src/image/png/writer.go#L96-L168) | Bounded 8-bit Y, YA, RGB and RGBA samples, checked CRCs and exact stored output size on JS. |
 | [GzipWriter](../../stdlib/compress/gzip.rs.wvl) ordinary, validHeader, encodedSize, fits, encodeHeader and encode | [Go gzip metadata](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gzip.go#L93-L188), [trailer](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gzip.go#L228-L250) and [reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L141-L273) | One stored member with a 1 MiB input limit, optional Latin-1 fields and explicit output budget. |
 | Archive.gunzip and gzipDeclaredSize | [Go gzip reader](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip.go#L133-L285), [truncation and multistream tests](https://github.com/golang/go/blob/go1.26.5/src/compress/gzip/gunzip_test.go#L480-L572) and [RFC 1952](https://www.rfc-editor.org/rfc/rfc1952#section-2.3.1) | Decode one bounded gzip member on JS. No concatenation, trailing bytes, compression or archive extraction. |
+| [TarWriter](../../stdlib/encoding/tar_writer.rs.wvl) prefixLength, encodedSize, fits and encode | [Go USTAR header](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/writer.go#L113-L130), [path split](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/writer.go#L454-L472) and [checksum](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L205-L244) | Deterministic regular-file archive with an explicit timestamp, exact output budget and 1 MiB ceiling. |
 | [Tar](../../stdlib/encoding/tar.rs.wvl) inspect and Archive.memberPath | [Go USTAR reader](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader.go#L355-L430), [header checks](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/format.go#L178-L253), [truncation tests](https://github.com/golang/go/blob/go1.26.5/src/archive/tar/reader_test.go#L793-L911) | Read-only regular files with checked byte windows and POSIX permission bits on JS. No filesystem extraction, links, extended headers or other tar formats. |
 | [StructuredLog](../../stdlib/log/record.rs.wvl) levelText, enabled, event, attributes and render | Go log/slog [levels](https://github.com/golang/go/blob/go1.26.5/src/log/slog/level.go#L43-L84), [JSONHandler](https://github.com/golang/go/blob/go1.26.5/src/log/slog/json_handler.go#L30-L91) and [ReplaceAttr](https://github.com/golang/go/blob/go1.26.5/src/log/slog/handler.go#L135-L175) | JS JSON Lines for typed scalar attributes, explicit visibility and grant-backed delivery. |
 | [JsonMarshal](../../stdlib/encoding/json_marshal.rs.wvl) put, marshal and JsonWrite.quoteHTML | [Go Marshal](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L205-L221), [map ordering](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L765-L808) and [string escaping](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L999-L1055) | Nested typed values on JS. String keys must be unique. Integer and decimal tokens preserve precision. |
@@ -426,6 +427,44 @@ Go tar reader, in addition to comparing every uncompressed byte.
 On the published package the single executable is `package/lawspec.cjs`
 with mode 0755, byte offset 2,560 and length 779. The executable is
 inspected as data only.
+
+### Writing USTAR packages
+
+[TarWriter](../encoding.md#write-ustar-regular-files) reuses the reader's
+regular-file records and header checksum. The [Go comparison](../../tests/library/oracle/tar_writer.go)
+checks complete bytes for the empty archive, files around 512-byte
+boundaries, full-width names, long paths, timestamp extremes and 24
+generated archives. The inputs use subwindows of binary buffers. An
+invalid view, disallowed path, duplicate, mode over 0777, extra member
+or short byte budget must fail with no output. The separate [limit
+test](../../tests/library/encoding/tar_writer/limits.mjs) exercises the
+same 1 MiB ceiling with a 1,047,040-byte file and with 2,046 empty
+files. It checks the first and last data byte, every empty filename,
+the two end records and rejections one byte or one member above the limit.
+
+The [test package builder](../../tests/library/encoding/gzip/package.rs.wvl)
+takes four named files under a directory grant. It writes `LICENSE`,
+`lawspec.cjs`, `package.json` and `README.md` under `package/`, in
+that order. The CLI has mode 0755 and the other files have mode 0644.
+The source limit is 32 KiB per file and 64 KiB for the entire tar.
+A successful assembly opens four readers and one output writer. An
+oversized final input must leave no output grant open or file created.
+
+The script checks two independent builds for identical gzip bytes and
+compares every uncompressed byte with Go's USTAR writer at Unix time
+zero. It also rebuilds both local and optional published archives from
+their own decoded entries. The published beta.12 archive uses different
+numeric field padding and timestamps. The [Go reader](../../tests/library/encoding/gzip/check.go)
+compares the exact count, ordering, names, modes and every member byte
+after reading the rebuilt archive. These tests leave release tooling
+unchanged. Run the following, optionally setting
+`WVL_LIBRARY_LAWSPEC_TGZ` as [above](#reading-a-gzip-package).
+
+```sh
+bash tests/library/encoding/gzip/check.sh /absolute/path/to/wvl
+WVL_LIBRARY_GROUP=archives WVL_LIBRARY_TARGETS=js \
+  bash tests/library/check.sh /absolute/path/to/wvl
+```
 
 ### Structured logging
 
@@ -1991,7 +2030,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 55 modules have 354 laws and 653,966 direct comparisons altogether.
+The 56 modules have 361 laws and 654,219 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2101,7 +2140,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 55 | 354 |
+| JS | 56 | 361 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2128,6 +2167,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | Png | [8 laws](../../tests/library/image/png.lawspec) | Lose row overhead, change Paeth tie order or skip IHDR checksum | [335](../../tests/library/oracle/png.go) |
 | GzipWriter | [6 laws](../../tests/library/compress/gzip.lawspec) | Miscount the wrapper or reject the exact output budget | [191](../../tests/library/oracle/gzip_writer.go) |
 | Archive | [14 laws](../../tests/library/encoding/archive.lawspec) | Ignore a descriptor size, omit a name size, reset a running CRC or ignore the gzip header CRC | 3,369 across [ZIP and CRC](../../tests/library/oracle/archive.go) and [gzip](../../tests/library/oracle/gzip.go) |
+| TarWriter | [7 laws](../../tests/library/encoding/tar_writer.lawspec) | Permit duplicate names or refuse exactly fitting output | [253](../../tests/library/oracle/tar_writer.go) |
 | Tar | [5 laws](../../tests/library/encoding/tar.lawspec) | Skip the header checksum or the payload budget | [201](../../tests/library/oracle/tar.go) |
 | StructuredLog | [8 laws](../../tests/library/log/record.lawspec) | Ignore cancellation, reveal unlisted values or omit the newline from accounting | [1,562](../../tests/library/oracle/record.go) |
 | JsonMarshal | [8 laws](../../tests/library/encoding/json_marshal.lawspec) | Accept an extra byte, skip key sorting or allow a non-number token | [1,949](../../tests/library/oracle/json_marshal.go) |

@@ -1,0 +1,144 @@
+module LawPackage
+grants
+
+import Tar (
+    Member,
+    Members,
+    Listing,
+    inspect
+)
+import TarWriter (
+    encode
+)
+import Archive (
+    Packed
+)
+import GzipWriter (
+    encodeHeader,
+    ordinary
+)
+import ByteView (
+    view,
+    window
+)
+import GrantRead (
+    readBounded
+)
+import ReadBlock (
+    Block
+)
+
+export
+    main,
+    repack
+
+// The caller grants only the source directory and one destination.
+// A failed bounded read invalidates the member, preventing partial output.
+fn add(d: Directory, files: Members, name: Text, mode: Int) -> Members needs {
+    Files, Streams, State }
+{
+    let file = open_source(d, name);
+    let result = readBounded(file, 32768);
+    let closed = close_reader(file);
+    let raw = view(Block_data(result));
+    let payload = if Block_error(result) == ""
+    {
+        raw
+    }
+    else
+    {
+        window(raw, 0, -1)
+    };
+    Members_push(files, Member(text_concat("package/", name), mode, payload))
+}
+
+fn deliver(data: Bytes) -> Text needs { Streams }
+{
+    let file = writer("output");
+    let n = write_all(file, data);
+    let closed = close_writer(file);
+    if n == byte_len(data)
+    {
+        "saved"
+    }
+    else
+    {
+        "short write"
+    }
+}
+
+fn writePacked(p: Packed) -> Text needs { Streams }
+{
+    if Packed_error(p) != ""
+    {
+        Packed_error(p)
+    }
+    else
+    {
+        deliver(Packed_data(p))
+    }
+}
+
+fn compress(p: Packed) -> Text needs { State, Streams }
+{
+    if Packed_error(p) != ""
+    {
+        Packed_error(p)
+    }
+    else
+    {
+        writePacked(encodeHeader(view(Packed_data(p)), ordinary(), 70000))
+    }
+}
+
+fn build(files: Members) -> Text needs { State, Streams }
+{
+    if Members_len(files) == 4
+    {
+        compress(encode(files, 0, 4, 65536))
+    }
+    else
+    {
+        "unexpected package count"
+    }
+}
+
+fn main() -> Text needs { Files, Streams, State }
+{
+    let d = directory("source");
+    let a = add(d, Members_empty(), "LICENSE", 420);
+    let b = add(d, a, "lawspec.cjs", 493);
+    let c = add(d, b, "package.json", 420);
+    let files = add(d, c, "README.md", 420);
+    let done = revoke_directory(d);
+    build(files)
+}
+
+fn validate(l: Listing) -> Text needs { State, Streams }
+{
+    if Listing_error(l) == ""
+    {
+        build(Listing_items(l))
+    }
+    else
+    {
+        Listing_error(l)
+    }
+}
+
+// Rebuild from the pinned package's own members, independently of the
+// current source tree. Normalize timestamps, owners and gzip headers.
+fn repack() -> Text needs { Streams, State }
+{
+    let file = reader("archive");
+    let result = readBounded(file, 65536);
+    let closed = close_reader(file);
+    if Block_error(result) != ""
+    {
+        Block_error(result)
+    }
+    else
+    {
+        validate(inspect(view(Block_data(result)), 4, 65536))
+    }
+}

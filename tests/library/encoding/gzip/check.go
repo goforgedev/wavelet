@@ -144,7 +144,51 @@ func verifyStored(path string, raw []byte) {
 	fmt.Printf("Go verified %d bytes in %d stored blocks of %s\n", len(raw), blocks, path)
 }
 
+// Compare regular-file contents directly. A published tar may use
+// different numeric padding and timestamps than the canonical writer.
+func compareFiles(path string, reference string) {
+	body := bytes.NewReader(read(path))
+	r, err := gzip.NewReader(body)
+	must(err)
+	r.Multistream(false)
+	input := tar.NewReader(bytes.NewReader(read(reference)))
+	actual := tar.NewReader(io.LimitReader(r, 65537))
+	for _, name := range names {
+		got, err := actual.Next()
+		must(err)
+		want, err := input.Next()
+		must(err)
+		if got.Name != "package/"+name || got.Name != want.Name || got.Typeflag != tar.TypeReg ||
+			want.Typeflag != tar.TypeReg || got.Mode != want.Mode || got.Size != want.Size ||
+			got.ModTime.Unix() != 0 || got.Uid != 0 || got.Gid != 0 {
+			panic("member metadata mismatch: " + name)
+		}
+		src, err := io.ReadAll(input)
+		must(err)
+		dst, err := io.ReadAll(actual)
+		must(err)
+		if !bytes.Equal(src, dst) {
+			panic("member bytes mismatch: " + name)
+		}
+	}
+	if _, err := actual.Next(); err != io.EOF {
+		panic("extra member")
+	}
+	if _, err := input.Next(); err != io.EOF {
+		panic("extra reference member")
+	}
+	if n, err := io.Copy(io.Discard, r); n != 0 || err != nil || body.Len() != 0 {
+		panic("invalid trailer or trailing bytes")
+	}
+	must(r.Close())
+	fmt.Printf("Matched file order, modes and every payload byte for %d entries of %s\n", len(names), path)
+}
+
 func main() {
+	if os.Args[1] == "members" {
+		compareFiles(os.Args[2], os.Args[3])
+		return
+	}
 	if os.Args[1] == "stored" {
 		verifyStored(os.Args[2], read(os.Args[3]))
 		return

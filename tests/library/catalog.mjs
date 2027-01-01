@@ -48,6 +48,8 @@ for (const name of ['marshalBinary','appendBinary','accepted','highWord','lowWor
     registered.get('PcgBinary').add(name)
 for (const name of ['length','wire','refused','roundTrip'])
     registered.get('GzipWriter').add(name)
+for (const name of ['splitAt','size','pack','refused'])
+    registered.get('TarWriter').add(name)
 assert.deepEqual(referenced, new Set(registered.keys()))
 const key = row => row.slice(0, 2)
 assert.deepEqual(coverage.map(key), inventory.map(key))
