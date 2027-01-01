@@ -35,7 +35,9 @@ import Parser (
 
 export
     certify,
-    recheck
+    recheck,
+    certifyImported,
+    recheckImported
 
 // A source vector is represented in reverse order. Appending at the
 // right is therefore cons, and an empty vector is nil. Each vector
@@ -2624,7 +2626,13 @@ fn distinctName(ns: Children, alias: Text, x: Text, i: Int) -> Bool
     )
 }
 
-fn plainEntry(ns: Children, alias: Text, parent: Node, child: Node) -> Bool
+fn plainEntry(
+    ns: Children,
+    alias: Text,
+    parent: Node,
+    child: Node,
+    imported: Text
+) -> Bool
 {
     let x = Node_value(child);
     let key = text_concat(text_concat(Node_value(parent), "_"), x);
@@ -2636,8 +2644,10 @@ fn plainEntry(ns: Children, alias: Text, parent: Node, child: Node) -> Bool
     else
     {
         Node_tag(child) == "field" && count(child) == 1
-            && supported(Node_value(arg(child, 0)))
-            && distinctName(ns, alias, key, 1)
+            && (
+            supported(Node_value(arg(child, 0)))
+                || (imported != "" && Node_value(arg(child, 0)) == imported)
+        ) && distinctName(ns, alias, key, 1)
             && distinctName(ns, alias, text_concat("with_", key), 1)
     }
 }
@@ -2648,23 +2658,24 @@ fn separateEntry(n: Node, name: Text, i: Int) -> Bool
         || (Node_value(arg(n, i)) != name && separateEntry(n, name, i + 1))
 }
 
-fn entries(ns: Children, alias: Text, data: Node, i: Int) -> Bool
+fn entries(ns: Children, alias: Text, data: Node, i: Int, imported: Text) ->
+    Bool
 {
     i == count(data)
         || (
-        plainEntry(ns, alias, data, arg(data, i))
+        plainEntry(ns, alias, data, arg(data, i), imported)
             && separateEntry(data, Node_value(arg(data, i)), i + 1)
-            && entries(ns, alias, data, i + 1)
+            && entries(ns, alias, data, i + 1, imported)
     )
 }
 
-fn dataDeclaration(ns: Children, alias: Text, n: Node) -> Bool
+fn dataDeclaration(ns: Children, alias: Text, n: Node, imported: Text) -> Bool
 {
     let k = Node_tag(n);
     let x = Node_value(n);
     (k == "enum" || k == "struct") && !supported(x) && x != alias
         && count(n) > 0 && distinctName(ns, alias, x, 1)
-        && entries(ns, alias, n, 0)
+        && entries(ns, alias, n, 0, imported)
 }
 
 fn seek(
@@ -2727,7 +2738,7 @@ fn visit(
             }
             else
             {
-                if data == "" && dataDeclaration(ns, alias, n)
+                if data == "" && dataDeclaration(ns, alias, n, "")
                 {
                     seek(ns, i + 1, name, alias, found, x, selected)
                 }
@@ -2755,6 +2766,227 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
     }
 }
 
+// A second source can supply one exported, closed record used inside
+// the local vector element. No imported operations or function calls
+// enter the copy proof. Check declarations in both namespaces before
+// selecting a local function, and preserve both layouts in the label.
+fn exposes(n: Node, x: Text, i: Int) -> Bool
+{
+    i < count(n) && (
+        if Node_value(arg(n, i)) == x
+        {
+            separateEntry(n, x, i + 1)
+        }
+        else
+        {
+            exposes(n, x, i + 1)
+        }
+    )
+}
+
+fn onlyFunctions(ns: Children, i: Int) -> Bool
+{
+    i == Children_len(ns)
+        || (Node_tag(Children_get(ns, i)) == "fn" && onlyFunctions(ns, i + 1))
+}
+
+fn keyOf(n: Node, i: Int) -> Text
+{
+    text_concat(Node_value(n), text_concat("_", Node_value(arg(n, i))))
+}
+
+fn avoids(n: Node, x: Text, i: Int) -> Bool
+{
+    x != Node_value(n)
+        && (
+        i == count(n)
+            || (
+            x != keyOf(n, i) && x != text_concat("with_", keyOf(n, i))
+                && avoids(n, x, i + 1)
+        )
+    )
+}
+
+fn disjoint(a: Node, b: Node, i: Int) -> Bool
+{
+    if i == count(a)
+    {
+        avoids(b, Node_value(a), 0)
+    }
+    else
+    {
+        avoids(b, keyOf(a, i), 0)
+            && avoids(b, text_concat("with_", keyOf(a, i)), 0)
+            && disjoint(a, b, i + 1)
+    }
+}
+
+fn hasFieldType(n: Node, x: Text, i: Int) -> Bool
+{
+    i < count(n)
+        && (Node_value(arg(arg(n, i), 0)) == x || hasFieldType(n, x, i + 1))
+}
+
+fn layoutName(n: Node, i: Int) -> Text
+{
+    if i == count(n)
+    {
+        ")"
+    }
+    else
+    {
+        text_concat(
+            Node_value(arg(n, i)),
+            text_concat(
+                ":",
+                text_concat(
+                    Node_value(arg(arg(n, i), 0)),
+                    text_concat(",", layoutName(n, i + 1))
+                )
+            )
+        )
+    }
+}
+
+fn layout(n: Node) -> Text
+{
+    text_concat(Node_value(n), text_concat("(", layoutName(n, 0)))
+}
+
+fn withLayouts(d: Derivation, o: Text, a: Node, b: Node) -> Derivation
+{
+    let origin = text_concat(o, text_concat(".", layout(b)));
+    let fields = text_concat(layout(a), text_concat("/", origin));
+    with_Derivation_payload(
+        d,
+        text_concat(Derivation_payload(d), text_concat("/", fields))
+    )
+}
+
+fn importedBody(ns: Children, ext: Children, name: Text, alias: Text, slot: Int)
+    -> Derivation
+{
+    let dep = Children_get(ns, 1);
+    let pair = Children_get(ns, slot);
+    let vec = Children_get(ns, 7 - slot);
+    let external = Children_get(ext, 2);
+    let kind = Node_value(pair);
+    let target = Node_value(external);
+    if Node_tag(pair) == "struct" && Node_tag(vec) == "type"
+        && Node_value(vec) == alias && vectorType(vec)
+        && Node_value(arg(vec, 1)) == kind && Node_tag(external) == "struct"
+        && Node_value(arg(dep, 0)) == target
+        && exposes(Children_get(ext, 1), target, 0)
+        && dataDeclaration(ext, alias, external, "")
+        && dataDeclaration(ns, alias, external, "")
+        && dataDeclaration(ns, alias, pair, target)
+        && hasFieldType(pair, target, 0) && disjoint(pair, external, 0)
+    {
+        withLayouts(
+            seek(ns, 5, name, alias, kind, kind, 0),
+            Node_value(dep),
+            pair,
+            external
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn importedProof(
+    r: Report,
+    provider: Report,
+    owner: Text,
+    name: Text,
+    alias: Text
+) -> Derivation
+{
+    let ns = Report_declarations(r);
+    let ext = Report_declarations(provider);
+    if Errors_len(Report_errors(r)) == 0
+        && Errors_len(Report_errors(provider)) == 0 && Children_len(ns) > 5
+        && Children_len(ext) >= 3 && Node_tag(Children_get(ns, 0)) == "module"
+        && Node_value(Children_get(ns, 0)) == owner && !supported(alias)
+        && Node_tag(Children_get(ns, 1)) == "import"
+        && count(Children_get(ns, 1)) == 1
+        && Node_tag(Children_get(ns, 2)) == "export"
+        && Node_tag(Children_get(ext, 0)) == "module"
+        && Node_value(Children_get(ext, 0)) != owner
+        && Node_value(Children_get(ext, 0)) == Node_value(Children_get(ns, 1))
+        && Node_tag(Children_get(ext, 1)) == "export" && onlyFunctions(ext, 3)
+        && onlyFunctions(ns, 5)
+    {
+        importedBody(
+            ns,
+            ext,
+            name,
+            alias,
+            if Node_tag(Children_get(ns, 3)) == "struct"
+            {
+                3
+            }
+            else
+            {
+                4
+            }
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn certifyImported(
+    source: Bytes,
+    provider: Bytes,
+    owner: Text,
+    name: Text,
+    alias: Text
+) -> Receipt needs { State }
+{
+    receipt(
+        importedProof(
+            parse_source(source),
+            parse_source(provider),
+            owner,
+            name,
+            alias
+        ),
+        owner,
+        name,
+        alias
+    )
+}
+
+fn recheckImported(
+    saved: Receipt,
+    source: Bytes,
+    provider: Bytes,
+    owner: Text,
+    name: Text,
+    alias: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
+    validate(
+        saved,
+        importedProof(
+            parse_source(source),
+            parse_source(provider),
+            owner,
+            name,
+            alias
+        ),
+        owner,
+        name,
+        alias,
+        fuel
+    )
+}
+
 fn qualify(owner: Text, name: Text, alias: Text, d: Derivation) -> Text
 {
     text_concat(
@@ -2772,7 +3004,17 @@ fn qualify(owner: Text, name: Text, alias: Text, d: Derivation) -> Text
 fn certify(source: Bytes, owner: Text, name: Text, alias: Text) -> Receipt needs
     { State }
 {
-    let d = elaborate(parse_source(source), owner, name, alias);
+    receipt(
+        elaborate(parse_source(source), owner, name, alias),
+        owner,
+        name,
+        alias
+    )
+}
+
+fn receipt(d: Derivation, owner: Text, name: Text, alias: Text) -> Receipt needs
+    { State }
+{
     let proof = Derivation_proof(d);
     let claim = Derivation_claim(d);
     let label = qualify(owner, name, alias, d);
@@ -2795,7 +3037,25 @@ fn recheck(
     fuel: Int
 ) -> Bool needs { State }
 {
-    let d = elaborate(parse_source(source), owner, name, alias);
+    validate(
+        saved,
+        elaborate(parse_source(source), owner, name, alias),
+        owner,
+        name,
+        alias,
+        fuel
+    )
+}
+
+fn validate(
+    saved: Receipt,
+    d: Derivation,
+    owner: Text,
+    name: Text,
+    alias: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
     Answer_error(
         replayExact(
             saved,

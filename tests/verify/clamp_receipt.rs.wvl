@@ -5,7 +5,9 @@ import Octets (
 )
 import VectorEvidence (
     certify,
-    recheck
+    recheck,
+    certifyImported,
+    recheckImported
 )
 import KernelReplay (
     Receipt
@@ -260,6 +262,143 @@ fn score(src: Bytes, kind: Text, take: Bool) -> Int needs { State }
     }
 }
 
+// A proof drift pair can carry two complete libraries. Scan bounded
+// windows to avoid a host stack frame for every byte of a long source.
+fn scan(b: Bytes, i: Int, limit: Int) -> Int
+{
+    if i == limit || i >= byte_len(b) || byte_at(b, i) == 0
+    {
+        i
+    }
+    else
+    {
+        scan(b, i + 1, limit)
+    }
+}
+
+fn stop(b: Bytes, i: Int) -> Int
+{
+    let end = scan(b, i, i + 128);
+    if end == i + 128
+    {
+        stop(b, end)
+    }
+    else
+    {
+        end
+    }
+}
+
+fn linkedCase(src: Bytes, dep: Bytes, kind: Text, take: Bool) -> Int needs {
+    State }
+{
+    let name = text_concat(
+        if take
+        {
+            "lawSlice_take"
+        }
+        else
+        {
+            "lawSlice_drop"
+        },
+        kind
+    );
+    let r = certifyImported(src, dep, "LawModel", name, kind);
+    let ok = recheckImported(r, src, dep, "LawModel", name, kind, 500000);
+    if Receipt_trust(r) == "rejected" && !ok
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && ok
+            && !recheckImported(r, src, dep, "LawModel", name, kind, 1)
+            && !recheckImported(
+            with_Receipt_proof(r, atom("true")),
+            src,
+            dep,
+            "LawModel",
+            name,
+            kind,
+            500000
+        ) && !recheck(r, src, "LawModel", name, kind, 500000)
+            && Receipt_trust(certify(src, "LawModel", name, kind)) == "rejected"
+            && observed(Receipt_proof(r), kind, take)
+        {
+            2
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn linked(b: Bytes, start: Int) -> Int needs { State }
+{
+    let src = byte_slice(b, 0, start);
+    let dep = byte_slice(b, start + 1, byte_len(b));
+    let alias = "List_Pair_6_UInt16_UInt64";
+    linkedCase(src, dep, alias, true) * 10 + linkedCase(src, dep, alias, false)
+}
+
+// Both declarations must earn receipts. A changed provider identity or
+// changed field layout preserves the abstract theorem but must not
+// validate an earlier receipt.
+fn compareLayouts(a: Bytes, b: Bytes, c: Bytes, d: Bytes) -> Int needs { State }
+{
+    let alias = "List_Pair_6_UInt16_UInt64";
+    let name = text_concat("lawSlice_drop", alias);
+    let old = certifyImported(a, b, "LawModel", name, alias);
+    let fresh = certifyImported(c, d, "LawModel", name, alias);
+    if recheckImported(old, a, b, "LawModel", name, alias, 500000)
+        && recheckImported(fresh, c, d, "LawModel", name, alias, 500000)
+        && same(
+        Receipt_proof(old),
+        Receipt_proof(fresh),
+        stack_push(stack_new(), 500000)
+    )
+        && same(
+        Receipt_claim(old),
+        Receipt_claim(fresh),
+        stack_push(stack_new(), 500000)
+    )
+    {
+        if recheckImported(old, c, d, "LawModel", name, alias, 500000)
+        {
+            21
+        }
+        else
+        {
+            42
+        }
+    }
+    else
+    {
+        0
+    }
+}
+
+fn layouts(b: Bytes) -> Int needs { State }
+{
+    let i = stop(b, 0);
+    let j = stop(b, i + 1);
+    let k = stop(b, j + 1);
+    if k >= byte_len(b)
+    {
+        0
+    }
+    else
+    {
+        compareLayouts(
+            byte_slice(b, 0, i),
+            byte_slice(b, i + 1, j),
+            byte_slice(b, j + 1, k),
+            byte_slice(b, k + 1, byte_len(b))
+        )
+    }
+}
+
 fn main() -> Int needs { State, Input }
 {
     let b = read_source(buffer_new());
@@ -294,5 +433,19 @@ fn main() -> Int needs { State, Input }
         }
     };
     let src = byte_slice(b, 1, byte_len(b));
-    score(src, alias, true) * 10 + score(src, alias, false)
+    if tag == 68
+    {
+        layouts(src)
+    }
+    else
+    {
+        if tag == 80
+        {
+            linked(src, stop(src, 0))
+        }
+        else
+        {
+            score(src, alias, true) * 10 + score(src, alias, false)
+        }
+    }
 }

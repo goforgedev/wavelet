@@ -155,6 +155,35 @@ Compile fresh generated sources with the rebuilt compiler. The contracts
 prove the helpers' lengths and the clamped endpoints for take and drop.
 List contents and equality remain separate executable laws.
 
+### Replaying an imported record field
+
+[VectorEvidence](../../compiler/kernel/vector.rs.wvl) also offers
+`certifyImported(source, provider, owner, name, alias)` and
+`recheckImported(saved, source, provider, owner, name, alias, fuel)`.
+Both require two source byte strings. The consumer slice starts with
+a module, a single type import, an export list, one record and its
+vector alias in either order, then functions. The provider declares
+its module, exports and one closed record with scalar fields, followed
+by any functions. The two modules must differ. Replay requires the
+imported record's exact name and one matching export. At least one
+field in the vector element must actually use this imported type.
+
+For example, the generated collection helper copies a pair with fields
+`first: Int` and `second: Exact`. The gate supplies the complete
+[LawNumbers](../../stdlib/lawspec/numbers.rs.wvl) source containing
+`Exact { negative: Bool, digits: Text }`. The kernel checks the copy
+term for an arbitrary element type. The receipt additionally identifies
+the provider module and both ordered record layouts. Renaming a field
+in either layout or changing the provider identity requires a new
+receipt even when the abstract statement and proof terms agree.
+
+Only the copy fragment is replayed. Parsing declarations and resolving
+the imported layout are trusted source translation. Run the ordinary
+compiler to check the rest of both modules. The receipt does not attest
+to unrelated functions, exact arithmetic, or a whole generated model.
+An extra import, transitive dependency or imported copy operation is
+outside this two-source interface.
+
 ### Copying a half-open range
 
 [LawTerms.copySupport](../../stdlib/lawspec/structured/terms.rs.wvl)
@@ -519,7 +548,7 @@ proof. The receipt identifies the concrete element type as well.
 Replaying a receipt for `Vec<Int>` against `Vec<Text>` fails even when
 both functions elaborate to the same abstract theorem.
 
-The replayable subset accepts one local vector alias, exports and
+Single-source replay accepts one local vector alias, exports and
 functions, without imports. For copy proofs it also accepts one local
 payload declaration, either a nullary enum or a record of scalar
 fields. The replay checker rejects duplicate entries and collisions
@@ -777,10 +806,12 @@ The receipt test instantiates all three dependent branches, including
 empty inputs, both equalities and two outside distances. It checks
 normalized contents and rejects incorrect lengths in the kernel.
 It also replays the generated Switch callers and a version with a
-scalar-field record, rejects fabricated values and imported sources,
-and checks the compiler separately with both adapter declarations.
-The real nested pair is checked by the compiler and executed in both
-runtimes. Independent replay excludes its imported `Exact` type.
+scalar-field record, rejects fabricated values, and checks the compiler
+separately with both adapter declarations. Two-source replay checks
+the real nested pair against `LawNumbers`. Negative controls include
+a private or duplicate export, missing fields, mismatched modules,
+a generated accessor collision, stale receipts, a skipped copy and a
+changed clamp. A comment leaves the earlier receipt valid.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,

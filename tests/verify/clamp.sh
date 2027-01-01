@@ -15,7 +15,8 @@ for unit in clamp projection; do
     "$wvl" spec generate "tests/verify/$unit.lawspec" --target wavelet \
         -o "$tmp/$unit.rs.wvl"
 done
-numbers=$PWD/stdlib/lawspec/numbers.rs.wvl
+numbers="$tmp/numbers.rs.wvl"
+cp stdlib/lawspec/numbers.rs.wvl "$numbers"
 for unit in applications collections; do
     "$wvl" spec generate "tests/lawspec/units/$unit.lawspec" --target wavelet \
         -o "$tmp/$unit.rs.wvl"
@@ -99,6 +100,55 @@ for kind in Switch Pair_6_UInt16_UInt64; do
     } > "$kind.rs.wvl"
     "$wvl" web LawModel "${args[@]}" -o "$kind.mjs"
 done
+# Replay the actual pair helpers against a complete second source.
+pair=Pair_6_UInt16_UInt64.rs.wvl
+linked() {
+    local got
+    got=$({ printf P; cat "$1"; printf '\0'; cat "$2"; } | node replay.cjs)
+    test "$got" = "$3" || { echo "$1 with $2 replayed as $got, expected $3"; exit 1; }
+}
+layout() {
+    local got
+    "$wvl" web LawModel "$2" "$1" -o "$4.mjs"
+    got=$({ printf D; cat "$pair"; printf '\0'; cat "$numbers"
+           printf '\0'; cat "$1"; printf '\0'; cat "$2"; } | node replay.cjs)
+    test "$got" = "$3" || { echo "layout $4 got $got expected $3"; exit 1; }
+}
+linked "$pair" "$numbers" 22
+# Both sides still prove the same abstract statement. A layout or
+# module change must invalidate the old receipt, a comment must not.
+sed 's/digits/numerals/g' "$numbers" > digits.rs.wvl
+sed 's/second: Exact/tail: Exact/' "$pair" > second.rs.wvl
+sed 's/module LawNumbers/module Decimal/' "$numbers" > decimal.rs.wvl
+sed 's/import LawNumbers/import Decimal/' "$pair" > another.rs.wvl
+{ echo '// Presentation only.'; cat "$numbers"; } > notes.rs.wvl
+layout "$pair" digits.rs.wvl 42 digits
+layout second.rs.wvl "$numbers" 42 second
+layout another.rs.wvl decimal.rs.wvl 42 origin
+layout "$pair" notes.rs.wvl 21 notes
+linked "$pair" decimal.rs.wvl 11
+linked another.rs.wvl "$numbers" 11
+sed '/^    Exact,$/d' "$numbers" > private.rs.wvl
+linked "$pair" private.rs.wvl 11
+sed '/^    Exact,$/p' "$numbers" > dup-export.rs.wvl
+linked "$pair" dup-export.rs.wvl 11
+sed 's/digits: Text/negative: Bool/' "$numbers" > dup-field.rs.wvl
+linked "$pair" dup-field.rs.wvl 11
+sed 's/digits: Text/digits: Float64/' "$numbers" > unsupported-field.rs.wvl
+linked "$pair" unsupported-field.rs.wvl 11
+sed 's/second: Exact/second: Int/' "$pair" > unused.rs.wvl
+linked unused.rs.wvl "$numbers" 11
+sed 's/second: Exact/second: Missing/' "$pair" > missing.rs.wvl
+linked missing.rs.wvl "$numbers" 11
+sed '/^    Exact$/s/Exact/Exact, exact/' "$pair" > extra.rs.wvl
+linked extra.rs.wvl "$numbers" 11
+cp "$pair" collision.rs.wvl
+echo 'fn Exact_digits(x: Int) -> Int {x}' >> collision.rs.wvl
+linked collision.rs.wvl "$numbers" 11
+sed '/^fn lawCopy_/,/^}/s/i + 1/i + 2/' "$pair" > linked-skip.rs.wvl
+linked linked-skip.rs.wvl "$numbers" 11
+sed '/^fn lawSlice_take/,/^}/s/count > size/count < size/' "$pair" > bad-split.rs.wvl
+linked bad-split.rs.wvl "$numbers" 12
 kernel S Switch.rs.wvl 22
 # Use the very same local copy routine over a simple closed record.
 sed '/^enum Data_Switch$/,/^}/c\
