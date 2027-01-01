@@ -11,6 +11,9 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Go+/XGo, Rattle, Erlang/OTP | [Native Hegel](../hegel.md#a-variable-list-inside-a-record) checks a variable list nested in a record. Python, Rust, Go, Java and .NET shrank and replayed the same false law. | One list with up to 32 items and 1–32 fixed Int32 fields. |
+| Go, Erlang/OTP, Unison | [Worker sampling](../beta13/library.md#pcg-worker-sampling) partitions the same Go PCG stream across 16 workers. [Timestamps](../beta13/library.md#fixed-offset-timestamps) preserve an explicitly supplied offset and check calendar dates. | Reproducible sampling only. No time-zone database or implicit clock. |
+| Idris 2, Lean 4, Rattle | [Dynamic reads](../beta13/proof.md#a-read-bounded-by-a-dynamic-prefix-length) bind the proof to the buffer supplying its length. | The checked index must fit the affine prefix rule. |
 | Unison, Erlang/OTP, Go, Rattle, Lean 4 | [Typed worker calls](../../tests/live/bridge/bridge_test.erl) check each argument against the registered signature and every reply against the channel owner's expectation. | Private OTP port with Int, Bool and Char. No general reflection. |
 | Go, Go+/XGo, BloodLang, Erlang/OTP, Unison | [Input strategies](../lawspec.md#select-inputs-with-a-harness) select boundary values or inclusive ranges in all eight views. Hegel shrank a false capacity law to 9 and replayed it. | Single-unit Int32 inputs. A narrow campaign can miss a failure. |
 | Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One or two type parameters over Int, Bool and Char. No type classes. |

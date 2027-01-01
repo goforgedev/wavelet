@@ -119,6 +119,31 @@ shrinks to `[0,0,1,0,0]` with seed 42 in all five runtimes. Use
 The [layout gate](../tests/property/direct/layout.sh) rejects an unused
 Int64 leaf and 33 draws, and checks the metadata for 32.
 
+### A variable list inside a record
+
+[Batch](../tests/property/direct/batch.lawspec) checks a record with an
+offset and a nested record containing an item list followed by a kind.
+The guard compares the offset with the kind. The adapter receives the
+declared record layout. Each invocation gets a fresh list, so a binding
+can consume the items without changing the next invocation or the oracle.
+Java receives an unmodifiable list.
+
+For replay, read the fixed Int32 leaves in declaration order, then the
+items. The generated `laws.json` records this order as `offset`,
+`rows.kind`, `rows.items[]`. With seed 42 the false claim that every
+batch has width zero shrinks to `[0,0,0]`. The first two zeros satisfy
+the guard and the third is a single item. Select `WVL_LAW=lawCase1` and
+`WVL_CASE='[0,0,0]'` in the failing project. Go uses
+`WVL_REPLAY='[[0,0,0]]'`. Java and .NET can also replay a Hegel blob.
+
+The [native check](../tests/property/direct/batch.sh) runs all five
+implementations without Node on the execution path. One list of 0–32
+Int32 items can appear at any depth in the supported record layout,
+alongside 1–32 fixed Int32 fields. A second list is rejected because
+the replay array could no longer identify the boundary between lists.
+
+### Guards and discarded cases
+
 The [native guard tests](../tests/property/direct/domains.sh) restrict
 the first corner to `first.x <= last.x`. The implementation throws on
 out-of-domain calls. All five runners complete 100 trials. Changing the

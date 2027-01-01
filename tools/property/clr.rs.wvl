@@ -605,8 +605,10 @@ fn structuredDraw() -> Text
     let part2 = text_concat(part1, "    {\n");
     let part3 = text_concat(
         part2,
-        "        var xs = new int[int.Parse(kind.Split('/')[1],\
-| CultureInfo.InvariantCulture)];\n"
+        "        int width = int.Parse(kind.Split('/')[1].TrimEnd('+'),\
+| CultureInfo.InvariantCulture);\n        if (kind.EndsWith('+')) width +=\
+| tc.Draw(Generators.Integers().Min(0).Max(32), \"length\");\n        var xs =\
+| new int[width];\n"
     );
     let part4 = text_concat(
         part3,
@@ -715,7 +717,8 @@ fn structured() -> Text
     );
     let part19 = text_concat(
         part18,
-        "        if (@WIDTH@ > 0 && x.Length != @WIDTH@)\n"
+        "        if (@WIDTH@ > 0 && (x.Length < @WIDTH@ || x.Length >\
+| @MAXIMUM@))\n"
     );
     let part20 = text_concat(
         part19,

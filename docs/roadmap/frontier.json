@@ -488,7 +488,8 @@
       "poolAdmission",
       "poolShutdown",
       "receiptCompletion",
-      "poolWorker"
+      "poolWorker",
+      "queueCompaction"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -1434,11 +1435,12 @@
       "clrCollections",
       "nativeNested",
       "nestedGuard",
-      "nativeArguments"
+      "nativeArguments",
+      "nativeBatch"
     ],
     "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
-    "evidence": "Five native engines run a nested record comparison, discard unsatisfied guards and reject vacuous domains. Mixed shapes, opaque handles, multiple laws and additional engines remain.",
+    "evidence": "A nested record may include one variable Int32 list alongside the fixed leaves. Multiple lists, multiple structured laws in one project and opaque handles remain open.",
     "stage": 0
   },
   {
@@ -2623,5 +2625,63 @@
     "done": true,
     "note": "Reject impossible dates and implement integer conversion across scalar backends.",
     "evidence": "tests/library/check.sh includes six laws and a leap-year mutation. WVL_LIBRARY_CALENDAR_CYCLE=1 exercised 883244 checks across 400 years."
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeBatch",
+    "title": "Replay a variable list inside a native record",
+    "needs": [
+      "nestedGuard",
+      "nativeNested"
+    ],
+    "done": true,
+    "note": "Construct one nested List Int32 and 1–32 fixed Int32 fields in original declaration order. Preserve guards. Reject extra lists and malformed replay.",
+    "evidence": "tests/property/direct/batch.sh checks five native implementations with no Node on PATH. Each passed 128 trials and shrank and replayed the failure at [0,0,0]."
+  },
+  {
+    "group": "Wavelet",
+    "key": "prefixProof",
+    "title": "Bind the byte-length premise to a specific buffer",
+    "needs": [
+      "tableRead"
+    ],
+    "done": true,
+    "note": "Prove a read against the guarded dynamic prefix from the actual receiver. Reject wrong buffers, invalid lengths and stale slot receipts.",
+    "evidence": "tests/verify/affine.sh rejects 40 invalid declarations. Bufio.prefixLast passed in all seven views. Five laws, an independent CR mutation and 8288 Go comparisons passed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "queueCompaction",
+    "title": "Run a public queue worker under the existing emitted operation limit",
+    "needs": [
+      "poolWorker"
+    ],
+    "done": true,
+    "note": "Drop only verified aliases of immutable scalar locals. Preserve selected branches, traps and callback-local labels. Bound the transient representation separately.",
+    "evidence": "tests/resources/portable/worker.sh runs on nine targets. Public submit, claim, complete and finish produced 7,1,41,42,42. The 3902-operation non-copy case still fails."
+  },
+  {
+    "group": "Wavelet",
+    "key": "auditTime",
+    "title": "Attach checked fixed-offset timestamps to service events",
+    "needs": [
+      "calendarDays",
+      "grantLog"
+    ],
+    "done": true,
+    "note": "Parse and format RFC3339 and nanoseconds. Carry explicit event time and retain prior undated behavior.",
+    "evidence": "docs/beta13/library.md records all 2879 minute offsets and 20685 checks with Go, eight laws on six targets, two JS mutations and 21 routed audit cases."
+  },
+  {
+    "group": "Wavelet",
+    "key": "pcgStream",
+    "title": "Partition reproducible random streams across workers",
+    "needs": [
+      "workerPool",
+      "filters"
+    ],
+    "done": true,
+    "note": "Generate Go-compatible PCG streams with logarithmic skip and bounded rejection. Preserve the LawSpec sequence.",
+    "evidence": "tests/library/math/pcg covers 11386 Go checks, seven laws on nine targets, 16 out-of-order partitions and 128 positions. DXSM, biased choices and overlapping partition mutations failed."
   }
 ]

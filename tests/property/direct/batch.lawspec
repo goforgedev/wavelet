@@ -1,0 +1,25 @@
+unit native.batch
+
+type Rows is a record {
+  items :: List Int32
+  kind :: Int32
+}
+end type
+
+type Batch is a record {
+  offset :: Int32
+  rows :: Rows
+}
+end type
+width :: Batch -> Int32
+
+law "|Width counts only the items| is
+  definition:
+    for all (p :: Batch where p.offset <= p.rows.kind) =>
+      width p = prelude.length p.rows.items and width p = prelude.length\
+| p.rows.items
+    end for all
+  end definition
+end law
+
+end unit

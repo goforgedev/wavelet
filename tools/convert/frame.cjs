@@ -16,7 +16,7 @@ const end = text.indexOf('  if(args[0]==="release")', start)
 if (start < 0 || end < start) throw Error('missing conversion transport')
 swap(text.slice(start, end), read('convert'))
 swap("function hegelTransport(opts,job,invoke){", "function hegelTransport(opts,job,invoke,unit=''){")
-insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString()+'\n'+dispatchHegel.toString())
+insert("function hegelTransport(opts,job,invoke,unit=''){", read('native')+'\n'+read('clr')+'\n'+unaryHegel.toString()+'\n'+nativeLayout.toString()+'\n'+dispatchHegel.toString())
 insert("  const opts=M['LawCommand.plan'](args);", `
   let engine;
   const index=args.indexOf('--engine');
@@ -148,22 +148,24 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
     if (!name || (kind === 'List_Int32' ? type !== kind || fields.length :
         kind !== 'Data_' + type || !fields.length)) fail()
   }
+  const layout = nativeLayout(fields,value)
   let link = ''
   if (!py) fs.mkdirSync(require('node:path').join(dir, 'src'))
   if (name) {
     if (scalar && !M['UnaryBridge.signature'](unit, name)) fail()
     if (!scalar && kind !== 'List_Int32' && !value) fail()
-    const parts = fields.flatMap(key => key.split('.'))
+    const {parts} = layout
     const types = classes.trim().split(' ').filter(Boolean)
     for (const id of [name,type,...parts,...types]) {
       if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id)) fail()
       if (!py && ['_', 'self', 'Self', 'super', 'crate'].includes(id)) fail()
     }
-    link = M['UnaryBridge.implementation'](name,parameters ? kind : type,value,py)
+    link = M['UnaryBridge.implementation'](name,parameters ? kind : type,layout.argument,py)
     put(py ? 'bindings.py' : 'src/bindings.rs', fs.readFileSync(bindings[0]))
   }
   const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
-    .replace('@WIDTH@', String(fields.length))
+    .replace('@WIDTH@', String(layout.width))
+    .replace('@MAXIMUM@', String(layout.maximum))
     .replace('@BINDING@', link).replace('@EXPRESSION@', expression)
     .replace('"WVL_SEED", 42', '"WVL_SEED", ' + seed)
     .replace('"WVL_COUNT", 100', '"WVL_COUNT", ' + count)
@@ -172,6 +174,18 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const meta = {laws,seed:Number(seed),count:Number(count)}
   if (!scalar) meta.fields = fields
   put('laws.json', JSON.stringify(meta,null,2)+'\n')
+}
+
+function nativeLayout(fields, value) {
+  const tail = fields.at(-1)?.endsWith('[]') === true
+  const width = fields.length - Number(tail)
+  if (width > 32 || (tail && !width) || tail !== value.includes('@FIXED@'))
+    throw Error('invalid native draw layout')
+  const parts = fields.flatMap((key,i) =>
+    (tail && i===width ? key.slice(0,-2) : key).split('.'))
+  const domain = 'Int32Fields/' + width + (tail ? '+' : '')
+  const maximum = width + (tail || !width ? 32 : 0)
+  return {parts, width, maximum, domain, argument:value.replace('@FIXED@', String(width))}
 }
 
 function dispatchHegel(job) {
@@ -193,7 +207,7 @@ function dispatchHegel(job) {
     throw Error('invalid structured law projection')
   if(!list && (!record || !classes || (target!=='go' && !checks)))
     throw Error('incomplete native record layout')
-  const parts=fields.flatMap(key=>key.split('.'))
+  const {parts,width,maximum,domain,argument}=nativeLayout(fields,record)
   const types=classes.trim().split(' ').filter(Boolean)
   for(const id of [name,type,...parts,...types])
     if(!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id))throw Error('invalid native name')
@@ -203,15 +217,16 @@ function dispatchHegel(job) {
   if(target==='clr'){
     if(!/^[A-Za-z_][A-Za-z_0-9]*\.cs$/.test(file))throw Error('invalid C# binding filename')
     if(count<=0||count>2147483647n)throw Error('invalid C# trial count')
-    const value=list?'(int[])x.Clone()':record
+    const value=list?'(int[])x.Clone()':argument
     put('Bindings.cs',source)
     put('NativeLaw.cs',emit('clr','ClrHegel.structured')
       .replace('@SEED@',seed).replace('@COUNT@',count)
-      .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+      .replace('@DOMAIN@',list?kind:domain)
       .replace('@KIND@',list?'int[]':'global::@'+type)
       .replace('@CLASS@',file.slice(0,-3)).replace('@METHOD@',name)
       .replace('@VALUE@',value).replace('@VALIDATE@',checks)
-      .replaceAll('@WIDTH@',String(fields.length))
+      .replaceAll('@WIDTH@',String(width))
+      .replaceAll('@MAXIMUM@',String(maximum))
       .replace('@EXPRESSION@',expression))
     put('HegelTest.csproj',emit('clr','ClrHegel.manifest'))
     put('Program.cs',emit('clr','ClrHegel.direct'))
@@ -223,11 +238,11 @@ function dispatchHegel(job) {
   if(target==='go'){
     if(!/^[A-Za-z][A-Za-z_0-9]*\.go$/.test(file)||file.endsWith('_test.go'))
       throw Error('invalid Go binding filename')
-    const value=list?'append([]int32{}, x...)':record
+    const value=list?'append([]int32{}, x...)':argument
     put('bindings.go',source)
     put('wavelet_laws.go',emit('go','GoProperty.structured')
       .replace('@SEED@',seed).replace('@COUNT@',count)
-      .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+      .replace('@DOMAIN@',list?kind:domain)
       .replace('@CALL@',name+'('+value+')')
       .replace('@EXPRESSION@',expression))
     put('go.mod',emit('go','GoProperty.manifest'))
@@ -240,12 +255,12 @@ function dispatchHegel(job) {
   }
   if(!/^[A-Za-z_][A-Za-z_0-9]*\.java$/.test(file))throw Error('invalid Java binding filename')
   const impl=file.slice(0,-5)
-  const value=list?'java.util.Arrays.stream(x).boxed().toList()':record
+  const value=list?'java.util.Arrays.stream(x).boxed().toList()':argument
   const validate=list?'':checks
   put(file,source)
   put('NativeLaw.java',emit('java','JavaHegel.structured')
     .replace('@SEED@',seed).replace('@COUNT@',count)
-    .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
+    .replace('@DOMAIN@',list?kind:domain)
     .replace('@VALIDATE@',validate)
     .replace('@CALL@',impl+'.'+name+'('+value+')')
     .replace('@EXPRESSION@',expression))

@@ -111,7 +111,7 @@ fn setup(local: Bool, many: Bool) -> Text
         text_concat(
             s10,
             "    cases = hegel.generators.lists(cases, min_size=WIDTH,\
-| max_size=WIDTH or 32)\n"
+| max_size=MAXIMUM)\n"
         )
     }
     else
@@ -326,7 +326,7 @@ fn replay(many: Bool) -> Text
 fn vector() -> Text
 {
     let n0 = "import json\n";
-    let n1 = text_concat(n0, "WIDTH = @WIDTH@\n");
+    let n1 = text_concat(n0, "WIDTH = @WIDTH@\nMAXIMUM = @MAXIMUM@\n");
     let n2 = text_concat(n1, "\n");
     let n3 = text_concat(n2, "class Vector(tuple):\n");
     let n4 = text_concat(n3, "    def __str__(self):\n");
@@ -344,8 +344,8 @@ fn vectorReplay() -> Text
     let n2 = text_concat(n1, "        data = json.loads(raw)\n");
     let n3 = text_concat(
         n2,
-        "        if type(data) is not list or len(data) > 32 or (WIDTH and\
-| len(data) != WIDTH):\n"
+        "        if type(data) is not list or not WIDTH <= len(data) <=\
+| MAXIMUM:\n"
     );
     let n4 = text_concat(n3, "            error(\"invalid shape\")\n");
     let n5 = text_concat(

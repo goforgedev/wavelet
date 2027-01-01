@@ -10,6 +10,7 @@ export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$tmp/target"}
 export GOWORK=off WVL_REFERENCE=$tmp/disabled
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 unset WVL_LAW WVL_CASE WVL_REPLAY WVL_SEED WVL_COUNT
+source "$d/runner.sh"
 cd "$tmp"
 sed 's/b :: Box/b :: Box where b.first.x <= b.last.x/' \
     "$d/bounds.lawspec" > ordered.lawspec
@@ -76,26 +77,7 @@ verify() (
     "$wvl" spec hegel "$domain.lawspec" --target "$engine" \
         --bindings "Adapter.$ext" --seed 42 --count 100 -o "$project"
     cd "$project"
-    case "$engine" in
-        rust)
-            cargo build --quiet
-            run=("$CARGO_TARGET_DIR/debug/wavelet-hegel") ;;
-        python) run=("$PYTHON" -B runner.py) ;;
-        go)
-            go test -mod=readonly -c -o check .
-            run=(./check -test.v) ;;
-        clr)
-            dotnet build -c Release > build.log || { cat build.log; exit 1; }
-            run=("$(command -v dotnet)" bin/Release/net10.0/HegelTest.dll) ;;
-        java)
-            mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
-                -Dmdep.outputFile=classpath
-            cp=".:$(cat classpath)"
-            javac -proc:none -cp "$cp" ./*.java
-            run=("$(command -v java)" --enable-native-access=ALL-UNNAMED \
-                -cp "$cp" NativeLawCheck) ;;
-        *) exit 1 ;;
-    esac
+    native_runner "$engine"
     PATH=/absent WVL_CHECK=/missing "${run[@]}" >report 2>&1 || code=$?
     if grep -Fq 'late guard' report; then cat report; exit 1; fi
     if [[ $domain == ordered ]]; then

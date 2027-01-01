@@ -620,8 +620,9 @@ fn domainsPart0() -> Text
     );
     let s13 = text_concat(
         s12,
-        "            int n = Integer.parseInt(type.substring(\"Int32Fields/\".l\
-|ength()));\n"
+        "            if (type.endsWith(\"+\")) type = type.substring(0,\
+| type.length()-1);\n            int n = Integer.parseInt(type.substring(\"Int3\
+|2Fields/\".length()));\n"
     );
     let s14 = text_concat(s13, "            if (n > 0 && n <= 32) return n;\n");
     s14
@@ -669,7 +670,11 @@ fn domainsPart1() -> Text
         s11,
         "                .mapToInt(Integer::parseInt).toArray();\n"
     );
-    let s13 = text_concat(s12, "        if ((n > 0 && xs.length != n) ||\n");
+    let s13 = text_concat(
+        s12,
+        "        if ((n > 0 && (xs.length < n || xs.length > n +\
+| (type.endsWith(\"+\") ? 32 : 0))) ||\n"
+    );
     let s14 = text_concat(
         s13,
         "            !Arrays.toString(xs).replace(\" \", \"\").equals(sample))\\
@@ -703,7 +708,11 @@ fn domainsPart2() -> Text
         s8,
         "                .stream().mapToInt(Integer::intValue).toArray();\n"
     );
-    let s10 = text_concat(s9, "        int[] xs = new int[n];\n");
+    let s10 = text_concat(
+        s9,
+        "        if (type.endsWith(\"+\")) n += tc.draw(Generators.integers().m\
+|in(0).max(32));\n        int[] xs = new int[n];\n"
+    );
     let s11 = text_concat(
         s10,
         "        for (int i=0; i<n; i++) xs[i] = tc.draw(Generators.integers())\

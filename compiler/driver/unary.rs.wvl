@@ -79,6 +79,8 @@ struct Layout
     types: Names,
     value: Text,
     check: Text,
+    tail: Text,
+    getter: Text,
     valid: Bool
 }
 
@@ -516,6 +518,100 @@ fn signature(unit: Text, link: Text) -> Bool
 // A native list or product binding accepts one argument. The solver
 // draws one i32 per element or field. Only the checked constructor order
 // is used to pack and replay it. No source expression enters the host.
+fn tailLength(target: Text, n: Text) -> Text
+{
+    let diff = if target == "python" || target == "go"
+    {
+        "len(x)"
+    }
+    else
+    {
+        if target == "java"
+        {
+            "x.length"
+        }
+        else
+        {
+            if target == "clr"
+            {
+                "x.Length"
+            }
+            else
+            {
+                "x.len()"
+            }
+        }
+    };
+    let size = join("(", diff, join(" - ", n, ")"));
+    if target == "rust"
+    {
+        join("(", size, " as i32)")
+    }
+    else
+    {
+        if target == "go"
+        {
+            cat("int32", size)
+        }
+        else
+        {
+            size
+        }
+    }
+}
+
+// Give a fresh list to each invocation. A binding can mutate its own list
+// but cannot change a later call or the independent length observation.
+fn tailValue(target: Text) -> Text
+{
+    if target == "python"
+    {
+        "list(x[@FIXED@:])"
+    }
+    else
+    {
+        if target == "rust"
+        {
+            "x[@FIXED@..].to_vec()"
+        }
+        else
+        {
+            if target == "java"
+            {
+                "java.util.Arrays.stream(x,@FIXED@,x.length).boxed().toList()"
+            }
+            else
+            {
+                if target == "go"
+                {
+                    "append([]int32{}, x[@FIXED@:]...)"
+                }
+                else
+                {
+                    "x[@FIXED@..]"
+                }
+            }
+        }
+    }
+}
+
+// A record has a fixed prefix of Int32 fields and optionally one list.
+// The accessor path identifies the list even when it precedes a scalar
+// in the constructor or belongs to a nested record.
+fn slot(m: Mode, member: Text, i: Int) -> Text
+{
+    let end = text_len(member);
+    let k = "/List_Int32_len";
+    if end >= text_len(k) && text_slice(member, end - text_len(k), end) == k
+    {
+        tailLength(Mode_target(m), decimal(i))
+    }
+    else
+    {
+        join("x[", decimal(i), "]")
+    }
+}
+
 fn position(m: Mode, member: Text, i: Int) -> Text
 {
     if i == Names_len(Mode_fields(m))
@@ -526,7 +622,7 @@ fn position(m: Mode, member: Text, i: Int) -> Text
     {
         if member == Names_get(Mode_fields(m), i)
         {
-            join("x[", decimal(i), "]")
+            slot(m, member, i)
         }
         else
         {
@@ -1009,15 +1105,40 @@ fn arguments(xs: Children, c: Cursor, target: Text, name: Text, layout: Layout)
         "",
         next(c),
         kind,
-        Layout_paths(layout)
+        if Layout_tail(layout) != ""
+        {
+            Names_push(Layout_paths(layout), Layout_getter(layout))
+        }
+        else
+        {
+            Layout_paths(layout)
+        }
     );
     let header = join(
         next(c),
         " ",
-        join(kind, " ", captions(Layout_fields(layout), 0))
+        join(
+            kind,
+            " ",
+            captions(
+                if Layout_tail(layout) != ""
+                {
+                    Names_push(
+                        Layout_fields(layout),
+                        cat(Layout_tail(layout), "[]")
+                    )
+                }
+                else
+                {
+                    Layout_fields(layout)
+                },
+                0
+            )
+        )
     );
-    if Layout_valid(layout) && ok(c) && size > 0 && at(end, 0) == "->"
-        && at(end, 1) == "Int32" && at(end, 2) == "law"
+    if Layout_valid(layout) && (list || Names_len(Layout_fields(layout)) > 0)
+        && ok(c) && size > 0 && at(end, 0) == "->" && at(end, 1) == "Int32"
+        && at(end, 2) == "law"
         && (
         (list && next(arg) == "List" && at(arg, 1) == "Int32")
             || (!list && next(arg) == name)
@@ -1040,7 +1161,7 @@ fn arguments(xs: Children, c: Cursor, target: Text, name: Text, layout: Layout)
 // A repeated child record receives fresh slots at every occurrence.
 fn noLayout() -> Layout
 {
-    Layout(Names_empty(), Names_empty(), Names_empty(), "", "", false)
+    Layout(Names_empty(), Names_empty(), Names_empty(), "", "", "", "", false)
 }
 
 fn emptyLayout() -> Layout
@@ -1057,6 +1178,8 @@ fn leaf(out: Layout, p: Location) -> Layout
         Layout_types(out),
         join("x[", decimal(i), "]"),
         Layout_check(out),
+        Layout_tail(out),
+        Layout_getter(out),
         i < 32
     )
 }
@@ -1069,7 +1192,28 @@ fn place(env: Domain, out: Layout, p: Location, ty: Text) -> Layout
     }
     else
     {
-        recordLayout(env, out, p, visible(Domain_scope(env), ty))
+        if ty == "List_Int32"
+        {
+            attachList(out, p, Domain_target(env))
+        }
+        else
+        {
+            recordLayout(env, out, p, visible(Domain_scope(env), ty))
+        }
+    }
+}
+
+fn attachList(out: Layout, p: Location, target: Text) -> Layout
+{
+    let get = cat(Location_path(p), "/List_Int32_len");
+    let list = with_Layout_tail(out, Location_label(p));
+    if Layout_tail(out) != ""
+    {
+        noLayout()
+    }
+    else
+    {
+        with_Layout_value(with_Layout_getter(list, get), tailValue(target))
     }
 }
 
@@ -1295,7 +1439,14 @@ fn goField(fs: Fields, i: Int, field: Field) -> Text
         }
         else
         {
-            ty
+            if ty == "List_Int32"
+            {
+                "[]int32"
+            }
+            else
+            {
+                ty
+            }
         }
     );
     join(
@@ -1339,7 +1490,14 @@ fn clrField(fs: Fields, i: Int, field: Field) -> Text
     }
     else
     {
-        cat("global::@", ty)
+        if ty == "List_Int32"
+        {
+            "int[]"
+        }
+        else
+        {
+            cat("global::@", ty)
+        }
     };
     let key = join("(\"", Field_name(field), "\",typeof(");
     let pair = join(key, kind, "))");
@@ -1391,7 +1549,18 @@ fn javaField(fs: Fields, i: Int, field: Field) -> Text
     let key = Field_name(field);
     let item = join("s[", decimal(i), "]");
     let name = join("if(!\"", key, join("\".equals(", item, ".getName())"));
-    let test = join(cat("||", item), ".getType()!=", cat(kind, ".class)"));
+    let test = if ty == "List_Int32"
+    {
+        join(
+            "||!\"java.util.List<java.lang.Integer>\".equals(",
+            item,
+            ".getGenericType().getTypeName()))"
+        )
+    }
+    else
+    {
+        join(cat("||", item), ".getType()!=", cat(kind, ".class)"))
+    };
     let fail = join(
         "throw new IllegalArgumentException(\"record component ",
         key,

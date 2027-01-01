@@ -378,7 +378,10 @@ fn replay(many: Bool) -> Text
 fn vector() -> Text
 {
     let n0 = "struct Falsified(String);\n";
-    let n1 = text_concat(n0, "const WIDTH: usize = @WIDTH@;\n");
+    let n1 = text_concat(
+        n0,
+        "const WIDTH: usize = @WIDTH@;\nconst MAXIMUM: usize = @MAXIMUM@;\n"
+    );
     let n2 = text_concat(n1, "fn render(values: &[i32]) -> String {\n");
     let n3 = text_concat(
         n2,
@@ -395,10 +398,7 @@ fn vectorDraw() -> Text
         "            let cases = generators::vecs(generators::integers::<i32>()\
 |)\n";
     let n1 = text_concat(n0, "                .min_size(WIDTH)\n");
-    let n2 = text_concat(
-        n1,
-        "                .max_size(if WIDTH == 0 { 32 } else { WIDTH });\n"
-    );
+    let n2 = text_concat(n1, "                .max_size(MAXIMUM);\n");
     let n3 = text_concat(n2, "            let x = tc.draw(cases);\n");
     n3
 }
@@ -432,8 +432,8 @@ fn vectorReplay() -> Text
     let n6 = text_concat(n5, "        };\n");
     let n7 = text_concat(
         n6,
-        "        if x.len() > 32 || (WIDTH > 0 && x.len() != WIDTH) ||\
-| render(&x) != raw {\n"
+        "        if x.len() > MAXIMUM || x.len() < WIDTH || render(&x) != raw\
+| {\n"
     );
     let n8 = text_concat(n7, "            error(\"invalid shape\");\n");
     let n9 = text_concat(n8, "        }\n");
