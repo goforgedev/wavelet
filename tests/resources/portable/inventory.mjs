@@ -6,6 +6,8 @@ import {join, resolve} from 'node:path'
 
 const [compiler, target = 'wasm', ...selection] = process.argv.slice(2)
 if (!compiler) throw Error('expected compiler path and optional target')
+const witnesses = selection[0] === '--witnesses'
+if (witnesses) selection.shift()
 const folder = resolve('stdlib/resources')
 const source = readFileSync(join(folder, 'pool.rs.wvl'), 'utf8')
 const protocol = readFileSync(join(folder, 'pool_protocol.rs.wvl'), 'utf8')
@@ -39,6 +41,9 @@ try {
         // even for a consumer that never constructs a new receipt.
         const deps = full ? new Set(functions.keys())
             : dependencies(name, dependencies('unlock', dependencies('reveal')))
+        // The default preserves the earlier baseline without a Task seal.
+        // A second pass can supply the original one-use witness as well.
+        if (witnesses) dependencies('unlockTask', deps)
         const bodies = [...functions].filter(([k]) => deps.has(k)).map(([,s])=>s)
         write('pool', full ? source : [prelude,'export Lease',types,...bodies].join('\n\n') + '\n')
         write('protocol',protocol)

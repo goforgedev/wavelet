@@ -450,7 +450,17 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 55 of the 61 slices. The unchanged module
+The default Wasm inventory now accepts 56 of the 61 slices. Retaining
+`unlockTask` alongside `unlock` and `reveal` brings that to 58 of 61.
+Only `completeAt` and `complete` need this additional witness. They
+consume tasks without constructing one. Both configurations keep
+the public module unchanged.
+
+```sh
+node tests/resources/portable/inventory.mjs "$out/wvl" wasm --witnesses
+```
+
+The unchanged module
 first fails at `ResourcePool.delegate` with an invalid H19 block.
 
 | Group | Accepted functions |
@@ -462,8 +472,9 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
+| Completion with the task witness | `completeAt`, `complete` |
 | Claim readers | `claimed`, `timedOut`, `observeDeadline`, `checkDeadline` |
-| Returning a slot | `quarantine`, `give`, `resolve` |
+| Returning a slot | `quarantine`, `give`, `resolve`, `settle` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
@@ -577,8 +588,17 @@ an already assigned receipt, a stale ticket and exact expiry. Changing
 the timeout lookup key leaves an ordinary return valid and fails a
 timed return. The largest trace used 3,655 native slots.
 
+[The completion trace](../../tests/resources/portable/completion.rs.wvl)
+passes a lease to settlement and a one-use task to timed and untimed
+completion. It checks timely success, retirement when time is absent,
+inversion of the clean flag and static rejection of a second use.
+A checked forwarding entry can pass the receipt directly or open a
+task once and rebind its proof through the original identity witness.
+Two such entries can wrap the bounded decision without adding branches.
+The largest consumer used 3,710 native slots.
+
 State parameters, arbitrary returned snapshots, general callbacks,
-task completion and the full ownership API still require more
+worker delegation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
 ## Passing a report and an owner to a receiver

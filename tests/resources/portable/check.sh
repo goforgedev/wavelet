@@ -438,6 +438,7 @@ source "$base/claimview.sh"
 source "$base/watch.sh"
 source "$base/deadline.sh"
 source "$base/resolve.sh"
+source "$base/completion.sh"
 for target do
     request_probes
     status_probes
@@ -478,6 +479,7 @@ for target do
     watch_probes
     deadline_probes
     return_probes
+    completion_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

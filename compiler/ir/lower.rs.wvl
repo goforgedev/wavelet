@@ -5142,6 +5142,87 @@ fn endScan(env: Plan, item: Node, s: State, index: Text, flag: Text) -> State
 // contain one search, one shorter transition or two distinct leaves.
 fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 {
+    ordinaryTransition(r, n, sig) || forwardingInputs(r, n, sig)
+}
+
+// A forwarding entry adds no choice. It can pass the owner and a
+// receipt through unchanged, or open a task once and re-seal that
+// very proof using a verified identity. Extra inputs remain scalar.
+fn forwardingInputs(r: Records, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let count = Args_len(args);
+    let out = result_type(sig);
+    (count == 3 || count == 4)
+        && (arity(n) == count + 2 || arity(n) == count + 3)
+        && Names_len(Ty_needs(sig)) == 0
+        && Node_tag(operand_at(n, count)) == "result"
+        && Node_tag(operand_at(n, arity(n) - 1)) == "body"
+        && Node_tag(operand_at(operand_at(n, arity(n) - 1), 0)) == "call"
+        && Ty_once(out) && receiptType(r, out)
+        && contains(productFields(r, out), "@snapshot", 0)
+        && Ty_once(Args_get(args, 0)) && receiptType(r, Args_get(args, 0))
+        && Ty_name(result_type(Args_get(args, 0))) == Ty_name(result_type(out))
+        && receiptType(r, Args_get(args, 1)) && controlInputs(args, 2)
+}
+
+fn forwardingCost(env: Plan, n: Node, x: Node, first: Int) -> Int
+{
+    if transitionTarget(env, x) && directArmCall(n, x) && arity(x) >= 3
+        && sameLocal(operand_at(x, 0), operand_at(n, 0))
+        && controlValues(env, x, 2)
+        && forwardedProof(env, n, first, operand_at(x, 1))
+    {
+        1 + Transition_depth(transitionFor(env, x))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn forwardedProof(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    let task = operand_at(n, 1);
+    if i + 1 == arity(n)
+    {
+        sameLocal(x, task)
+    }
+    else
+    {
+        Node_tag(operand_at(n, i)) == "let"
+            && proofCall(env, operand_at(operand_at(n, i), 0), task)
+            && Node_tag(x) == "call" && arity(x) == 1
+            && sameLocal(operand_at(x, 0), operand_at(n, i))
+            && NamesByOp_has(Plan_links(env), Node_value(x))
+            && NameSet_has(
+            Records_seals(Plan_records(env)),
+            NamesByOp_get(Plan_links(env), Node_value(x))
+        )
+    }
+}
+
+fn proofCall(env: Plan, x: Node, task: Node) -> Bool
+{
+    explicitTask(x, "invoke") && sameLocal(operand_at(x, 0), task)
+        && accessToken(env, operand_at(x, 1))
+}
+
+fn controlValues(env: Plan, x: Node, i: Int) -> Bool
+{
+    i == arity(x)
+        || (controlValue(operand_at(x, i)) && controlValues(env, x, i + 1))
+}
+
+fn controlValue(x: Node) -> Bool
+{
+    Node_tag(x) == "var" || Node_tag(x) == "literal"
+        || (Node_tag(x) == "not" && Node_tag(operand_at(x, 0)) == "var")
+        || (Node_tag(x) == "neg" && Node_tag(operand_at(x, 0)) == "literal")
+}
+
+fn ordinaryTransition(r: Records, n: Node, sig: Ty) -> Bool
+{
     let args = Ty_args(sig);
     let out = result_type(sig);
     (
@@ -5214,7 +5295,36 @@ fn indexTransition(
     let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
     let first = Args_len(Ty_args(sig)) + 1;
-    if transitionInputs(r, n, sig) && transitionLets(env, n, first)
+    if forwardingInputs(r, n, sig)
+    {
+        storeTransition(
+            r,
+            source,
+            n,
+            links,
+            path,
+            forwardingCost(env, n, body, first)
+        )
+    }
+    else
+    {
+        ordinaryIndex(env, r, source, n, links, path, body)
+    }
+}
+
+fn ordinaryIndex(
+    env: Plan,
+    r: Records,
+    source: Environment,
+    n: Node,
+    links: NamesByOp,
+    path: Text,
+    body: Node
+) -> Records
+{
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let first = Args_len(Ty_args(sig)) + 1;
+    if ordinaryTransition(r, n, sig) && transitionLets(env, n, first)
         && directArmCall(n, body)
     {
         storeTransition(
@@ -5244,7 +5354,7 @@ fn storeTransition(
     d: Int
 ) -> Records
 {
-    if d > 0 && d <= 5
+    if d > 0 && d <= 7
     {
         with_Records_transitions(
             r,
@@ -5600,7 +5710,8 @@ fn transitionFor(env: Plan, x: Node) -> Transition
 
 fn transitionLeaf(env: Plan, n: Node, x: Node) -> Int
 {
-    if transitionTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
+    if transitionTarget(env, x) && Transition_depth(transitionFor(env, x)) < 5
+        && Node_tag(operand_at(x, 0)) == "var"
         && transitionValue(env, operand_at(x, 1))
         && (
         arity(x) == 2
