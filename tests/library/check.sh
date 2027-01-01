@@ -79,7 +79,11 @@ verify() {
         reject_mutation js 'Equidistant decimal candidates select an even last digit' \
             "${law[@]}" --bindings "$bad"
     fi
-    "$wvl" web "$module" "$@" "$src" -o "$web"
+    if [[ "$module" == Archive ]]; then
+        "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
+    else
+        "$wvl" web "$module" "$@" "$src" -o "$web"
+    fi
     local callbacks=
     if [[ "$module" == TextOrder ]]; then
         callbacks="$work/compare.mjs"
@@ -89,7 +93,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -336,6 +340,10 @@ for action in close revoke; do
     grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
     test ! -e "$work/bad.cjs"
 done
+verify encoding archive Archive 's/w(span, first + 4) == packed/true/' \
+    'A descriptor cannot substitute different member sizes' stdlib/encoding/byte_view.rs.wvl
+[[ $("$wvl" run --target js stdlib/encoding/{byte_view,archive}.rs.wvl \
+    tests/encoding/archive.rs.wvl) == 42 ]]
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \

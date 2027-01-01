@@ -25,8 +25,8 @@ diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
 node tests/library/catalog.mjs
 ```
 
-The [Go references](go-references.tsv) link sixteen public package paths to
-26 of the 28 in-memory modules exercised here. IntRange and RangeCursor track
+The [Go references](go-references.tsv) link seventeen public package paths to
+27 of the 29 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -93,6 +93,7 @@ in this suite only.
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
 | [SectionReader](../../stdlib/io/section.rs.wvl) section, fromBytes, seek, readNext, readAt, size, position, issue, part, data | [Go SectionReader](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L482-L565) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L356-L474) | Seek and read within a retained ByteView on JS. Reads return an immutable cursor and a result span. |
+| [Archive](../../stdlib/encoding/archive.rs.wvl) unpackDescriptors and matchesDescriptor | [Go archive/zip writer](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/writer.go#L604-L638), [reader](https://github.com/golang/go/blob/go1.26.5/src/archive/zip/reader.go#L529-L567) and [ZIP specification](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) §4.3.9 | Read a bounded ZIP32 archive created by a streaming writer. Archive extraction and streaming decompression remain outside the profile. |
 | [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
@@ -121,6 +122,28 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### ZIP data descriptors
+
+Go's ZIP writer uses bit 3 and puts sizes and CRC-32 after the compressed
+bytes. Call `Archive.unpackDescriptors(v, maxEntries, maxBytes)` for these
+files. The existing `stored` and `unpack` readers retain their earlier
+flag checks. The new reader expects zero local sizes and CRC when bit 3
+is set. It checks the trailing descriptor against the central directory
+and checks decoded content separately. A malformed entry invalidates
+the whole result.
+
+The [Go interoperability checks](../../tests/library/oracle/archive.go)
+generate 21 valid layouts, including empty members, Store, DEFLATE,
+two-file archives, optional UTF-8 flags and omitted markers at either
+member. Go opens the variants and supplies expected names and bytes.
+The test also requires strict rejection of altered fields, truncation,
+duplicates, unsafe names and exhausted budgets. Wavelet checks both
+descriptor sizes even though Go's reader ignores those fields.
+[LawSpec](../../tests/library/encoding/archive.lawspec) checks the pure
+descriptor predicate. The [Wavelet program](../../tests/library/encoding/archive.rs.wvl)
+exercises complete archive decoding with State. See
+[map archive limits](../encoding.md#open-the-archive).
 
 ### Copying a prefix
 
@@ -694,7 +717,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 28 modules have 154 laws and 462,674 direct comparisons altogether.
+The 29 modules have 159 laws and 462,838 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -771,7 +794,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 28 | 154 |
+| JS | 29 | 159 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -794,6 +817,7 @@ Target counts include IntRange and three word modules on every target.
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
+| Archive | [5 laws](../../tests/library/encoding/archive.lawspec) | Ignore the descriptor's compressed size | [164](../../tests/library/oracle/archive.go) |
 | CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |

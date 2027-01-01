@@ -1,0 +1,42 @@
+unit library.archive
+
+matches of type Int32 -> Int32 -> Bool
+slice of type Int32 -> Bool
+magic of type Int32 -> Bool
+bare of type Int32 -> Bool
+
+law "|The optional marker changes only the span length| is
+  definition:
+    matches 2 2 and bare 2
+  end definition
+end law
+
+law "|A descriptor cannot substitute different member sizes| is
+  definition:
+    not (matches 1 2) and not (matches 2 3) and not (bare 3)
+  end definition
+end law
+
+law "|A bare checksum can equal the optional marker| is
+  definition:
+    magic 134695760 and not (magic 0)
+  end definition
+end law
+
+law "|Only the exact checked span is accepted| is
+  definition:
+    for all (n of type Int32) =>
+      slice n = (n = 16)
+    end for all
+  end definition
+end law
+
+law "|Both length fields remain exact| is
+  definition:
+    for all (n of type Int32) =>
+      matches n 2 = (n = 2) and matches 2 n = (n = 2)
+    end for all
+  end definition
+end law
+
+end unit

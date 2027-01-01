@@ -1,0 +1,138 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/binary"
+	"io"
+)
+
+func init() { suites["archive"] = archiveCases }
+
+type entry struct {
+	method  uint16
+	name    string
+	payload []byte
+}
+
+func zipData(files ...entry) []byte {
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for _, f := range files {
+		writer, e := z.CreateHeader(&zip.FileHeader{Name: f.name, Method: f.method})
+		if e != nil {
+			panic(e)
+		}
+		if _, e = writer.Write(f.payload); e != nil {
+			panic(e)
+		}
+	}
+	if e := z.Close(); e != nil {
+		panic(e)
+	}
+	return out.Bytes()
+}
+
+func directoryOffset(v []byte) int {
+	return int(binary.LittleEndian.Uint32(v[len(v)-6:]))
+}
+
+// Remove only the last signature. No local record moves.
+func bareDescriptor(raw []byte) []byte {
+	i := directoryOffset(raw)
+	if binary.LittleEndian.Uint32(raw[i-16:]) != 0x08074b50 {
+		panic("missing descriptor marker")
+	}
+	out := append(bytes.Clone(raw[:i-16]), raw[i-12:]...)
+	binary.LittleEndian.PutUint32(out[len(out)-6:], uint32(i-4))
+	return out
+}
+
+// Remove the first marker in a two-member archive. The second local
+// record and central directory must both move back four bytes.
+func bareFirst(pair []byte) []byte {
+	end := directoryOffset(pair)
+	second := end + 47
+	local := int(binary.LittleEndian.Uint32(pair[second+42:]))
+	if binary.LittleEndian.Uint32(pair[local-16:]) != 0x08074b50 {
+		panic("missing first marker")
+	}
+	out := append(bytes.Clone(pair[:local-16]), pair[local-12:]...)
+	binary.LittleEndian.PutUint32(out[second-4+42:], uint32(local-4))
+	binary.LittleEndian.PutUint32(out[len(out)-6:], uint32(end-4))
+	return out
+}
+
+func probeZip(v []byte) {
+	z, e := zip.NewReader(bytes.NewReader(v), int64(len(v)))
+	if e != nil {
+		panic(e)
+	}
+	raw := rawBytes(v)
+	check("count", len(z.File), raw)
+	check("strict", true, raw)
+	budget := 0
+	for i, f := range z.File {
+		r, e := f.Open()
+		if e != nil {
+			panic(e)
+		}
+		body, e := io.ReadAll(r)
+		if e != nil {
+			panic(e)
+		}
+		if e = r.Close(); e != nil {
+			panic(e)
+		}
+		budget += len(body)
+		check("filename", f.Name, raw, i)
+		check("payload", rawBytes(body), raw, i)
+	}
+	check("limited", false, raw, budget)
+	if budget > 0 {
+		check("limited", true, raw, budget-1)
+	}
+}
+
+func archiveCases() {
+	for _, m := range []uint16{zip.Store, zip.Deflate} {
+		for _, payload := range [][]byte{nil, {0, 255, 10, 13}, []byte("a\x50\x4b\x07\x08b"), bytes.Repeat([]byte("abc"), 64)} {
+			b := zipData(entry{m, "data/land", payload})
+			probeZip(b)
+			probeZip(bareDescriptor(b))
+		}
+	}
+	first := entry{zip.Deflate, "a", []byte("shape")}
+	second := entry{zip.Store, "b", []byte("index")}
+	pair := zipData(first, second)
+	probeZip(pair)
+	probeZip(bareDescriptor(pair))
+	probeZip(bareFirst(pair))
+	probeZip(bareDescriptor(bareFirst(pair)))
+	labeled := bytes.Clone(pair)
+	labeled[7] |= 8
+	labeled[directoryOffset(pair)+9] |= 8
+	probeZip(labeled)
+
+	// In this strict Wavelet profile every mismatch invalidates all
+	// entries, including an already decoded first member. Go tolerates
+	// some mismatches, such as a wrong size inside a descriptor.
+	end := directoryOffset(pair)
+	secondHeader := end + 47
+	secondLocal := int(binary.LittleEndian.Uint32(pair[secondHeader+42:]))
+	for _, i := range []int{0, 6, 8, 14, 18, 22, secondLocal + 6, secondLocal + 14, secondLocal + 30, secondLocal + 31, secondHeader + 42, end - 16, end - 12, end - 8, end - 4, end + 8, end + 16, secondHeader + 16, secondHeader + 20, secondHeader + 24} {
+		bad := bytes.Clone(pair)
+		bad[i] ^= 1
+		check("count", -1, rawBytes(bad))
+	}
+	for _, i := range []int{end - 16, end - 12, end - 8, end - 4} {
+		bad := bytes.Clone(pair)
+		bad[i] ^= 1
+		check("problem", "invalid ZIP data descriptor", rawBytes(bad))
+	}
+	for _, i := range []int{0, 1, end - 13, end, end + 1, len(pair) - 1} {
+		check("count", -1, rawBytes(pair[:i]))
+	}
+	check("count", -1, rawBytes(zipData(first, first)))
+	check("count", -1, rawBytes(zipData(entry{zip.Store, "../a", nil})))
+}

@@ -19,7 +19,14 @@ The archive checks cover stored files, three DEFLATE block types, CRC failures, 
 
 Check `Index_error(index)` before using the result. An empty message means success. Any error discards the entire list, including earlier valid files. Find an entry by its exact `Entry_name` in `Index_members(index)`. Pass its `Entry_data` directly to the shapefile reader.
 
-This ZIP32 profile accepts contiguous local records in central directory order, stored members and [DEFLATE](https://www.rfc-editor.org/rfc/rfc1951) with fixed or dynamic Huffman codes or raw blocks. The reader checks local and central headers, payload lengths, backreferences and CRC‑32. It rejects encryption, data descriptors, split archives, archive comments, ZIP64 size markers and unsupported flags. Member names may contain ASCII letters, digits, dots, underscores, hyphens and path separators (`/`). Names are limited to 512 bytes. Empty components and components ending in a dot are rejected. File names are identifiers only. A valid CRC gives no assurance about who supplied a file.
+The default ZIP32 profile accepts contiguous local records in central directory order, stored members and [DEFLATE](https://www.rfc-editor.org/rfc/rfc1951) with fixed or dynamic Huffman codes or raw blocks. The reader checks local and central headers, payload lengths, backreferences and CRC‑32. It rejects encryption, data descriptors, split archives, archive comments, ZIP64 size markers and unsupported flags. Member names may contain ASCII letters, digits, dots, underscores, hyphens and path separators (`/`). Names are limited to 512 bytes. Empty components and components ending in a dot are rejected. File names are identifiers only. A valid CRC gives no assurance about who supplied a file.
+
+For archives written by [Go archive/zip](https://pkg.go.dev/archive/zip#Writer.Create),
+use `Archive.unpackDescriptors` with the same arguments and budgets.
+This opt-in profile also accepts ZIP32 bit 3 with zero local size and CRC
+fields. It checks the 12-byte descriptor or the 16-byte form with the
+optional marker, including both lengths. The [interoperability tests](beta13/library.md#zip-data-descriptors)
+cover both layouts. All readers still require the complete input view.
 
 ## Inspect the layer
 

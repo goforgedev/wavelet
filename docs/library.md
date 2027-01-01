@@ -17,6 +17,8 @@ and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)
 to validate the coverage table. The shapefile reader uses
 [big-endian and little-endian reads](beta13/library.md#byte-order)
 in the same [geometry records](encoding.md#inspect-the-layer).
+Archive also checks [data descriptors](beta13/library.md#zip-data-descriptors)
+from the standard Go ZIP writer.
 
 ## What to reuse
 

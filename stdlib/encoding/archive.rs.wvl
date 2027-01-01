@@ -18,11 +18,14 @@ export
     Index,
     stored,
     unpack,
+    unpackDescriptors,
+    matchesDescriptor,
     crc32
 
 // Strict ZIP32 profile for deterministic bundles of binary assets.
 // Store or DEFLATE, contiguous local records in directory order, safe
-// relative ASCII names. No encryption, spanning, descriptors or extraction.
+// relative ASCII names. No encryption, spanning or extraction.
+// Trailing ZIP32 data descriptors require explicit opt-in.
 struct Entry
 {
     name: Text,
@@ -46,7 +49,8 @@ struct Scan
     central: Int,
     end: Int,
     table: Table,
-    compressed: Bool
+    compressed: Bool,
+    descriptors: Bool
 }
 
 struct Walk
@@ -280,6 +284,62 @@ fn add(s: Walk, item: Entry, next: Int, local: Int) -> Walk
     )
 }
 
+// APPNOTE 4.3.9. The next local header offset fixes the span. A CRC
+// equal to the optional signature must not consume four additional bytes.
+fn matchesDescriptor(span: View, crc: Int, packed: Int, size: Int) -> Bool
+{
+    let n = View_length(span);
+    let first = if n == 16
+    {
+        4
+    }
+    else
+    {
+        0
+    };
+    valid(span) && (n == 12 || (n == 16 && w(span, 0) == 134695760))
+        && packed >= 0 && packed < 4294967295 && size >= 0 && size < 4294967295
+        && w(span, first) == crc && w(span, first + 4) == packed
+        && w(span, first + 8) == size
+}
+
+fn trailing(flags: Int) -> Bool
+{
+    flags == 8 || flags == 2056
+}
+
+fn localFields(v: View, h: Int, i: Int, descriptor: Bool) -> Bool
+{
+    if descriptor
+    {
+        w(v, h + 14) == 0 && w(v, h + 18) == 0 && w(v, h + 22) == 0
+    }
+    else
+    {
+        w(v, h + 14) == w(v, i + 16) && w(v, h + 18) == w(v, i + 20)
+            && w(v, h + 22) == w(v, i + 24)
+    }
+}
+
+fn boundary(a: Scan, next: Int) -> Int
+{
+    if next == Scan_end(a)
+    {
+        Scan_central(a)
+    }
+    else
+    {
+        if next + 46 > Scan_end(a)
+        {
+            -1
+        }
+        else
+        {
+            w(Scan_file(a), next + 42)
+        }
+    }
+}
+
 fn localRecord(a: Scan, s: Walk, v: View, i: Int, key: Text, n: Int) -> Walk
     needs { State }
 {
@@ -288,10 +348,19 @@ fn localRecord(a: Scan, s: Walk, v: View, i: Int, key: Text, n: Int) -> Walk
     let m = w(v, i + 20);
     let data = window(v, p, m);
     let next = i + 46 + u(v, i + 28) + u(v, i + 30) + u(v, i + 32);
+    let descriptor = trailing(u(v, i + 8));
+    let stop = if descriptor
+    {
+        boundary(a, next)
+    }
+    else
+    {
+        p + m
+    };
     if !available(v, h, 30) || w(v, h) != 67324752 || w(v, i + 42) != h
         || u(v, h + 6) != u(v, i + 8) || u(v, h + 8) != u(v, i + 10)
-        || w(v, h + 18) != m || w(v, h + 22) != n
-        || w(v, h + 14) != w(v, i + 16) || name(v, h + 30, u(v, h + 26)) != key
+        || !localFields(v, h, i, descriptor)
+        || name(v, h + 30, u(v, h + 26)) != key
     {
         fail(s, "ZIP headers disagree")
     }
@@ -303,7 +372,23 @@ fn localRecord(a: Scan, s: Walk, v: View, i: Int, key: Text, n: Int) -> Walk
         }
         else
         {
-            verifyMember(a, s, key, data, i, next, p + m)
+            if descriptor
+                && (
+                stop > Scan_central(a)
+                    || !matchesDescriptor(
+                    window(v, p + m, stop - (p + m)),
+                    w(v, i + 16),
+                    m,
+                    n
+                )
+            )
+            {
+                fail(s, "invalid ZIP data descriptor")
+            }
+            else
+            {
+                verifyMember(a, s, key, data, i, next, stop)
+            }
         }
     }
 }
@@ -375,6 +460,7 @@ fn member(a: Scan, s: Walk, v: View, i: Int) -> Walk needs { State }
         else
         {
             if u(v, i + 8) != 0 && u(v, i + 8) != 2048
+                && !(Scan_descriptors(a) && trailing(u(v, i + 8)))
             {
                 fail(s, "unsupported ZIP flags")
             }
@@ -442,16 +528,27 @@ fn directory(a: Scan, n: Int, budget: Int) -> Index needs { State }
 
 fn stored(v: View, maxEntries: Int, maxBytes: Int) -> Index needs { State }
 {
-    openZip(v, maxEntries, maxBytes, false)
+    openZip(v, maxEntries, maxBytes, false, false)
 }
 
 fn unpack(v: View, maxEntries: Int, maxBytes: Int) -> Index needs { State }
 {
-    openZip(v, maxEntries, maxBytes, true)
+    openZip(v, maxEntries, maxBytes, true, false)
 }
 
-fn openZip(v: View, maxEntries: Int, maxBytes: Int, compressed: Bool) -> Index
-    needs { State }
+fn unpackDescriptors(v: View, maxEntries: Int, maxBytes: Int) -> Index needs {
+    State }
+{
+    openZip(v, maxEntries, maxBytes, true, true)
+}
+
+fn openZip(
+    v: View,
+    maxEntries: Int,
+    maxBytes: Int,
+    compressed: Bool,
+    descriptors: Bool
+) -> Index needs { State }
 {
     let i = View_length(v) - 22;
     let n = u(v, i + 10);
@@ -473,7 +570,7 @@ fn openZip(v: View, maxEntries: Int, maxBytes: Int, compressed: Bool) -> Index
         else
         {
             directory(
-                Scan(v, p, i, table(Table_empty(), 0), compressed),
+                Scan(v, p, i, table(Table_empty(), 0), compressed, descriptors),
                 n,
                 maxBytes
             )

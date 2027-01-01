@@ -1,0 +1,41 @@
+module Bindings
+
+import ByteView (
+    view,
+    window
+)
+import Archive (
+    matchesDescriptor
+)
+
+export
+    bind_matches,
+    bind_bare,
+    bind_magic,
+    bind_slice
+
+fn data() -> Bytes
+{
+    b"\x50\x4b\x07\x08\x07\x4c\x69\x30\x02\x00\x00\x00\x02\x00\x00\x00"
+}
+
+fn bind_matches(m: Int, n: Int) -> Bool
+{
+    matchesDescriptor(view(data()), 812207111, m, n)
+}
+
+fn bind_bare(m: Int) -> Bool
+{
+    matchesDescriptor(window(view(data()), 4, 12), 812207111, m, 2)
+}
+
+fn bind_slice(n: Int) -> Bool
+{
+    matchesDescriptor(window(view(data()), 0, n), 812207111, 2, 2)
+}
+
+fn bind_magic(crc: Int) -> Bool
+{
+    let raw = b"\x50\x4b\x07\x08\x02\x00\x00\x00\x03\x00\x00\x00";
+    matchesDescriptor(view(raw), crc, 2, 3)
+}
