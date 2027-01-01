@@ -56,7 +56,8 @@ The optional runner also uses `unzip` to stage just the two named
 files from the digest-checked archive. The [window probe](../tests/library/encoding/land_windows.rs.wvl)
 requests index entries for records 127, 1 and 64 and reads the first
 52 bytes of each geometry record. The corresponding point counts
-are 132, 13 and 9. Truncating the last record interrupts only the
+are 132, 13 and 9. The runner uses [GrantCopy.copyN](beta13/library.md#copying-a-prefix)
+to copy 87,370 bytes. Truncating the last record interrupts only the
 first lookup. These [file windows](beta13/library.md#independent-file-windows)
 consume the bytes preceding each request without retaining them.
 

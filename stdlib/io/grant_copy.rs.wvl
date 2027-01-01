@@ -1,0 +1,60 @@
+module GrantCopy
+grants
+
+import CopyPlan (
+    Transfer,
+    begin,
+    request,
+    advance
+)
+
+export
+    copyN
+
+fn step(dst: Writer, src: Reader, t: Transfer) -> Transfer needs { Streams }
+{
+    let data = read_some(src, request(t));
+    let size = byte_len(data);
+    let sent = if size == 0
+    {
+        0
+    }
+    else
+    {
+        write_all(dst, data)
+    };
+    advance(t, size, sent)
+}
+
+// Stop at the requested count without an extra read. On one-byte
+// transfers the stack still grows only with the logarithm of the count.
+fn drain(dst: Writer, src: Reader, t: Transfer, budget: Int) -> Transfer needs {
+    Streams }
+{
+    if request(t) == 0
+    {
+        t
+    }
+    else
+    {
+        if budget == 1
+        {
+            step(dst, src, t)
+        }
+        else
+        {
+            drain(dst, src, drain(dst, src, t, budget / 2), budget - budget / 2)
+        }
+    }
+}
+
+// The caller owns both streams. Prefix bytes already written remain on
+// early EOF. The host enforces each stream's remaining transfer budget.
+fn copyN(dst: Writer, src: Reader, count: Int) -> Transfer needs { Streams }
+    requires
+    {
+        count >= 0 && count <= 33554432
+    }
+{
+    drain(dst, src, begin(count), count)
+}

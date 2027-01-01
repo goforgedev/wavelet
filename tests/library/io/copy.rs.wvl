@@ -1,0 +1,46 @@
+module CopyChecks
+
+import CopyPlan (
+    Transfer,
+    begin,
+    request,
+    advance
+)
+
+export
+    main,
+    completed,
+    tooMany
+
+fn main() -> Int
+{
+    let plan = begin(65537);
+    let first = advance(plan, 32768, 32768);
+    let next = advance(first, 32768, 32768);
+    let last = advance(next, 1, 1);
+    let end = advance(first, 0, 0);
+    let bad = advance(next, 1, 2);
+    if request(plan) == 32768 && request(next) == 1 && request(last) == 0
+        && Transfer_written(last) == 65537 && Transfer_error(last) == ""
+        && Transfer_written(end) == 32768 && Transfer_error(end) == "EOF"
+        && Transfer_error(bad) == "invalid write result"
+        && Transfer_written(bad) == 65536 && request(end) == 0
+        && request(bad) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn completed() -> Int
+{
+    request(advance(begin(0), 0, 0))
+}
+
+fn tooMany() -> Int
+{
+    request(advance(begin(32769), 32769, 32769))
+}

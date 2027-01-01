@@ -1,0 +1,82 @@
+module CopyPlan
+
+export
+    Transfer,
+    begin,
+    request,
+    advance
+
+struct Transfer
+{
+    target: Int,
+    written: Int,
+    error: Text
+}
+
+fn begin(count: Int) -> Transfer
+    requires
+    {
+        count >= 0
+    }
+{
+    Transfer(count, 0, "")
+}
+
+// A zero request terminates the loop on success or failure.
+fn request(t: Transfer) -> Int
+    requires
+    {
+        Transfer_written(t) >= 0 && Transfer_written(t) <= Transfer_target(t)
+    }
+{
+    let remaining = Transfer_target(t) - Transfer_written(t);
+    if Transfer_error(t) != ""
+    {
+        0
+    }
+    else
+    {
+        if remaining > 32768
+        {
+            32768
+        }
+        else
+        {
+            remaining
+        }
+    }
+}
+
+// An empty read means EOF for Wavelet file grants. Only bytes accepted
+// by the destination contribute to the reported total.
+fn advance(t: Transfer, received: Int, sent: Int) -> Transfer
+    requires
+    {
+        request(t) > 0 && received >= 0 && received <= request(t)
+    }
+{
+    let goal = Transfer_target(t);
+    let before = Transfer_written(t);
+    if sent < 0 || sent > received
+    {
+        Transfer(goal, before, "invalid write result")
+    }
+    else
+    {
+        if received == 0
+        {
+            Transfer(goal, before, "EOF")
+        }
+        else
+        {
+            if sent < received
+            {
+                Transfer(goal, before + sent, "short write")
+            }
+            else
+            {
+                Transfer(goal, before + sent, "")
+            }
+        }
+    }
+}

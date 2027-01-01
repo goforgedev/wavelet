@@ -89,7 +89,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
-        Bufio|ReadBlock|SectionReader) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -216,6 +216,35 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify io copy CopyPlan 's/sent < received/sent < 0/' \
+    'A short write credits only the accepted bytes'
+for entry in completed tooMany; do
+    if "$wvl" run --target js --entry "CopyChecks.$entry" \
+        stdlib/io/copy.rs.wvl "$d/io/copy.rs.wvl" >"$work/failed" 2>&1; then
+        echo "Invalid copy progress accepted" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
+"$wvl" format --check stdlib/io/grant_copy.rs.wvl "$d/io/copy_file.rs.wvl"
+mkdir "$work/copy-grants"
+copySources=(stdlib/io/{copy,grant_copy}.rs.wvl stdlib/text/strconv.rs.wvl)
+for entry in main probe zero; do
+    "$wvl" build --target js --entry "CopyFile.$entry" "${copySources[@]}" \
+        "$d/io/copy_file.rs.wvl" -o "$work/copy-grants/$entry.cjs"
+done
+go run "$d/io/copy/check.go" "$work/copy-grants"
+for action in 'close_reader(src)' 'revoke_writer(dst)'; do
+    sed "s/let result = copyN/let retired = $action; let result = copyN/" \
+        "$d/io/copy_file.rs.wvl" >"$work/closed.rs.wvl"
+    if "$wvl" build --target js --entry CopyFile.main "${copySources[@]}" \
+        "$work/closed.rs.wvl" -o "$work/bad.cjs" >"$work/failed" 2>&1; then
+        echo 'Copy accepted stale grants' >&2
+        exit 1
+    fi
+    grep -q 'closed or revoked' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+    test ! -e "$work/bad.cjs"
+done
 verify io section SectionReader 's/if indexed$/if false/' \
     'Only sequential reads move the cursor' stdlib/encoding/byte_view.rs.wvl
 for entry in negative broken; do
@@ -308,7 +337,8 @@ SUM
         [[ $points == '132 13 9' ]]
         node -e 'require("node:assert/strict").deepEqual(JSON.parse(require("node:fs").readFileSync("stats","utf8")),
             {schema:"wavelet.grants.audit.1",opened:6,closed:6,automatic:0,reads:13,writes:0,launched:0,active:0})'
-        head -c 87370 map/ne_110m_land.shp >short.shp
+        echo '{"version":1,"readers":{"source":"map/ne_110m_land.shp"},"writers":{"destination":"short.shp"}}' >cut.json
+        [[ $(node copy-grants/main.cjs --grants cut.json) == '87370/' ]]
         mv short.shp map/ne_110m_land.shp
         [[ $(node land_windows.cjs --grants map.json) == '-1 13 9' ]]
         head -c 100001 /dev/zero >land.zip

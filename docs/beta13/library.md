@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link sixteen public package paths to
-25 of the 27 in-memory modules exercised here. IntRange and RangeCursor track
+26 of the 28 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -92,6 +92,7 @@ in this suite only.
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
 | [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
 | [SectionReader](../../stdlib/io/section.rs.wvl) section, fromBytes, seek, readNext, readAt, size, position, issue, part, data | [Go SectionReader](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L482-L565) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L356-L474) | Seek and read within a retained ByteView on JS. Reads return an immutable cursor and a result span. |
+| [CopyPlan](../../stdlib/io/copy.rs.wvl) begin, request, advance and [GrantCopy](../../stdlib/io/grant_copy.rs.wvl) copyN | [Go io.CopyN](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L356-L376), [transfer loop](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L405-L453) and [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L215-L247) | Copy up to a specified number of bytes with a 32 KiB transfer buffer and an explicit early EOF result. |
 | [GrantFile](../../stdlib/io/file.rs.wvl) readAt with ReadBlock.windowError and indexed | [Go os.File.ReadAt](https://github.com/golang/go/blob/go1.26.5/src/os/file.go#L148-L174), [offset tests](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2055-L2120) and [EOF test](https://github.com/golang/go/blob/go1.26.5/src/os/os_test.go#L2693-L2718) | Independent bounded reads on directory grants, implemented by opening a cursor and discarding the prefix. |
 | [ReadBlock](../../stdlib/io/read.rs.wvl) minimum, exact, bounded and [GrantRead](../../stdlib/io/grant_read.rs.wvl) readAtLeast, readFull, readBounded | [Go io.ReadFull and ReadAtLeast](https://github.com/golang/go/blob/go1.26.5/src/io/io.go#L321-L354), [tests](https://github.com/golang/go/blob/go1.26.5/src/io/io_test.go#L252-L324) and [LimitReader](https://pkg.go.dev/io#LimitReader) | Exact, minimum and whole-document reads on JS. The granted versions handle repeated short transfers. |
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
@@ -119,6 +120,25 @@ in this suite only.
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
 can take quadratic time. TextSearch itself does no case folding.
+
+### Copying a prefix
+
+`GrantCopy.copyN(destination, source, count)` takes a granted Writer,
+a granted Reader and a byte count from 0 through 32 MiB. Include
+`CopyPlan` and `GrantCopy` on JS and declare `needs { Streams }`.
+Check `Transfer_written` and `Transfer_error`. A zero-byte request
+performs no transfer. Exact completion leaves the next byte unread.
+Early EOF returns `EOF` and leaves the prefix already written. The caller
+owns and closes both streams. The host still enforces each stream's
+remaining byte budget. Host I/O errors stop execution.
+
+The pure plan requests at most 32 KiB and credits the bytes actually
+written. The [oracle](../../tests/library/oracle/copy.go) compares Go's
+generic copy loop with the plan, including short and invalid writes.
+The [file test](../../tests/library/io/copy/check.go) runs actual grants
+with transfer limits of 1, 7 and 65,536 bytes. Its 33 runs count separately
+from the table totals. The optional map test uses this same program to
+create a file ending inside a real geometry record.
 
 ### Independent file windows
 
@@ -637,10 +657,34 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 27 modules have 149 laws and 457,647 direct comparisons altogether.
+The 28 modules have 154 laws and 462,674 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
+```
+
+For a clean offline checkout, use `git archive` and an already installed
+compiler outside the archive. This example uses JS, Go for the reference
+programs, Bash and standard Unix utilities. It requires no network, npm
+install, Git metadata inside the unpacked tree or upstream fixtures.
+
+```sh
+seed=$(command -v wvl)
+tree=$(mktemp -d)
+git archive HEAD | tar -x -C "$tree"
+(cd "$tree" && WVL_LIBRARY_TARGETS=js bash tests/library/check.sh "$seed")
+```
+
+To include the optional XGo and map checks in that archive, supply local
+files using absolute paths. The [range source](#integer-ranges) and
+[Natural Earth archive](../encoding.md#inspect-the-layer) are separate
+downloads. The runner checks both SHA-256 digests with `shasum` and uses
+`unzip` for the two map files. Neither path is fetched by the test suite.
+
+```sh
+export WVL_LIBRARY_XGO_RANGE=/absolute/path/to/range.go
+export WVL_LIBRARY_LAND=/absolute/path/to/ne_110m_land.zip
+(cd "$tree" && WVL_LIBRARY_TARGETS=js bash tests/library/check.sh "$seed")
 ```
 
 The optional `WVL_LIBRARY_ROUNDING=1` setting adds
@@ -688,7 +732,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 27 | 149 |
+| JS | 28 | 154 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -711,6 +755,7 @@ Target counts include IntRange and three word modules on every target.
 | TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 | PortableBits | [5 laws](../../tests/library/math/bits.lawspec) | Drop the high bit from unsigned shifts | [20,844](../../tests/library/oracle/bits.go) |
 | SectionReader | [5 laws](../../tests/library/io/section.lawspec) | Move the cursor on an indexed read | [10,269](../../tests/library/oracle/section.go) |
+| CopyPlan | [5 laws](../../tests/library/io/copy.lawspec) | Treat a short write as successful | [5,027](../../tests/library/oracle/copy.go) |
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [5 laws](../../tests/library/encoding/byte_view.lawspec) | Swap the byte order on big-endian 32-bit reads | [10,166](../../tests/library/oracle/byte_view.go) |

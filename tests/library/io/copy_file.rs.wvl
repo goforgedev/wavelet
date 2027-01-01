@@ -1,0 +1,64 @@
+module CopyFile
+grants
+
+import GrantCopy (
+    copyN
+)
+import CopyPlan (
+    Transfer
+)
+import Strconv (
+    itoa
+)
+
+export
+    main,
+    zero,
+    probe
+
+fn summary(t: Transfer) -> Text
+{
+    text_concat(itoa(Transfer_written(t)), text_concat("/", Transfer_error(t)))
+}
+
+fn transfer(n: Int, inspect: Bool) -> Text needs { Streams }
+{
+    let src = reader("source");
+    let dst = writer("destination");
+    let result = copyN(dst, src, n);
+    let next = if inspect
+    {
+        read_some(src, 1)
+    }
+    else
+    {
+        b""
+    };
+    let extra = if byte_len(next) > 0
+    {
+        write_all(dst, next)
+    }
+    else
+    {
+        0
+    };
+    let closed = close_reader(src);
+    let saved = close_writer(dst);
+    summary(result)
+}
+
+// Prefix ending inside record 127 of the pinned Natural Earth geometry.
+fn main() -> Text needs { Streams }
+{
+    transfer(87370, false)
+}
+
+fn zero() -> Text needs { Streams }
+{
+    transfer(0, false)
+}
+
+fn probe() -> Text needs { Streams }
+{
+    transfer(7, true)
+}

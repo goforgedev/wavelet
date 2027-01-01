@@ -1,0 +1,51 @@
+module Bindings
+
+import CopyPlan (
+    Transfer,
+    begin,
+    request,
+    advance
+)
+
+export
+    bind_chunk,
+    bind_written,
+    bind_status,
+    bind_complete,
+    bind_partial
+
+fn bind_chunk(n: Int) -> Int
+{
+    request(begin(n))
+}
+
+fn bind_written(readCount: Int, sent: Int) -> Int
+{
+    Transfer_written(advance(begin(8), readCount, sent))
+}
+
+fn bind_status(readCount: Int, sent: Int) -> Text
+{
+    Transfer_error(advance(begin(8), readCount, sent))
+}
+
+fn amount(x: Int) -> Int
+{
+    1 + ((x % 32768 + 32768) % 32768)
+}
+
+fn bind_complete(x: Int) -> Bool
+{
+    let n = amount(x);
+    let t = advance(begin(n), n, n);
+    Transfer_written(t) == n && Transfer_error(t) == "" && request(t) == 0
+}
+
+fn bind_partial(x: Int) -> Bool
+{
+    let n = amount(x);
+    let first = advance(begin(n + 1), n, n);
+    let last = advance(first, 0, 0);
+    request(first) == 1 && Transfer_written(last) == n
+        && Transfer_error(last) == "EOF" && request(last) == 0
+}

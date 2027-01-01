@@ -1,0 +1,44 @@
+unit library.copy
+
+chunk of type Int32 -> Int32
+written of type Int32 -> Int32 -> Int32
+status of type Int32 -> Int32 -> Text
+complete of type Int32 -> Bool
+partial of type Int32 -> Bool
+
+law "|A copy never requests more than the remaining count| is
+  definition:
+    chunk 0 = 0 and chunk 1 = 1 and chunk 32768 = 32768 and chunk 32769 = 32768
+  end definition
+end law
+
+law "|An empty read ends an incomplete copy with EOF| is
+  definition:
+    status 0 0 = "EOF" and written 0 0 = 0
+  end definition
+end law
+
+law "|A short write credits only the accepted bytes| is
+  definition:
+    status 4 2 = "short write" and written 4 2 = 2 and status 4 5 =
+      "invalid write result" and written 4 5 = 0
+  end definition
+end law
+
+law "|Completing the request never schedules another transfer| is
+  definition:
+    for all (x of type Int32) =>
+      complete x
+    end for all
+  end definition
+end law
+
+law "|Early EOF retains the prefix and stops further reads| is
+  definition:
+    for all (x of type Int32) =>
+      partial x
+    end for all
+  end definition
+end law
+
+end unit
