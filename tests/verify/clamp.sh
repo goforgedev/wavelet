@@ -194,7 +194,7 @@ kernel S fabricate.rs.wvl 11
 # Require the real local payload, and reject constructor collisions.
 sed '/^enum Data_Switch$/,/^}/d' Switch.rs.wvl > absent.rs.wvl
 kernel S absent.rs.wvl 11
-for shadow in List_Switch_len lawCopy_List_Switch Tag_On; do
+for shadow in List_Switch_len List_Switch_concat lawCopy_List_Switch Tag_On; do
     sed "s/Tag_Off/$shadow/" Switch.rs.wvl > conflict.rs.wvl
     kernel S conflict.rs.wvl 11
 done

@@ -1462,6 +1462,7 @@ fn operationOf(kind: Text, p: Text, key: Text) -> Bool
             kind == "Vec"
                 && (
                 key == text_concat(p, "push") || key == text_concat(p, "set")
+                    || key == text_concat(p, "concat")
             )
         )
             || (

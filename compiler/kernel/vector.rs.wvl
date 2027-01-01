@@ -195,6 +195,7 @@ fn generated(alias: Text, x: Text) -> Bool
     x == text_concat(alias, "_push") || x == text_concat(alias, "_get")
         || x == text_concat(alias, "_set") || x == text_concat(alias, "_len")
         || x == text_concat(alias, "_empty")
+        || x == text_concat(alias, "_concat")
 }
 
 fn fresh(s: Scope, x: Text) -> Bool
