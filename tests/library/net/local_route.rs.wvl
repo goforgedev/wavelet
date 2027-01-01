@@ -1,0 +1,30 @@
+module LocalProbe
+
+import LocalRoute (
+    Link,
+    resolve,
+    href,
+    segment,
+    part
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let s = segment("A?B#C");
+    let next = resolve("/read/ISA/1", text_concat("../", s));
+    let a = resolve(href(next), "?q=a+b#v");
+    let invalid = resolve(href(a), "x%2Fy");
+    if href(a) == "/read/A%3FB%23C?q=a+b#v" && part(a, 1) == "A?B#C"
+        && Link_query(a) == "?q=a+b" && Link_fragment(a) == "#v"
+        && href(invalid) == "" && Link_error(invalid) != ""
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

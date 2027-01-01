@@ -1,0 +1,75 @@
+module Bindings
+
+import LocalRoute (
+    Link,
+    resolve,
+    href,
+    segment,
+    part
+)
+import EscapedText (
+    queryEscape
+)
+
+export
+    bind_rejected,
+    bind_location,
+    bind_split,
+    bind_inherit,
+    bind_preserved,
+    bind_roundTrip
+
+fn bind_rejected(ref: Text) -> Bool
+{
+    let link = resolve("/read/John/3", ref);
+    Link_error(link) != "" && href(link) == "" && Link_path(link) == ""
+        && Link_query(link) == "" && Link_fragment(link) == ""
+}
+
+fn bind_location(s: Text) -> Text
+{
+    href(resolve("/read/ISA/1?pane=reader", s))
+}
+
+fn bind_split() -> Bool
+{
+    let link = resolve("/read/ISA/1", "../A%3FB%23C?q=A%2FB#place");
+    part(link, 1) == "A?B#C" && Link_query(link) == "?q=A%2FB"
+        && Link_fragment(link) == "#place"
+}
+
+fn bind_inherit() -> Bool
+{
+    href(resolve("/a#old", "")) == "" && href(resolve("/a?", "#old")) == ""
+        && href(resolve("/a#old", "#new")) == "/a#new"
+}
+
+// Keep every generated input within the public length budget. Escape a
+// bounded application key once as data and again as a route component.
+fn sample(s: Text) -> Text
+{
+    if text_len(s) > 120
+    {
+        text_slice(s, 0, 120)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn bind_preserved(s: Text) -> Bool
+{
+    let key = text_concat("id-", queryEscape(sample(s)));
+    let escaped = segment(key);
+    let next = resolve("/read/chapter", text_concat("./", escaped));
+    escaped != "" && Link_error(next) == "" && part(next, 1) == key
+        && Link_query(next) == "" && Link_fragment(next) == ""
+}
+
+fn bind_roundTrip(s: Text) -> Bool
+{
+    let ref = text_concat("../3?q=", queryEscape(sample(s)));
+    let path = href(resolve("/read/John/3", ref));
+    path != "" && href(resolve("/", path)) == path
+}

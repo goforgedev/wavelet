@@ -38,6 +38,9 @@ generated browser scripts and linked assets in interoperability tests.
 headers from a byte window or a bounded Reader grant.
 [URL query values](beta13/library.md#url-query-values) preserve duplicate
 keys and canonicalize links shared by browser history and the Node host.
+[Local route resolution](beta13/library.md#local-route-resolution)
+preserves escaped path components and distinguishes query-only changes
+from fragment navigation.
 
 ## What to reuse
 

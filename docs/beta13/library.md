@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 23 public package paths to
-34 of the 36 in-memory modules exercised here. IntRange and RangeCursor track
+35 of the 37 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -106,6 +106,7 @@ in this suite only.
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
+| [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
 | [UrlQuery](../../stdlib/net/query.rs.wvl) parseQuery, fromSearch, get, has, all, keys, add, set, del, encode, search | [Go Values and ParseQuery](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L885-L1020) and [query tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1511-L1587) | Immutable query settings and canonical links, preserving duplicate values on JS. |
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
 | [BinaryBase64](../../stdlib/encoding/binary_base64.rs.wvl) standard, urlSafe, encodedLen, decodedLen, scan, encode, decode | [Go encoding schemes](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L107-L152), [decoder](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64.go#L302-L423) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L218-L396) | Bounded binary windows with separate standard and URL alphabets. |
@@ -556,6 +557,49 @@ lengths. Shape types and coordinates are little-endian. The
 [optional Natural Earth check](../encoding.md#inspect-the-layer)
 runs the two orders together on a pinned source archive.
 
+### Local route resolution
+
+Include `SlashPath` and `LocalRoute` alongside the [query modules](#url-query-values).
+Pass a normalized root-relative base and a local reference to `resolve`.
+Use `Link_error(result)` for diagnostics. Failed results have empty
+components and an empty `href`. `Link_path` keeps the escaped path,
+`Link_query` includes a leading question mark if present, and
+`Link_fragment` includes the hash. `part(link, i)` decodes one
+zero-based segment without treating plus as space.
+
+```text
+let next = resolve("/read/ISA/1?pane=reader", "../A%3FB%23C?q=A%2FB#verse");
+href(next)
+```
+
+The result is `/read/A%3FB%23C?q=A%2FB#verse`. The second path part
+is `A?B#C`. Use `segment` to escape one application key, checking for
+an empty result before joining it to a path. The Node host decodes
+the full path, while DOMPage decodes individual segments. To keep the
+same boundaries in both, encoded slashes and backslashes are refused
+inside the path. Query and fragment data may contain these escapes.
+
+The profile accepts up to 8,192 ASCII characters in each input and
+the output, with fewer than 256 literal slashes in a path. Encode
+non-ASCII data as UTF-8 percent escapes. Scheme and authority references,
+repeated path separators, malformed escapes, encoded dot segments and
+empty fragment markers are outside the profile. The query must pass
+`UrlQuery` checks. For an empty reference with an existing fragment,
+Go retains the fragment while the browser discards it. A fragment
+reference can also lose an inherited empty query marker in Go. Both
+cases return errors.
+
+For browser updates include `RouteHistory`. Its `current()` reads
+the local portion of the browser's HTTP or HTTPS address. `pushRoute`
+and `replaceRoute` resolve against it before touching history. The
+[Chrome page](../../tests/library/net/local_page.rs.wvl) checks address
+changes, rejected updates and restoration. The
+[Go corpus](../../tests/library/oracle/local_route.go) compares 448
+accepted references with [WHATWG URL](../../tests/library/net/whatwg.mjs).
+There are 49 additional route refusals and 18 segment cases.
+The Node test also follows the emitted sibling link to `A?B#C`.
+Use the [live test command](#url-query-values) below.
+
 ### URL query values
 
 Include `TextSearch`, `TextReplace`, `TextParts`, `TextList`, `TextOrder`,
@@ -592,7 +636,7 @@ The [Node handler](../../tests/library/net/query_host.rs.wvl) follows
 the routes used by [NodeChecks](../../tests/node/service.rs.wvl).
 It rejects both a bad query and a valid input that would exceed the
 budget when updated. The [Go probe](../../tests/library/net/routes/check.go)
-compares 18 one-shot responses, including following the returned links.
+compares 19 one-shot responses, including following the returned links.
 `WVL_LIBRARY_HTTP=1` runs the same requests against an ephemeral
 loopback listener and checks the HTTP status codes.
 The [history test](../../tests/library/net/query_page.rs.wvl) uses
@@ -1101,7 +1145,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 36 modules have 214 laws and 524,856 direct comparisons altogether.
+The 37 modules have 220 laws and 527,163 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1178,7 +1222,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 36 | 214 |
+| JS | 37 | 220 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1208,6 +1252,7 @@ Target counts include IntRange and three word modules on every target.
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
+| LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |
 | UrlQuery | [7 laws](../../tests/library/net/query.lawspec) | Emit unsorted keys or permit literal semicolons | [4,511](../../tests/library/oracle/query.go) |
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |
 | BinaryBase64 | [7 laws](../../tests/library/encoding/binary_base64.lawspec) | Ignore unused bits or exceed the byte budget | [27,400](../../tests/library/oracle/binary_base64.go) |

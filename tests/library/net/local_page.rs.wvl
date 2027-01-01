@@ -1,0 +1,65 @@
+module LocalPage
+
+import DOM (
+    find,
+    setText
+)
+import DOMPage (
+    location,
+    pathPart,
+    query,
+    pushAddress,
+    replaceAddress
+)
+import LocalRoute (
+    segment
+)
+import RouteHistory (
+    current,
+    pushRoute,
+    replaceRoute
+)
+
+export
+    main
+
+fn rejected() -> Bool
+{
+    let old = location();
+    !pushRoute("//example.org/") && !replaceRoute("https://example.org/")
+        && !pushRoute("%2e%2e/next") && !replaceRoute("a%2Fb")
+        && !pushRoute("a%5cb") && !replaceRoute("x%80")
+        && !pushRoute("?before=ok&bad=%00%ff") && !pushRoute("#")
+        && location() == old
+}
+
+fn check() -> Bool
+{
+    let ref = text_concat("../", segment("A?B#C"));
+    pushRoute(ref) && current() == "/read/A%3FB%23C" && pathPart(1) == "A?B#C"
+        && replaceRoute("?q=A+B%2BC&layer=A%2FB") && query("layer") == "A/B"
+        && pushRoute("#v-3") && query("q") == "A B+C"
+        && current() == "/read/A%3FB%23C?q=A+B%2BC&layer=A%2FB#v-3"
+        && !replaceRoute("") && rejected() && replaceRoute("../search/./?")
+        && current() == "/search/?" && !pushRoute("#lost")
+        && current() == "/search/?" && replaceRoute("../read/%E6%96%87")
+        && pathPart(1) == "文" && current() == "/read/%E6%96%87"
+}
+
+fn main() -> Bool
+{
+    let initial = location();
+    let ok = pushAddress("/read/ISA/1?pane=reader") && check();
+    let restored = replaceAddress(initial) && location() == initial;
+    setText(
+        find("app"),
+        if ok && restored
+        {
+            "Local route passed"
+        }
+        else
+        {
+            "Local route failed"
+        }
+    )
+}

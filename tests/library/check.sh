@@ -108,6 +108,12 @@ verify() {
         reject_mutation js 'Decoding stops at the byte budget' \
             "${law[@]}" --bindings "$noBudget"
         "$wvl" web Base64Probe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == LocalRoute ]]; then
+        local lost="$work/lost-anchor.rs.wvl"
+        sed 's/let keep = Link_path(r) == ""/let keep = false/' "$src" >"$lost"
+        reject_mutation js 'An anchor inherits the query and a question mark replaces it' \
+            "${law[@]}" --bindings "$lost"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == UrlQuery ]]; then
         local semicolon="$work/semicolon.rs.wvl"
         sed 's/contains(s, ";")/false/' "$src" >"$semicolon"
@@ -152,7 +158,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -566,6 +572,11 @@ verify net query UrlQuery 's/sorted(Query_names(q))/Query_names(q)/' \
     'Encoding sorts keys without reordering duplicate values' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl
 bash "$d/net/routes/check.sh" "$wvl" "$work"
+verify net local_route LocalRoute 's/b != 47/true/' \
+    'Escaped separators cannot change a route boundary' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
+    stdlib/path/slash.rs.wvl stdlib/net/query.rs.wvl
+"$work/oracle" local_route | node "$d/net/whatwg.mjs"
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

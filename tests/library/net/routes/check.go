@@ -36,6 +36,7 @@ func expected(path string, status int) map[string]any {
 	values.Del("page")
 	values.Set("pane", "reader")
 	values.Add("layer", "Topology + places")
+	out["sibling"] = "/read/" + url.PathEscape("A?B#C")
 	out["next"] = "/search?" + values.Encode()
 	return out
 }
@@ -61,6 +62,7 @@ func main() {
 		}
 		base = lines.Text()
 	}
+	var sibling string
 	n := 0
 	request := func(path string, status int) string {
 		n++
@@ -93,6 +95,7 @@ func main() {
 			panic(fmt.Sprint(path, " received ", string(raw)))
 		}
 		if status == 200 {
+			sibling = reply["sibling"].(string)
 			return reply["next"].(string)
 		}
 		return ""
@@ -106,6 +109,7 @@ func main() {
 	} {
 		request(request(path, 200), 200)
 	}
+	request(sibling+"?layer=A%2FB", 200)
 	for _, q := range []string{"x=%", "x=%FF", "x=a;b", "%=1", "x=%00&y=%g0", strings.Repeat("&", 255) + "x=y"} {
 		// Include a valid setting before the error, with no partial response.
 		request("/search?key=good&"+q, 400)

@@ -5,7 +5,7 @@ work=$2/routes
 d=tests/library/net
 mkdir -p "$work/node_modules/wavelet-node"
 sources=(stdlib/text/{search,replace,parts,list,order}.rs.wvl \
-    stdlib/encoding/escaped.rs.wvl stdlib/net/query.rs.wvl "$d/links.rs.wvl")
+    stdlib/encoding/escaped.rs.wvl stdlib/path/slash.rs.wvl stdlib/net/{query,local_route}.rs.wvl "$d/links.rs.wvl")
 host=$work/node_modules/wavelet-node/host.mjs
 "$wvl" format --check "$d"/{links,query_host,query_page}.rs.wvl
 "$wvl" run stdlib/node/host.rs.wvl >"$host"
@@ -13,6 +13,10 @@ host=$work/node_modules/wavelet-node/host.mjs
     stdlib/node/http_host.rs.wvl "$d/query_host.rs.wvl" -o "$work/service.mjs"
 go run "$d/routes/check.go" "$host" "$work/service.mjs"
 "$wvl" page QueryHistory "${sources[@]}" "$d/query_page.rs.wvl" -o "$work/history.html"
+"$wvl" format --check stdlib/net/route_history.rs.wvl "$d/local_page.rs.wvl"
+"$wvl" page LocalPage "${sources[@]}" stdlib/net/route_history.rs.wvl \
+    "$d/local_page.rs.wvl" -o "$work/local.html"
 if [[ ${WVL_LIBRARY_BROWSER:-0} == 1 ]]; then
+    "$wvl" test-page "$work/local.html" --offline --expect 'Local route passed'
     "$wvl" test-page "$work/history.html" --offline --expect 'Query history passed'
 fi

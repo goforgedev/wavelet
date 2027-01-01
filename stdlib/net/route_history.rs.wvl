@@ -1,0 +1,87 @@
+module RouteHistory
+
+import DOMPage (
+    location,
+    pushAddress,
+    replaceAddress
+)
+import TextSearch (
+    hasPrefix,
+    index,
+    contains
+)
+import LocalRoute (
+    Link,
+    resolve,
+    href
+)
+
+export
+    current,
+    pushRoute,
+    replaceRoute
+
+// Only inspect the browser's own serialized location. Callers supply a
+// reference, never an absolute base or an origin for a history update.
+fn suffix(url: Text, start: Int) -> Text
+{
+    let rest = text_slice(url, start, text_len(url));
+    let slash = index(rest, "/");
+    if slash <= 0 || contains(text_slice(rest, 0, slash), "@")
+    {
+        ""
+    }
+    else
+    {
+        text_slice(rest, slash, text_len(rest))
+    }
+}
+
+fn current() -> Text
+{
+    let url = location();
+    if hasPrefix(url, "https://")
+    {
+        suffix(url, 8)
+    }
+    else
+    {
+        if hasPrefix(url, "http://")
+        {
+            suffix(url, 7)
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn change(target: Link, replace: Bool) -> Bool
+{
+    if Link_error(target) != ""
+    {
+        false
+    }
+    else
+    {
+        if replace
+        {
+            replaceAddress(href(target))
+        }
+        else
+        {
+            pushAddress(href(target))
+        }
+    }
+}
+
+fn pushRoute(reference: Text) -> Bool
+{
+    change(resolve(current(), reference), false)
+}
+
+fn replaceRoute(reference: Text) -> Bool
+{
+    change(resolve(current(), reference), true)
+}

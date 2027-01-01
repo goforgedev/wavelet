@@ -1,0 +1,330 @@
+module LocalRoute
+
+import TextSearch (
+    index,
+    hasPrefix,
+    hasSuffix,
+    contains,
+    containsRune
+)
+import TextReplace (
+    afterMatches
+)
+import TextList (
+    Pieces,
+    split
+)
+import SlashPath (
+    splitDir,
+    clean
+)
+import EscapedText (
+    validEscapes,
+    pathUnescape,
+    pathEscape
+)
+import UrlQuery (
+    fromSearch,
+    issue
+)
+
+export
+    Link,
+    resolve,
+    href,
+    segment,
+    part
+
+// Local HTTP routes only. The components keep their escaped spelling
+// and include any query and fragment delimiters.
+struct Link
+{
+    path: Text,
+    query: Text,
+    fragment: Text,
+    error: Text
+}
+
+fn failed(message: Text) -> Link
+{
+    Link("", "", "", message)
+}
+
+fn href(l: Link) -> Text
+{
+    text_concat(Link_path(l), text_concat(Link_query(l), Link_fragment(l)))
+}
+
+fn letter(b: Int) -> Bool
+{
+    (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57)
+}
+
+// Only characters retained by both Go and browser URL serialization.
+fn ascii(s: Text, i: Int, n: Int) -> Bool
+{
+    let h = n / 2;
+    if n == 0
+    {
+        true
+    }
+    else
+    {
+        if n == 1
+        {
+            letter(char_code(text_at(s, i)))
+                || containsRune("-._~!$&()*+,;=:@%/?", char_code(text_at(s, i)))
+        }
+        else
+        {
+            ascii(s, i, h) && ascii(s, i + h, n - h)
+        }
+    }
+}
+
+fn ordinary(s: Text) -> Bool
+{
+    ascii(s, 0, text_len(s)) && validEscapes(s)
+}
+
+fn byteOK(b: Int) -> Bool
+{
+    b >= 32 && b != 127 && b != 47 && b != 92
+}
+
+fn data(s: Text, i: Int, n: Int) -> Bool
+{
+    let h = n / 2;
+    if n == 0
+    {
+        true
+    }
+    else
+    {
+        if n == 1
+        {
+            byteOK(char_code(text_at(s, i)))
+        }
+        else
+        {
+            data(s, i, h) && data(s, i + h, n - h)
+        }
+    }
+}
+
+fn value(s: Text) -> Bool
+{
+    s != "" && s != "." && s != ".." && data(s, 0, text_len(s))
+}
+
+// Build one path component. Never let an opaque application key
+// introduce another component after the Node host decodes the path.
+fn segment(s: Text) -> Text
+{
+    if text_len(s) <= 8192 && value(s)
+    {
+        fit(pathEscape(s))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn fit(s: Text) -> Text
+{
+    if text_len(s) <= 8192
+    {
+        s
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn legal(s: Text) -> Bool
+{
+    s == "" || s == "." || s == ".." || value(pathUnescape(s, ""))
+}
+
+fn components(xs: Pieces, i: Int) -> Bool
+{
+    i == Pieces_len(xs) || (legal(Pieces_get(xs, i)) && components(xs, i + 1))
+}
+
+fn pathOK(s: Text) -> Bool
+{
+    let slash = index(s, "/");
+    let colon = index(s, ":");
+    (colon < 0 || (slash >= 0 && colon > slash)) && !contains(s, "//")
+        && afterMatches(s, "/", 256) < 0 && ordinary(s)
+        && components(split(s, "/"), 0)
+}
+
+fn marker(s: Text, delimiter: Text) -> Int
+{
+    let i = index(s, delimiter);
+    if i < 0
+    {
+        text_len(s)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn separate(s: Text) -> Link
+{
+    let hash = marker(s, "#");
+    let before = text_slice(s, 0, hash);
+    let q = marker(before, "?");
+    Link(
+        text_slice(s, 0, q),
+        text_slice(s, q, hash),
+        text_slice(s, hash, text_len(s)),
+        ""
+    )
+}
+
+fn allowed(l: Link) -> Bool
+{
+    let q = Link_query(l);
+    let f = Link_fragment(l);
+    pathOK(Link_path(l)) && ordinary(q) && issue(fromSearch(q)) == ""
+        && (
+        f == "" || (text_len(f) > 1 && ordinary(text_slice(f, 1, text_len(f))))
+    )
+}
+
+fn directory(s: Text) -> Bool
+{
+    hasSuffix(s, "/") || hasSuffix(s, "/.") || hasSuffix(s, "/..")
+}
+
+fn normal(s: Text) -> Text
+{
+    let path = clean(s);
+    if path != "/" && directory(s)
+    {
+        text_concat(path, "/")
+    }
+    else
+    {
+        path
+    }
+}
+
+fn merged(base: Text, path: Text) -> Text
+{
+    if path == ""
+    {
+        base
+    }
+    else
+    {
+        normal(
+            if hasPrefix(path, "/")
+            {
+                path
+            }
+            else
+            {
+                text_concat(splitDir(base), path)
+            }
+        )
+    }
+}
+
+// Browsers discard an old fragment for an empty reference. Go retains
+// it. Go also drops the inherited empty query marker in a reference.
+fn joined(b: Link, r: Link) -> Link
+{
+    let keep = Link_path(r) == "" && Link_query(r) == "";
+    if keep
+        && (
+        Link_query(b) == "?"
+            || (Link_fragment(r) == "" && Link_fragment(b) != "")
+    )
+    {
+        failed("ambiguous inheritance")
+    }
+    else
+    {
+        Link(
+            merged(Link_path(b), Link_path(r)),
+            if keep
+            {
+                Link_query(b)
+            }
+            else
+            {
+                Link_query(r)
+            },
+            Link_fragment(r),
+            ""
+        )
+    }
+}
+
+fn checked(b: Link, r: Link) -> Link
+{
+    if !hasPrefix(Link_path(b), "/") || !allowed(b)
+        || normal(Link_path(b)) != Link_path(b)
+    {
+        failed("invalid base")
+    }
+    else
+    {
+        if !allowed(r)
+        {
+            failed("invalid reference")
+        }
+        else
+        {
+            joined(b, r)
+        }
+    }
+}
+
+fn limited(l: Link) -> Link
+{
+    if text_len(href(l)) > 8192 || afterMatches(Link_path(l), "/", 256) >= 0
+    {
+        failed("route too long")
+    }
+    else
+    {
+        l
+    }
+}
+
+fn resolve(base: Text, reference: Text) -> Link
+{
+    if text_len(base) > 8192 || text_len(reference) > 8192
+    {
+        failed("route too long")
+    }
+    else
+    {
+        limited(checked(separate(base), separate(reference)))
+    }
+}
+
+fn at(xs: Pieces, i: Int) -> Text
+{
+    if i >= 0 && i < Pieces_len(xs) - 1
+    {
+        pathUnescape(Pieces_get(xs, i + 1), "")
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn part(l: Link, i: Int) -> Text
+{
+    at(split(Link_path(l), "/"), i)
+}

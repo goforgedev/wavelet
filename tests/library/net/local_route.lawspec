@@ -1,0 +1,54 @@
+unit library.localroute
+
+rejected of type Text -> Bool
+location of type Text -> Text
+split of type () -> Bool
+inherit of type () -> Bool
+preserved of type Text -> Bool
+roundTrip of type Text -> Bool
+
+law "|Escaped separators cannot change a route boundary| is
+  definition:
+    rejected "a%2Fb" and rejected "a%5cb" and rejected "%2e%2e/leaf" and split (
+      )
+  end definition
+end law
+
+law "|Only local paths may be installed| is
+  definition:
+    rejected "//other.test/path" and rejected "https://other.test/path" and
+      rejected "/x//path" and rejected "x:route"
+  end definition
+end law
+
+law "|Relative paths preserve trailing directory markers| is
+  definition:
+    location ".." = "/read/" and location "../x/." = "/read/x/" and location
+      "../../../../" = "/"
+  end definition
+end law
+
+law "|An anchor inherits the query and a question mark replaces it| is
+  definition:
+    location "#v" = "/read/ISA/1?pane=reader#v" and location "?" =
+      "/read/ISA/1?" and inherit ()
+  end definition
+end law
+
+law "|One escaped component preserves its decoded value| is
+  definition:
+    for all (s of type Text) =>
+      preserved s
+    end for all
+  end definition
+end law
+
+law "|Resolving an installed result from the root is idempotent| is
+  definition:
+    for all (s of type Text) =>
+      roundTrip s
+    end for all
+  end definition
+end law
+
+end unit
