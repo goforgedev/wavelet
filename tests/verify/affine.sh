@@ -8,6 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 bytes=stdlib/encoding/byte_view.rs.wvl
 hex=stdlib/encoding/binary_hex.rs.wvl
+shp=stdlib/encoding/shapefile.rs.wvl
 "$wvl" compile AffineReceipt.main stdlib/compiler/{bytes,tokens}.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,affine,boolean}.rs.wvl \
     tests/verify/affine_receipt.rs.wvl -o "$tmp/replay.cjs"
@@ -30,6 +31,20 @@ reject() {
 }
 replay S "$bytes" 42
 replay H "$hex" 42
+replay P "$shp" 42
+sed '/^fn order(/,/^}/s/^        (-9223372036854775807 - 1) - bits$/        -9223372036854775807 - bits/' \
+    "$shp" > "$tmp/negative.rs.wvl"
+reject P Shapefile "$tmp/negative.rs.wvl" \
+    'proof failed for bits=-9223372036854775808' "$bytes"
+sed '/^fn order(/,/^}/s/^    if bits < 0$/    if bits <= 0/' "$shp" > "$tmp/zero.rs.wvl"
+reject P Shapefile "$tmp/zero.rs.wvl" 'proof failed for bits=0' "$bytes"
+"$wvl" web Shapefile "$bytes" "$shp" -o "$tmp/shp.mjs"
+# The outer ring begins at byte 160. Alternate only the sign bit of
+# its first x. A nonzero subnormal must still break ring closure.
+sed 's/if good \&\&/if !bad(replace(167, 128)) \&\& bad(replace(160, 1)) \&\& good \&\&/' \
+    tests/encoding/shapefile.rs.wvl > "$tmp/ring.rs.wvl"
+grep -Fq '!bad(replace(167, 128))' "$tmp/ring.rs.wvl"
+test "$("$wvl" exec ShapefileChecks.main "$bytes" "$shp" "$tmp/ring.rs.wvl")" = 42
 sed 's/-1 - acc/-acc/' "$bytes" > "$tmp/sign.rs.wvl"
 reject S ByteView "$tmp/sign.rs.wvl" \
     'proof failed for acc=9223372036854775807, negative=true'
@@ -85,6 +100,7 @@ grep -Fq 'kernel replay rejected' "$tmp/log" || { cat "$tmp/log"; exit 1; }
     cd "$tmp"
     node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
+import {microdegrees} from './shp.mjs'
 import {encodedLen} from './hex.mjs'
 import {apply as scale} from './scale.mjs'
 import {apply as wide} from './wide.mjs'
@@ -95,6 +111,11 @@ for (const n of [min,min+1n,-1n,0n,1n,max/2n,max/2n+1n,max]) {
     assert.equal(identity(n),n)
     assert.equal(encodedLen(n),n<0n||n>max/2n ? -1n : 2n*n)
 }
+const b=new DataView(new ArrayBuffer(8))
+for (const x of [-180,-90.5,-1,-0,0,1,90.5,180]) {
+    b.setFloat64(0,x)
+    assert.equal(microdegrees(b.getBigInt64(0)),BigInt(x*1e6))
+}
 assert.equal(wide(1n),min)
 assert.equal(wide(0n),0n)
 assert.equal(minus(-1n),2147483648n)
@@ -104,7 +125,7 @@ assert.throws(()=>scale(max/4n+1n),/requires failed/)
 assert.throws(()=>scale(min/4n-1n),/requires failed/)
 JS
 )
-echo 'Signed affine bounds, both shipped functions, 15 refused declarations and stale replay passed'
+echo 'Signed affine bounds, three shipped functions, 17 refused declarations and stale replay passed'
 # Keep the test injectors outside the production module. Attribute
 # rejection to the kernel, not to the ordinary proof checker.
 sed 's/^    affineGoal$/    affineGoal, Grid, Span, Cells, Thresholds, build, adjacent, addSafe, multiplySafe, fromWord/' \

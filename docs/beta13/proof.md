@@ -708,7 +708,7 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Ten functions carry their contracts in the library itself.
+Eleven functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
@@ -718,6 +718,7 @@ The normal project builds check them before running the callers.
 | [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
 | [ByteView.restoreSign](../../stdlib/encoding/byte_view.rs.wvl) | The correct sign and inverse across the whole nonnegative range | Signed words including the machine minimum |
 | [BinaryHex.encodedLen](../../stdlib/encoding/binary_hex.rs.wvl) | Double the length when representable, otherwise −1 | Hexadecimal output planning |
+| [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl) | Negative signed bits map to a nonpositive key whose sum with the input is the machine minimum. Other bits are preserved | Polygon closure and geographic bounds |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
@@ -725,7 +726,7 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all ten proofs.
+compiler, but cannot itself check all eleven proofs.
 The parser, number grammar and complete path policy remain outside
 these ten claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
@@ -925,6 +926,15 @@ The checked doubling branch stays between zero and
 9,223,372,036,854,775,806 and equals the sum of two copies of the
 input.
 
+The third consumer, [Shapefile.order](../../stdlib/encoding/shapefile.rs.wvl),
+converts signed containers for binary64 coordinates to comparison
+keys. Negative zero has just the sign bit set. Its key must sum with
+the machine minimum to that same minimum, so its key is zero. The
+positive zero key is zero by identity. The gate changes one endpoint
+of a real polygon ring to negative zero, then to the smallest positive
+subnormal. Only the first change preserves closure. The arithmetic
+contract alone does not verify binary64 decoding or polygon validity.
+
 **Why endpoint checks suffice.** Each comparison in a guard
 compares the input with a signed literal, or tests the Boolean
 parameter. The compiler visits the two machine limits and each
@@ -993,6 +1003,7 @@ always fails.
 
 ```sh
 wvl verify --entry ByteView.restoreSign stdlib/encoding/byte_view.rs.wvl
+wvl verify --entry Shapefile.order stdlib/encoding/shapefile.rs.wvl
 wvl verify --entry BinaryHex.encodedLen stdlib/encoding/binary_hex.rs.wvl
 bash tests/verify/affine.sh wvl
 bash tests/verify/affine.sh wvl --oracle
