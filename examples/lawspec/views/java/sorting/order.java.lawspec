@@ -1,0 +1,29 @@
+class example.order {
+
+  sort :: List Int32 -> List Int32
+
+  function ascending(xs :: List Int32) -> Bool {
+    first matching case of xs:
+      when Nil then true
+      when Cons first rest then (first matching case of rest:
+        when Nil then true
+        when Cons second tail then first <= second && ascending rest
+      end case)
+    end case
+  }
+
+  law "Sorting preserves every occurrence" {
+    check {
+      forall (xs :: List Int32) {
+        ascending (sort xs) && sameItems xs (sort xs)
+      }
+    }
+  }
+
+  law "Order is irrelevant but multiplicity matters" {
+    check {
+      sameItems [1, 2, 1] [2, 1, 1] && ! (sameItems [1, 2, 1] [1, 2, 2])
+    }
+  }
+
+}

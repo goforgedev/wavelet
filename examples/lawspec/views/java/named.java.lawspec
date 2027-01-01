@@ -1,0 +1,49 @@
+class named.extra {
+
+  static boolean same(boolean param) {
+    return param;
+  }
+
+  static boolean inverse(boolean param) {
+    return ! param;
+  }
+
+  static boolean identity(boolean param) {
+    return ! (! param);
+  }
+
+  static boolean yes(boolean param) {
+    return true;
+  }
+
+  law "Equivalent" {
+    check {
+      apply law "|equivalent| same identity
+    }
+  }
+
+  law "True" {
+    check {
+      apply law "|satisfies| yes
+    }
+  }
+
+  law "Left inverse" {
+    check {
+      apply law "|left inverse| inverse inverse
+    }
+  }
+
+  law "Guard" {
+    check {
+      apply law "|left inverse when| same inverse inverse
+    }
+  }
+
+  law "Round trip" {
+    check {
+      apply law "|round trip identity is preserved| inverse inverse
+    }
+  }
+
+}

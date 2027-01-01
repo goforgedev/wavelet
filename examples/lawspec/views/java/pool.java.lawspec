@@ -1,0 +1,109 @@
+class resources.pool {
+
+  handle Plan
+  handle Receipt
+
+  type Result {
+    a record {
+      status: Text
+      held: Int32
+      stopped: Bool
+      ticket: Receipt
+    }
+  }
+  generation: Receipt -> Int32
+  beginPool: Int32 -> Int32 -> Plan
+  takeSlot: Plan -> Int32 -> Plan
+  giveBack: Plan -> Receipt -> Plan
+  probe: Plan -> Receipt -> Plan
+  shut: Plan -> Plan
+  runPlan: Plan -> Result
+
+  law "The last slot is available once and the limit is exclusive" {
+    check {
+      forall (extra: UInt8) {
+        let size = Int32 extra + 1 in
+          let p = beginPool 13 size in
+            let q = takeSlot p (size - 1) in
+              (runPlan q).status == "granted" && (runPlan (takeSlot q (size -\
+| 1))).status == "busy" && (runPlan (takeSlot q size)).status == "invalid" &&\
+| (runPlan (takeSlot q -1)).held == 1
+            end let
+          end let
+        end let
+      }
+    }
+  }
+
+  law "Returning a lease invalidates all its aliases" {
+    check {
+      forall (slot: UInt8) {
+        let a = takeSlot (beginPool 8 256) (Int32 slot) in
+          let ticket = (runPlan a).ticket in
+            let alias = ticket in
+              let b = giveBack a ticket in
+                (runPlan (probe a alias)).status == "live" && (runPlan\
+| b).status == "returned" && (runPlan b).held == 0 && (runPlan (giveBack b\
+| alias)).status == "returnedAlready" && (runPlan (probe b alias)).status ==\
+| "returnedAlready"
+              end let
+            end let
+          end let
+        end let
+      }
+    }
+  }
+
+  law "An old generation cannot release the replacement holder" {
+    check {
+      forall (key: UInt16) {
+        let a = takeSlot (beginPool (Int32 key) 1) 0 in
+          let old = (runPlan a).ticket in
+            let b = takeSlot (giveBack a old) 0 in
+              let guarded = giveBack b old in
+                generation (runPlan b).ticket == generation old + 1 && (runPlan\
+| guarded).status == "stale" && (runPlan guarded).held == 1 && (runPlan\
+| (giveBack guarded (runPlan b).ticket)).held == 0
+              end let
+            end let
+          end let
+        end let
+      }
+    }
+  }
+
+  law "Identical slot generations from other pools cannot authorize return" {
+    check {
+      forall (key: UInt16) {
+        let a = takeSlot (beginPool (Int32 key) 1) 0 in
+          let b = takeSlot (beginPool (Int32 key + 1) 1) 0 in
+            let c = giveBack a (runPlan b).ticket in
+              (runPlan c).status == "wrongPool" && (runPlan c).held == 1 &&\
+| (runPlan (probe c (runPlan a).ticket)).status == "live"
+            end let
+          end let
+        end let
+      }
+    }
+  }
+
+  law "Shutdown drains all holders without reopening the pool" {
+    check {
+      let a = takeSlot (beginPool 18 2) 0 in
+        let b = takeSlot a 1 in
+          let c = shut b in
+            let d = giveBack c (runPlan a).ticket in
+              let e = giveBack d (runPlan b).ticket in
+                (runPlan b).held == 2 && (runPlan c).status == "draining" &&\
+| (runPlan (takeSlot d 0)).status == "closed" && (runPlan e).held == 0 &&\
+| (runPlan e).stopped && (runPlan (shut e)).status == "closed" && (runPlan\
+| (takeSlot e 1)).status == "closed"
+              end let
+            end let
+          end let
+        end let
+      end let
+    }
+  }
+
+}

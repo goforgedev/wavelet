@@ -1,0 +1,11 @@
+class example.threshold {
+
+  law "Integers are smaller than seven" {
+    check {
+      forall (x: Int32) {
+        x < 7
+      }
+    }
+  }
+
+}

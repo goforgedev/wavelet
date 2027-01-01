@@ -162,8 +162,8 @@ struct Job
 fn convertUsage() -> Text
 {
     "wvl spec convert [PATH] --to FORM [--from FORM] [-o NEW_DIRECTORY]\
-| [--check]\nForms: canonical, py, rs, ml, ex, lisp, logo, law. Default PATH is\
-| . and output is lawspec-FORM. Only .lawspec files are converted.\n"
+| [--check]\nForms: canonical, py, rs, ml, ex, lisp, logo, law, java. Default\
+| PATH is . and output is lawspec-FORM. Only .lawspec files are converted.\n"
 }
 
 fn usage() -> Text
@@ -261,12 +261,15 @@ fn selectBinding(o: Options, key: Text, v: Text) -> Options
     }
 }
 
-// Accept only named Wavelet views. A target binding such as .py is
+// Accept plain and named Wavelet views. A target binding such as .py is
 // host code and cannot enter the Wavelet source loader.
 fn bindingSource(path: Text) -> Bool
 {
     ending(path, ".wvl")
-        && suffixView(text_slice(path, 0, text_len(path) - 4)) != ""
+        && (
+        dialect(path) == "canonical"
+            || suffixView(text_slice(path, 0, text_len(path) - 4)) != ""
+    )
 }
 
 fn binding(o: Options, v: Text) -> Options
@@ -1722,8 +1725,15 @@ fn checkedUnit(j: Job, source: Text) -> Job
 
 fn suffixView(root: Text) -> Text
 {
-    let d = dialect(cat(root, ".wvl"));
-    if ending(root, cat(".", d))
+    let d = if ending(root, ".java")
+    {
+        "java"
+    }
+    else
+    {
+        dialect(cat(root, ".wvl"))
+    };
+    if d != "canonical" && ending(root, cat(".", d))
     {
         d
     }

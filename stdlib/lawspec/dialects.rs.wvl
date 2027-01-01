@@ -45,7 +45,8 @@ struct Page
     scope: Scope,
     out: Text,
     valid: Bool,
-    implicitAt: Int
+    implicitAt: Int,
+    method: Int
 }
 
 struct Lines
@@ -81,13 +82,13 @@ struct Edits
 
 fn known(d: Text) -> Bool
 {
-    d == "canonical" || d == "rs" || d == "py" || d == "ex" || d == "ml"
-        || d == "law" || d == "lisp" || d == "logo"
+    d == "canonical" || (d == "rs" || d == "java") || d == "py" || d == "ex"
+        || d == "ml" || d == "law" || d == "lisp" || d == "logo"
 }
 
 fn mark(d: Text) -> Text
 {
-    if d == "rs"
+    if (d == "rs" || d == "java")
     {
         "//"
     }
@@ -171,9 +172,16 @@ fn declarationName(key: Text, d: Text) -> Text
         }
         else
         {
-            if d == "rs"
+            if (d == "rs" || d == "java")
             {
-                "mod"
+                if d == "java"
+                {
+                    "class"
+                }
+                else
+                {
+                    "mod"
+                }
             }
             else
             {
@@ -219,9 +227,16 @@ fn declarationName(key: Text, d: Text) -> Text
             }
             else
             {
-                if d == "rs"
+                if (d == "rs" || d == "java")
                 {
-                    "fn"
+                    if d == "java"
+                    {
+                        "function"
+                    }
+                    else
+                    {
+                        "fn"
+                    }
                 }
                 else
                 {
@@ -335,7 +350,7 @@ fn closing(key: Text, d: Text) -> Text
     }
     else
     {
-        if d == "rs"
+        if (d == "rs" || d == "java")
         {
             "}"
         }
@@ -379,7 +394,7 @@ fn closing(key: Text, d: Text) -> Text
 
 fn suffix(key: Text, d: Text) -> Text
 {
-    if d == "rs"
+    if (d == "rs" || d == "java")
     {
         " {"
     }
@@ -1088,7 +1103,15 @@ fn pop(p: Page, d: Text) -> Page
 {
     let s = Page_scope(p);
     let close = closing(top(s), d);
-    let out = with_Page_scope(p, parent(s));
+    let closed = if top(s) == "function" && Page_method(p) >= 0 && d == "java"
+    {
+        javaResult(p, Page_method(p))
+    }
+    else
+    {
+        p
+    };
+    let out = with_Page_method(with_Page_scope(closed, parent(s)), -1);
     if close == ""
     {
         out
@@ -1200,7 +1223,7 @@ fn spell(x: Text, a: Text, b: Text) -> Text
 
 fn operator(x: Text, d: Text) -> Text
 {
-    if d == "rs"
+    if (d == "rs" || d == "java")
     {
         spell(spell(spell(x, "and", "&&"), "or", "||"), "not", "!")
     }
@@ -1490,11 +1513,238 @@ fn rewritten(r: Rewrite) -> Text
     )
 }
 
+// Java methods use result-first scalar signatures. Preserve the two
+// distinct source annotations. An explicit final parameter carries ::,
+// and a plain parameter carries "of type". Generic and split headers
+// keep LawSpec's grouped notation so a comment cannot move across a type.
+fn javaType(t: Text) -> Text
+{
+    spell(
+        spell(
+            spell(spell(t, "Bool", "boolean"), "Int32", "int"),
+            "Int64",
+            "long"
+        ),
+        "Float64",
+        "double"
+    )
+}
+
+fn javaName(t: Text) -> Text
+{
+    spell(javaType(t), "Text", "String")
+}
+
+fn javaParameter(t: Tokens, i: Int, out: Text) -> Text
+{
+    let name = raw(t, i + 1);
+    let strict = raw(t, i + 2) == "::";
+    let at = if strict
+    {
+        i + 3
+    }
+    else
+    {
+        i + 4
+    };
+    let arg = if strict
+    {
+        "final "
+    }
+    else
+    {
+        ""
+    };
+    let sep = if out == ""
+    {
+        ""
+    }
+    else
+    {
+        ", "
+    };
+    let head = join("static ", javaName(raw(t, i + 1)), " ");
+    let value = join(arg, javaName(raw(t, at)), cat(" ", name));
+    if raw(t, i) == "->" && Tokens_size(t) == i + 2 && identifier(raw(t, i + 1))
+    {
+        join(head, raw(t, 0), join("(", out, ") {"))
+    }
+    else
+    {
+        if raw(t, i) == "(" && identifier(name) && identifier(raw(t, at))
+            && raw(t, at + 1) == ")"
+            && (strict || (raw(t, i + 2) == "of" && raw(t, i + 3) == "type"))
+        {
+            javaParameter(t, at + 2, join(out, sep, value))
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn javaHeader(body: Text, fallback: Text) -> Text
+{
+    let t = tokens(body, "law");
+    let method = javaParameter(t, 1, "");
+    if !identifier(raw(t, 0)) || method == ""
+    {
+        fallback
+    }
+    else
+    {
+        method
+    }
+}
+
+fn readParameter(t: Tokens, i: Int, out: Text) -> Text
+{
+    let strict = raw(t, i) == "final";
+    let at = if strict
+    {
+        i + 1
+    }
+    else
+    {
+        i
+    };
+    let ty = raw(t, at);
+    let name = raw(t, at + 1);
+    let sep = if strict
+    {
+        " :: "
+    }
+    else
+    {
+        " of type "
+    };
+    let field = join(" (", join(name, sep, javaName(ty)), ")");
+    if raw(t, i) == ")" && raw(t, i + 1) == "{" && i + 2 == Tokens_size(t)
+        && raw(t, i - 1) != ","
+    {
+        join(out, " -> ", javaName(raw(t, 1)))
+    }
+    else
+    {
+        if identifier(name) && identifier(ty)
+            && (raw(t, at + 2) == "," || raw(t, at + 2) == ")")
+        {
+            readParameter(
+                t,
+                if raw(t, at + 2) == ","
+                {
+                    at + 3
+                }
+                else
+                {
+                    at + 2
+                },
+                cat(out, field)
+            )
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
+fn readMethod(p: Page, n: Int, t: Tokens) -> Page
+{
+    let headerText = readParameter(t, 4, raw(t, 2));
+    let s = Inside("function", n, Page_scope(p));
+    let head = join("function ", headerText, " is");
+    if raw(t, 0) != "static" || !identifier(raw(t, 1)) || !identifier(raw(t, 2))
+        || raw(t, 3) != "(" || headerText == ""
+    {
+        fail(p)
+    }
+    else
+    {
+        with_Page_method(add(with_Page_scope(p, s), n, head), 0)
+    }
+}
+
+// A single logical expression can be returned using Java syntax.
+// Leave a multi-line LawSpec expression intact, including its comments.
+fn javaResult(p: Page, at: Int) -> Page
+{
+    let out = Page_out(p);
+    let n = text_len(out);
+    let body = if n > at
+    {
+        text_slice(out, at, n - 1)
+    }
+    else
+    {
+        ""
+    };
+    if body == "" || starts(body, "//")
+        || lineBreak(utf8(body), 0, byte_len(utf8(body)))
+    {
+        p
+    }
+    else
+    {
+        with_Page_out(
+            p,
+            join(text_slice(out, 0, at), "return ", cat(body, ";\n"))
+        )
+    }
+}
+
+fn lineBreak(b: Bytes, i: Int, n: Int) -> Bool
+{
+    let mid = (i + n) / 2;
+    if n - i < 16
+    {
+        i < n && (byte_at(b, i) == 10 || lineBreak(b, i + 1, n))
+    }
+    else
+    {
+        lineBreak(b, i, mid) || lineBreak(b, mid, n)
+    }
+}
+
+fn javaPayload(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let t = tokens(x, "rs");
+    let last = Tokens_size(t) - 1;
+    if raw(t, 0) == "return"
+    {
+        if Page_method(p) == 0 && last >= 2 && raw(t, last) == ";"
+        {
+            payload(
+                with_Page_method(p, -2),
+                f,
+                n,
+                text_slice(x, col(t, 1) - 1, endOffset(t, last - 1))
+            )
+        }
+        else
+        {
+            fail(p)
+        }
+    }
+    else
+    {
+        if Page_method(p) == -2
+        {
+            fail(p)
+        }
+        else
+        {
+            ordinary(with_Page_method(p, -1), f, n, x)
+        }
+    }
+}
+
 fn translate(f: Flow, key: Text, x: Text, signature: Bool) -> Text
 {
     let d = Flow_dialect(f);
     if x == "" || (documentary(key) && key != "references")
-        || (d != "py" && d != "rs" && d != "ex")
+        || (d != "py" && d != "rs" && d != "java" && d != "ex")
     {
         x
     }
@@ -1764,8 +2014,24 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     {
         rendered
     };
-    let h = join(Header_prefix(b), label, Header_suffix(b));
-    let next = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
+    let common = join(Header_prefix(b), label, Header_suffix(b));
+    let h = if key == "function" && target(f) == "java"
+    {
+        javaHeader(body, common)
+    }
+    else
+    {
+        common
+    };
+    let written = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
+    let next = if h != common
+    {
+        with_Page_method(written, text_len(Page_out(written)) + n + 2)
+    }
+    else
+    {
+        written
+    };
     if key == "unit" && !pathName(body)
     {
         fail(p)
@@ -2022,6 +2288,26 @@ fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
 fn functionLine(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     let key = top(Page_scope(p));
+    if source(f) == "java" && key == "unit" && starts(x, "static ")
+    {
+        readMethod(p, n, tokens(x, "rs"))
+    }
+    else
+    {
+        if source(f) == "java" && key == "function" && Page_method(p) != -1
+        {
+            javaPayload(p, f, n, x)
+        }
+        else
+        {
+            standardFunctionLine(p, f, n, x)
+        }
+    }
+}
+
+fn standardFunctionLine(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let key = top(Page_scope(p));
     if key == "signature"
     {
         fragment(p, f, n, x)
@@ -2196,7 +2482,23 @@ fn sourceLine(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     if Flow_read(f) && !starts(x, mark(source(f)))
     {
-        annotated(p, f, n, x, tokens(x, source(f)))
+        annotated(
+            p,
+            f,
+            n,
+            x,
+            tokens(
+                x,
+                if source(f) == "java"
+                {
+                    "rs"
+                }
+                else
+                {
+                    source(f)
+                }
+            )
+        )
     }
     else
     {
@@ -2408,7 +2710,7 @@ fn project(input: Text, f: Flow) -> Text
 {
     let b = utf8(logicalText(input));
     let n = byte_len(b);
-    let start = Lines(Page(Root(), "", true, -1), 0, false, false);
+    let start = Lines(Page(Root(), "", true, -1, -1), 0, false, false);
     let c = scan(f, b, start, 0, n);
     let p = Lines_page(
         if Lines_start(c) < n

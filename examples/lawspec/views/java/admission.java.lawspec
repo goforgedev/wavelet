@@ -1,0 +1,78 @@
+class transfer.admission {
+
+  admit: Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64\
+| -> Int64 -> Bool
+  resume: Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64 -> Int64\
+| -> Bool
+
+  law "Admission debits only a funded successor" {
+    check {
+      forall (g: Int64, active: Int64, s: Int64, i: Int64, a: Int64, base:\
+| Int64, head: Int64, prior: Int64, balance: Int64) {
+        admit g active s i a base head prior balance == (g > 0 && g == active\
+| && s > 0 && a > 0 && a <= balance && base >= 0 && head >= base && i > 0 && i\
+| - 1 == head && prior == 0)
+      }
+    }
+    expect admit g active s i a base head prior balance == allowed
+    table (g, active, s, i, a, base, head, prior, balance, allowed) {
+      row 1, 1, 1, 1, 10, 0, 0, 0, 10, true
+      row 1, 1, 1, 7, 3, 4, 6, 0, 4, true
+      row 1, 2, 1, 7, 3, 4, 6, 0, 4, false
+      row 1, 1, 1, 7, 3, 4, 6, 0, 2, false
+      row 1, 1, 1, 8, 3, 4, 6, 0, 4, false
+      row 1, 1, 1, 7, 3, 4, 6, 3, 4, false
+      row 1, 1, 1, 7, 3, 7, 6, 0, 4, false
+      row 1, 1, 1, 9223372036854775807, 1, 0, 9223372036854775806, 0, 1, true
+      row 1, 1, 1, 9223372036854775807, 1, 0, 9223372036854775807, 0, 1, false
+    }
+  }
+
+  law "Only an exact live retry can resume" {
+    check {
+      forall (g: Int64, active: Int64, s: Int64, i: Int64, a: Int64, base:\
+| Int64, head: Int64, prior: Int64) {
+        resume g active s i a base head prior == (g > 0 && g == active && s > 0\
+| && a > 0 && a == prior && base >= 0 && i > base && i <= head)
+      }
+    }
+    expect resume g active s i a base head prior == allowed
+    table (g, active, s, i, a, base, head, prior, allowed) {
+      row 1, 1, 1, 4, 8, 3, 7, 8, true
+      row 1, 1, 1, 4, 8, 3, 4, 8, true
+      row 1, 2, 1, 4, 8, 3, 7, 8, false
+      row 1, 1, 1, 4, 8, 3, 7, 7, false
+      row 1, 1, 1, 4, 8, 4, 7, 8, false
+      row 1, 1, 1, 4, 8, 3, 3, 8, false
+    }
+  }
+
+  law "A duplicate never needs funds or a second debit" {
+    check {
+      forall (n: UInt16, p: UInt16) {
+        let i = prelude.Int64 n + 1 in
+          let a = prelude.Int64 p + 1 in
+            admit i i i i a 0 (i - 1) 0 a && resume i i i i a 0 i a && ! (admit\
+| i i i i a 0 i a a) && ! (resume i i i i a 0 i (a + 1))
+          end let
+        end let
+      }
+    }
+  }
+
+  law "Cleanup seals older keys but permits the next admission" {
+    check {
+      forall (n: UInt16, p: UInt16) {
+        let head = prelude.Int64 n + 1 in
+          let amount = prelude.Int64 p + 1 in
+            ! (admit 2 2 1 head amount head head 0 amount) && ! (resume 2 2 1\
+| head amount head head amount) && admit 2 2 1 (head + 1) amount head head 0\
+| amount && ! (admit 1 2 1 (head + 1) amount head head 0 amount) && ! (admit 2\
+| 2 1 (head + 2) amount head head 0 amount)
+          end let
+        end let
+      }
+    }
+  }
+
+}

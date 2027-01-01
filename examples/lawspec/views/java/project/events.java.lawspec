@@ -1,0 +1,11 @@
+class example.events {
+
+  type Input {
+    one of Idle Chosen: Text Resized: Int32
+  }
+
+  static boolean idle(Input event) {
+    return event == Idle;
+  }
+
+}

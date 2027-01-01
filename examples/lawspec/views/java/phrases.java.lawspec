@@ -1,0 +1,31 @@
+class comparison.phrases {
+
+  static boolean flipValue(boolean value) {
+    return value;
+  }
+
+  function "|flip value|(value: Bool) -> Bool {
+    ! value
+  }
+
+  function "|反転|(value: Bool) -> Bool {
+    "|flip value| value
+  }
+
+  law identity {
+    check {
+      forall (value: Bool) {
+        flipValue value == value
+      }
+    }
+  }
+
+  law "反転" {
+    check {
+      forall (value: Bool) {
+        "|反転| value == (! value)
+      }
+    }
+  }
+
+}

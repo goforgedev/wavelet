@@ -1,0 +1,45 @@
+class catalog.availability {
+
+  type Finish {
+    one of | Zinc | Black | Brass
+  }
+
+  law "Each finish can be replaced" {
+    check {
+      forall (selected: Finish) {
+        exists (alternate: Finish where alternate != selected) {
+          alternate != Brass
+        }
+      }
+    }
+  }
+
+  law "An excluded choice is never available" {
+    check {
+      forall (selected: Bool) {
+        none (choice: Bool where choice != selected) {
+          choice == selected
+        }
+      }
+    }
+  }
+
+  law "An empty filter supplies no witnesses" {
+    check {
+      none (choice: Bool where false) {
+        true
+      }
+    }
+  }
+
+  law "Both states have a complement" {
+    check {
+      exists (a: Bool) {
+        exists (b: Bool where a != b) {
+          a && ! b
+        }
+      }
+    }
+  }
+
+}

@@ -1,0 +1,43 @@
+class catalog.shipping {
+
+  static String label(boolean parcel) {
+    if parcel then
+      "ready"
+    else
+      "held"
+    end if
+  }
+
+  law tracking {
+    check {
+      forall (parcel: Bool) {
+        label parcel != ""
+      }
+    }
+    description {
+      "The scanner reads either of the following labels.
+
+    ```example
+    parcel = false
+    expect label parcel = \"held\"
+    ```
+
+    ```example `ready for collection`
+    parcel = true
+    expect label parcel = \"ready\"
+    ```"
+    }
+  }
+
+  law total {
+    description {
+      "```example
+    expect true
+    ```"
+    }
+    check {
+      true
+    }
+  }
+
+}

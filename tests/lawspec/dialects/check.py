@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[3]
-views = 'canonical py rs ml ex lisp logo law'.split()
+views = 'canonical py rs ml ex lisp logo law java'.split()
 gold = root / 'examples/lawspec/views'
 wvl = Path(shutil.which(sys.argv[1])).absolute()
 alias = [Path(shutil.which(sys.argv[2])).absolute()] if len(sys.argv)>2 else None
@@ -114,7 +114,7 @@ def matrix(src):
     assert (tmp / (src+'.rs.wvl')).read_bytes() == (
         root/'stdlib/lawspec/structured/rules.rs.wvl').read_bytes()
     assert snapshot(base) == before
-    print(src, '8 conversions, canonical bytes, execution, rejection, bindings, proofs')
+    print(src, len(views), 'conversions, canonical bytes, execution, rejection, bindings, proofs')
 
 
 def documentation():
@@ -376,6 +376,56 @@ def abilities():
     print('Missing, duplicate, ill-typed and unbound handler operations rejected')
 
 
+def java_methods():
+    src = tmp / 'comparisons.java.lawspec'
+    program = '''// Static method and a quoted // inside the law name.
+class tests.predicates {
+  static boolean above(final int left, int right) {
+    return left > right && !(left == right);
+  }
+
+  law "Unequal // ordered numbers" {
+    check {
+      forall (x :: Int32, y :: Int32) {
+        above x y == (x > y)
+      }
+    }
+  }
+}
+'''
+    src.write_text(program)
+    restored = tmp / 'methods'
+    call('convert', src, '--from', 'java', '--to', 'canonical', '-o', restored)
+    plain = restored / 'comparisons.lawspec'
+    assert 'function above (left :: Int32) (right of type Int32) -> Bool is' in plain.read_text()
+    assert '"|Unequal // ordered numbers|' in plain.read_text()
+    call('test', src, '--engine', 'standalone', '--count', '64')
+    false = tmp / 'wrong.java.lawspec'
+    false.write_text(program.replace('left > right', 'left < right'))
+    assert 'failed law Unequal // ordered numbers' in call(
+        'test', false, '--engine', 'standalone', '--count', '64', bad=True)
+    before = snapshot(restored)
+    out = tmp / 'bad-java'
+    for old, new in [
+            ('static boolean above', 'static above'),
+            ('int left, int right', 'int left int right'),
+            ('int right)', 'int right,)'),
+            ('int left, int right', 'int left, int'),
+            ('int left, int right', 'int left, ,int right'),
+            ('!(left == right);', '!(left == right)'),
+            ('return left > right && !(left == right);', 'return ;'),
+            ('!(left == right);', '!(left == right);\n    return false;'),
+            ('class tests.predicates {', 'class tests.predicates'),
+            ('class tests.predicates {', 'mod tests.predicates {')]:
+        assert old in program
+        bad = tmp / 'broken.java.lawspec'
+        bad.write_text(program.replace(old, new))
+        call('convert', bad, '--to', 'canonical', '-o', out, bad=True)
+        assert not out.exists()
+    assert before == snapshot(restored)
+    print('Java methods, executable counterexample and malformed signatures passed')
+
+
 def tree():
     folder = tmp / 'mixed'
     folder.mkdir()
@@ -388,11 +438,11 @@ def tree():
     original = snapshot(folder)
     args = ['convert', '--to', 'py', '--check']
     plan = call(*args, cwd=folder)
-    assert plan.count(' -> ') == 8
+    assert plan.count(' -> ') == len(views)
     assert plan == call(*args, cwd=folder, cli=alias)
     assert snapshot(folder) == original
     call('convert', '--to', 'py', cwd=folder, cli=alias)
-    assert len(snapshot(folder/'lawspec-py')) == 8
+    assert len(snapshot(folder/'lawspec-py')) == len(views)
     call('convert', '--from', 'py', '--to', 'ml', cwd=folder)
     assert len(snapshot(folder/'lawspec-ml')) == 1
     call('convert', '--to', 'py', cwd=folder, bad=True)
@@ -425,6 +475,7 @@ with tempfile.TemporaryDirectory() as work:
         alias = [tmp/'lawspec']
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
+    java_methods()
     tree()
     legacy_members()
     model_views()
@@ -435,4 +486,4 @@ with tempfile.TemporaryDirectory() as work:
     metadata()
     witnesses()
     abilities()
-    print('64 LawSpec pairs passed')
+    print(f'{len(views)**2} LawSpec pairs passed')

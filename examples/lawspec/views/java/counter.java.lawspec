@@ -1,0 +1,30 @@
+class example.counter {
+
+  handle Counter
+  start: () -> Counter
+  step: Int32 -> Counter -> Counter
+  read: Counter -> Int32
+
+  law "Start is zero" {
+    check {
+      read (start ()) == 0
+    }
+  }
+
+  law "An increment is read back" {
+    check {
+      forall (amount: Int32) {
+        let counter = step amount (start ()) in
+          read counter == amount
+        end let
+      }
+    }
+  }
+
+  law "Only a zero step preserves the starting counter" {
+    check {
+      step 0 (start ()) == start () && step 1 (start ()) != start ()
+    }
+  }
+
+}

@@ -1,0 +1,37 @@
+class catalog.templates {
+
+  static boolean idempotent(boolean value) {
+    return value;
+  }
+
+  law idempotent (value: Bool) {
+    check {
+      idempotent value == value
+    }
+  }
+
+  law inside (limit: UInt8) {
+    check {
+      forall (size: UInt8 where size <= limit) {
+        size < 9
+      }
+    }
+  }
+
+  law local {
+    check {
+      apply law idempotent false
+    }
+  }
+
+  law small {
+    check {
+      apply law inside 8
+    }
+    example edge {
+      size = 8
+      expect size < 9
+    }
+  }
+
+}

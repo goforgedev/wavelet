@@ -1,0 +1,14 @@
+class example.application {
+
+  import example.events (Input, idle)
+
+  law "Selections retain their payload" {
+    check {
+      forall (label: Text) {
+        Chosen label == Chosen label && Chosen label != Idle && Chosen label !=\
+| Resized 1 && ! (idle (Chosen label)) && Resized 1 != Resized 2 && idle Idle
+      }
+    }
+  }
+
+}

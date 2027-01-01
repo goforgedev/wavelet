@@ -89,7 +89,8 @@ fn declarations() -> Bool
 | of type Quantity -> Bool end unit";
     exact(source, "py") && exact(source, "rs") && exact(source, "ex")
         && exact(source, "ml") && exact(source, "logo") && exact(source, "lisp")
-        && exact(source, "law") && rejects("spec x:\n  async reserve\n", "py")
+        && exact(source, "law") && exact(source, "java")
+        && rejects("spec x:\n  async reserve\n", "py")
         && rejects("spec x:\n  export Band,\n", "py")
         && rejects("spec x:\n  wrapper Amount:\n", "py")
 }
@@ -112,7 +113,7 @@ fn allTitles(src: Text) -> Bool
 {
     exact(src, "py") && exact(src, "rs") && exact(src, "ml")
         && exact(src, "lisp") && exact(src, "ex") && exact(src, "logo")
-        && exact(src, "law")
+        && exact(src, "law") && exact(src, "java")
 }
 
 fn main() -> Int
@@ -125,6 +126,7 @@ fn main() -> Int
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
+        && exact(src, "java")
     {
         42
     }

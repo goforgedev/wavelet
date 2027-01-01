@@ -1,0 +1,11 @@
+class catalog.invalid {
+
+  law "A label cannot prove a claim" {
+    id: "PROVED"
+    owner: Verified
+    check {
+      false
+    }
+  }
+
+}
