@@ -1,0 +1,105 @@
+"""Projection tests for standalone grammar. A source may have no runtime."""
+
+
+def check(call, snapshot, tmp, views, suffix):
+    def roundtrip(name, source):
+        path = tmp / (name + '.lawspec')
+        path.write_text(source)
+        for d in views:
+            folder = tmp / (name + '-' + d)
+            call('convert', path, '--to', d, '-o', folder)
+            shown = folder / (name + suffix(d))
+            restored = tmp / ('restore-' + name + '-' + d)
+            call('convert', shown, '--to', 'canonical', '-o', restored)
+            assert snapshot(restored) == snapshot(tmp / (name + '-canonical')), d
+        assert path.read_text() == source
+        return path
+
+    def malformed(source, changes):
+        path = tmp / 'broken.lawspec'
+        for old, new in changes:
+            assert old in source
+            broken = source.replace(old, new, 1)
+            path.write_text(broken)
+            out = tmp / 'rejected-view'
+            call('convert', path, '--to', 'py', '-o', out, bad=True)
+            assert path.read_text() == broken and not out.exists(), (old, new)
+
+    def unsupported(path, key):
+        out = tmp / 'unsupported.rs.wvl'
+        for args in [('check', path), ('test', path, '--engine', 'standalone'),
+                     ('generate', path, '--target', 'wavelet', '-o', out)]:
+            result = call(*args, bad=True)
+            assert key + ' declarations currently support conversion only' in result, result
+            assert not out.exists()
+
+    header = 'unit sample.service\n'
+    trivial = 'law "|Control| is definition: true end definition end law\nend unit\n'
+    resource = '''handle Store
+resource Store is concurrent
+  acquire is openStore () end acquire
+  release store is closeStore store end release
+  reset store is resetStore store end reset
+end resource
+'''
+    suite = '''harness sample.tests for sample.service is
+  strategy base :: Int32 is one of 0, 1, 2 end strategy
+  strategy derived of type Integer is
+    (bind n of type Integer from base in one of n + 2 end bind)
+    such that it > 0
+  end strategy
+  share Store per unit
+  order random
+  parallel
+  for law "|Control|
+    use base for definition.input
+    repeat 3
+    retry flaky 2
+    classify n = 1 as "middle"
+    cover 100% "range" when n >= 0
+    target maximize n
+    witness (if allowed then 1 else 2 end if) for allowed.amount
+    timeout 50 ms
+  end for law
+  for laws "|One|, "|Two|
+    tags smoke
+  end for laws
+  benchmark `if  end and 雪` is false end benchmark
+end harness
+'''
+    path = roundtrip('resource', header + resource + trivial)
+    unsupported(path, 'resource')
+    path = roundtrip('policies', header + suite + trivial)
+    unsupported(path, 'harness')
+    roundtrip('embedded', header + resource + suite + trivial)
+    roundtrip('external', suite)
+    for d in views:
+        shown = tmp / ('policies-' + d) / ('policies' + suffix(d))
+        assert '`if  end and 雪`' in shown.read_text()
+        assert 'one of 0, 1, 2' in shown.read_text()
+    malformed(header + resource + suite + trivial, [
+        ('acquire is openStore ()', 'acquire is'),
+        ('end acquire', 'end reset'),
+        ('release store', 'release'),
+        ('release store is closeStore store end release', ''),
+        ('reset store is resetStore store', 'reset store is resetStore (store'),
+        ('end resource', ''),
+        ('sample.tests for sample.service', 'sample.tests'),
+        ('base :: Int32', 'base ::'),
+        ('one of 0, 1, 2', 'one of 0, 1,'),
+        ('from base in', 'from in'),
+        ('end bind)', 'end bind'),
+        ('share Store per unit', 'share Store per each'),
+        ('use base for definition.input', 'use base for definition.'),
+        ('repeat 3', 'repeat 0'),
+        ('retry flaky 2', 'retry 2'),
+        ('100%', '101%'),
+        ('target maximize n', 'target maximize'),
+        ('classify n = 1 as', 'classify as'),
+        ('timeout 50 ms', 'timeout 50 hours'),
+        ('end for laws', 'end for law'),
+        ('false end benchmark', 'end benchmark'),
+        ('end harness', 'end unit'),
+        ('order random', 'law forbidden is definition: true end definition end law')
+    ])
+    print('Standalone harness directives, dependent generators and resources passed')

@@ -1,0 +1,782 @@
+module LegacySyntax
+
+import FormatTokens (
+    Tokens,
+    raw,
+    tokens,
+    row,
+    comment,
+    logicalText
+)
+
+export
+    harnessHead,
+    strategyHead,
+    selections,
+    setting,
+    extraHarness,
+    quotedName,
+    generatorBody,
+    bindGroupEnd,
+    pathEnd,
+    identifier,
+    expressionEnd
+
+// Structural syntax of the standalone LawSpec harness. Return an exclusive
+// token boundary, or -1 on an incomplete phrase. The executable harness
+// still goes through LawHarness with its own type and domain checks.
+fn initial(x: Text) -> Int
+{
+    if x == ""
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(x, 0))
+    }
+}
+
+fn identifier(x: Text) -> Bool
+{
+    let n = initial(x);
+    (n == 95 || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)) && x != "end"
+        && x != "is" && x != "for" && x != "in"
+}
+
+fn wrapped(x: Text, k: Int) -> Bool
+{
+    let n = text_len(x);
+    n >= 2 && initial(x) == k && char_code(text_at(x, n - 1)) == k
+}
+
+fn quotedName(x: Text) -> Bool
+{
+    text_len(x) > 2 && wrapped(x, 96)
+}
+
+fn title(x: Text) -> Bool
+{
+    identifier(x) || quotedName(x)
+        || (
+        text_len(x) > 3 && text_slice(x, 0, 2) == "\"|"
+            && text_slice(x, text_len(x) - 1, text_len(x)) == "|"
+    )
+}
+
+fn pathEnd(t: Tokens, i: Int) -> Int
+{
+    if !identifier(raw(t, i))
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, i + 1) == "."
+        {
+            pathEnd(t, i + 2)
+        }
+        else
+        {
+            i + 1
+        }
+    }
+}
+
+fn names(t: Tokens, i: Int, phrases: Bool) -> Int
+{
+    let x = raw(t, i);
+    if !identifier(x) && !(phrases && title(x))
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, i + 1) == ","
+        {
+            names(t, i + 2, phrases)
+        }
+        else
+        {
+            i + 1
+        }
+    }
+}
+
+fn digits(x: Text, i: Int, n: Int) -> Int
+{
+    let a = if i < text_len(x)
+    {
+        char_code(text_at(x, i)) - 48
+    }
+    else
+    {
+        -1
+    };
+    if i > 9 || i == 0 && x == ""
+    {
+        -1
+    }
+    else
+    {
+        if i == text_len(x)
+        {
+            n
+        }
+        else
+        {
+            if a < 0 || a > 9
+            {
+                -1
+            }
+            else
+            {
+                digits(x, i + 1, n * 10 + a)
+            }
+        }
+    }
+}
+
+fn harnessHead(t: Tokens, i: Int) -> Int
+{
+    let n = pathEnd(t, i);
+    let k = pathEnd(t, n + 1);
+    if n > i && raw(t, n) == "for" && k > n + 1 && raw(t, k) == "is"
+    {
+        k + 1
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn selections(t: Tokens, i: Int) -> Int
+{
+    if raw(t, i) == "law" || raw(t, i) == "laws"
+    {
+        names(t, i + 1, true)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn operand(x: Text) -> Bool
+{
+    x != "" && x != "," && x != "=" && x != ":" && x != "." && x != "and"
+        && x != "or" && x != "||" && x != "&&" && x != "is" && x != "of"
+        && x != "then" && x != "else" && x != "where" && x != "when"
+        && x != "from" && x != "in" && x != "->" && x != "=>" && x != "=="
+        && x != "!=" && x != "+" && x != "-" && x != "%" && x != "*" && x != "/"
+        && x != "<" && x != ">" && x != "<=" && x != ">=" && x != "by"
+}
+
+fn closing(x: Text) -> Text
+{
+    if x == "("
+    {
+        ")"
+    }
+    else
+    {
+        if x == "["
+        {
+            "]"
+        }
+        else
+        {
+            if x == "{"
+            {
+                "}"
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+// Respect strings, balanced groups and line-scoped expressions. A missing
+// closer cannot be recovered by consuming the next harness declaration.
+fn expressionEnd(t: Tokens, i: Int, stop: Text) -> Int
+{
+    if (stop == "" || stop == "as" || stop == "for")
+        && row(t, i) != row(t, i - 1)
+    {
+        -1
+    }
+    else
+    {
+        scan(t, i, i, stop, 0)
+    }
+}
+
+fn scan(t: Tokens, first: Int, i: Int, stop: Text, depth: Int) -> Int
+{
+    let x = raw(t, i);
+    let done = x == stop
+        || (
+        stop == ""
+            && (x == "end" || comment(t, i) || row(t, i) != row(t, first))
+    );
+    let pair = closing(x);
+    if depth > 96 || i < 0
+    {
+        -1
+    }
+    else
+    {
+        if done
+        {
+            if (i > first && operand(raw(t, i - 1)))
+                || (i == first && (stop == "]" || stop == "}" || stop == ")"))
+            {
+                i
+            }
+            else
+            {
+                -1
+            }
+        }
+        else
+        {
+            if x == "" || x == ")" || x == "]" || x == "}" || x == "end"
+                || comment(t, i)
+            {
+                -1
+            }
+            else
+            {
+                scanNext(t, first, i, stop, depth, pair)
+            }
+        }
+    }
+}
+
+fn scanNext(t: Tokens, first: Int, i: Int, stop: Text, depth: Int, pair: Text)
+    -> Int
+{
+    let x = raw(t, i);
+    let after = if pair != ""
+    {
+        scan(t, i + 1, i + 1, pair, depth + 1)
+    }
+    else
+    {
+        if x == "if"
+        {
+            conditional(t, i + 1, depth + 1)
+        }
+        else
+        {
+            i
+        }
+    };
+    if after < i || (x == "," && (i == first || !operand(raw(t, i - 1))))
+    {
+        -1
+    }
+    else
+    {
+        scan(t, first, after + 1, stop, depth)
+    }
+}
+
+fn conditional(t: Tokens, i: Int, depth: Int) -> Int
+{
+    let test = scan(t, i, i, "then", depth);
+    let yes = if test > 0
+    {
+        scan(t, test + 1, test + 1, "else", depth)
+    }
+    else
+    {
+        -1
+    };
+    let no = if yes > 0
+    {
+        scan(t, yes + 1, yes + 1, "end", depth)
+    }
+    else
+    {
+        -1
+    };
+    if no > 0 && raw(t, no + 1) == "if"
+    {
+        no + 1
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn strategyHead(t: Tokens, i: Int, isBind: Bool) -> Int
+{
+    let name = raw(t, i);
+    let a = if raw(t, i + 1) == "::"
+    {
+        i + 2
+    }
+    else
+    {
+        if raw(t, i + 1) == "of" && raw(t, i + 2) == "type"
+        {
+            i + 3
+        }
+        else
+        {
+            -1
+        }
+    };
+    let stop = if isBind
+    {
+        "from"
+    }
+    else
+    {
+        "is"
+    };
+    let n = if a > i
+    {
+        expressionEnd(t, a, stop)
+    }
+    else
+    {
+        -1
+    };
+    if !identifier(name)
+        || (!isBind && (initial(name) < 97 || initial(name) > 122)) || n < 0
+    {
+        -1
+    }
+    else
+    {
+        if isBind
+        {
+            plusOne(expressionEnd(t, n + 1, "in"))
+        }
+        else
+        {
+            n + 1
+        }
+    }
+}
+
+fn plusOne(n: Int) -> Int
+{
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        n + 1
+    }
+}
+
+fn generatorBody(t: Tokens, i: Int) -> Bool
+{
+    let n = generatorEnd(t, i, "end", 0);
+    n > i && (raw(t, n + 1) == "strategy" || raw(t, n + 1) == "bind")
+}
+
+fn generatorEnd(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
+{
+    if comment(t, i)
+    {
+        generatorEnd(t, i + 1, stop, depth)
+    }
+    else
+    {
+        generatorAt(t, i, stop, depth)
+    }
+}
+
+fn generatorAt(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
+{
+    let x = raw(t, i);
+    let y = raw(t, i + 1);
+    if depth > 64 || i < 0
+    {
+        -1
+    }
+    else
+    {
+        if x == "bind"
+        {
+            boundBody(t, i, stop, depth)
+        }
+        else
+        {
+            if x == "frequency"
+            {
+                frequency(t, i + 1, stop, depth)
+            }
+            else
+            {
+                if x == "one" && y == "of"
+                {
+                    scan(t, i + 2, i + 2, stop, depth)
+                }
+                else
+                {
+                    atomBody(t, i, stop, depth, x)
+                }
+            }
+        }
+    }
+}
+
+fn boundBody(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
+{
+    let a = strategyHead(t, i + 1, true);
+    let b = if a > i
+    {
+        generatorEnd(t, a, "end", depth + 1)
+    }
+    else
+    {
+        -1
+    };
+    if b <= i || raw(t, b + 1) != "bind"
+    {
+        -1
+    }
+    else
+    {
+        afterAtom(t, b + 2, stop, depth)
+    }
+}
+
+fn frequency(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
+{
+    let next = if raw(t, i + 1) == "("
+    {
+        plusOne(generatorEnd(t, i + 2, ")", depth + 1))
+    }
+    else
+    {
+        if identifier(raw(t, i + 1))
+        {
+            i + 2
+        }
+        else
+        {
+            -1
+        }
+    };
+    if digits(raw(t, i), 0, 0) < 1 || next <= i
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, next) == ","
+        {
+            frequency(t, next + 1, stop, depth)
+        }
+        else
+        {
+            afterAtom(t, next, stop, depth)
+        }
+    }
+}
+
+fn atomBody(t: Tokens, i: Int, stop: Text, depth: Int, x: Text) -> Int
+{
+    if x == "("
+    {
+        afterAtom(
+            t,
+            plusOne(generatorEnd(t, i + 1, ")", depth + 1)),
+            stop,
+            depth
+        )
+    }
+    else
+    {
+        if x == "any" && initial(raw(t, i + 1)) >= 65
+            && initial(raw(t, i + 1)) <= 90
+        {
+            scan(t, i + 1, i + 1, stop, depth)
+        }
+        else
+        {
+            if !identifier(x) || x == "one" || x == "law" || x == "definition"
+            {
+                -1
+            }
+            else
+            {
+                afterAtom(t, i + 1, stop, depth)
+            }
+        }
+    }
+}
+
+fn afterAtom(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
+{
+    if i < 0
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, i) == stop
+        {
+            i
+        }
+        else
+        {
+            if raw(t, i) == "such" && raw(t, i + 1) == "that"
+            {
+                scan(t, i + 2, i + 2, stop, depth)
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn setting(t: Tokens, i: Int, top: Bool) -> Int
+{
+    let x = raw(t, i);
+    let a = raw(t, i + 1);
+    let b = raw(t, i + 2);
+    let c = raw(t, i + 3);
+    if top && (x == "parallel" || (x == "order" && a == "random"))
+    {
+        if x == "parallel"
+        {
+            i + 1
+        }
+        else
+        {
+            i + 2
+        }
+    }
+    else
+    {
+        if top && x == "share" && identifier(a) && b == "per"
+            && (c == "unit" || c == "group" || c == "run")
+        {
+            i + 4
+        }
+        else
+        {
+            if x == "use" && identifier(a) && b == "for"
+            {
+                pathEnd(t, i + 3)
+            }
+            else
+            {
+                basicSetting(t, i, x, a, b)
+            }
+        }
+    }
+}
+
+fn basicSetting(t: Tokens, i: Int, x: Text, a: Text, b: Text) -> Int
+{
+    let n = digits(a, 0, 0);
+    if x == "skip" && wrapped(a, 34)
+    {
+        i + 2
+    }
+    else
+    {
+        if x == "known" && a == "discrepancy" && wrapped(b, 34)
+        {
+            i + 3
+        }
+        else
+        {
+            if x == "repeat" || (x == "retry" && a == "flaky")
+            {
+                repetitions(
+                    t,
+                    if x == "repeat"
+                    {
+                        i + 1
+                    }
+                    else
+                    {
+                        i + 2
+                    }
+                )
+            }
+            else
+            {
+                if x == "timeout" && n > 0 && durationUnit(b)
+                {
+                    i + 3
+                }
+                else
+                {
+                    predicateSetting(t, i, x, a, b, n)
+                }
+            }
+        }
+    }
+}
+
+fn repetitions(t: Tokens, i: Int) -> Int
+{
+    if digits(raw(t, i), 0, 0) <= 0
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, i + 1) == "times"
+        {
+            i + 2
+        }
+        else
+        {
+            i + 1
+        }
+    }
+}
+
+fn durationUnit(x: Text) -> Bool
+{
+    x == "ms" || x == "s" || x == "min" || x == "millisecond" || x == "second"
+        || x == "minute" || x == "milliseconds" || x == "seconds"
+        || x == "minutes"
+}
+
+fn predicateSetting(t: Tokens, i: Int, x: Text, a: Text, b: Text, n: Int) -> Int
+{
+    if x == "cover" && n >= 0 && n <= 100 && b == "%"
+        && wrapped(raw(t, i + 3), 34) && raw(t, i + 4) == "when"
+    {
+        expressionEnd(t, i + 5, "")
+    }
+    else
+    {
+        if x == "label" || (x == "target" && a == "maximize")
+        {
+            expressionEnd(
+                t,
+                if x == "label"
+                {
+                    i + 1
+                }
+                else
+                {
+                    i + 2
+                },
+                ""
+            )
+        }
+        else
+        {
+            extraSetting(t, i, x, a, b)
+        }
+    }
+}
+
+fn extraSetting(t: Tokens, i: Int, x: Text, a: Text, b: Text) -> Int
+{
+    let stop = if x == "classify"
+    {
+        expressionEnd(t, i + 1, "as")
+    }
+    else
+    {
+        if x == "witness"
+        {
+            expressionEnd(t, i + 1, "for")
+        }
+        else
+        {
+            -1
+        }
+    };
+    if x == "classify" && stop > i && wrapped(raw(t, stop + 1), 34)
+    {
+        stop + 2
+    }
+    else
+    {
+        if x == "witness" && stop > i
+        {
+            pathEnd(t, stop + 1)
+        }
+        else
+        {
+            if x == "tags" || (x == "test" && a == "with")
+            {
+                names(
+                    t,
+                    if x == "tags"
+                    {
+                        i + 1
+                    }
+                    else
+                    {
+                        i + 2
+                    },
+                    false
+                )
+            }
+            else
+            {
+                if x == "prove" && a == "by" && b == "induction"
+                    && raw(t, i + 3) == "on" && identifier(raw(t, i + 4))
+                {
+                    if raw(t, i + 5) == "using"
+                    {
+                        names(t, i + 6, true)
+                    }
+                    else
+                    {
+                        i + 5
+                    }
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn extraHarness(input: Text) -> Bool
+{
+    hasSettings(tokens(logicalText(input), "law"), 0)
+}
+
+fn hasSettings(t: Tokens, i: Int) -> Bool
+{
+    let x = raw(t, i);
+    if i >= Tokens_size(t)
+    {
+        false
+    }
+    else
+    {
+        if (x == "benchmark" && quotedName(raw(t, i + 1)))
+            || (x != "use" && setting(t, i, true) > i)
+        {
+            true
+        }
+        else
+        {
+            hasSettings(t, i + 1)
+        }
+    }
+}
+
+fn bindGroupEnd(t: Tokens, i: Int) -> Int
+{
+    generatorEnd(t, i, ")", 0)
+}

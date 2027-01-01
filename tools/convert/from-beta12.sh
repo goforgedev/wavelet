@@ -16,7 +16,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
     stdlib/lawspec/structured/harness.rs.wvl compiler/driver/draws.rs.wvl \
     compiler/browser/checked.rs.wvl \
-    stdlib/lawspec/structured/abilities.rs.wvl \
+    stdlib/lawspec/structured/abilities.rs.wvl stdlib/lawspec/legacy.rs.wvl \
     -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'

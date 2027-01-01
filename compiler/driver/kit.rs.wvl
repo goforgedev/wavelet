@@ -661,7 +661,8 @@ fn bootstrap() -> Names
     let list55 = Names_push(list54, "compiler/format/lisp.rs.wvl");
     let list56 = Names_push(list55, "compiler/format/format.rs.wvl");
     let list57 = Names_push(list56, "stdlib/lawspec/views.rs.wvl");
-    let list58 = Names_push(list57, "stdlib/lawspec/format.rs.wvl");
+    let parserFiles = Names_push(list57, "stdlib/lawspec/legacy.rs.wvl");
+    let list58 = Names_push(parserFiles, "stdlib/lawspec/format.rs.wvl");
     let list59 = Names_push(list58, "stdlib/lawspec/suite.rs.wvl");
     let list60 = Names_push(list59, "stdlib/lawspec/property.rs.wvl");
     let list61 = Names_push(list60, "compiler/browser/assets_target.rs.wvl");
@@ -734,7 +735,10 @@ fn modelFiles() -> Names
     );
     Names_push(
         Names_push(
-            Names_push(parse, "lawspec/reader.rs.wvl"),
+            Names_push(
+                Names_push(parse, "lawspec/reader.rs.wvl"),
+                "lawspec/legacy.rs.wvl"
+            ),
             "lawspec/format.rs.wvl"
         ),
         "lawspec/api.rs.wvl"

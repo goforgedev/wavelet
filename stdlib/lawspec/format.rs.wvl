@@ -1,5 +1,17 @@
 module LawFormat
 
+import LegacySyntax (
+    harnessHead,
+    strategyHead,
+    selections,
+    setting,
+    generatorBody,
+    bindGroupEnd,
+    pathEnd,
+    identifier,
+    quotedName,
+    expressionEnd
+)
 import FormatTokens (
     Tokens,
     Token,
@@ -713,7 +725,8 @@ fn mainBlock(key: Text) -> Bool
 {
     key == "function" || key == "type" || key == "law" || key == "refinement"
         || key == "wrapper" || key == "ability" || key == "handler"
-        || key == "procedure" || key == "model"
+        || key == "procedure" || key == "model" || key == "harness"
+        || key == "resource"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -746,6 +759,7 @@ fn complete(d: Draft) -> Bool
         else
         {
             k == "definition" || k == "example" || documentary(k)
+                || (k == "resource" && s >= 3) || (lifecycleKey(k) && s == 2)
                 || (k == "model" && s >= 5) || (k == "table" && s == 1)
         }
     };
@@ -787,8 +801,8 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
     if !(
         complete(d)
             || (
-            (key == "harness" || key == "strategy" || key == "bind")
-                && phase(d) == 1
+            (key == "harness" && phase(d) == 1)
+                || ((key == "strategy" || key == "bind") && phase(d) == 2)
         )
     ) || raw(t, end) != key || !closed
     {
@@ -1638,6 +1652,7 @@ fn inside(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let k = kind(d);
     if k == "harness" || k == "strategy" || k == "bind" || k == "for law"
+        || k == "for laws"
     {
         harnessToken(d, t, i, k, raw(t, i))
     }
@@ -1910,7 +1925,7 @@ fn single(d: Draft, t: Tokens, i: Int) -> Draft
     {
         if x == "end"
         {
-            if kind(d) == "for law"
+            if kind(d) == "for law" || kind(d) == "for laws"
             {
                 closeUse(d, t, i)
             }
@@ -1921,14 +1936,25 @@ fn single(d: Draft, t: Tokens, i: Int) -> Draft
         }
         else
         {
-            if x == "(" || x == "[" || x == "{" || x == ")" || x == "]"
-                || x == "}"
+            if (kind(d) == "strategy" || kind(d) == "bind") && phase(d) == 1
+                && x == "(" && raw(t, i + 1) == "bind"
             {
-                bracket(d, t, i)
+                with_Draft_through(
+                    written(breakBefore(state(d, 2), 1), x, margin(d)),
+                    bindGroupEnd(t, i + 1)
+                )
             }
             else
             {
-                inside(d, t, i)
+                if x == "(" || x == "[" || x == "{" || x == ")" || x == "]"
+                    || x == "}"
+                {
+                    bracket(d, t, i)
+                }
+                else
+                {
+                    inside(d, t, i)
+                }
             }
         }
     }
@@ -1962,9 +1988,9 @@ fn processToken(d: Draft, t: Tokens, i: Int) -> Draft
         {
             // Model members own all their tokens. Generic expression grouping
             // must not admit a stray tuple or operator after a command.
-            if kind(d) == "model" && i > Draft_through(d) && word != "end"
+            if strictMember(kind(d)) && i > Draft_through(d) && word != "end"
             {
-                modelToken(d, t, i)
+                checkedMember(d, t, i)
             }
             else
             {
@@ -2088,73 +2114,143 @@ fn checkedLayout(input: Text) -> FormatResult
 
 fn harnessToken(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
 {
-    if k == "for law"
+    if k == "for law" || k == "for laws"
     {
-        if x == "use"
-        {
-            written(breakBefore(state(d, 1), 1), x, margin(d))
-        }
-        else
-        {
-            written(d, x, margin(d))
-        }
+        harnessSetting(d, t, i, false)
     }
     else
     {
         if phase(d) == 0
         {
-            if (k == "bind" && x == "in") || (k != "bind" && x == "is")
-            {
-                transition(d, x, 1, false)
-            }
-            else
-            {
-                written(d, x, margin(d) - 2)
-            }
+            harnessHeader(d, t, i, k)
         }
         else
         {
-            if k == "strategy" || k == "bind"
+            if k == "harness"
             {
-                if x == "bind" && startsWord(following(t, i))
-                {
-                    enter(
-                        written(breakBefore(d, 1), "bind", margin(d)),
-                        "bind",
-                        i,
-                        margin(d) + 2
-                    )
-                }
-                else
-                {
-                    written(d, x, margin(d))
-                }
+                harnessMember(d, t, i, x)
             }
             else
             {
-                harnessMember(d, t, i, x)
+                generatorToken(d, t, i, k, x)
             }
         }
     }
 }
 
+fn harnessHeader(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
+{
+    let n = if k == "harness"
+    {
+        harnessHead(t, i)
+    }
+    else
+    {
+        strategyHead(t, i, k == "bind")
+    };
+    if n <= i || (k != "harness" && !generatorBody(t, n))
+    {
+        rejected(d, t, i, "invalid harness or generator header")
+    }
+    else
+    {
+        with_Draft_through(
+            state(written(d, raw(t, i), margin(d) - 2), 1),
+            n - 1
+        )
+    }
+}
+
+fn generatorToken(d: Draft, t: Tokens, i: Int, k: Text, x: Text) -> Draft
+{
+    let base = if phase(d) == 1
+    {
+        breakBefore(state(d, 2), 1)
+    }
+    else
+    {
+        d
+    };
+    if x == "bind" && startsWord(following(t, i))
+    {
+        enter(
+            written(breakBefore(base, 1), "bind", margin(d)),
+            "bind",
+            i,
+            margin(d) + 2
+        )
+    }
+    else
+    {
+        if x == "law" || x == "function" || x == "procedure" || x == "ability"
+            || x == "strategy" || x == "definition" || x == "harness"
+            || x == "type" && Draft_previous(d) != "of"
+        {
+            unexpected(d, t, i)
+        }
+        else
+        {
+            written(base, x, margin(base))
+        }
+    }
+}
+
+fn harnessSetting(d: Draft, t: Tokens, i: Int, top: Bool) -> Draft
+{
+    let stop = setting(t, i, top);
+    if stop <= i
+    {
+        rejected(d, t, i, "expected a complete harness setting")
+    }
+    else
+    {
+        with_Draft_through(
+            written(breakBefore(state(d, 1), 1), raw(t, i), margin(d)),
+            stop - 1
+        )
+    }
+}
+
 fn harnessMember(d: Draft, t: Tokens, i: Int, x: Text) -> Draft
 {
-    let key = if x == "strategy"
+    let key = if x == "for"
+    {
+        cat("for ", raw(t, i + 1))
+    }
+    else
     {
         x
-    }
-    else
-    {
-        "for law"
     };
-    if x == "strategy" || (x == "for" && following(t, i) == "law")
+    let next = if x == "for"
     {
-        enter(written(breakBefore(d, 1), x, margin(d)), key, i, margin(d) + 2)
+        selections(t, i + 1)
     }
     else
     {
-        rejected(d, t, i, "expected strategy or for law")
+        i + 1
+    };
+    if next <= i
+    {
+        unexpected(d, t, i)
+    }
+    else
+    {
+        if x == "strategy" || x == "for" || x == "benchmark"
+        {
+            enter(
+                with_Draft_through(
+                    written(breakBefore(d, 1), x, margin(d)),
+                    next - 1
+                ),
+                key,
+                i,
+                margin(d) + 2
+            )
+        }
+        else
+        {
+            harnessSetting(d, t, i, true)
+        }
     }
 }
 
@@ -2162,9 +2258,10 @@ fn closeUse(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let key = ahead(t, i + 1);
     let end = ahead(t, key + 1);
-    if phase(d) == 0 || raw(t, key) != "for" || raw(t, end) != "law"
+    if phase(d) == 0 || raw(t, key) != "for"
+        || cat("for ", raw(t, end)) != kind(d)
     {
-        rejected(d, t, i, "expected use and end for law")
+        rejected(d, t, i, "expected a setting and matching end for law(s)")
     }
     else
     {
@@ -2172,5 +2269,147 @@ fn closeUse(d: Draft, t: Tokens, i: Int) -> Draft
             written(breakBefore(leave(d), 1), "end", margin(d) - 2),
             end
         )
+    }
+}
+
+// Lifecycle declarations are ordered, with exactly one acquire and release.
+// A reset is optional but must follow the release.
+fn resourceMember(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let s = phase(d);
+    let x = raw(t, i);
+    let next = pathEnd(t, i);
+    if s == 0
+    {
+        if next <= i || raw(t, next) != "is"
+        {
+            rejected(d, t, i, "expected resource type and is")
+        }
+        else
+        {
+            with_Draft_through(state(written(d, x, margin(d) - 2), 1), next)
+        }
+    }
+    else
+    {
+        if s == 1 && x == "concurrent" && Draft_previous(d) == "is"
+        {
+            written(breakBefore(d, 1), x, margin(d))
+        }
+        else
+        {
+            if (s == 1 && x == "acquire") || (s == 2 && x == "release")
+                || (s == 3 && x == "reset")
+            {
+                enter(
+                    written(breakBefore(state(d, s + 1), 1), x, margin(d)),
+                    x,
+                    i,
+                    margin(d) + 2
+                )
+            }
+            else
+            {
+                rejected(
+                    d,
+                    t,
+                    i,
+                    "expected acquire, release, then optional reset"
+                )
+            }
+        }
+    }
+}
+
+fn lifecycle(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let k = kind(d);
+    let x = raw(t, i);
+    let header = if k == "acquire"
+    {
+        i
+    }
+    else
+    {
+        i + 1
+    };
+    let valid = if k == "benchmark"
+    {
+        quotedName(x)
+    }
+    else
+    {
+        k == "acquire" || identifier(x)
+    };
+    let end = expressionEnd(t, header + 1, "end");
+    if phase(d) > 0 || !valid || raw(t, header) != "is" || end <= header + 1
+        || raw(t, end + 1) != k
+    {
+        rejected(d, t, i, cat("incomplete ", k))
+    }
+    else
+    {
+        with_Draft_through(state(written(d, x, margin(d) - 2), 1), header)
+    }
+}
+
+fn sectionToken(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let k = kind(d);
+    if k == "resource"
+    {
+        resourceMember(d, t, i)
+    }
+    else
+    {
+        if phase(d) == 0
+        {
+            lifecycle(d, t, i)
+        }
+        else
+        {
+            if phase(d) == 1
+            {
+                with_Draft_through(
+                    written(breakBefore(state(d, 2), 1), raw(t, i), margin(d)),
+                    expressionEnd(t, i, "end") - 1
+                )
+            }
+            else
+            {
+                unexpected(d, t, i)
+            }
+        }
+    }
+}
+
+fn lifecycleKey(k: Text) -> Bool
+{
+    k == "acquire" || k == "release" || k == "reset" || k == "benchmark"
+}
+
+fn strictMember(k: Text) -> Bool
+{
+    k == "model" || k == "resource" || lifecycleKey(k) || k == "for law"
+        || k == "for laws" || k == "harness"
+}
+
+fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let k = kind(d);
+    if k == "model"
+    {
+        modelToken(d, t, i)
+    }
+    else
+    {
+        if k == "resource" || lifecycleKey(k)
+        {
+            sectionToken(d, t, i)
+        }
+        else
+        {
+            harnessToken(d, t, i, k, raw(t, i))
+        }
     }
 }

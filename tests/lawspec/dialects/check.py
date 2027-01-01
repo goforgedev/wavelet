@@ -422,6 +422,8 @@ with tempfile.TemporaryDirectory() as work:
     tree()
     legacy_members()
     model_views()
+    from legacy import check as legacy_check
+    legacy_check(call, snapshot, tmp, views, suffix)
     documentation()
     templates()
     metadata()

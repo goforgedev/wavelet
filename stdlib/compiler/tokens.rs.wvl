@@ -433,6 +433,14 @@ fn item(s: Scan, b: Bytes, d: Text, i: Int, a: Int, n: Int) -> Scan
                         else
                         {
                             if a == 34 || a == 39
+                                || (
+                                a == 96 && d == "law"
+                                    && (
+                                    raw(ts, Tokens_size(ts) - 1) == "benchmark"
+                                        || raw(ts, Tokens_size(ts) - 1) ==
+                                        "scenario"
+                                )
+                            )
                             {
                                 quotedToken(s, b, d, i, a)
                             }

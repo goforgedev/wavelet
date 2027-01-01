@@ -13,6 +13,9 @@ import LawFormat (
     FormatResult,
     checkedFormat
 )
+import LegacySyntax (
+    extraHarness
+)
 import LawHarness (
     Harness,
     readHarness
@@ -1791,7 +1794,7 @@ fn formatSpec(input: Text, d: Text) -> Formatted needs { State }
 
 fn validated(text: Text, canonicalText: Text) -> Formatted
 {
-    if next(start(canonicalText)) == "harness"
+    if next(start(canonicalText)) == "harness" && !extraHarness(canonicalText)
     {
         Formatted(text, Harness_error(readHarness(canonicalText)))
     }
