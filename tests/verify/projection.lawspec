@@ -1,0 +1,35 @@
+unit verify.projection
+
+law "|Signed chunks preserve every value and its position| is
+  definition:
+    for all (items of type List Int32) =>
+      prelude.take 2 items ++ prelude.drop 2 items = items
+    end for all
+  end definition
+end law
+
+law "|Unsigned chunks preserve every value and its position| is
+  definition:
+    for all (items of type List UInt32) =>
+      prelude.take 1 items ++ prelude.drop 1 items = items
+    end for all
+  end definition
+end law
+
+law "|Adjacent flag runs retain repeated bits| is
+  definition:
+    for all (items of type List Bool) =>
+      prelude.take 3 items ++ prelude.drop 3 items = items
+    end for all
+  end definition
+end law
+
+law "|Wide words stay exact across a split| is
+  definition:
+    for all (items of type List UInt64) =>
+      prelude.take 1 items ++ prelude.drop 1 items = items
+    end for all
+  end definition
+end law
+
+end unit

@@ -12,6 +12,8 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
     tests/verify/append_receipt.rs.wvl -o "$tmp/replay.cjs"
 "$wvl" spec generate tests/lawspec/units/lists.lawspec --target wavelet \
     > "$tmp/lists.rs.wvl"
+"$wvl" spec generate tests/verify/projection.lawspec --target wavelet \
+    > "$tmp/projection.rs.wvl"
 cd "$tmp"
 kernel() {
     local actual
@@ -44,16 +46,25 @@ smt="$root/compiler/verify/smt.rs.wvl"
 excerpt 1 "$root/compiler/driver/run.rs.wvl" append "$names" Names args files
 excerpt 2 "$root/compiler/driver/kit.rs.wvl" bindSources "$names" Names paths inputs
 excerpt 3 "$root/compiler/types/state.rs.wvl" appendNames "$names" Names out more
-excerpt 4 lists.rs.wvl lawAppend_List_Text lists.rs.wvl List_Text xs ys
-# Replay the actual production contract without rewriting either
-# the implementation or its clauses. Replay needs a single local alias.
-{
-    printf 'module SMT\nexport\n    combine\n'
-    grep '^type Words = Vec<Text>$' "$smt"
-    sed -n '/^fn combine(/,/^}/p' "$smt"
-} >combine.rs.wvl
-kernel 5 combine.rs.wvl 42
-"$wvl" web SMT combine.rs.wvl -o combine.mjs
+# Replay production contracts without rewriting either the implementation
+# or its clauses. The independent reader needs one local alias at a time.
+existing() {
+    local id=$1 owner=$2 file=$3 name=$4 alias=$5
+    {
+        echo "module $owner"
+        echo "export"
+        echo "    $name"
+        grep -E "^type $alias = Vec<(Text|Int|Bool)>$" "$file"
+        sed -n "/^fn $name(/,/^}/p" "$file"
+    } >"$name.rs.wvl"
+    kernel "$id" "$name.rs.wvl" 42
+    "$wvl" web "$owner" "$name.rs.wvl" -o "$name.mjs"
+}
+existing 4 LawModel lists.rs.wvl lawAppend_List_Text List_Text
+existing i LawModel projection.rs.wvl lawAppend_List_Int32 List_Int32
+existing u LawModel projection.rs.wvl lawAppend_List_UInt32 List_UInt32
+existing b LawModel projection.rs.wvl lawAppend_List_Bool List_Bool
+existing 5 SMT "$smt" combine Words
 "$wvl" web SMT "$smt" -o full.mjs
 grammar="$root/stdlib/parsing/grammar.rs.wvl"
 excerpt 7 "$grammar" concatValues "$grammar" Values left right

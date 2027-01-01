@@ -121,6 +121,24 @@ scanner and grammar, and omits the optional SMT verification library.
 Build the compiler first, then compile this library with the rebuilt
 compiler. No special compiler path bypasses proof checking.
 
+## Generated LawSpec lists
+
+[LawEmit.appendSupport](../../stdlib/lawspec/structured/emit.rs.wvl)
+emits the same checked append for a scalar Wavelet element. The choice
+uses the type of the generated vector after applying LawSpec's numeric
+representation. For example, both `List Int32` and `List UInt32` become
+vectors of Wavelet `Int`. The [projection fixture](../../tests/verify/projection.lawspec)
+also covers `List Bool` and the exact-width boundary. A `List UInt64`
+contains `Exact` records and keeps the ordinary unannotated helper, as
+do nested lists, records and other unsupported elements.
+
+The helper remains private. Its callers and the public model exports
+keep their existing signatures. The generator builds from beta.12
+because the contracts are text until the generated module is compiled.
+Compile fresh generated sources with the rebuilt compiler. The contract
+proves the private helper's length behavior. List contents, equality
+and slicing remain separate executable laws.
+
 ## A return length equal to a bounded argument
 
 [Lexer.trim](../../compiler/scanner/lex.rs.wvl) reduces the indentation
@@ -613,8 +631,10 @@ The append gate extracts the signatures and bodies of
 [SMT.combine](../../compiler/verify/smt.rs.wvl),
 [Grammar.concatValues](../../stdlib/parsing/grammar.rs.wvl) and the append helper
 generated from [LawSpec lists](../../tests/lawspec/units/lists.lawspec).
-The SMT declaration carries its own contract. The other five receive
-contracts in scratch. Independent replay checks all six standalone declarations,
+The SMT and generated declarations carry their own contracts. The
+other four receive contracts in scratch. Three more helpers come
+directly from the scalar projections above. Independent replay checks
+all nine standalone declarations,
 specializes their witnesses and rejects tampered receipts. Fourteen
 mutations cover guards, length arithmetic, control flow, source identity,
 read indices and recursion. Runtime tests exercise every cursor in
@@ -625,6 +645,17 @@ and exercises three successive dedents through `Lexer.close_layout`.
 Both recursive functions compile in all seven views, each with a
 rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
+
+The [projection gate](../../tests/verify/projection.sh) exercises a
+[consumer](../../tests/verify/projection.rs.wvl) of the generated model,
+including maximum unsigned values, repeated bits, and signed boundaries.
+It checks the four projected list helpers, rejects a skipped element
+before generating code, and runs four LawSpec units in JS and Chrome.
+The native scalar targets still reject vector signatures.
+
+```sh
+bash tests/verify/projection.sh "$out/wvl"
+```
 
 The optional dependency gate requires
 [Z3](https://github.com/Z3Prover/z3) reporting exactly

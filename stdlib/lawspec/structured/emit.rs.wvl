@@ -690,6 +690,26 @@ fn appendName(list: Text) -> Text
     cat("lawAppend_", list)
 }
 
+// Match the generated vector's actual Wavelet element type. Exact
+// numeric wrappers and compound payloads cannot use this proof rule.
+fn appendResult(list: Text) -> Text
+{
+    let element = native(entryType(list));
+    let len = cat(list, "_len");
+    let bound = join(" requires {0 <= i && i <= ", len, "(ys)}");
+    let size = join(" proves {", len, "(result) == ");
+    let sum = join(len, "(xs) + (", cat(len, "(ys) - i)}"));
+    if element == "Text" || element == "Bool" || element == "Char"
+        || element == "Int" || element == "UInt"
+    {
+        join(list, bound, cat(size, sum))
+    }
+    else
+    {
+        list
+    }
+}
+
 fn appendSupport(c: Cursor, list: Text) -> Cursor
 {
     let key = appendName(list);
@@ -698,7 +718,7 @@ fn appendSupport(c: Cursor, list: Text) -> Cursor
     let loop = call(key, cat(push, ",ys,i+1"));
     let body = join(join("if i==", list, "_len(ys) { xs } else { "), loop, "\
 | }");
-    support(c, key, generated(key, params, list, body))
+    support(c, key, generated(key, params, appendResult(list), body))
 }
 
 fn concatSupport(c: Cursor, list: Text) -> Cursor

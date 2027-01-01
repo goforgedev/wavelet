@@ -1,0 +1,46 @@
+module CheckProjection
+
+import LawNumbers (
+    exact
+)
+import LawModel (
+    List_Int32,
+    List_UInt32,
+    List_Bool,
+    List_UInt64,
+    LawVerdict,
+    lawCase1,
+    lawCase2,
+    lawCase3,
+    lawCase4
+)
+
+export
+    main
+
+fn holds(v: LawVerdict) -> Bool
+{
+    cases(v, LawHolds(), true, _, false)
+}
+
+fn main() -> Int
+{
+    let signed = List_Int32_push(List_Int32_empty(), -2147483648);
+    let doubled = List_Int32_push(signed, 2147483647);
+    let words = List_UInt32_push(List_UInt32_empty(), 4294967295);
+    let flag = List_Bool_push(List_Bool_empty(), true);
+    let flags = List_Bool_push(List_Bool_push(flag, false), false);
+    let top = exact(false, "18446744073709551615");
+    let full = List_UInt64_push(List_UInt64_empty(), top);
+    if holds(lawCase1(List_Int32_push(doubled, -2147483648)))
+        && holds(lawCase2(List_UInt32_push(words, 0)))
+        && holds(lawCase3(List_Bool_push(flags, true)))
+        && holds(lawCase4(List_UInt64_push(full, top)))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

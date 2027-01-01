@@ -161,23 +161,50 @@ fn main() -> Int needs { State, Input }
                     }
                     else
                     {
-                        if c == 52
+                        if c == 53 || c == 54
                         {
-                            checkProof(
-                                src,
-                                "LawModel",
-                                "lawAppend_List_Text",
-                                "List_Text",
-                                true
-                            )
+                            checkProof(src, "SMT", "combine", "Words", c == 53)
                         }
                         else
                         {
-                            checkProof(src, "SMT", "combine", "Words", c == 53)
+                            modelProof(src, c)
                         }
                     }
                 }
             }
         }
     }
+}
+
+fn modelProof(src: Bytes, c: Int) -> Int needs { State }
+{
+    let alias = if c == 105
+    {
+        "List_Int32"
+    }
+    else
+    {
+        if c == 117
+        {
+            "List_UInt32"
+        }
+        else
+        {
+            if c == 98
+            {
+                "List_Bool"
+            }
+            else
+            {
+                "List_Text"
+            }
+        }
+    };
+    checkProof(
+        src,
+        "LawModel",
+        text_concat("lawAppend_", alias),
+        alias,
+        c != 98
+    )
 }
