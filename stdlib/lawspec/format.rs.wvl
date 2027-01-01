@@ -29,6 +29,7 @@ import LawReader (
 export
     FormatResult,
     checkedFormat,
+    checkedLayout,
     pretty,
     render
 
@@ -62,6 +63,7 @@ struct Draft
     planned: Int,
     through: Int,
     groupedThrough: Int,
+    wrap: Bool,
     error: Text
 }
 
@@ -432,9 +434,9 @@ fn pretty(input: Text) -> Text
 // Structured syntax also includes open models, imports and opaque declarations.
 // Keep their tokens in source order. Each level tracks its next legal section,
 // with the source index of its opener for diagnostics.
-fn initialDraft() -> Draft
+fn initialDraft(wrap: Bool) -> Draft
 {
-    Draft(Level("", 0, -1, 0), Base(), "", "", "", 0, -1, -1, "")
+    Draft(Level("", 0, -1, 0), Base(), "", "", "", 0, -1, -1, wrap, "")
 }
 
 fn kind(d: Draft) -> Text
@@ -539,7 +541,7 @@ fn written(d: Draft, x: Text, n: Int) -> Draft
     }
     else
     {
-        if text_len(body) > 80 && Draft_live(d) != "law"
+        if Draft_wrap(d) && text_len(body) > 80 && Draft_live(d) != "law"
             && !namedTitle(Draft_previous(d)) && Draft_previous(d) != "."
         {
             beginLine(d, x, n + 2)
@@ -1336,10 +1338,10 @@ fn verifyLayout(a: Tokens, output: Text) -> FormatResult
     }
 }
 
-fn checkedFormat(input: Text) -> FormatResult
+fn formatWith(input: Text, wrap: Bool) -> FormatResult
 {
     let t = tokens(logicalText(input), "law");
-    let d = walk(initialDraft(), t, 0, Tokens_size(t));
+    let d = walk(initialDraft(wrap), t, 0, Tokens_size(t));
     if Draft_error(d) != ""
     {
         FormatResult("", Draft_error(d))
@@ -1362,4 +1364,16 @@ fn checkedFormat(input: Text) -> FormatResult
             }
         }
     }
+}
+
+fn checkedFormat(input: Text) -> FormatResult
+{
+    formatWith(input, true)
+}
+
+// Keep declaration headers together until the view chooses its own syntax.
+// Both paths use the same structural checks and verify the printed tokens.
+fn checkedLayout(input: Text) -> FormatResult
+{
+    formatWith(input, false)
 }

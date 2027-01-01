@@ -1,0 +1,997 @@
+module LawDialects
+
+import LawFormat (
+    FormatResult,
+    checkedFormat,
+    checkedLayout
+)
+import FormatTokens (
+    cat,
+    join,
+    pad,
+    logicalText,
+    physicalText
+)
+
+export
+    projectSpec,
+    convert
+
+// Views share LawSpec's checked expressions. Projection only rewrites
+// declarations at structural boundaries, never words inside literals.
+// Header is the invertible syntax of a block. Scope tracks nesting,
+// including the opening column for braces and significant dedents.
+struct Header
+{
+    prefix: Text,
+    suffix: Text
+}
+
+enum Scope
+{
+    Root,
+    Inside(key: Text, indent: Int, parent: Scope)
+}
+
+struct Page
+{
+    scope: Scope,
+    out: Text,
+    valid: Bool
+}
+
+struct Lines
+{
+    page: Page,
+    start: Int,
+    literal: Bool
+}
+
+struct Flow
+{
+    dialect: Text,
+    read: Bool
+}
+
+fn known(d: Text) -> Bool
+{
+    d == "canonical" || d == "rs" || d == "py" || d == "ex" || d == "ml"
+        || d == "law" || d == "lisp" || d == "logo"
+}
+
+fn mark(d: Text) -> Text
+{
+    if d == "rs"
+    {
+        "//"
+    }
+    else
+    {
+        if d == "py" || d == "ex"
+        {
+            "#"
+        }
+        else
+        {
+            if d == "logo" || d == "lisp"
+            {
+                ";"
+            }
+            else
+            {
+                "--"
+            }
+        }
+    }
+}
+
+fn name(key: Text, d: Text) -> Text
+{
+    if key == "unit"
+    {
+        if d == "py"
+        {
+            "spec"
+        }
+        else
+        {
+            if d == "rs"
+            {
+                "mod"
+            }
+            else
+            {
+                if d == "ex"
+                {
+                    "defmodule"
+                }
+                else
+                {
+                    if d == "ml"
+                    {
+                        "module"
+                    }
+                    else
+                    {
+                        if d == "law"
+                        {
+                            "specification"
+                        }
+                        else
+                        {
+                            if d == "logo"
+                            {
+                                "program"
+                            }
+                            else
+                            {
+                                "unit"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    else
+    {
+        if key == "function"
+        {
+            if d == "py" || d == "ex"
+            {
+                "def"
+            }
+            else
+            {
+                if d == "rs"
+                {
+                    "fn"
+                }
+                else
+                {
+                    if d == "ml"
+                    {
+                        "let"
+                    }
+                    else
+                    {
+                        if d == "lisp"
+                        {
+                            "defun"
+                        }
+                        else
+                        {
+                            if d == "logo"
+                            {
+                                "to"
+                            }
+                            else
+                            {
+                                "function"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            if key == "law"
+            {
+                if d == "ex"
+                {
+                    "property"
+                }
+                else
+                {
+                    if d == "lisp"
+                    {
+                        "deflaw"
+                    }
+                    else
+                    {
+                        if d == "py" || d == "rs"
+                        {
+                            "property"
+                        }
+                        else
+                        {
+                            "law"
+                        }
+                    }
+                }
+            }
+            else
+            {
+                if key == "definition"
+                {
+                    if d == "law"
+                    {
+                        "definition"
+                    }
+                    else
+                    {
+                        "check"
+                    }
+                }
+                else
+                {
+                    if key == "table"
+                    {
+                        "table"
+                    }
+                    else
+                    {
+                        if key == "for all"
+                        {
+                            "forall"
+                        }
+                        else
+                        {
+                            if key == "type" && d == "lisp"
+                            {
+                                "deftype"
+                            }
+                            else
+                            {
+                                if key == "refinement" && d != "law"
+                                {
+                                    "refine"
+                                }
+                                else
+                                {
+                                    key
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn closing(key: Text, d: Text) -> Text
+{
+    if d == "py"
+    {
+        ""
+    }
+    else
+    {
+        if d == "rs"
+        {
+            "}"
+        }
+        else
+        {
+            if d == "lisp"
+            {
+                ")"
+            }
+            else
+            {
+                if d == "canonical" || d == "law"
+                {
+                    cat("end ", key)
+                }
+                else
+                {
+                    "end"
+                }
+            }
+        }
+    }
+}
+
+fn suffix(key: Text, d: Text) -> Text
+{
+    if d == "rs"
+    {
+        " {"
+    }
+    else
+    {
+        if d == "py"
+        {
+            ":"
+        }
+        else
+        {
+            if d == "ex"
+            {
+                " do"
+            }
+            else
+            {
+                if d == "ml"
+                {
+                    if key == "unit"
+                    {
+                        " = struct"
+                    }
+                    else
+                    {
+                        " = begin"
+                    }
+                }
+                else
+                {
+                    if d == "law"
+                    {
+                        if key == "function" || key == "law" || key == "unit"
+                            || key == "type" || key == "refinement"
+                        {
+                            " is"
+                        }
+                        else
+                        {
+                            ":"
+                        }
+                    }
+                    else
+                    {
+                        ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn bare(key: Text) -> Bool
+{
+    key == "definition" || key == "description"
+}
+
+fn canonical(key: Text) -> Header
+{
+    let word = if key == "table"
+    {
+        "in table"
+    }
+    else
+    {
+        key
+    };
+    let tail = if key == "unit"
+    {
+        ""
+    }
+    else
+    {
+        if key == "for all"
+        {
+            " =>"
+        }
+        else
+        {
+            if key == "function" || key == "law" || key == "refinement"
+                || key == "type"
+            {
+                " is"
+            }
+            else
+            {
+                ":"
+            }
+        }
+    };
+    Header(
+        if bare(key)
+        {
+            word
+        }
+        else
+        {
+            cat(word, " ")
+        },
+        tail
+    )
+}
+
+fn header(key: Text, d: Text) -> Header
+{
+    let word = cat(
+        if d == "lisp"
+        {
+            "("
+        }
+        else
+        {
+            ""
+        },
+        name(key, d)
+    );
+    if d == "canonical"
+    {
+        canonical(key)
+    }
+    else
+    {
+        Header(
+            if bare(key)
+            {
+                word
+            }
+            else
+            {
+                cat(word, " ")
+            },
+            suffix(key, d)
+        )
+    }
+}
+
+fn starts(x: Text, p: Text) -> Bool
+{
+    text_len(x) >= text_len(p) && text_slice(x, 0, text_len(p)) == p
+}
+
+fn ends(x: Text, p: Text) -> Bool
+{
+    text_len(x) >= text_len(p)
+        && text_slice(x, text_len(x) - text_len(p), text_len(x)) == p
+}
+
+fn drop(x: Text, p: Text) -> Text
+{
+    text_slice(x, text_len(p), text_len(x))
+}
+
+fn isHeader(x: Text, key: Text, d: Text) -> Bool
+{
+    let h = header(key, d);
+    let n = text_len(Header_prefix(h)) + text_len(Header_suffix(h));
+    starts(x, Header_prefix(h)) && ends(x, Header_suffix(h)) && (
+        if bare(key)
+        {
+            text_len(x) == n
+        }
+        else
+        {
+            text_len(x) > n
+        }
+    )
+}
+
+fn findIs(x: Text, i: Int) -> Int
+{
+    if i + 4 >= text_len(x)
+    {
+        -1
+    }
+    else
+    {
+        if text_slice(x, i, i + 4) == " is "
+        {
+            i
+        }
+        else
+        {
+            findIs(x, i + 1)
+        }
+    }
+}
+
+fn splitType(x: Text) -> Int
+{
+    if starts(x, "type ") || starts(x, "refinement ")
+    {
+        findIs(x, 0)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn top(s: Scope) -> Text
+{
+    cases(s, Root(), "", Inside(k, i, p), k)
+}
+
+fn margin(s: Scope) -> Int
+{
+    cases(s, Root(), -2, Inside(k, i, p), i)
+}
+
+fn parent(s: Scope) -> Scope
+{
+    cases(s, Root(), Root(), Inside(k, i, p), p)
+}
+
+fn declaration(x: Text, d: Text) -> Text
+{
+    if isHeader(x, "law", d)
+    {
+        "law"
+    }
+    else
+    {
+        if isHeader(x, "function", d)
+        {
+            "function"
+        }
+        else
+        {
+            if isHeader(x, "type", d)
+            {
+                "type"
+            }
+            else
+            {
+                if isHeader(x, "refinement", d)
+                {
+                    "refinement"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+    }
+}
+
+fn section(x: Text, d: Text) -> Text
+{
+    if isHeader(x, "definition", d)
+    {
+        "definition"
+    }
+    else
+    {
+        if isHeader(x, "description", d)
+        {
+            "description"
+        }
+        else
+        {
+            if isHeader(x, "example", d)
+            {
+                "example"
+            }
+            else
+            {
+                if isHeader(x, "table", d)
+                {
+                    "table"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+    }
+}
+
+fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == ""
+    {
+        if isHeader(x, "unit", d)
+        {
+            "unit"
+        }
+        else
+        {
+            ""
+        }
+    }
+    else
+    {
+        if context == "unit"
+        {
+            declaration(x, d)
+        }
+        else
+        {
+            if context == "law"
+            {
+                section(x, d)
+            }
+            else
+            {
+                if (context == "definition" || context == "for all")
+                    && isHeader(x, "for all", d)
+                {
+                    "for all"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+    }
+}
+
+fn source(f: Flow) -> Text
+{
+    if Flow_read(f)
+    {
+        Flow_dialect(f)
+    }
+    else
+    {
+        "canonical"
+    }
+}
+
+fn target(f: Flow) -> Text
+{
+    if Flow_read(f)
+    {
+        "canonical"
+    }
+    else
+    {
+        Flow_dialect(f)
+    }
+}
+
+fn add(p: Page, n: Int, x: Text) -> Page
+{
+    with_Page_out(p, cat(Page_out(p), join(pad(n), x, "\n")))
+}
+
+fn fail(p: Page) -> Page
+{
+    with_Page_valid(p, false)
+}
+
+fn pop(p: Page, d: Text) -> Page
+{
+    let s = Page_scope(p);
+    let close = closing(top(s), d);
+    let out = with_Page_scope(p, parent(s));
+    if close == ""
+    {
+        out
+    }
+    else
+    {
+        add(out, margin(s), close)
+    }
+}
+
+fn dedent(p: Page, n: Int) -> Page
+{
+    if margin(Page_scope(p)) >= n
+    {
+        dedent(pop(p, "canonical"), n)
+    }
+    else
+    {
+        p
+    }
+}
+
+fn indent(p: Page, f: Flow, n: Int) -> Int
+{
+    let s = Page_scope(p);
+    let k = top(s);
+    let floor = margin(s) + 2;
+    let shifted = if k == ""
+    {
+        n
+    }
+    else
+    {
+        if k == "type" || k == "refinement"
+        {
+            n + 4
+        }
+        else
+        {
+            n + 2
+        }
+    };
+    if Flow_read(f)
+    {
+        n
+    }
+    else
+    {
+        if shifted < floor
+        {
+            floor
+        }
+        else
+        {
+            shifted
+        }
+    }
+}
+
+fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
+{
+    let a = header(key, source(f));
+    let b = header(key, target(f));
+    let body = text_slice(
+        x,
+        text_len(Header_prefix(a)),
+        text_len(x) - text_len(Header_suffix(a))
+    );
+    let h = join(Header_prefix(b), body, Header_suffix(b));
+    let next = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
+    if extra == ""
+    {
+        next
+    }
+    else
+    {
+        add(next, n + 2, extra)
+    }
+}
+
+fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let k = top(Page_scope(p));
+    let at = indent(p, f, n);
+    let split = if k == "unit" && !Flow_read(f)
+    {
+        splitType(x)
+    }
+    else
+    {
+        -1
+    };
+    let head = if split < 0
+    {
+        x
+    }
+    else
+    {
+        text_slice(x, 0, split + 3)
+    };
+    let extra = if split < 0
+    {
+        ""
+    }
+    else
+    {
+        text_slice(x, split + 4, text_len(x))
+    };
+    let key = opening(head, k, source(f));
+    if key != ""
+    {
+        push(p, f, key, at, head, extra)
+    }
+    else
+    {
+        if k == "" || (Flow_read(f) && n <= margin(Page_scope(p)))
+        {
+            fail(p)
+        }
+        else
+        {
+            add(p, at, x)
+        }
+    }
+}
+
+fn line(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let s = Page_scope(p);
+    let key = top(s);
+    let a = source(f);
+    let b = target(f);
+    if key != "" && x == closing(key, a) && (!Flow_read(f) || n == margin(s))
+    {
+        pop(p, b)
+    }
+    else
+    {
+        if starts(x, mark(a))
+        {
+            add(p, indent(p, f, n), cat(mark(b), drop(x, mark(a))))
+        }
+        else
+        {
+            lineBody(p, f, n, x)
+        }
+    }
+}
+
+fn first(b: Bytes, i: Int, limit: Int) -> Int
+{
+    if i < limit && (byte_at(b, i) == 32 || byte_at(b, i) == 9)
+    {
+        first(b, i + 1, limit)
+    }
+    else
+    {
+        i
+    }
+}
+
+// The interior of a multiline description is literal. Even a dedent,
+// comment introducer, or end marker there belongs to the quotation.
+fn quoted(b: Bytes, i: Int, end: Int, open: Bool) -> Bool
+{
+    if i >= end
+    {
+        open
+    }
+    else
+    {
+        if byte_at(b, i) == 92
+        {
+            quoted(b, i + 2, end, open)
+        }
+        else
+        {
+            quoted(
+                b,
+                i + 1,
+                end,
+                if byte_at(b, i) == 34
+                {
+                    !open
+                }
+                else
+                {
+                    open
+                }
+            )
+        }
+    }
+}
+
+fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
+{
+    let start = Lines_start(c);
+    let j = first(b, start, i);
+    let end = if i > j && byte_at(b, i - 1) == 13
+    {
+        i - 1
+    }
+    else
+    {
+        i
+    };
+    let p = Lines_page(c);
+    let x = decode_utf8(byte_slice(b, j, end));
+    let n = j - start;
+    let literal = Lines_literal(c);
+    let continuation = if literal
+        || (top(Page_scope(p)) == "description" && starts(x, "\""))
+    {
+        quoted(b, j, end, literal)
+    }
+    else
+    {
+        false
+    };
+    let a = if x != "" && source(f) == "py" && !literal
+    {
+        dedent(p, n)
+    }
+    else
+    {
+        p
+    };
+    let next = if literal
+    {
+        add(p, 0, decode_utf8(byte_slice(b, start, i)))
+    }
+    else
+    {
+        if x == ""
+        {
+            add(p, 0, "")
+        }
+        else
+        {
+            line(a, f, n, x)
+        }
+    };
+    Lines(next, i + 1, continuation)
+}
+
+fn scan(f: Flow, b: Bytes, c: Lines, i: Int, end: Int) -> Lines
+{
+    let mid = (i + end) / 2;
+    if i >= end || !Page_valid(Lines_page(c))
+    {
+        c
+    }
+    else
+    {
+        if end - i > 64
+        {
+            scan(f, b, scan(f, b, c, i, mid), mid, end)
+        }
+        else
+        {
+            scan(
+                f,
+                b,
+                if byte_at(b, i) == 10
+                {
+                    readLine(f, b, c, i)
+                }
+                else
+                {
+                    c
+                },
+                i + 1,
+                end
+            )
+        }
+    }
+}
+
+fn project(input: Text, f: Flow) -> Text
+{
+    let b = utf8(logicalText(input));
+    let n = byte_len(b);
+    let start = Lines(Page(Root(), "", true), 0, false);
+    let c = scan(f, b, start, 0, n);
+    let p = Lines_page(
+        if Lines_start(c) < n
+        {
+            readLine(f, b, c, n)
+        }
+        else
+        {
+            c
+        }
+    );
+    let result = if source(f) == "py"
+    {
+        dedent(p, 0)
+    }
+    else
+    {
+        p
+    };
+    if Page_valid(result) && top(Page_scope(result)) == ""
+    {
+        Page_out(result)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn projectSpec(input: Text, from: Text, to: Text) -> Text
+{
+    let canonicalText = if from == "canonical"
+    {
+        input
+    }
+    else
+    {
+        project(input, Flow(from, true))
+    };
+    if !known(from) || !known(to) || canonicalText == ""
+    {
+        ""
+    }
+    else
+    {
+        if to == "canonical"
+        {
+            FormatResult_text(checkedFormat(canonicalText))
+        }
+        else
+        {
+            physicalText(
+                project(
+                    FormatResult_text(checkedLayout(canonicalText)),
+                    Flow(to, false)
+                )
+            )
+        }
+    }
+}
+
+fn convert(input: Text, from: Text, to: Text) -> Text
+{
+    projectSpec(input, from, to)
+}
