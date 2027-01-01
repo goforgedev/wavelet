@@ -174,6 +174,35 @@ of a copied vector.
 
 ### Replaying an imported record field
 
+Supply the provider explicitly to `wvl verify`. The driver checks the
+consumer and provider together before passing both source snapshots
+to [KernelCommand](../../compiler/kernel/command.rs.wvl). For a replay
+on a second consumer, use `--against`. The original provider is reused
+unless you also supply `--against-provider`. Each source can use a
+different Wavelet view.
+
+The [CLI gate](../../tests/verify/imported/cli.sh) exercises a real
+generated list of pairs. The following command checks the generated
+take helper, then replays on the same model and provider in Python
+syntax. Here `model.rs.wvl` is the single-record slice staged by
+the [project gate](../../tests/verify/imported/check.sh).
+
+```sh
+wvl verify --entry LawModel.lawSlice_takeList_Pair_6_UInt16_UInt64 \
+  --vector List_Pair_6_UInt16_UInt64 model.rs.wvl \
+  --provider numbers.rs.wvl \
+  --against model.py.wvl --against-provider numbers.py.wvl
+
+# Generate the inputs and run the full check.
+bash tests/verify/imported/check.sh wvl
+```
+
+The gate checks append, copy, take and drop. It replays take across
+all seven views and tests reuse of the original provider. Both the
+consumer and provider typecheck after a consistent field rename, but
+replaying the original receipt then fails. An unrelated ill-typed
+provider function fails the ordinary source check before replay.
+
 [VectorEvidence](../../compiler/kernel/vector.rs.wvl) also offers
 `certifyImported(source, provider, owner, name, alias)` and
 `recheckImported(saved, source, provider, owner, name, alias, fuel)`.
@@ -195,8 +224,9 @@ in either layout or changing the provider identity requires a new
 receipt even when the abstract statement and proof terms agree.
 
 Only the copy fragment is replayed. Parsing declarations and resolving
-the imported layout are trusted source translation. Run the ordinary
-compiler to check the rest of both modules. The receipt does not attest
+the imported layout are trusted source translation. Direct users of
+these kernel functions must check both modules with the ordinary
+compiler first. The receipt does not attest
 to unrelated functions, exact arithmetic, or a whole generated model.
 An extra import, transitive dependency or imported copy operation is
 outside this two-source interface.

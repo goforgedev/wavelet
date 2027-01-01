@@ -30,6 +30,7 @@ kind=Pair_6_UInt16_UInt64
 } > "$tmp/generated.rs.wvl"
 "$wvl" format "$tmp/generated.rs.wvl"
 test "$(grep -c '^    proves$' "$tmp/generated.rs.wvl")" = 4
+bash "$here/cli.sh" "$wvl" "$tmp/generated.rs.wvl" "$project/proof/numbers.rs.wvl"
 # The project transport ignores stdin. Generate Wavelet literals before
 # each run, compare restored bytes, then let the project compiler read
 # the very same files. Never rely on a checked-in snapshot.
