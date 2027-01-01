@@ -2,6 +2,13 @@
 
 Run `wvl studio` with the local reference toolchain. If Studio was already open, copy any unsent text and reload the page. Submitted cells stay in the running session.
 
+For a separate local reference installation, opt in for one invocation.
+Adjust the path to your installation.
+
+```sh
+WVL_REFERENCE="$HOME/.local/share/wavelet/reference-0.23.0/wvl" wvl studio
+```
+
 **Find a hole** stays beside the editor after the welcome card closes. It opens the exercise when the editor is empty, selects successive labels such as `?step` in unsent code, and takes you to the choices for a submitted goal. **Start with a hole** also appears under **Try a command** after the first cell.
 
 1. Run `inc(41)` in the initial Rust-like view. Expect `42 : Int`.

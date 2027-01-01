@@ -142,7 +142,7 @@ Use [wvl check and wvl effects](docs/check.md) to validate sources without execu
 
 ## Beta scope and releases
 
-The formatter handles all seven views. The portable runner accepts structured modules and targets Node. Browser builds emit JavaScript. The earlier reference toolchain for [Studio and its JSON exercises](docs/studio.md), the REPL and other execution profiles is separate and is excluded from this beta.
+The formatter handles all seven views. The portable runner accepts structured modules and targets Node. Browser builds emit JavaScript. The earlier reference toolchain for [Studio and its JSON exercises](docs/studio.md), the REPL and other execution profiles is separate and is excluded from this beta. [Explicitly configure a reference command](docs/check.md#reference-executable) to enable delegation.
 
 Read the [release guide](docs/release.md) to build, verify and publish a version. The [release graph](docs/roadmap/README.md) distinguishes historical evidence from current capabilities. Full Unison parity, a clean independent bootstrap, complete LawSpec compatibility and 1.0 qualification remain open.
 

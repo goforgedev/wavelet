@@ -110,3 +110,13 @@ theorem and witness. Two different theorems can each be provable and
 still fail this comparison. This check covers the supported declaration
 and its proof dependencies. It cannot certify an entire project, host
 runtime or target compiler. The receipt exists only for this invocation.
+
+## Reference executable
+
+The CLI never searches your home directory for a legacy compiler.
+Commands such as Studio require an explicit reference installation.
+Set `WVL_REFERENCE` to the absolute path of a different trusted
+executable for those invocations. Check `wvl doctor --json` for the
+configured path. Delegation writes a notice to stderr, forwards the
+arguments, clears this variable for the child and preserves its exit
+status. Leave it unset to reject unsupported commands and profiles.

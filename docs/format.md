@@ -45,6 +45,9 @@ calculation builds. The bootstrap includes the kernel modules as explicit
 inputs to the first rebuild. It compares
 the complete executable with its self-rebuild. A plain beta.12 rebuild
 keeps the old host preference for standalone sampling of nested data.
+The upgrade also removes implicit reference toolchain discovery.
+Run `bash tests/host/reference.sh "$work/wvl"` on the rebuilt CLI to verify
+that an old home-directory installation cannot intercept commands.
 
 ```sh
 work=$(mktemp -d)

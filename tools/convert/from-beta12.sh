@@ -58,7 +58,7 @@ updated=updated.replace(dispatch,()=>`  if(args[0]==='doctor')return (${doctor})
 ${dispatch}`)
 updated=updated.replace(lint,'  wvl doctor [--check] [--json]\\n'+lint)
 updated=updated.replace(lint,'  wvl verify --entry Module.function [--vector Alias] [--against FILE] FILE\\n'+lint)
-updated=updated.replace('repl, studio, verify and additional', 'repl, studio and additional')
+updated=require('./tools/host/reference.cjs')(updated)
 updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|suite|fmt FILE ...',
   'wvl spec convert|fmt|check|test|hegel|prove|generate|emit|graph|build|suite ...')
 updated=updated.replace(lint, '  wvl build --target TARGET [--entry Module.main] FILE... | DIR -o FILE\\n'+lint)

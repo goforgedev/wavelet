@@ -47,10 +47,12 @@ module.exports = function doctor(args) {
   }
   const commands = {wvl:locate('wvl'),lawspec:locate('lawspec')}
   const ok = Object.values(commands).every(entries => entries[0]?.status === 'active')
-  const report = {active,version,node:process.version,commands,ok}
+  const reference = process.env.WVL_REFERENCE || null
+  const report = {active,version,node:process.version,commands,ok,reference}
   if (args.includes('--json')) console.log(JSON.stringify(report))
   else {
     console.log('Wavelet',version,active)
+    if (reference) console.log('WVL_REFERENCE',reference)
     for (const [bin,entries] of Object.entries(commands)) {
       if (!entries.length) console.log(bin,'missing on PATH')
       entries.forEach(({file,name,version,status},i) =>
