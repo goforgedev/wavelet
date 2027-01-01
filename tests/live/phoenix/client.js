@@ -1,9 +1,15 @@
 import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
-import {eligible} from "./alternative.js";
+import {calculation} from "./scalar.js";
 import {fits} from "./fit.js";
 import {route} from "./channel.js";
 import * as S from "./session.js";
+
+const source = await fetch(new URL("./alternative.wasm", import.meta.url));
+if (!source.ok) throw Error("Missing catalog calculation");
+const wasm = await WebAssembly.compile(await source.arrayBuffer());
+const eligible = calculation(wasm, "Alternative.eligible",
+  "Bool Int Int Int Int Int Int Int Int");
 
 const revision = new URL(".", import.meta.url).pathname.split("/").at(-2);
 const get = id => document.getElementById(id);

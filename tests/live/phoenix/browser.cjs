@@ -4,9 +4,10 @@ const assert = require("node:assert/strict");
 async function test(browser, origin) {
   const page = await browser.newPage();
   page.setDefaultTimeout(7000);
-  const problems = [], sent = [];
+  const problems = [], sent = [], modules = [];
   page.on("pageerror", e => problems.push(e.message));
   page.on("response", r => {
+    if (r.url().endsWith(".wasm")) modules.push(r.url());
     if (r.status() >= 400) problems.push([r.status(), r.url()]);
   });
   page.on("websocket", ws => {
@@ -55,6 +56,7 @@ async function test(browser, origin) {
   const send = payload => page.evaluate(data => new Promise(resolve =>
     window.view.pushEvent("stock", data, reply => resolve(reply))), payload);
   const revision = await page.getAttribute("#catalog", "data-revision");
+  assert.equal(modules[0], origin + "/" + revision + "/alternative.wasm");
   assert.match(revision, /^[0-9a-f]{64}$/);
   assert.equal(await page.getAttribute("script[type=module]", "src"),
     "/" + revision + "/client.js");

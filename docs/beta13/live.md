@@ -218,3 +218,12 @@ Wavelet code using this interface. Trusted host code handles suspension
 and expiry and has ambient access to Node. There is no cross-VM type
 checker. The OTP test above independently checks process and grant
 identity at runtime.
+
+## Browser Wasm boundary
+
+The browser computes the primary preview in generated JS and alternative
+counts in [a single-export Wasm module](../targets.md#call-a-wavelet-calculation-from-wasm).
+Both functions also run on BEAM. The versioned public directory contains
+the Wasm bytes and the adapter. Browser tests verify the Wasm request and
+compare 162 option counts across the two execution sites against a third
+calculation in the test. The JS hook still handles DOM and socket effects.

@@ -81,7 +81,8 @@ import WasmProfile (
 )
 import WasmModule (
     Binary,
-    compile_wasm
+    compile_wasm,
+    compile_library
 )
 import NativeLink (
     NativeImage,
@@ -366,7 +367,7 @@ fn libraryProduct(
     project: Project,
     entry: Text,
     out: Output
-) -> Product
+) -> Product needs { State }
 {
     let fs = Output_procedures(out);
     let table = targets(fs, -3, 0, FlagsByName_empty());
@@ -379,11 +380,22 @@ fn libraryProduct(
         if FlagsByName_has(table, entry)
             && declared(files, Project_units(project), entry, 0)
         {
-            appProduct(
-                beamLibrary(moduleName, fs, FlagsByName_get(table, entry)),
-                entry,
-                "library"
-            )
+            if moduleName == ""
+            {
+                binaryProduct(
+                    compile_library(fs, FlagsByName_get(table, entry)),
+                    entry,
+                    "library"
+                )
+            }
+            else
+            {
+                appProduct(
+                    beamLibrary(moduleName, fs, FlagsByName_get(table, entry)),
+                    entry,
+                    "library"
+                )
+            }
         }
         else
         {
@@ -445,7 +457,14 @@ fn namedProduct(
     }
     else
     {
-        scalarProduct(t, entry, out, bindings)
+        if t == "wasm-lib"
+        {
+            libraryProduct("", files, project, entry, out)
+        }
+        else
+        {
+            scalarProduct(t, entry, out, bindings)
+        }
     }
 }
 
@@ -647,7 +666,21 @@ fn compileTo(
     let size = text_len(file);
     if t != "beam-lib"
     {
-        compile(rt, t, args, readSource, list, siblings)
+        if t == "wasm-lib"
+        {
+            if file == ""
+            {
+                failure("use build --target wasm-lib with an output file")
+            }
+            else
+            {
+                targetRequest(rt, t, args, readSource, list, siblings)
+            }
+        }
+        else
+        {
+            compile(rt, t, args, readSource, list, siblings)
+        }
     }
     else
     {

@@ -9,6 +9,7 @@ import WasmProfile (
     Procedures,
     targets,
     inspectIdentities,
+    inspectBinary,
     has_identities,
     has_console
 )
@@ -28,6 +29,7 @@ import WasmBody (
 
 export
     compile_wasm,
+    compile_library,
     Binary
 
 struct Binary
@@ -212,16 +214,20 @@ fn code(out: Buffer, fs: Procedures, table: FlagsByName, base: Int, i: Int) ->
     }
 }
 
-fn assemble(fs: Procedures, table: FlagsByName, base: Int) -> Bytes needs {
-    State }
+fn assemble(fs: Procedures, table: FlagsByName, base: Int, selected: Int) ->
+    Bytes needs { State }
 {
     let count = Procedures_len(fs);
     let declarations = imports(types(header(), fs), base == 1);
-    let interface_bytes = exports_section(
-        globals(functions(declarations, count), fs),
-        fs,
-        base
-    );
+    let start = globals(functions(declarations, count), fs);
+    let interface_bytes = if selected < 0
+    {
+        exports_section(start, fs, base)
+    }
+    else
+    {
+        singleExport(start, Procedures_get(fs, selected), selected)
+    };
     let length = uint(buffer_new(), count + 3);
     let private_code = arithmetic(arithmetic(arithmetic(length, 124), 125),\
 | 126);
@@ -243,10 +249,67 @@ fn compile_wasm(fs: Procedures) -> Binary needs { State }
     let error = inspectIdentities(fs, table);
     if error == ""
     {
-        Binary(assemble(fs, table, base), "")
+        Binary(assemble(fs, table, base, -1), "")
     }
     else
     {
         Binary(buffer_freeze(buffer_new()), error)
+    }
+}
+
+// A standalone calculation has no Console import, hence three private
+// arithmetic functions precede user code. The public boundary carries
+// Wavelet scalar types in addition to the lower-level i64 signature.
+fn argumentNames(types: Names, i: Int, out: Text) -> Text
+{
+    if i == Names_len(types)
+    {
+        out
+    }
+    else
+    {
+        argumentNames(
+            types,
+            i + 1,
+            text_concat(text_concat(out, " "), Names_get(types, i))
+        )
+    }
+}
+
+fn singleExport(out: Buffer, p: Procedure, i: Int) -> Buffer needs { State }
+{
+    let external = export_item(put(buffer_new(), 1), p, i + 3);
+    let descriptor = argumentNames(
+        Procedure_signature(p),
+        0,
+        Procedure_output(p)
+    );
+    let name = spelling(buffer_new(), "wavelet.scalar.1");
+    let info = buffer_append(name, utf8(descriptor));
+    section(section(out, 7, external), 0, info)
+}
+
+fn compile_library(fs: Procedures, i: Int) -> Binary needs { State }
+{
+    let table = targets(fs, 0, 0, FlagsByName_empty());
+    let issue = inspectBinary(fs, table);
+    if issue != ""
+    {
+        Binary(buffer_freeze(buffer_new()), issue)
+    }
+    else
+    {
+        if has_console(fs, 0) || has_identities(fs, 0)
+            || !Procedure_visible(Procedures_get(fs, i))
+        {
+            Binary(
+                buffer_freeze(buffer_new()),
+                "expected import-free Wasm calculation"
+            )
+        }
+        else
+        {
+            Binary(assemble(fs, table, 0, i), "")
+        }
     }
 }

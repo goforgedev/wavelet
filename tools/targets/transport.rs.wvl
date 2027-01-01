@@ -93,7 +93,8 @@ fn help() -> Text
 | without the reference toolchain. The common profile supports Int, Bool, Unit\
 | and internal Char values. JS, TS, Go, BEAM, JVM and CLR also support Text and\
 | Char entry results. Go accepts typed Go imports.\\n  Build-only beam-lib:\
-| --entry Module.function -o name.erl exports name:call/N.');\n"
+| --entry Module.function -o name.erl exports name:call/N.\\n  Build-only\
+| wasm-lib: one pure Int, Bool or Char export, no imports.');\n"
     );
     let line2 = text_concat(line1, "    return 0\n");
     let line3 = text_concat(line2, "  }\n");
@@ -161,7 +162,10 @@ fn compileRequest() -> Text
         "    const write=(data,mode=0o644)=>{fs.writeFileSync(output,data,{flag\
 |:'wx',mode});return 0};\n"
     );
-    let line15 = text_concat(line14, "    if(target==='wasm'){\n");
+    let line15 = text_concat(
+        line14,
+        "    if(target==='wasm'||target==='wasm-lib'){\n"
+    );
     let line16 = text_concat(
         line15,
         "      const module=new WebAssembly.Module(data);\n"

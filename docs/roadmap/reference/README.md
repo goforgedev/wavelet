@@ -20,9 +20,10 @@ Run the following with GitHub CLI access from the repository root.
 
 ```sh
 python3 tools/parity/sources.py --check
-bash tests/library/inventory.sh .artifacts/reference-go
+bash tests/library/inventory.sh .artifacts/reference-go /path/to/wvl
 diff docs/beta13/go-stdlib.txt .artifacts/reference-go/go-stdlib.txt
 diff docs/beta13/xgo-methods.tsv .artifacts/reference-go/xgo-methods.tsv
+diff docs/beta13/xgo-other.tsv .artifacts/reference-go/xgo-other.tsv
 python3 tools/frontier.py
 ```
 

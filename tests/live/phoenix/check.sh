@@ -27,8 +27,10 @@ cp "$d/client.js" "$work/public"
     examples/live/{fit,alternative}.rs.wvl -o "$work/alternative.erl"
 "$wvl" build --target beam-lib --entry Inventory.available \
     examples/live/inventory.rs.wvl -o "$work/inventory.erl"
-"$wvl" web Alternative examples/live/{fit,alternative}.rs.wvl \
-    -o "$work/public/alternative.js"
+cp tools/targets/scalar.mjs "$work/public/scalar.js"
+"$wvl" build --target wasm-lib --entry Alternative.eligible \
+    examples/live/{fit,alternative}.rs.wvl \
+    -o "$work/public/alternative.wasm"
 "$wvl" web Fastener examples/live/fit.rs.wvl -o "$work/public/fit.js"
 "$wvl" web LiveChannel stdlib/live/channel.rs.wvl -o "$work/public/channel.js"
 "$wvl" web LiveSession stdlib/live/{channel,session}.rs.wvl \
@@ -55,7 +57,7 @@ node - <<'JS'
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const files = fs.readdirSync("public").sort();
-if (files.includes("inventory.js")) throw Error("private entry was published");
+if (files.some(name => name.startsWith("inventory."))) throw Error("private entry was published");
 const manifest = files.map(f => [f, crypto.createHash("sha256")
   .update(fs.readFileSync("public/" + f)).digest("hex")]);
 const id = crypto.createHash("sha256").update(JSON.stringify(manifest)).digest("hex");

@@ -592,10 +592,12 @@
     "key": "workerIsolation",
     "title": "Enforce host isolation",
     "needs": [
-      "grantReads"
+      "grantReads",
+      "wasmLibrary"
     ],
     "note": "Constrain ambient file and process authority outside trusted Node workers. Test attempted direct access and retained credentials.",
-    "done": false
+    "done": false,
+    "evidence": "Wasm guest has no imports and receives one scalar. The host task and general JS worker can still retain data and use ambient authority."
   },
   {
     "group": "Wavelet",
@@ -929,7 +931,8 @@
     "key": "web",
     "title": "B8 · Browser APIs through Wasm",
     "needs": [
-      "beta"
+      "beta",
+      "wasmLibrary"
     ],
     "note": "Repeat DOM, canvas, graphics and resource-lifetime checks through the Wasm bridge.",
     "done": false
@@ -1801,5 +1804,17 @@
     "note": "Extend checked stack memory for large map histories and 64-argument calls. Retain the scaled offset bound and probe each page.",
     "done": true,
     "evidence": "tests/targets/stack.sh runs the same map trace and wide-call results on JS, arm64-macos and emulated x86_64-linux. Both native compilers refuse cases above 4040 slots or 64 parameters without output."
+  },
+  {
+    "group": "Wavelet",
+    "key": "wasmLibrary",
+    "title": "Import-free Wasm calculations",
+    "needs": [
+      "beamLibrary",
+      "liveVersion"
+    ],
+    "note": "Export one checked function with scalar ABI metadata, run it in a browser and a worker, reject ambient imports and invalid inputs.",
+    "done": true,
+    "evidence": "tests/targets/wasm_library/check.sh validates types, no imports, fresh workers and expired inputs. tests/live/phoenix/check.sh compares all alternate counts on Wasm and BEAM. Host JS remains trusted."
   }
 ]

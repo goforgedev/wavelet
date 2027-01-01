@@ -1,0 +1,32 @@
+module Symbols
+
+export
+    choose,
+    same,
+    scale
+
+fn choose(prefer: Bool, a: Char, b: Char) -> Char
+{
+    if prefer
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+fn same(a: Int, b: Int) -> Bool
+{
+    a == b
+}
+
+fn scale(n: Int) -> Int
+    requires
+    {
+        n >= 0
+    }
+{
+    n * 2
+}

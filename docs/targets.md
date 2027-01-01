@@ -151,3 +151,43 @@ needs 56 words. Both native backends reserve at most 4,040 slots for
 arguments and intermediate values, touching each 4 KiB of the frame
 as the stack grows. The [map trace](../tests/targets/stamp_frame.rs.wvl)
 crosses the earlier one-page boundary. See [argument tests](../tests/targets/stack.sh).
+
+## Call a Wavelet calculation from Wasm
+
+The build-only `wasm-lib` profile selects a public function with pure
+effects, up to 255 arguments and one scalar result. The function name
+is the only export. The module has no imports. Use Int, Bool and Char.
+A source unit containing a Console call is rejected even when that call
+is outside the selected entry. Keep unrelated effects in a separate unit.
+
+```sh
+wvl build --target wasm-lib --entry Symbols.choose \
+    tests/targets/wasm_library/scalar.rs.wvl -o choose.wasm
+```
+
+Use the [scalar adapter](../tools/targets/scalar.mjs) from the checkout
+or `@goforgedev/wavelet/source/tools/targets/scalar.mjs` in the matching
+npm package. It checks the expected name and signature at instantiation,
+then argument types, widths and arity before each call.
+
+```js
+import {calculation} from './tools/targets/scalar.mjs'
+const bytes = await fetch('./choose.wasm').then(r => r.arrayBuffer())
+const module = await WebAssembly.compile(bytes)
+const choose = calculation(module, 'Symbols.choose', 'Char Bool Char Char')
+console.log(choose(true, '𐌀', 'β'))
+```
+
+The custom section `wavelet.scalar.1` is UTF-8. It lists the result
+first, then each parameter, separated by single spaces. At the Wasm
+boundary every value is an i64. JavaScript uses a signed 64-bit bigint,
+a boolean or a one-scalar string. Direct raw calls bypass host checks
+and may wrap an integer before the module runs. The compiler emits
+guards for invalid Boolean and Unicode scalar representations.
+
+This adapter is for trusted compiler output. Metadata does not authenticate
+a third-party module, guarantee termination or constrain resource use.
+[Worker tests](../tests/targets/wasm_library/check.sh) instantiate the
+calculation afresh in each worker. Only a checked integer from the
+named source reaches the guest. The JS launcher remains trusted and
+can use Node APIs. Do not send it untrusted host code.

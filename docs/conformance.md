@@ -7,6 +7,10 @@ for running those tests.
 
 From a clean tree, [build a matching compiler](format.md#bootstrap-from-the-previous-npm-release)
 and install the [target tools](targets.md#checking-the-compiler) and Chrome.
+The LiveView checks use Erlang/OTP, Elixir with Mix and Hex, rebar3
+and a local Chrome installation. They fetch locked dependencies into
+a temporary project. The native property checks require the corresponding
+language tools and Hegel packages. See [direct implementations](hegel.md).
 Run the following with the absolute path to the rebuilt compiler.
 
 ```sh
@@ -25,6 +29,17 @@ fail the run. For a narrower development run, choose one of these commands.
 bash tests/conformance/check.sh "$work/wvl"
 bash tests/lawspec/views/check.sh "$work/wvl"
 bash tests/conformance/targets.sh "$work/wvl"
+```
+
+The extended [library matrix](beta13/library.md) enables Hegel and
+direct target comparisons. The [SMT consumer gate](../tests/verify/dependency.sh)
+uses Z3 5.1.0 and runs separately from the solver-free kernel tests.
+
+```sh
+bash tests/verify/dependency.sh "$work/wvl"
+bash tests/library/generate/packages.sh "$work/wvl" --check
+WVL_LIBRARY_HEGEL=1 WVL_LIBRARY_PROFILE_LAWS=1 WVL_LIBRARY_ROUNDING=1 \
+    bash tests/library/check.sh "$work/wvl"
 ```
 
 ## What the upstream suites contributed

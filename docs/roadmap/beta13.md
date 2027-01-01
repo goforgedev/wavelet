@@ -37,7 +37,9 @@ at its standard library. Run `python3 tools/frontier.py` to check graph
 integrity and print the next eligible tasks.
 
 The integration archive at `0f5e962` passed the 20 test groups used in
-the first rehearsal. Subsequent changes need their own evidence. Linux
+the first rehearsal. The second archive at `ab49db5` passed all 20 groups,
+including direct Python and Rust Hegel on lists and flat products.
+Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication
