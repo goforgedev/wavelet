@@ -49,7 +49,9 @@ export
     Makers,
     producer,
     registerReceipt,
-    lexicalSeal
+    lexicalSeal,
+    Lookups,
+    indexLookup
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
@@ -63,6 +65,17 @@ struct Maker
 type Makers = Map<Text,
     Maker>
 
+// A checked projection and guarded map read. Only the field index
+// and fallback literal move into the caller, never a bare version.
+struct Lookup
+{
+    slot: Int,
+    fallback: Text
+}
+
+type Lookups = Map<Text,
+    Lookup>
+
 struct Records
 {
     carriers: NamesByOp,
@@ -72,7 +85,8 @@ struct Records
     offsets: FlagsByName,
     makers: Makers,
     maps: NamesByOp,
-    seals: NameSet
+    seals: NameSet,
+    lookups: Lookups
 }
 
 struct ReadGuard
@@ -125,7 +139,8 @@ fn noRecords() -> Records
         FlagsByName_empty(),
         Makers_empty(),
         NamesByOp_empty(),
-        NameSet_empty()
+        NameSet_empty(),
+        Lookups_empty()
     )
 }
 
@@ -3605,6 +3620,130 @@ fn stampStatement(env: Plan, n: Node, item: Node, s: State, op: Text) -> State
     }
 }
 
+// Recognize exactly a pure integer lookup over a generated field.
+// The local map, presence test, read key and fallback must agree.
+// Both the definition and the call still undergo ordinary type checking.
+fn indexLookup(r: Records, n: Node, w: World, links: NamesByOp, path: Text) ->
+    Records
+{
+    if arity(n) == 5 && NamesByOp_len(Records_maps(r)) > 0
+        && Node_tag(operand_at(n, 0)) == "field"
+        && Node_tag(operand_at(n, 1)) == "field"
+        && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, 3)) == "let"
+        && Node_tag(operand_at(n, 4)) == "body"
+        && lookupSignature(r, Globals_get(World_globals(w), Node_value(n)))
+    {
+        lookupBody(
+            lowerPlan(Environment(w, Args_empty(), true), n, r, links),
+            n,
+            path
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn lookupSignature(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    let result = result_type(sig);
+    Args_len(args) == 2 && !Ty_once(sig) && Names_len(Ty_needs(sig)) == 0
+        && Ty_kind(result) == "name" && Ty_name(result) == "Int"
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Ty_name(Args_get(args, 1)) == "Int"
+}
+
+fn sameLocal(n: Node, ref: Node) -> Bool
+{
+    Node_tag(n) == "var" && Node_value(n) == Node_value(ref)
+}
+
+fn lookupOperand(env: Plan, n: Node, call: Node, op: Text) -> Bool
+{
+    arity(call) == 2 && stampOperation(env, call) == op
+        && sameLocal(operand_at(call, 0), operand_at(n, 3))
+        && sameLocal(operand_at(call, 1), operand_at(n, 1))
+}
+
+fn lookupBody(env: Plan, n: Node, path: Text) -> Records
+{
+    let r = Plan_records(env);
+    let get = operand_at(operand_at(n, 3), 0);
+    let slot = selector(env, get);
+    let output = operand_at(operand_at(n, 4), 0);
+    if slot >= 0 && arity(get) == 1
+        && sameLocal(operand_at(get, 0), operand_at(n, 0))
+        && Node_tag(output) == "if" && arity(output) == 3
+        && lookupOperand(env, n, operand_at(output, 0), "has")
+        && lookupOperand(env, n, operand_at(output, 1), "get")
+        && Node_tag(operand_at(output, 2)) == "literal"
+    {
+        with_Records_lookups(
+            r,
+            Lookups_put(
+                Records_lookups(r),
+                path,
+                Lookup(slot, Node_value(operand_at(output, 2)))
+            )
+        )
+    }
+    else
+    {
+        r
+    }
+}
+
+fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
+{
+    let base = lane(Node_value(operand_at(n, 0)), Lookup_slot(info));
+    let key = text_concat("mq_", localNumber(size(s)));
+    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
+    let walked = matchingVersion(s, key, base, stampRoot(value, key));
+    let hit = stampFields(
+        State_roots(s),
+        stampCursor(walked),
+        0,
+        1,
+        stampFound(walked)
+    );
+    let both = stampNode(
+        hit,
+        size(hit),
+        "const.Int",
+        Lookup_fallback(info),
+        "Int"
+    );
+    singleRoot(env, advance(stampIf(both, size(walked)), 1), item)
+}
+
+fn collectionStatement(env: Plan, n: Node, item: Node, s: State) -> State
+{
+    let k = Node_value(n);
+    let links = Plan_links(env);
+    let views = Records_lookups(Plan_records(env));
+    if Node_tag(n) == "call" && arity(n) == 2
+        && Node_tag(operand_at(n, 0)) == "var" && NamesByOp_has(links, k)
+        && Lookups_has(views, NamesByOp_get(links, k))
+    {
+        readSnapshot(
+            env,
+            n,
+            item,
+            s,
+            Lookups_get(views, NamesByOp_get(links, k))
+        )
+    }
+    else
+    {
+        stampStatement(env, n, item, s, stampOperation(env, n))
+    }
+}
+
 fn statement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
@@ -3623,7 +3762,7 @@ fn statement(env: Plan, n: Node, i: Int, s: State) -> State
     );
     let next = if possible
     {
-        stampStatement(env, call, item, s, stampOperation(env, call))
+        collectionStatement(env, call, item, s)
     }
     else
     {

@@ -2,13 +2,13 @@
     sed -n '1,/^export$/p' "$pool"
     echo '    openPool, modelPool, openQueue, modelQueue, Owner, Lease, State,'
     echo '    Key, Scope, Access, Queue, Requests, Claims, Report, Stamps,'
-    echo '    samePool, generation, slotOf'
+    echo '    samePool, generation, slotOf, stamp'
     sed -n '/^enum Scope$/,/^fn sameScope(/p' "$pool" | sed '$d'
     sed -n '/^fn sameScope(/,/^}$/p; /^fn samePool(/,/^}$/p;
         /^fn unlock(/,/^}$/p; /^fn seal(/,/^}$/p;
         /^fn reveal(/,/^}$/p; /^fn issue(/,/^}$/p;
         /^fn slotOf(/,/^}$/p; /^fn generation(/,/^}$/p; /^fn blank(/,/^}$/p;
-        /^fn initial(/,/^}$/p; /^fn start(/,/^}$/p;
+        /^fn stamp(/,/^}$/p; /^fn initial(/,/^}$/p; /^fn start(/,/^}$/p;
         /^fn openPool(/,/^}$/p; /^fn modelPool(/,/^}$/p;
         /^fn openQueue(/,/^}$/p; /^fn modelQueue(/,/^}$/p' "$pool"
 } > "$work/open-api.rs.wvl"
@@ -40,6 +40,9 @@ open_trap() {
 }
 open_probes() {
     test "$(opens main open-api)" = 42
+    opens generations open-api >"$work/out"
+    printf '1\n2\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
     open_trap negative open-api
     open_trap badLimit open-api
     open_trap main narrow
@@ -59,5 +62,40 @@ open_probes() {
         fi
         grep -Fq 'unsupported signature' "$work/log" || { cat "$work/log"; exit 1; }
         test ! -e "$work/bad"
+    fi
+}
+# Exercise an independent record name, helper, field, key and fallback.
+dictionary='type Dictionary=Map<Int,Int>
+struct Counter{offset:Int, archive:Dictionary}
+fn readCount(record:Counter,key:Int)->Int{
+    let values=Counter_archive(record);
+    if Dictionary_has(values,key){Dictionary_get(values,key)}else{22}
+}
+fn main()->Int{
+    let root=Dictionary_empty();
+    let one=Dictionary_put(root,7,20);
+    let local=Counter(1,one);
+    let found=readCount(local,7);
+    let miss=readCount(local,8);
+    found+miss
+}'
+fixture fallback "$dictionary"
+fixture changedKey "${dictionary/Dictionary_get(values,key)/Dictionary_get(values,key+1)}"
+fixture changedGuard "${dictionary/Dictionary_has(values,key)/Dictionary_has(values,7)}"
+fixture changedValue "${dictionary/Dictionary_get(values,key)/Dictionary_get(values,key)+1}"
+sed 's/else{22}/else{key}/' "$work/fallback.rs.wvl" >"$work/changedFallback.rs.wvl"
+sed 's/key:Int)->Int{/key:Int)->Int requires{key!=7}{/' \
+    "$work/fallback.rs.wvl" >"$work/guardedRead.rs.wvl"
+fixture computedRecord "${dictionary/readCount(local,7)/readCount(Counter(1,one),7)}"
+
+lookup_probes() {
+    local id
+    test "$("$compiler" run --target "$target" --entry Reject.main \
+        "$base/transfer.rs.wvl" "$work/fallback.rs.wvl")" = 42
+    if [[ $target != js ]]; then
+        for id in changedKey changedGuard changedValue changedFallback guardedRead; do
+            reject "$id" 'unsupported signature'
+        done
+        reject computedRecord 'unsupported'
     fi
 }

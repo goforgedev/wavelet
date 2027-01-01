@@ -443,10 +443,10 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-With opening support, Wasm accepted 18 of 61 slices. The unchanged module
-first failed at `ResourcePool.stamp` with an unsupported signature, also
-the first failure for 15 individual slices. That helper takes a whole state,
-then reads a map field and supplies a default on a miss.
+With guarded lookups, Wasm accepts 19 of 61 slices. The unchanged module
+first fails at `ResourcePool.note` with an unsupported signature. It is
+also the first failure for 18 individual slices. That helper takes a state
+and a status string, updates its report and returns a newly sealed owner.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -455,10 +455,32 @@ then reads a map field and supplies a default on a miss.
 | Lease | `issue`, `generation`, `slotOf`, `blank` |
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal` |
+| Local map access | `stamp` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Reading a stamp without exporting state
+
+The opening trace calls the original `stamp` on a fresh owner, a populated
+slot, an overwritten successor and a removed entry. It reads both the old
+and new snapshots and passes a computed slot to observe one evaluation.
+The extra [lookup cases](../../tests/resources/portable/open.sh) use an
+unrelated record and map with 22 as the default.
+
+A pure two-argument reader may first project a map from the record, then
+test the supplied key, return that key's integer value on a hit or a
+literal integer on a miss. The compiler verifies the generated getter and
+map operations and both argument references. Only the field offset and
+fallback literal are stored. At a strict read of a named local record the
+caller performs the lookup against its own version history. No map version
+is passed through a procedure signature.
+
+Changing the key, guard or returned value, using a computed fallback,
+adding a precondition or passing a computed record prevents that expansion.
+The remaining scalar signatures fail compilation. The original compiler
+still checks every body, including those with a recognized read.
 
 ## Retaining an independent mutable sibling
 

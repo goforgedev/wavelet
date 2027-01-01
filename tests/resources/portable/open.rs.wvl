@@ -18,13 +18,15 @@ import ResourcePool (
     Stamps,
     samePool,
     generation,
-    slotOf
+    slotOf,
+    stamp
 )
 
 export
     main,
     negative,
-    badLimit
+    badLimit,
+    generations
 
 fn main() -> Int needs { State }
 {
@@ -76,4 +78,36 @@ fn badLimit() -> Int needs { Console }
     let ignored = print(66);
     let s = invoke(a, Resume());
     State_capacity(s)
+}
+
+fn seen(id: Int) -> Int needs { Console }
+{
+    let ignored = print(id);
+    id
+}
+
+fn generations() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 3);
+    let initial = invoke(owner, Resume());
+    let empty = State_stamps(initial);
+    let stamps = Stamps_put(empty, 1, 20);
+    let first = with_State_stamps(initial, stamps);
+    let changed = Stamps_put(stamps, 1, 22);
+    let second = with_State_stamps(first, changed);
+    let removed = Stamps_remove(changed, 1);
+    let third = with_State_stamps(second, removed);
+    let found = stamp(first, seen(1));
+    let absent = stamp(second, seen(2));
+    let replaced = stamp(second, 1);
+    let missing = stamp(third, 1);
+    let original = stamp(initial, 1);
+    if absent == 0 && missing == 0 && original == 0
+    {
+        found + replaced
+    }
+    else
+    {
+        0
+    }
 }

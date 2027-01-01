@@ -86,7 +86,9 @@ import IRLower (
     Makers,
     producer,
     registerReceipt,
-    lexicalSeal
+    lexicalSeal,
+    Lookups,
+    indexLookup
 )
 import IRValidate (
     validate
@@ -640,7 +642,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_offsets(r),
             Records_makers(r),
             Records_maps(r),
-            Records_seals(r)
+            Records_seals(r),
+            Records_lookups(r)
         )
     }
     else
@@ -667,7 +670,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_offsets(r),
             Records_makers(r),
             Records_maps(r),
-            Records_seals(r)
+            Records_seals(r),
+            Records_lookups(r)
         )
     }
     else
@@ -1252,6 +1256,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
 {
     let key = join(unit_name(ModuleInput_src(m)), ".", Node_value(n));
     if Makers_has(Records_makers(Output_records(out)), key)
+        || Lookups_has(Records_lookups(Output_records(out)), key)
     {
         with_Output_found(out, found)
     }
@@ -1424,7 +1429,13 @@ fn makerAt(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
 {
     if Node_tag(n) == "fn"
     {
-        registerMaker(r, m, n, entry)
+        indexLookup(
+            registerMaker(r, m, n, entry),
+            n,
+            Interface_world(ModuleInput_symbols(m)),
+            ModuleInput_links(m),
+            join(unit_name(ModuleInput_src(m)), ".", Node_value(n))
+        )
     }
     else
     {

@@ -415,6 +415,7 @@ for target do
     state_probes
     owner_probes
     open_probes
+    lookup_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42
