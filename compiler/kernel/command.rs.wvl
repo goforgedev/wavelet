@@ -3,6 +3,13 @@ module KernelCommand
 import Formatter (
     dialect
 )
+import ProofViews (
+    proofSource
+)
+import VectorEvidence (
+    certifyImported,
+    recheckImported
+)
 import KernelReplay (
     Receipt
 )
@@ -16,7 +23,8 @@ import VectorProofViews (
 )
 
 export
-    verify
+    verify,
+    verifyImported
 
 struct Target
 {
@@ -83,6 +91,55 @@ fn verify(
         else
         {
             "kernel replay rejected the selected declaration"
+        }
+    }
+}
+
+// Both provider files must be the actual checked snapshots. The proof
+// identifies the two ordered record layouts, even for a polymorphic copy.
+// No file resolution or fallback to local aliases happens in the kernel.
+fn verifyImported(
+    file: Text,
+    src: Bytes,
+    depFile: Text,
+    dep: Bytes,
+    other: Text,
+    candidate: Bytes,
+    otherDepFile: Text,
+    otherDep: Bytes,
+    owner: Text,
+    name: Text,
+    alias: Text
+) -> Text needs { State }
+{
+    let r = certifyImported(
+        proofSource(src, dialect(file)),
+        proofSource(dep, dialect(depFile)),
+        owner,
+        name,
+        alias
+    );
+    if alias == "" || Receipt_trust(r) != "kernel-checked"
+    {
+        "no supported imported vector proof for this declaration and provider"
+    }
+    else
+    {
+        if recheckImported(
+            r,
+            proofSource(candidate, dialect(other)),
+            proofSource(otherDep, dialect(otherDepFile)),
+            owner,
+            name,
+            alias,
+            500000
+        )
+        {
+            ""
+        }
+        else
+        {
+            "kernel replay rejected the selected declaration or provider"
         }
     }
 }
