@@ -1,0 +1,76 @@
+module GuardedOwner
+
+import PoolProtocol (
+    granted
+)
+import ResourcePool (
+    Access,
+    State,
+    Key,
+    Owner,
+    Lease,
+    Report,
+    openPool,
+    chooseSlot,
+    issue,
+    seal,
+    stamp,
+    changed,
+    samePool
+)
+
+export
+    main,
+    trapLeft,
+    trapRight
+
+fn main() -> Int needs { State }
+{
+    let owner = openPool(7, 2);
+    let first = invoke(owner, Resume());
+    let t = issue(State_id(first), 1, 1);
+    let marked = changed(first, t, granted(), 1);
+    let p = seal(marked);
+    let left = chooseSlot(p, 1, true);
+    let busy = invoke(left, Resume());
+    let q = seal(busy);
+    let right = chooseSlot(q, 0, false);
+    let free = invoke(right, Resume());
+    let before = stamp(first, 1);
+    let previous = stamp(busy, 1);
+    let after = stamp(free, 1);
+    if before == 0 && previous == 1 && after == 1
+        && samePool(State_id(free), State_id(first))
+        && Report_status(State_last(busy)) == "busy"
+        && Report_status(State_last(free)) == "stale"
+        && Report_held(State_last(free)) == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn trapLeft() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 2);
+    let first = invoke(owner, Resume());
+    let t = issue(State_id(first), 1, 1);
+    let marked = changed(first, t, granted(), 1);
+    let p = seal(marked);
+    let invalid = chooseSlot(p, 1, false);
+    let ignored = print(66);
+    let s = invoke(invalid, Resume());
+    State_capacity(s)
+}
+
+fn trapRight() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 2);
+    let invalid = chooseSlot(owner, 0, true);
+    let ignored = print(66);
+    let s = invoke(invalid, Resume());
+    State_capacity(s)
+}

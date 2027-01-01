@@ -471,6 +471,22 @@ State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
+## Preserving lazy choices between owners
+
+[GuardedOwner](../../tests/resources/portable/arms.rs.wvl) makes two
+choices on the same owner history. Each selected arm calls the original
+`note` with a valid refusal. The other arm contains an invalid refusal
+that must not execute. Both outcomes retain the live identity, held count
+and prior slot stamp. Selecting each invalid arm separately must trap
+before printing 66. Opening the owner twice fails checking. A different
+receiver binding in one arm is refused on the restricted targets.
+
+The compiler evaluates the branch condition once. It guards each
+statement including argument bindings and preconditions, then selects
+the returned fields under that same condition. Inactive expressions
+receive inert internal values. The normal type and instruction checks
+still apply to the result.
+
 ## Looking up a slot in the caller's state
 
 [HistoryTrace](../../tests/resources/portable/deferred.rs.wvl) exercises

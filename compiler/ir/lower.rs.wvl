@@ -1750,6 +1750,23 @@ fn argLets(params: Names, inputs: Regs, prefix: Text, i: Int, out: Roots) ->
     }
 }
 
+// Synthetic labels begin with a colon, outside the source identifier
+// alphabet. Give their return lanes a separate internal namespace.
+fn makerLane(k: Text, i: Int) -> Text
+{
+    if text_len(k) > 0 && text_slice(k, 0, 1) == ":"
+    {
+        text_concat(
+            "a_",
+            text_concat(text_slice(k, 1, text_len(k)), localNumber(i))
+        )
+    }
+    else
+    {
+        lane(k, i)
+    }
+}
+
 fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
 {
     let name = if pos < 0
@@ -1765,7 +1782,7 @@ fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
     }
     else
     {
-        lane(k, pos)
+        makerLane(k, pos)
     };
     Root(Root_action(root), name, Root_register(root) + offset)
 }
@@ -4695,8 +4712,13 @@ fn renewalParts(env: Plan, n: Node, state: Node, i: Int, seen: Bool) -> Bool
     let v = operand_at(item, 0);
     if i + 1 == arity(n)
     {
-        Node_tag(item) == "body" && Node_tag(v) == "call" && arity(v) == 1
-            && canRenew(env, state, operand_at(v, 0))
+        Node_tag(item) == "body"
+            && (
+            (
+                Node_tag(v) == "call" && arity(v) == 1
+                    && canRenew(env, state, operand_at(v, 0))
+            ) || ownerChoice(env, n, state, v)
+        )
     }
     else
     {
@@ -4758,6 +4780,229 @@ fn snapshotReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
 }
 
+// A decision over an opened owner must return one new owner in
+// either arm. Only direct references to verified builders qualify.
+fn ownerChoice(env: Plan, n: Node, state: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "if" && arity(x) == 3 && safeWritePart(env, operand_at(x, 0))
+        && directOwner(env, n, state, operand_at(x, 1))
+        && directOwner(env, n, state, operand_at(x, 2))
+}
+
+fn directOwner(env: Plan, n: Node, state: Node, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && arity(x) > 0 && sameLocal(operand_at(x, 0), state)
+        && NamesByOp_has(links, k) && !shadowed(n, arity(n) - 1, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && safeChildren(env, x, 1)
+}
+
+fn armBuilder(env: Plan, x: Node) -> Maker
+{
+    Makers_get(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    )
+}
+
+fn armResult(env: Plan, call: Node, name: Text, width: Int, s: State) -> State
+{
+    let maker = armBuilder(env, call);
+    let step = operands(env, call, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Maker_width(maker) == width
+        && Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        expandMaker(Step_state(step), maker, Step_inputs(step), name)
+    }
+    else
+    {
+        s
+    }
+}
+
+// Guard each strict binding separately, including evaluated arguments
+// and preconditions. Inactive fields are private and are never selected
+// for return. Their placeholders cannot perform I/O or raise exceptions.
+fn inactiveField(s: State, ty: Text, condition: Bool) -> State
+{
+    if ty == "ResourceId"
+    {
+        stampNode(s, size(s), "call0", "@replay", ty)
+    }
+    else
+    {
+        if ty == "Bool"
+        {
+            stampNode(
+                s,
+                size(s),
+                "const.Bool",
+                if condition
+                {
+                    "true"
+                }
+                else
+                {
+                    "false"
+                },
+                ty
+            )
+        }
+        else
+        {
+            if ty == "Text"
+            {
+                stampNode(s, size(s), "const.Text", "\"\"", ty)
+            }
+            else
+            {
+                stampConst(s, 0)
+            }
+        }
+    }
+}
+
+fn branchFlag(s: State) -> State
+{
+    stampNode(s, size(s), "var", "owner_test", "Bool")
+}
+
+fn guardRoot(code: Ops, r: Root, left: Bool, s: State) -> State
+{
+    let at = Root_register(r);
+    let t = Ty_name(Op_ty(Ops_get(code, at)));
+    let check = Root_action(r) == "requires";
+    let test = branchFlag(s);
+    let yes = if left
+    {
+        moveTree(code, at, test)
+    }
+    else
+    {
+        inactiveField(test, t, check)
+    };
+    let no = if left
+    {
+        inactiveField(yes, t, check)
+    }
+    else
+    {
+        moveTree(code, at, yes)
+    };
+    let selected = stampNode(no, size(s), "if", "", t);
+    with_State_roots(
+        selected,
+        Roots_push(State_roots(s), with_Root_register(r, size(selected) - 1))
+    )
+}
+
+fn guardedRoots(src: State, i: Int, left: Bool, s: State) -> State
+{
+    if i == Roots_len(State_roots(src))
+    {
+        with_State_cursor(s, State_cursor(src))
+    }
+    else
+    {
+        guardedRoots(
+            src,
+            i + 1,
+            left,
+            guardRoot(State_code(src), Roots_get(State_roots(src), i), left, s)
+        )
+    }
+}
+
+fn guardedArm(env: Plan, x: Node, left: Bool, width: Int, s: State) -> State
+{
+    let name = if left
+    {
+        ":yes_"
+    }
+    else
+    {
+        ":no_"
+    };
+    let all = armResult(env, x, name, width, s);
+    guardedRoots(all, Roots_len(State_roots(s)), left, s)
+}
+
+fn pickedFields(fields: Names, i: Int, s: State) -> State
+{
+    if i == Names_len(fields)
+    {
+        s
+    }
+    else
+    {
+        pickedFields(fields, i + 1, pickedField(s, i, localLane(fields, i)))
+    }
+}
+
+fn pickedField(s: State, i: Int, t: Text) -> State
+{
+    let test = branchFlag(s);
+    let yes = stampNode(test, size(test), "var", makerLane(":yes_", i), t);
+    let no = stampNode(yes, size(yes), "var", makerLane(":no_", i), t);
+    stampNode(no, size(s), "if", "", t)
+}
+
+fn conditionalMaker(env: Plan, n: Node, fields: Names, x: Node) -> Block
+{
+    let initial = State(Ops_empty(), 0, Roots_empty());
+    let s = phase(env, n, "let", 0, initial);
+    let decide = stampRoot(lower_expr(env, operand_at(x, 0), s), "owner_test");
+    let left = guardedArm(
+        env,
+        operand_at(x, 1),
+        true,
+        Names_len(fields),
+        decide
+    );
+    let right = guardedArm(
+        env,
+        operand_at(x, 2),
+        false,
+        Names_len(fields),
+        left
+    );
+    let result = pickedFields(fields, 0, right);
+    let regs = operandsSince(
+        State_code(result),
+        size(right),
+        size(result),
+        Regs_empty()
+    );
+    if size(left) > size(decide) && size(right) > size(left)
+    {
+        finishMaker(env, n, result, regs, fields)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
+fn openingMaker(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    let body = operand_at(operand_at(n, arity(n) - 1), 0);
+    let ready = with_Plan_opening(env, true);
+    if Node_tag(body) == "if" && checkedRenewal(env, n, sig)
+    {
+        conditionalMaker(ready, n, fields, body)
+    }
+    else
+    {
+        makerBlock(ready, n, fields)
+    }
+}
+
 fn producer(
     source: Environment,
     n: Node,
@@ -4787,7 +5032,7 @@ fn producer(
                 ) || checkedRenewal(env, n, sig)
             )
             {
-                makerBlock(with_Plan_opening(env, true), n, fields)
+                openingMaker(env, n, sig, fields)
             }
             else
             {
