@@ -64,18 +64,23 @@ leave recorded project values and linked references open.
 
 ## Integration checks
 
-* The [Go bridge](../go.md) calls 67 functions in eight standard
+* The [Go bridge](../go.md) calls 90 functions in nine standard
   packages. The [additional cases](../../tests/targets/go/check.sh)
   cover HTML, URL and regexp escaping, quoting, Boolean formatting and
-  UTF-8. The [typed JSON writer](../../stdlib/encoding/json_marshal.rs.wvl)
+  UTF-8, including conversion between Char and Go runes.
+  The [typed JSON writer](../../stdlib/encoding/json_marshal.rs.wvl)
   checks nested reply data against the bytes produced by Go.
 * Go and Go+/XGo informed typed URL queries and the
+  [duration parser](../../stdlib/time/duration_text.rs.wvl) for worker
+  timeouts, along with the
   [route table](../../stdlib/net/routes.rs.wvl). The wire checks exercise
   escaped separators, bodyless HEAD and 405 Allow. The browser and service
   accept the same local references in the covered subset.
 * BloodLang, Idris 2 and Erlang/OTP informed linear handling of checkout
   and reply rights. The [manual lease consumer](../../tests/resources/portable/manual-api.sh)
   runs across nine targets with a subset of the pool declarations. The
+  [admission checks](../../tests/resources/portable/admission.sh) exercise
+  pending requests and refusal of a reused continuation. The
   [SQLite fixture](../../tests/resources/restart/README.md) forces a reader
   to block receipt cleanup before killing the writer after commit.
 * The [LiveView deployment check](../beta13/live.md) changes both artifacts,
@@ -85,7 +90,8 @@ leave recorded project values and linked references open.
   types return in reverse order through one-use reply addresses. The
   comparison with Unison covers named, compiled pure calculations.
 * The [kernel command](../check.md) checks shipped JSON, UTF-8 and ZIP
-  classifiers, including the negative JSON hex sentinel. The Idris 2 and
+  classifiers, including the negative JSON hex sentinel. Checks also cover
+  [byte order](../../tests/verify/words.sh) and [UTF-8 assembly](../../tests/verify/utf8.sh). The Idris 2 and
   Lean 4 comparison concerns specific proof rules, with arbitrary dependent
   families still open.
 

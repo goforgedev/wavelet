@@ -484,7 +484,8 @@
       "localStamps",
       "framePages",
       "queueEvent",
-      "slotSearch"
+      "slotSearch",
+      "poolAdmission"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
@@ -888,7 +889,8 @@
       "parserProducts",
       "kernelCommand",
       "digitReplay",
-      "byteRadix"
+      "byteRadix",
+      "byteDecode"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -1455,7 +1457,9 @@
       "varintWire",
       "durationValue",
       "goStrings",
-      "urlRoutes"
+      "urlRoutes",
+      "durationText",
+      "goRunes"
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
@@ -2335,5 +2339,49 @@
     ],
     "done": true,
     "evidence": "tests/targets/arguments.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "byteDecode",
+    "title": "Check endian reconstruction and UTF-8 payloads",
+    "needs": [
+      "byteRadix"
+    ],
+    "done": true,
+    "note": "Verify radix steps and compare the callers with halfwords and Unicode scalar values.",
+    "evidence": "tests/verify/encoding.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "poolAdmission",
+    "title": "Run pending request admission and submission on all targets",
+    "needs": [
+      "slotSearch"
+    ],
+    "done": true,
+    "note": "Check queue contents and duplicate use after a bounded search.",
+    "evidence": "tests/resources/portable/admission.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "durationText",
+    "title": "Parse exact timer input and format signed duration values",
+    "needs": [
+      "durationValue"
+    ],
+    "done": true,
+    "note": "Exercise the checked parser and worker timeout conversion with Go comparisons.",
+    "evidence": "tests/library/time/duration_text.lawspec"
+  },
+  {
+    "group": "Wavelet",
+    "key": "goRunes",
+    "title": "Bind Go rune functions to Char",
+    "needs": [
+      "goStrings"
+    ],
+    "done": true,
+    "note": "Check Unicode scalar arguments, bad calls, surrogate rejection and comparison against Go.",
+    "evidence": "tests/targets/go/check.sh"
   }
 ]

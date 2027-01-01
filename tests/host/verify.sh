@@ -8,7 +8,17 @@ export WVL_STDLIB=$PWD/stdlib
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp tests/verify/{flag,other_index}.rs.wvl "$tmp/"
-for pair in ByteView.continuation:byte_view JsonStream.digit:json_stream JsonStream.hex:json_stream JsonStream.appendHex:json_stream JsonStream.pairCode:json_stream Archive.safe:archive; do
+pairs=(
+  ByteView.continuation:byte_view
+  ByteView.appendByte:byte_view
+  ByteView.appendPayload:byte_view
+  JsonStream.digit:json_stream
+  JsonStream.hex:json_stream
+  JsonStream.appendHex:json_stream
+  JsonStream.pairCode:json_stream
+  Archive.safe:archive
+)
+for pair in "${pairs[@]}"; do
     "$wvl" verify --entry "${pair%:*}" "stdlib/encoding/${pair#*:}.rs.wvl" |
         grep -F "${pair%:*} — kernel-checked"
 done
