@@ -490,11 +490,12 @@
       "receiptCompletion",
       "poolWorker",
       "queueCompaction",
-      "queuedPair"
+      "queuedPair",
+      "queueSchedule"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
-    "evidence": "Local Claim and Requests snapshots, literal Text comparisons, Lease and Task are checked on nine profiles. The complete live queue remains open."
+    "evidence": "The full QueueReference schedule and its timed variant passed all nine targets. Remaining work includes the unmodified broader pool, queue and task consumers."
   },
   {
     "group": "Wavelet",
@@ -2343,11 +2344,12 @@
     "needs": [
       "modules",
       "digestJobs",
-      "typedWire"
+      "typedWire",
+      "checkedWeb"
     ],
     "done": false,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
-    "evidence": "Checked Int, Bool and Char at the Wasm export and OTP port, including reverse-order concurrent calls. General records, sum types and user reflection remain open."
+    "evidence": "Int, Bool and Char cross Wasm and OTP. Checked JavaScript exports also support public records and variants in a linked module graph. Cross-process structured identity and general reflection remain open."
   },
   {
     "group": "Wavelet",
@@ -2730,7 +2732,7 @@
     ],
     "done": true,
     "note": "Combine three arrivals, cancellation, prior leases and immutable captures without exceeding the fixed emitted operation bound.",
-    "evidence": "tests/resources/portable/queued-pair.sh and worker tests cover nine backends. The complete QueueReference schedule exceeds the temporary bound and remains open."
+    "evidence": "tests/resources/portable/queued-pair.sh and worker tests cover nine backends. See queueSchedule for the complete consumer."
   },
   {
     "group": "Wavelet",
@@ -2789,7 +2791,7 @@
     ],
     "done": true,
     "note": "Keep operation bounds visible during nested observer evaluation.",
-    "evidence": "tests/resources/portable/observer-boundary.sh covers all nine targets and records the explicit limits of the complete JS schedule elsewhere."
+    "evidence": "tests/resources/portable/observer-boundary.sh checks the pending observer and requires the complete schedule."
   },
   {
     "group": "Wavelet",
@@ -2823,5 +2825,39 @@
     "done": true,
     "note": "Check all four single instances and all sixteen pairs. Preserve unsupported-target checks for reachable strings.",
     "evidence": "tests/targets/scalars.sh exercised explicit and inferred Unicode calls in seven views and all six hosted backends. Three native word profiles refuse an exported string result. Word-only callers still pass on all nine."
+  },
+  {
+    "group": "Wavelet",
+    "key": "queueSchedule",
+    "title": "Execute the reference FIFO schedule and its timed variant",
+    "needs": [
+      "queueObserver"
+    ],
+    "done": true,
+    "note": "Propagate only checked scalar decisions and consider only reachable immutable versions. Respect the fixed analysis and output bounds.",
+    "evidence": "tests/resources/portable/observer-boundary.sh requires 22201, 20201, 20211 and their negatives on all nine targets. The compiler emitted 3830 operations under the 3900 limit. Linux x86-64 used emulation."
+  },
+  {
+    "group": "Wavelet",
+    "key": "checkedWeb",
+    "title": "Carry a nominal type through dynamic JavaScript calls",
+    "needs": [
+      "modules",
+      "typedWire"
+    ],
+    "done": true,
+    "note": "Use checked scalar boundaries and opaque public record and variant handles. Validate all arguments before entry and retain identity on return.",
+    "evidence": "tests/browser/checked/check.sh and values.mjs pass on seven views and reject a second module with an identically named record, raw arrays, copies, foreign instances and malformed scalar inputs."
+  },
+  {
+    "group": "Wavelet",
+    "key": "textPipeline",
+    "title": "Split, map, sort and compact Unicode input at scale",
+    "needs": [
+      "stableChunks"
+    ],
+    "done": true,
+    "note": "Avoid retaining full suffixes and repeatedly copying growing prefixes.",
+    "evidence": "tests/library/text/pipeline/check.sh compared the output with Go over 131072 pieces under a 256 KiB stack and a 512 MiB old-space limit."
   }
 ]

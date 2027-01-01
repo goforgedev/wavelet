@@ -15,6 +15,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     compiler/verify/affine.rs.wvl compiler/kernel/affine.rs.wvl \
     compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
     stdlib/lawspec/structured/harness.rs.wvl compiler/driver/draws.rs.wvl \
+    compiler/browser/checked.rs.wvl \
     -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'
@@ -64,6 +65,8 @@ updated=updated.replace(lint,'  wvl doctor [--check] [--json]\\n'+lint)
 updated=updated.replace(lint,'  wvl verify --entry Module.function [--vector Alias] [--against FILE] FILE\\n'+lint)
 updated=require('./tools/host/reference.cjs')(updated)
 updated=require('./tools/host/harness.cjs')(updated)
+updated=updated.replace('wvl web MODULE|bundle FILES... -o FILE',
+  'wvl web MODULE|bundle [--checked] FILES... -o FILE')
 updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|suite|fmt FILE ...',
   'wvl spec convert|fmt|check|test|hegel|prove|generate|emit|graph|build|suite ...')
 updated=updated.replace(lint, '  wvl build --target TARGET [--entry Module.main] FILE... | DIR -o FILE\\n'+lint)

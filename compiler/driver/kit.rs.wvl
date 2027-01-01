@@ -136,7 +136,26 @@ fn arguments(req: Request, args: Names, i: Int) -> Request
     }
     else
     {
-        option(req, args, i, Names_get(args, i))
+        if Names_get(args, i) == "--checked" && Request_mode(req) == "web"
+        {
+            checkedOption(req, args, i, Request_entry(req))
+        }
+        else
+        {
+            option(req, args, i, Names_get(args, i))
+        }
+    }
+}
+
+fn checkedOption(req: Request, args: Names, i: Int, name: Text) -> Request
+{
+    if text_len(name) >= 8 && text_slice(name, 0, 8) == "checked "
+    {
+        error(req, "expected --checked once")
+    }
+    else
+    {
+        arguments(with_Request_entry(req, cat("checked ", name)), args, i + 1)
     }
 }
 
@@ -700,7 +719,8 @@ fn bootstrap() -> Names
         list108,
         "stdlib/lawspec/structured/harness.rs.wvl"
     );
-    Names_push(list109, "compiler/driver/draws.rs.wvl")
+    let list110 = Names_push(list109, "compiler/driver/draws.rs.wvl");
+    Names_push(list110, "compiler/browser/checked.rs.wvl")
 }
 
 fn modelFiles() -> Names

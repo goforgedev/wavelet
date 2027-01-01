@@ -1,0 +1,16 @@
+module Other
+
+export
+    Part,
+    code
+
+struct Part
+{
+    code: Int,
+    stocked: Bool
+}
+
+fn code(p: Part) -> Int
+{
+    Part_code(p)
+}

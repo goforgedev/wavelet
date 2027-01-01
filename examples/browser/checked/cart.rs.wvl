@@ -1,0 +1,21 @@
+module Cart
+
+import Catalog (
+    Part,
+    read
+)
+
+export
+    Line,
+    quote
+
+struct Line
+{
+    part: Part,
+    count: Int
+}
+
+fn quote(line: Line) -> Int
+{
+    read(Line_part(line)) * Line_count(line)
+}

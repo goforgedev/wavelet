@@ -170,3 +170,43 @@ Use `DOMPage.pushAddress(address)` to create a browser history entry or `replace
 DOMPage exposes pathPart(index) for a decoded, zero-based path segment, searchString() for the query including its leading question mark, and pushAddress(path) and replaceAddress(path) for browser history. The history operations reject external origins and credentials. Subscribe with DOMEvents.onNavigation and restore the application state on popstate. The web server must serve the page entry point on deep links.
 
 Use scrollTop(element) and setScrollTop(element, pixels) to preserve pane positions. The browser clamps values to the scrollable range. linkStyle(path) and linkIcon(path) attach same-origin stylesheet and icon links once per resolved URL and kind. True indicates that the link was accepted. It does not guarantee the resource loaded.
+
+## Checked JavaScript exports
+
+Use `--checked` at the boundary between a JavaScript caller and Wavelet
+modules. Build the [catalog and cart](../examples/browser/checked/) in one
+artifact so they can exchange typed values.
+
+```sh
+wvl web bundle --checked examples/browser/checked/*.wvl -o shop.mjs
+node --input-type=module <<'JS'
+import { Catalog, Cart } from './shop.mjs'
+const part = Catalog.Part(21n, true)
+const line = Cart.Line(part, 2n)
+console.log(Cart.quote(line))           // 42n
+console.log(Cart.Line.signature.args)   // ['Catalog.Part', 'Int']
+console.log(Cart.Line_part(line) === part) // true
+JS
+```
+
+The compiler derives the expected types from the declarations. The
+wrapper checks arity and every argument before calling the function. It
+checks the result on return. Int uses signed 64-bit BigInt, Bool uses a
+boolean, Text uses a well-formed string and Char uses one Unicode scalar.
+Unit uses null. Checked exports reject unsupported signatures during
+generation. The ordinary `web` command keeps its existing representation.
+
+Public records and variants use opaque, frozen handles. Pass them to
+exported constructors, functions, getters and immutable update functions.
+A private weak map associates the handle with the underlying Wavelet
+value and its declaring module and type. Another import of the same
+artifact URL shares those handles. A separate instance or worker has its
+own table. A copied signature, object or array cannot recreate a handle.
+Use a separate wire format for messages that cross workers.
+
+This profile checks values at a JavaScript API boundary. It assumes
+trusted generated code and host dependencies in the same realm. It
+provides no isolation from code that can modify the JavaScript runtime.
+Keep contended resources and privileged effects behind their own grants.
+Run [the regression](../tests/browser/checked/check.sh) with an absolute
+compiler path to check all seven views and the unchanged ordinary API.

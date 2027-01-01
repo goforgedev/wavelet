@@ -1,0 +1,451 @@
+module CheckedWeb
+
+import ResolveImports (
+    Source,
+    Files,
+    declarations,
+    unit_name,
+    lookup_decl
+)
+import ResolveScope (
+    child,
+    shape
+)
+import Syntax (
+    Node
+)
+import InterfaceIndex (
+    at,
+    qualify,
+    join,
+    cat
+)
+import BuildLinks (
+    reference
+)
+import BuildDriver (
+    Result
+)
+import WebExports (
+    public
+)
+
+export
+    checkedWeb
+
+struct Context
+{
+    files: Files,
+    src: Source,
+    owner: Text,
+    bundle: Bool
+}
+
+// Keep the nominal identity and representation inside one linked artifact.
+// A descriptor is for inspection. Copying it does not produce a value.
+fn runtime() -> Text
+{
+    let a = "const $wvChecked = (()=>{\n";
+    let b = cat(a, "  const handles=new WeakMap(), values=new WeakMap();\n");
+    let c = cat(b, "  function cross(t,x,out) {\n");
+    let d = cat(c, "    switch(t) {\n");
+    let e = cat(
+        d,
+        "    case 'Int': if(typeof x==='bigint' && BigInt.asIntN(64,x)===x)retu\
+|rn x; break;\n"
+    );
+    let f = cat(
+        e,
+        "    case 'Bool': if(typeof x==='boolean')return x; break;\n"
+    );
+    let g = cat(
+        f,
+        "    case 'Text': if(typeof x==='string' && x.isWellFormed())return x;\
+| break;\n"
+    );
+    let h = cat(
+        g,
+        "    case 'Char': if(typeof x==='string' && x.isWellFormed() &&\
+| [...x].length===1)return x; break;\n"
+    );
+    let i = cat(h, "    case 'Unit': if(x===null)return x; break;\n");
+    let j = cat(i, "    default: {\n");
+    let k = cat(
+        j,
+        "      if(!out) { const v=handles.get(x); if(v?.type===t)return v.raw;\
+| break }\n"
+    );
+    let l = cat(k, "      if(!Array.isArray(x))break;\n");
+    let m = cat(l, "      const prior=values.get(x);\n");
+    let n = cat(
+        m,
+        "      if(prior){if(prior.type===t)return prior.key;break}\n"
+    );
+    let o = cat(n, "      const key=Object.freeze(Object.create(null));\n");
+    let p = cat(
+        o,
+        "      handles.set(key,{type:t,raw:x}); values.set(x,{type:t,key});retu\
+|rn key;\n"
+    );
+    let q = cat(p, "    }}\n    throw TypeError('expected Wavelet '+t);\n \
+| }\n");
+    let r = cat(q, "  return (fn,args,result)=>{\n");
+    let s = cat(
+        r,
+        "    const signature=Object.freeze({args:Object.freeze(args),result});\\
+|n"
+    );
+    let t = cat(s, "    const call=(...xs)=>{\n");
+    let u = cat(
+        t,
+        "      if(xs.length!==args.length)throw TypeError('wrong argument\
+| count');\n"
+    );
+    let v = cat(
+        u,
+        "      return cross(result,fn(...xs.map((x,i)=>cross(args[i],x,false)))\
+|,true);\n"
+    );
+    let w = cat(
+        v,
+        "    };\n    return Object.freeze(Object.assign(call,{signature}));\n"
+    );
+    cat(w, "  };\n})();\n")
+}
+
+fn quote(s: Text) -> Text
+{
+    join("'", s, "'")
+}
+
+fn append(a: Text, b: Text) -> Text
+{
+    if a == ""
+    {
+        b
+    }
+    else
+    {
+        join(a, ",", b)
+    }
+}
+
+fn named(s: Source, t: Text, i: Int) -> Bool
+{
+    i < declarations(s) && public(s, t, 0)
+        && (Node_tag(at(s, i)) == "struct" || Node_tag(at(s, i)) == "enum")
+}
+
+fn recordIn(s: Source, t: Text) -> Bool
+{
+    named(s, t, lookup_decl(s, t, 0))
+}
+
+fn imported(n: Node, t: Text, i: Int) -> Bool
+{
+    i < shape(n) && (Node_value(child(n, i)) == t || imported(n, t, i + 1))
+}
+
+fn resolve(files: Files, owner: Text, t: Text, i: Int) -> Text
+{
+    if i == Files_len(files)
+    {
+        "!"
+    }
+    else
+    {
+        if unit_name(Files_get(files, i)) == owner
+            && recordIn(Files_get(files, i), t)
+        {
+            quote(qualify(owner, t))
+        }
+        else
+        {
+            resolve(files, owner, t, i + 1)
+        }
+    }
+}
+
+fn foreignType(c: Context, t: Text, i: Int) -> Text
+{
+    if i == declarations(Context_src(c))
+    {
+        "!"
+    }
+    else
+    {
+        via(c, t, i, at(Context_src(c), i))
+    }
+}
+
+fn via(c: Context, t: Text, i: Int, n: Node) -> Text
+{
+    if Node_tag(n) == "import" && imported(n, t, 0)
+    {
+        resolve(Context_files(c), Node_value(n), t, 0)
+    }
+    else
+    {
+        foreignType(c, t, i + 1)
+    }
+}
+
+fn descriptor(c: Context, t: Text) -> Text
+{
+    if t == "Int" || t == "Bool" || t == "Text" || t == "Char" || t == "Unit"
+    {
+        quote(t)
+    }
+    else
+    {
+        if recordIn(Context_src(c), t)
+        {
+            quote(qualify(Context_owner(c), t))
+        }
+        else
+        {
+            foreignType(c, t, 0)
+        }
+    }
+}
+
+fn field(c: Context, n: Node, i: Int) -> Text
+{
+    descriptor(c, Node_value(child(child(n, i), 0)))
+}
+
+fn inputs(c: Context, n: Node, i: Int, out: Text) -> Text
+{
+    if i == shape(n) || Node_tag(child(n, i)) != "field"
+    {
+        out
+    }
+    else
+    {
+        inputs(c, n, i + 1, append(out, field(c, n, i)))
+    }
+}
+
+fn output(c: Context, n: Node, i: Int) -> Text
+{
+    if Node_tag(child(n, i)) == "result"
+    {
+        descriptor(c, Node_value(child(n, i)))
+    }
+    else
+    {
+        output(c, n, i + 1)
+    }
+}
+
+fn invalid(t: Text, i: Int) -> Bool
+{
+    i < text_len(t) && (char_code(text_at(t, i)) == 33 || invalid(t, i + 1))
+}
+
+fn write(c: Context, name: Text, args: Text, ty: Text, r: Result) -> Result
+{
+    let q = qualify(Context_owner(c), name);
+    let body = join(
+        "$wvChecked(",
+        reference(q),
+        join(",[", args, join("],", ty, ")"))
+    );
+    let local = cat("$public_", name);
+    let js = if Context_bundle(c)
+    {
+        join("[", quote(name), join("]:", body, ",\n"))
+    }
+    else
+    {
+        join(
+            join("const ", local, cat("=", body)),
+            ";\n",
+            join("export {", local, join(" as ", name, "};\n"))
+        )
+    };
+    if Result_status(r) != 0
+    {
+        r
+    }
+    else
+    {
+        if invalid(args, 0) || ty == "!"
+        {
+            Result(1, cat("unsupported checked web signature ", q), "")
+        }
+        else
+        {
+            Result(0, "", cat(Result_artifact(r), js))
+        }
+    }
+}
+
+fn members(c: Context, n: Node, i: Int, r: Result) -> Result
+{
+    if i == shape(n) || Result_status(r) != 0
+    {
+        r
+    }
+    else
+    {
+        member(c, n, i, r)
+    }
+}
+
+fn member(c: Context, n: Node, i: Int, r: Result) -> Result
+{
+    let item = child(n, i);
+    let t = descriptor(c, Node_value(n));
+    let name = join(Node_value(n), "_", Node_value(item));
+    let out = if Node_tag(n) == "enum"
+    {
+        write(c, Node_value(item), inputs(c, item, 0, ""), t, r)
+    }
+    else
+    {
+        accessor(c, name, field(c, n, i), t, r)
+    };
+    members(c, n, i + 1, out)
+}
+
+fn accessor(c: Context, name: Text, f: Text, t: Text, r: Result) -> Result
+{
+    let get = write(c, name, t, f, r);
+    write(c, cat("with_", name), append(t, f), t, get)
+}
+
+fn decl(c: Context, n: Node, r: Result) -> Result
+{
+    let k = Node_value(n);
+    let tag = Node_tag(n);
+    if tag == "fn"
+    {
+        write(c, k, inputs(c, n, 0, ""), output(c, n, 0), r)
+    }
+    else
+    {
+        if tag == "struct"
+        {
+            members(
+                c,
+                n,
+                0,
+                write(c, k, inputs(c, n, 0, ""), descriptor(c, k), r)
+            )
+        }
+        else
+        {
+            if tag == "enum"
+            {
+                members(c, n, 0, r)
+            }
+            else
+            {
+                Result(1, cat("unsupported checked web declaration ", k), "")
+            }
+        }
+    }
+}
+
+fn walk(c: Context, i: Int, r: Result) -> Result
+{
+    if i == declarations(Context_src(c)) || Result_status(r) != 0
+    {
+        r
+    }
+    else
+    {
+        step(c, i, at(Context_src(c), i), r)
+    }
+}
+
+fn step(c: Context, i: Int, n: Node, r: Result) -> Result
+{
+    let tag = Node_tag(n);
+    let skip = tag == "module" || tag == "import" || tag == "export";
+    if !skip && public(Context_src(c), Node_value(n), 0)
+    {
+        walk(c, i + 1, decl(c, n, r))
+    }
+    else
+    {
+        walk(c, i + 1, r)
+    }
+}
+
+fn unit(c: Context, r: Result) -> Result
+{
+    let name = Context_owner(c);
+    let js = Result_artifact(r);
+    let body = join("Object.freeze({\n", js, "})");
+    if Result_status(r) != 0
+    {
+        r
+    }
+    else
+    {
+        if Context_bundle(c)
+        {
+            Result(
+                0,
+                "",
+                join(
+                    join("const $module_", name, cat("=", body)),
+                    ";\n",
+                    join("export {$module_", name, join(" as ", name, "};\n"))
+                )
+            )
+        }
+        else
+        {
+            r
+        }
+    }
+}
+
+fn units(fs: Files, name: Text, i: Int, out: Text) -> Result
+{
+    if i == Files_len(fs)
+    {
+        if out == ""
+        {
+            Result(1, "missing public module", "")
+        }
+        else
+        {
+            Result(0, "", cat(runtime(), out))
+        }
+    }
+    else
+    {
+        selectUnit(fs, name, i, out, Files_get(fs, i))
+    }
+}
+
+fn selectUnit(fs: Files, name: Text, i: Int, out: Text, s: Source) -> Result
+{
+    let owner = unit_name(s);
+    let c = Context(fs, s, owner, name == "bundle");
+    let r = if name == owner || Context_bundle(c)
+    {
+        unit(c, walk(c, 0, Result(0, "", "")))
+    }
+    else
+    {
+        Result(0, "", "")
+    };
+    if Result_status(r) != 0
+    {
+        r
+    }
+    else
+    {
+        units(fs, name, i + 1, cat(out, Result_artifact(r)))
+    }
+}
+
+fn checkedWeb(fs: Files, name: Text) -> Result
+{
+    units(fs, name, 0, "")
+}

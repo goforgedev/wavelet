@@ -11,6 +11,9 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Lean 4, Unison, Rattle | [Checked JavaScript exports](../browser.md#checked-javascript-exports) carry record and variant identities across modules. All seven views reject a lookalike type. | Opt-in. Handles are local to one linked instance. |
+| Go, Go+/XGo, Rattle | The [text pipeline](../../tests/library/text/pipeline/check.sh) processes 131,072 Unicode pieces and matches Go. | JS collection operations with bounded input. |
+| BloodLang, Go, Erlang/OTP, Rattle | The [reference FIFO schedule](../../tests/resources/portable/observer-boundary.sh) and timed variant return all six results on nine backends. | The compiler used 3,830 of 3,900 emitted operations. A broader pool consumer remains open. |
 | Go, Go+/XGo, Rattle, Erlang/OTP, Unison | [Bound list inputs](../hegel.md#named-list-inputs) shrink and replay at `[0,0]` on five native runtimes. | One list in one comparison law. |
 | Go, Rattle, Lean 4, BloodLang, Unison | [Integer sorting](../beta13/library.md#signed-integer-ordering) and duplicate bounds matched Go on five million-element vectors. | Immutable JS vectors. |
 | Idris 2, Lean 4, Rattle | [Digit and sign proofs](../../tests/verify/nibble.sh) cover a decoder and its caller across seven syntax views. | Scanner output still needs tests. |

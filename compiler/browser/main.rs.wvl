@@ -51,6 +51,9 @@ import Syntax (
 import TypeData (
     NameSet
 )
+import CheckedWeb (
+    checkedWeb
+)
 import WebExports (
     generate,
     startup,
@@ -498,6 +501,41 @@ fn bundle(
 fn finish(c: Context, files: Files, checked: Result) -> Result
 {
     let entry = Inputs_entry(Context_input(c));
+    if text_len(entry) > 8 && text_slice(entry, 0, 8) == "checked "
+    {
+        dynamicLibrary(
+            c,
+            checked,
+            checkedWeb(files, text_slice(entry, 8, text_len(entry)))
+        )
+    }
+    else
+    {
+        finishPlain(c, files, checked, entry)
+    }
+}
+
+fn dynamicLibrary(c: Context, checked: Result, surface: Result) -> Result
+{
+    if Result_status(surface) != 0
+    {
+        surface
+    }
+    else
+    {
+        bundle(
+            c,
+            checked,
+            Result_artifact(surface),
+            Linked_packages(Context_linked(c)),
+            false,
+            ""
+        )
+    }
+}
+
+fn finishPlain(c: Context, files: Files, checked: Result, entry: Text) -> Result
+{
     let tail = generate(files, entry, 0, "");
     let types = text_len(entry) > 6 && text_slice(entry, 0, 6) == "types ";
     let app = text_len(entry) > 4 && text_slice(entry, 0, 4) == "app ";

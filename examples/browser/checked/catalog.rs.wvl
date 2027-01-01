@@ -1,0 +1,53 @@
+module Catalog
+
+export
+    Part,
+    Selection,
+    selected,
+    read,
+    echo,
+    code,
+    letter,
+    query
+
+struct Part
+{
+    code: Int,
+    stocked: Bool
+}
+
+enum Selection
+{
+    Empty,
+    Chosen(item: Part)
+}
+
+fn selected(s: Selection) -> Bool
+{
+    cases(s, Empty(), false, Chosen(p), Part_stocked(p))
+}
+
+fn read(p: Part) -> Int
+{
+    Part_code(p)
+}
+
+fn echo(p: Part) -> Part
+{
+    p
+}
+
+fn code(s: Selection) -> Int
+{
+    cases(s, Empty(), -1, Chosen(p), read(p))
+}
+
+fn letter(c: Char) -> Char
+{
+    c
+}
+
+fn query(t: Text) -> Text
+{
+    t
+}
