@@ -1,0 +1,13 @@
+unit native.choose
+
+first :: Int32 -> Int32 -> Int32
+
+law "|Return the first value in call order| is
+  definition:
+    for all (a :: Int32) (b :: Int32) =>
+      first a b = a and first b a = b
+    end for all
+  end definition
+end law
+
+end unit

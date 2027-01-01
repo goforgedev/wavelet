@@ -1421,9 +1421,10 @@
       "nativeCollections",
       "clrCollections",
       "nativeNested",
-      "nestedGuard"
+      "nestedGuard",
+      "nativeArguments"
     ],
-    "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
+    "note": "Support mixed list and record domains, opaque handles, multiple laws, guarded draws and health checks across native profiles.",
     "done": false,
     "evidence": "Five native engines run a nested record comparison, discard unsatisfied guards and reject vacuous domains. Mixed shapes, opaque handles, multiple laws and additional engines remain.",
     "stage": 0
@@ -2212,5 +2213,17 @@
     "done": true,
     "note": "Check the JSON hex output including its negative sentinel and retain scalar boundaries through long UTF-8 sources.",
     "evidence": "tests/host/verify.sh loads three shipped modules. tests/verify compares 1,024 byte outcomes and rejects changed maps and arithmetic over unbounded inputs."
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeArguments",
+    "title": "Check repeated calls with independent scalar arguments",
+    "needs": [
+      "nativeNested",
+      "nestedGuard"
+    ],
+    "done": true,
+    "note": "Keep quantified draws separate from native parameter order in Python and Rust.",
+    "evidence": "tests/property/direct/parameters.sh verifies both permutations, a repeated draw, shrinking and exact replay, malformed widths and one wider result."
   }
 ]

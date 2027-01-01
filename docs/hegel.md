@@ -38,12 +38,23 @@ unchanged. See [the native test gate](../tests/property/native.sh).
 The first five profiles link scalar law bodies using the corresponding
 backend. Unknown types, imports and link shapes fail generation. The
 Python and Rust profiles accept a single quantified Int32 comparison
-law with an optional Int32-to-Int32 external function. Use the adapter
+law with one external function over 1–32 Int32 arguments or an
+unbound unary comparison. Use the adapter
 name in the specification, for instance `copy` in
 [identity](../tests/property/direct/identity.lawspec).
 Their generator inspects the parsed verdict tree, preserves discard and
 rejects wider adapters. A false copy that returns zero from seven onward
 shrinks to seven. Set `WVL_CASE=7` to replay that example.
+
+[Call order](../tests/property/direct/choose.lawspec) uses two draws
+and calls `first` twice in opposite orders. A Python implementation is
+`def first(a, b): return a`. The equivalent Rust function is
+`pub fn first(a: i32, _b: i32) -> i32 { a }`. Returning the second
+argument shrinks to `[0,1]` with seed 42 in both languages. Replay
+with `WVL_CASE='[0,1]'` in quantified variable order. The
+[tests](../tests/property/direct/parameters.sh) also pass the same draw
+twice. Replay then takes one value. These scalar adapters use 1–32 draws
+and require a single declared function with a signed Int32 result.
 
 Java, Go, .NET, Python and Rust also support one list of Int32 or a
 record with up to 32 signed Int32 leaves and 32 record levels in a

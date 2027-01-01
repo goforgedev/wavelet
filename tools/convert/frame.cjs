@@ -65,7 +65,7 @@ swap("  }else job=M['LawCommand.prepare'](opts,entry?read():decoder.decode(raw))
 swap('if(!bad&&verb==="hegel")return hegelTransport(opts,job,invoke);',`if(!bad&&verb==="hegel"){
     let unit='';
     if((target==='python'||target==='rust'||(!units&&!entry&&['java','go','clr'].includes(target)))&&opts[10].length){
-      if(units||entry)throw Error('direct unary bindings require a standalone LawSpec unit');
+      if(units||entry)throw Error('direct bindings require a standalone LawSpec unit');
       const [,source,error]=M['LawCommand.suiteInput'](file,decoder.decode(raw));
       if(error)throw Error(error);
       unit=source;
@@ -117,25 +117,34 @@ insert("    same(seed,installed);",`    const lp=path.join(prefix,'bin','lawspec
     run(clean,lp,'check',path.join(clean,'py/rules.py.lawspec'));`)
 fs.writeFileSync(output, text, {flag:'wx',mode:0o755})
 
-// Native Python and Rust share the compiler's checked unary projection.
+// Native Python and Rust share the compiler's checked native projection.
 // The driver returns the single external name and a fully closed expression.
 function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, target}) {
   const fs = require('node:fs')
   const py = target === 'python'
   const api = py ? 'PythonHegel' : 'RustHegel'
   const fail = () => {
-    throw Error('expected one comparison law on Int32, List Int32 or an Int32 record')
+    throw Error('expected one comparison law on Int32 arguments, List Int32 or an Int32 record')
   }
-  if (laws.length !== 1 || laws[0].types.length !== 1) fail()
-  const type = laws[0].types[0]
-  const scalar = type === 'Int32'
-  const result = scalar ? M['UnaryBridge.project'](code, py) :
-    unit && M['UnaryBridge.structured'](unit, code, py)
+  if (laws.length !== 1) fail()
+  const draws = laws[0].types
+  if (!draws.length || draws.length > 32) fail()
+  const type = draws[0]
+  const ints = draws.every(t => t === 'Int32')
+  if (draws.length > 1 && !ints) fail()
+  const simple = ints && draws.length === 1 && M['UnaryBridge.project'](code, py)
+  const scalar = !!simple
+  const parameters = ints && !scalar
+  const result = simple || (unit && (parameters
+    ? M['UnaryBridge.parameters'](unit, code, py)
+    : M['UnaryBridge.structured'](unit, code, py)))
   if (!result) fail()
   const [header, expression, value = '', , classes = ''] = result.split('\n')
   const [name, kind, ...fields] = header.trim().split(' ')
   if (!expression || bindings.length !== Number(!!name)) fail()
-  if (!scalar) {
+  if (parameters) {
+    if (!name || kind !== 'Parameters' || fields.length !== draws.length) fail()
+  } else if (!scalar) {
     if (!name || (kind === 'List_Int32' ? type !== kind || fields.length :
         kind !== 'Data_' + type || !fields.length)) fail()
   }
@@ -150,7 +159,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
       if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id)) fail()
       if (!py && ['_', 'self', 'Self', 'super', 'crate'].includes(id)) fail()
     }
-    link = M['UnaryBridge.implementation'](name,type,value,py)
+    link = M['UnaryBridge.implementation'](name,parameters ? kind : type,value,py)
     put(py ? 'bindings.py' : 'src/bindings.rs', fs.readFileSync(bindings[0]))
   }
   const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
