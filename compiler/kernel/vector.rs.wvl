@@ -244,6 +244,33 @@ fn call(s: Scope, n: Node, suffix: Text, arity: Int) -> Bool
         && Node_value(n) == text_concat(Scope_alias(s), suffix)
 }
 
+// Check each operation's exact generated name and arity locally.
+// The replay path does not import the ordinary symbolic verifier.
+fn isGet(s: Scope, n: Node) -> Bool
+{
+    call(s, n, "_get", 2)
+}
+
+fn isSet(s: Scope, n: Node) -> Bool
+{
+    call(s, n, "_set", 3)
+}
+
+fn isLength(s: Scope, n: Node) -> Bool
+{
+    call(s, n, "_len", 1)
+}
+
+fn atPoint(s: Scope, n: Node) -> Bool
+{
+    isGet(s, n) && sameVar(arg(n, 1), Scope_point(s))
+}
+
+fn writesPoint(s: Scope, n: Node, src: Text) -> Bool
+{
+    isSet(s, n) && sameVar(arg(n, 0), src) && sameVar(arg(n, 1), Scope_point(s))
+}
+
 fn payload(s: Scope, n: Node) -> Term
 {
     if Scope_payload(s) == "Bool"
@@ -416,7 +443,7 @@ fn offset(n: Node) -> Int
 
 fn expected(s: Scope, n: Node) -> Term
 {
-    if call(s, n, "_len", 1) && Node_tag(arg(n, 0)) == "var"
+    if isLength(s, n) && Node_tag(arg(n, 0)) == "var"
     {
         Vector_index(bound(s, Node_value(arg(n, 0)), Scope_alias(s)))
     }
@@ -435,7 +462,7 @@ fn expected(s: Scope, n: Node) -> Term
 
 fn post(s: Scope, n: Node) -> Term
 {
-    if Node_tag(n) == "==" && count(n) == 2 && call(s, arg(n, 0), "_len", 1)
+    if Node_tag(n) == "==" && count(n) == 2 && isLength(s, arg(n, 0))
         && Node_tag(arg(arg(n, 0), 0)) == "var"
         && Node_value(arg(arg(n, 0), 0)) == "result"
     {
@@ -526,7 +553,7 @@ fn withElement(
 ) -> Derivation
 {
     let wanted = payload(s, expectedValue);
-    if call(s, item, "_get", 2) && Node_tag(arg(item, 0)) == "var"
+    if isGet(s, item) && Node_tag(arg(item, 0)) == "var"
         && Node_value(arg(item, 0)) == "result"
     {
         atIndex(element(s), xs, declared, expected(s, arg(item, 1)), wanted)
@@ -646,8 +673,7 @@ fn sameVar(n: Node, x: Text) -> Bool
 
 fn reads(s: Scope, n: Node, name: Text) -> Bool
 {
-    call(s, n, "_get", 2) && sameVar(arg(n, 0), name)
-        && sameVar(arg(n, 1), Scope_point(s))
+    atPoint(s, n) && sameVar(arg(n, 0), name)
 }
 
 fn guardedClaim(s: Scope, n: Node, ty: Term, from: Text, value: Term) ->
@@ -753,17 +779,20 @@ fn bothSides(t: Term, p: Term, q: Term, x: Term, left: Term) -> Derivation
     )
 }
 
-// Position 1 observes the new middle value. Positions 2 and 0
-// establish the equality of the entire left and right pieces,
-// respectively, which implies preservation at every read in that piece.
-fn observation(a: Term, prefix: Vector, q: Term, x: Term, want: Term, pos: Int)
-    -> Derivation
+// Projection 1 checks the middle value, and projections 2 and 0
+// check the entire left or right piece. The observer for both sides
+// is built only under its separate pair of binders.
+fn projected(
+    t: Term,
+    p: Term,
+    right: Term,
+    left: Term,
+    x: Term,
+    want: Term,
+    pos: Int
+) -> Derivation
 {
-    let t = raiseIndex(a, 2);
-    let p = raiseIndex(Vector_index(prefix), 2);
-    let right = raiseIndex(q, 2);
-    let left = raiseIndex(Vector_element(prefix), 2);
-    let term = update(t, p, right, raiseIndex(x, 2), pos);
+    let term = update(t, p, right, x, pos);
     let actual = applyTriple(term, left, variable(1), variable(0));
     let ty = if pos == 1
     {
@@ -785,7 +814,7 @@ fn observation(a: Term, prefix: Vector, q: Term, x: Term, want: Term, pos: Int)
     };
     let y = if pos == 1
     {
-        raiseIndex(want, 2)
+        want
     }
     else
     {
@@ -798,20 +827,31 @@ fn observation(a: Term, prefix: Vector, q: Term, x: Term, want: Term, pos: Int)
             variable(0)
         }
     };
+    derived(two("refl", ty, y), three("Eq", ty, actual, y))
+}
+
+fn observation(a: Term, prefix: Vector, q: Term, x: Term, want: Term, pos: Int)
+    -> Derivation
+{
+    let t = raiseIndex(a, 2);
+    let p = raiseIndex(Vector_index(prefix), 2);
+    let right = raiseIndex(q, 2);
+    let left = raiseIndex(Vector_element(prefix), 2);
+    let value = raiseIndex(x, 2);
     let equality = if pos == 3
     {
-        bothSides(t, p, right, raiseIndex(x, 2), left)
+        bothSides(t, p, right, value, left)
     }
     else
     {
-        derived(two("refl", ty, y), three("Eq", ty, actual, y))
+        projected(t, p, right, left, value, raiseIndex(want, 2), pos)
     };
     quantify(a, quantify(family(raiseIndex(a, 1), raiseIndex(q, 1)), equality))
 }
 
 fn lengthIs(s: Scope, n: Node, name: Text) -> Bool
 {
-    call(s, n, "_len", 1) && sameVar(arg(n, 0), name)
+    isLength(s, n) && sameVar(arg(n, 0), name)
 }
 
 fn equals(n: Node) -> Bool
@@ -830,8 +870,7 @@ fn updateGoal(
     if equals(length) && lengthIs(s, arg(length, 0), "result")
         && lengthIs(s, arg(length, 1), receiver) && equals(readback)
         && reads(s, arg(readback, 0), "result")
-        && sameVar(arg(write, 0), receiver)
-        && sameVar(arg(write, 1), Scope_point(s))
+        && writesPoint(s, write, receiver)
     {
         observation(
             element(s),
@@ -852,7 +891,7 @@ fn guardedBody(s: Scope, claim: Node, from: Text, n: Node, i: Int) -> Derivation
 {
     let part = arg(n, i);
     if i + 1 == count(n) && Node_tag(part) == "body" && count(part) == 1
-        && call(s, arg(part, 0), "_set", 3)
+        && isSet(s, arg(part, 0))
     {
         updateGoal(s, arg(claim, 0), arg(claim, 1), from, arg(part, 0))
     }
@@ -920,7 +959,7 @@ fn orderedWrite(
 {
     if equals(length) && lengthIs(s, arg(length, 0), "result")
         && lengthIs(s, arg(length, 1), receiver) && equals(keep)
-        && call(s, write, "_set", 3) && sameVar(arg(write, 0), receiver)
+        && isSet(s, write) && sameVar(arg(write, 0), receiver)
     {
         if sameVar(arg(write, 1), Scope_last(s))
         {
@@ -1351,10 +1390,7 @@ fn readExpression(s: Scope, src: Text, value: Node, want: Node) -> Derivation
     }
     else
     {
-        if call(s, value, "_get", 2) && sameVar(arg(value, 1), Scope_point(s))
-            && call(s, arg(value, 0), "_set", 3)
-            && sameVar(arg(arg(value, 0), 0), src)
-            && sameVar(arg(arg(value, 0), 1), Scope_point(s))
+        if atPoint(s, value) && writesPoint(s, arg(value, 0), src)
         {
             observation(
                 element(s),

@@ -818,6 +818,33 @@ fn generatedOp(v: Vector, n: Node, op: Text, count: Int) -> Bool
         && Node_value(n) == text_concat(Vector_name(v), op)
 }
 
+// Once indexed has checked the compiler's private vector marker
+// and rejected shadowing, every proof path uses these exact calls.
+fn isGet(v: Vector, n: Node) -> Bool
+{
+    generatedOp(v, n, "_get", 2)
+}
+
+fn isSet(v: Vector, n: Node) -> Bool
+{
+    generatedOp(v, n, "_set", 3)
+}
+
+fn isLength(v: Vector, n: Node) -> Bool
+{
+    generatedOp(v, n, "_len", 1)
+}
+
+fn atPoint(v: Vector, n: Node) -> Bool
+{
+    isGet(v, n) && variableIs(operand(n, 1), Vector_point(v))
+}
+
+fn writesInput(v: Vector, n: Node) -> Bool
+{
+    isSet(v, n) && variableIs(operand(n, 0), Vector_origin(v))
+}
+
 fn atomValue(v: Vector, n: Node, kind: Text) -> Bool
 {
     let k = Node_tag(n);
@@ -945,7 +972,7 @@ fn lengthOf(v: Vector, n: Node) -> Index
             }
             else
             {
-                if generatedOp(v, n, "_set", 3)
+                if isSet(v, n)
                 {
                     replaceAt(v, n, lengthOf(v, operand(n, 0)))
                 }
@@ -967,7 +994,7 @@ fn lengthOf(v: Vector, n: Node) -> Index
 
 fn expectedIndex(v: Vector, n: Node) -> Index
 {
-    if generatedOp(v, n, "_len", 1)
+    if isLength(v, n)
     {
         lengthOf(v, operand(n, 0))
     }
@@ -1006,8 +1033,7 @@ fn variableIs(n: Node, x: Text) -> Bool
 
 fn guardedRead(v: Vector, n: Node, x: Text) -> Bool
 {
-    generatedOp(v, n, "_get", 2) && variableIs(operand(n, 0), x)
-        && variableIs(operand(n, 1), Vector_point(v))
+    atPoint(v, n) && variableIs(operand(n, 0), x)
 }
 
 fn prefixProof(v: Vector, left: Node, right: Node) -> Verdict
@@ -1036,7 +1062,7 @@ fn absentFact() -> Fact
 
 fn orderedFact(v: Vector, a: Node, b: Node, strict: Bool) -> Fact
 {
-    if strict && Node_tag(a) == "var" && generatedOp(v, b, "_len", 1)
+    if strict && Node_tag(a) == "var" && isLength(v, b)
         && Node_tag(operand(b, 0)) == "var"
     {
         Fact("upper", Node_value(a), Node_value(operand(b, 0)))
@@ -1259,7 +1285,7 @@ fn otherRead(v: Vector, claim: Node, write: Node, target: Text, kept: Text) ->
 
 fn lengthOfName(v: Vector, n: Node, x: Text) -> Bool
 {
-    generatedOp(v, n, "_len", 1) && variableIs(operand(n, 0), x)
+    isLength(v, n) && variableIs(operand(n, 0), x)
 }
 
 fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
@@ -1269,8 +1295,7 @@ fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
     if Node_tag(length) == "==" && size(length) == 2
         && lengthOfName(v, operand(length, 0), "result")
         && lengthOfName(v, operand(length, 1), Vector_origin(v))
-        && generatedOp(v, write, "_set", 3)
-        && variableIs(operand(write, 0), Vector_origin(v))
+        && writesInput(v, write)
         && atomValue(v, operand(write, 2), Vector_payload(v))
         && (
         otherRead(v, observer, write, first, last)
@@ -1319,10 +1344,7 @@ fn readValue(v: Vector, expr: Node, want: Node) -> Verdict
     }
     else
     {
-        if generatedOp(v, expr, "_get", 2)
-            && variableIs(operand(expr, 1), Vector_point(v))
-            && generatedOp(v, operand(expr, 0), "_set", 3)
-            && variableIs(operand(operand(expr, 0), 0), src)
+        if atPoint(v, expr) && writesInput(v, operand(expr, 0))
         {
             replacementProof(
                 row(v, "result", lengthOf(v, operand(expr, 0))),
@@ -1452,9 +1474,9 @@ fn replacementProof(v: Vector, want: Node) -> Verdict
 
 fn compareVectors(v: Vector, left: Node, right: Node) -> Verdict
 {
-    if generatedOp(v, left, "_get", 2)
+    if isGet(v, left)
     {
-        if generatedOp(v, right, "_get", 2)
+        if isGet(v, right)
         {
             prefixProof(v, left, right)
         }

@@ -83,6 +83,31 @@ if "$wvl" web ReadIndex unknown.rs.wvl -o refused.mjs >log 2>&1; then exit 1; fi
 test ! -e refused.mjs
 grep -Fq 'unknown' log || { cat log; exit 1; }
 kernel unknown.rs.wvl 12
+# Match the generated declaration and arity, even if an unrelated
+# helper has a plausible name, signature and body.
+sed 's/^    Items_get(xs, i)$/    Items_get(xs, i, i)/' base.rs.wvl > extra.rs.wvl
+reject extra.rs.wvl 12 'too many arguments'
+sed 's/Items_set(xs, i, x)/Items_set(xs, i)/' base.rs.wvl > short.rs.wvl
+reject short.rs.wvl 21 'expected ReadIndex.Items'
+sed 's/0 <= i \&\& i < Items_len(xs)/0 <= i \&\& i < Items_len(xs, i)/' base.rs.wvl > arity.rs.wvl
+reject arity.rs.wvl 12 'too many arguments'
+sed 's/Items_get(xs, i)/Items_getMore(xs, i)/g' base.rs.wvl > name.rs.wvl
+echo 'fn Items_getMore(xs:Items,i:Int)->Text {Items_get(xs,i)}' >>name.rs.wvl
+reject name.rs.wvl 12 "$wrong"
+sed 's/Items_set(xs, i, x)/Items_setMore(xs, i, x)/' base.rs.wvl > setter.rs.wvl
+echo 'fn Items_setMore(xs:Items,i:Int,x:Text)->Items {xs}' >>setter.rs.wvl
+reject setter.rs.wvl 21 "$wrong"
+cp base.rs.wvl duplicate.rs.wvl
+echo 'fn Items_get(xs:Items,i:Int)->Text {"unrelated"}' >>duplicate.rs.wvl
+reject duplicate.rs.wvl 11 'duplicate'
+sed '/^export$/i\
+import Spoof(Items_get)
+' base.rs.wvl > imported.rs.wvl
+printf 'module Spoof\nexport Items_get\nfn Items_get(xs:Text,i:Int)->Text {xs}\n' > spoof.rs.wvl
+if "$wvl" web ReadIndex imported.rs.wvl spoof.rs.wvl -o refused.mjs >log 2>&1; then exit 1; fi
+test ! -e refused.mjs
+grep -Fq 'ambiguous' log || { cat log; exit 1; }
+kernel imported.rs.wvl 11
 mkdir samples
 cp base.rs.wvl shifted.rs.wvl samples/
 for view in rs py ml ex lisp law logo; do
