@@ -1,9 +1,8 @@
 # Matching Wavelet and LawSpec files
 
-The development compiler adds plain structured Wavelet and Java-style
-sources after beta.14. To try these examples, build the [current
-compiler](format.md#bootstrap-from-the-previous-npm-release). Use its
-`wvl spec` command when the installed `lawspec` is from an older release.
+Use Wavelet and LawSpec 0.25.0-beta.15 or later for the paired views and
+grouped bindings. Install both packages at the same version. Check the
+executables on your path with `wvl doctor --check`.
 
 Each row links to a runnable implementation and its specification. The
 implementation advances a historical year from 1 BC directly to AD 1.
@@ -21,7 +20,7 @@ The specification tests that boundary and a quantified comparison.
 | `logo` | [calendar.logo.wvl](../examples/paired/logo/calendar.logo.wvl) | [calendar.logo.lawspec](../examples/paired/logo/calendar.logo.lawspec) |
 | `law` | [calendar.law.wvl](../examples/paired/law/calendar.law.wvl) | [calendar.law.lawspec](../examples/paired/law/calendar.law.lawspec) |
 
-From the source root, with the development compiler on your path, run
+From the source root, with beta.15 or later on your path, run
 
 ```sh
 export WVL_STDLIB="$PWD/stdlib"
@@ -108,5 +107,5 @@ Wavelet programs reject a second local with the same name.
 
 Run `lawspec fmt` for specifications and `wvl format` for programs.
 To review a proposed migration without writing, pass `--check` to either
-command. Use a development build for these files. Beta.14 predates grouped
+command. Use beta.15 or later for these files. Beta.14 predates grouped
 bindings and can erase binding line breaks.

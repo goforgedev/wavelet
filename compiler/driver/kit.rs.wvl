@@ -90,7 +90,7 @@ struct TargetInvocation
 
 fn version() -> Text
 {
-    "0.25.0-beta.14"
+    "0.25.0-beta.15"
 }
 
 // The first executable wins on PATH. Matching versions alone cannot
