@@ -218,6 +218,17 @@ for entry in broken outside; do
     fi
     grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
 done
+if [[ " ${WVL_LIBRARY_TARGETS:-wasm} " == *" wasm "* ]]; then
+    "$wvl" format --check "$d/encoding/wasm.rs.wvl"
+    "$wvl" web WasmLengths stdlib/math/varword.rs.wvl \
+        stdlib/encoding/{byte_view,varint}.rs.wvl "$d/encoding/wasm.rs.wvl" \
+        -o "$work/lengths.mjs"
+    for fixture in bits varword; do
+        "$wvl" build --target wasm "stdlib/math/$fixture.rs.wvl" \
+            "$d/math/$fixture.rs.wvl" -o "$work/$fixture.wasm"
+    done
+    node "$d/wasm.mjs" "$work/lengths.mjs" "$work/bits.wasm" "$work/varword.wasm"
+fi
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

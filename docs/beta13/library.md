@@ -143,6 +143,18 @@ Any following byte gives −11. Both overflow cases return value zero.
 The Go oracle checks every prefix of encoded boundary and sampled words,
 plus malformed inputs, without converting 64-bit values to JS numbers.
 
+When Wasm is enabled the [section inspector](../../tests/library/encoding/wasm.rs.wvl)
+uses `readUnsigned` to check actual [Wavelet compiler](../../compiler/wasm/module.rs.wvl)
+output. It checks the header, section boundaries, function and body counts,
+bounded code-body lengths, terminal opcode and exact end of the file for
+the pure BitChecks and GroupChecks fixtures. The inspector expects the
+specific type, function, export and code section sequence of those fixtures.
+It cannot validate arbitrary modules or instructions. The [host test](../../tests/library/wasm.mjs)
+uses the native Wasm engine to validate and execute both programs. It
+checks all incomplete prefixes, accepts a five-octet padded u32 and
+rejects six-octet and overflowing lengths in accordance with the
+[WebAssembly integer encoding](https://www.w3.org/TR/wasm-core/#binary-int).
+
 ### Fixed-width words
 
 Import PortableBits with the same 27 names and signatures as

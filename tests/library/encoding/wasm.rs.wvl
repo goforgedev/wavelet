@@ -1,0 +1,149 @@
+module WasmLengths
+
+import ByteView (
+    View,
+    view,
+    window,
+    octet,
+    available
+)
+import BinaryVarint (
+    readUnsigned,
+    value,
+    consumed
+)
+
+export
+    functionCount
+
+// Only the compiler's pure scalar fixture has this four-section shape.
+// The host's Wasm engine separately validates instructions and types.
+struct Number
+{
+    size: Int,
+    next: Int
+}
+
+fn integer(v: View, pos: Int) -> Number
+{
+    if available(v, pos, 1)
+    {
+        number(v, pos)
+    }
+    else
+    {
+        Number(-1, -1)
+    }
+}
+
+fn number(v: View, pos: Int) -> Number
+{
+    let d = readUnsigned(v, pos);
+    let n = consumed(d);
+    if n > 0 && n <= 5 && value(d) >= 0 && value(d) < 4294967296
+    {
+        Number(value(d), pos + n)
+    }
+    else
+    {
+        Number(-1, -1)
+    }
+}
+
+fn bodies(v: View, pos: Int, left: Int) -> Bool
+{
+    if left == 0
+    {
+        pos == View_length(v)
+    }
+    else
+    {
+        body(v, left, integer(v, pos))
+    }
+}
+
+fn body(v: View, left: Int, length: Number) -> Bool
+{
+    let n = Number_size(length);
+    let start = Number_next(length);
+    let end = start + n;
+    n > 0 && available(v, start, n) && octet(v, end - 1) == 11
+        && bodies(v, end, left - 1)
+}
+
+fn code(v: View, size: Int) -> Int
+{
+    let count = integer(v, 0);
+    if size > 0 && Number_size(count) == size
+        && bodies(v, Number_next(count), size)
+    {
+        size
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn section(v: View, pos: Int, expected: Int, functions: Int) -> Int
+{
+    let n = integer(v, pos + 1);
+    let start = Number_next(n);
+    let size = Number_size(n);
+    if octet(v, pos) == expected && size > 0 && available(v, start, size)
+    {
+        dispatch(v, window(v, start, size), start + size, expected, functions)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn dispatch(v: View, part: View, end: Int, tag: Int, functions: Int) -> Int
+{
+    if tag == 1
+    {
+        section(v, end, 3, 0)
+    }
+    else
+    {
+        if tag == 3
+        {
+            section(v, end, 7, Number_size(integer(part, 0)))
+        }
+        else
+        {
+            if tag == 7
+            {
+                section(v, end, 10, functions)
+            }
+            else
+            {
+                if end == View_length(v)
+                {
+                    code(part, functions)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn functionCount(raw: Bytes) -> Int
+{
+    let v = view(raw);
+    if octet(v, 0) == 0 && octet(v, 1) == 97 && octet(v, 2) == 115
+        && octet(v, 3) == 109 && octet(v, 4) == 1 && octet(v, 5) == 0
+        && octet(v, 6) == 0 && octet(v, 7) == 0
+    {
+        section(v, 8, 1, 0)
+    }
+    else
+    {
+        -1
+    }
+}
