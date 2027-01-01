@@ -186,7 +186,7 @@ fn api(alias: Text, k: Text) -> API
                 }
                 else
                 {
-                    if k == "ValidString"
+                    if k == "ValidString" || k == "FullRuneInString"
                     {
                         textAPI("Text", "Bool")
                     }
@@ -198,7 +198,65 @@ fn api(alias: Text, k: Text) -> API
             }
             else
             {
-                pathAPI(k)
+                explicitAPI(alias, k)
+            }
+        }
+    }
+}
+
+// These signatures accept only Unicode scalar text and Bool. Decoders
+// returning arbitrary bytes or (value, error) need a different ABI.
+fn explicitAPI(alias: Text, k: Text) -> API
+{
+    if alias == "path"
+    {
+        pathAPI(k)
+    }
+    else
+    {
+        if alias == "strconv"
+        {
+            strconvAPI(k)
+        }
+        else
+        {
+            if (alias == "url" && (k == "PathEscape" || k == "QueryEscape"))
+                || (
+                alias == "html"
+                    && (k == "EscapeString" || k == "UnescapeString")
+            ) || (alias == "regexp" && k == "QuoteMeta")
+            {
+                textAPI("Text", "Text")
+            }
+            else
+            {
+                unknown()
+            }
+        }
+    }
+}
+
+fn strconvAPI(k: Text) -> API
+{
+    if k == "Quote" || k == "QuoteToASCII" || k == "QuoteToGraphic"
+    {
+        textAPI("Text", "Text")
+    }
+    else
+    {
+        if k == "CanBackquote"
+        {
+            textAPI("Text", "Bool")
+        }
+        else
+        {
+            if k == "FormatBool"
+            {
+                textAPI("Bool", "Text")
+            }
+            else
+            {
+                unknown()
             }
         }
     }
@@ -219,6 +277,39 @@ fn pathAPI(k: Text) -> API
         else
         {
             unknown()
+        }
+    }
+}
+
+fn textAlias(pkg: Text) -> Text
+{
+    if pkg == "go:net/url"
+    {
+        "url"
+    }
+    else
+    {
+        if pkg == "go:html"
+        {
+            "html"
+        }
+        else
+        {
+            if pkg == "go:regexp"
+            {
+                "regexp"
+            }
+            else
+            {
+                if pkg == "go:strconv"
+                {
+                    "strconv"
+                }
+                else
+                {
+                    ""
+                }
+            }
         }
     }
 }
@@ -249,7 +340,7 @@ fn aliasFor(pkg: Text) -> Text
                 }
                 else
                 {
-                    ""
+                    textAlias(pkg)
                 }
             }
         }

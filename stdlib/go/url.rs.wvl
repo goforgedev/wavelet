@@ -1,0 +1,5 @@
+foreign GoURL "go:net/url"
+{
+    fn QueryEscape(Text) -> Text
+    fn PathEscape(Text) -> Text
+}

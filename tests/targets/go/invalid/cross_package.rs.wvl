@@ -1,0 +1,4 @@
+foreign WrongPackage "go:html"
+{
+    fn Quote(Text) -> Text
+}

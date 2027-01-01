@@ -1,0 +1,5 @@
+foreign GoHTML "go:html"
+{
+    fn EscapeString(Text) -> Text
+    fn UnescapeString(Text) -> Text
+}

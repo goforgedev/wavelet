@@ -1,0 +1,70 @@
+module Bindings
+
+import GoHTML (
+    EscapeString,
+    UnescapeString
+)
+import GoUTF8 (
+    FullRuneInString
+)
+import GoURL (
+    QueryEscape,
+    PathEscape
+)
+import GoRegexp (
+    QuoteMeta
+)
+import GoStrconv (
+    FormatBool,
+    QuoteToASCII
+)
+
+export
+    bind_quoted,
+    bind_unquoted,
+    bind_escaped,
+    bind_direction,
+    bind_component,
+    bind_word,
+    bind_fullRune,
+    bind_literal
+
+fn bind_quoted(s: Text) -> Text
+{
+    EscapeString(s)
+}
+
+fn bind_unquoted(s: Text) -> Text
+{
+    UnescapeString(s)
+}
+
+fn bind_escaped(s: Text) -> Text
+{
+    QuoteToASCII(s)
+}
+
+fn bind_direction(s: Text) -> Text
+{
+    QueryEscape(s)
+}
+
+fn bind_component(s: Text) -> Text
+{
+    PathEscape(s)
+}
+
+fn bind_word(b: Bool) -> Text
+{
+    FormatBool(b)
+}
+
+fn bind_fullRune(s: Text) -> Bool
+{
+    FullRuneInString(s)
+}
+
+fn bind_literal(s: Text) -> Text
+{
+    QuoteMeta(s)
+}

@@ -1,0 +1,4 @@
+foreign GoRegexp "go:regexp"
+{
+    fn QuoteMeta(Text) -> Text
+}

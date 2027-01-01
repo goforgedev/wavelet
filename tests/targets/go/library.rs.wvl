@@ -25,7 +25,26 @@ import GoPath (
 )
 import GoUTF8 (
     RuneCountInString,
-    ValidString
+    ValidString,
+    FullRuneInString
+)
+import GoURL (
+    PathEscape,
+    QueryEscape
+)
+import GoHTML (
+    EscapeString,
+    UnescapeString
+)
+import GoStrconv (
+    Quote,
+    QuoteToASCII,
+    QuoteToGraphic,
+    FormatBool,
+    CanBackquote
+)
+import GoRegexp (
+    QuoteMeta
 )
 
 export
@@ -61,9 +80,31 @@ fn checkText() -> Bool
         && text_slice(name, 6, 7) == "🐢"
 }
 
+fn encoded() -> Bool
+{
+    let s = "a/b? c+🐢\0";
+    QueryEscape(s) == "a%2Fb%3F+c%2B%F0%9F%90%A2%00"
+        && PathEscape(s) == "a%2Fb%3F%20c+%F0%9F%90%A2%00"
+        && EscapeString("<&>\"'") == "&lt;&amp;&gt;&#34;&#39;"
+        && UnescapeString("&#x1f422;&amp;lt;") == "🐢&lt;"
+        && QuoteMeta("a.$(b)") == "a\\.\\$\\(b\\)"
+}
+
+fn quoted() -> Bool
+{
+    let input = "a\0🐢";
+    let thin = "\u2009";
+    Quote(input) == "\"a\\x00🐢\""
+        && QuoteToASCII(input) == "\"a\\x00\\U0001f422\""
+        && Quote(thin) == "\"\\u2009\"" && QuoteToGraphic(thin) == "\"\u2009\""
+        && !CanBackquote(input) && CanBackquote("a\t🐢") && !FullRuneInString("")
+        && FullRuneInString("\0") && FormatBool(false) == "false"
+        && FormatBool(true) == "true"
+}
+
 fn main() -> Int
 {
-    if checkBits() && checkText()
+    if checkBits() && checkText() && encoded() && quoted()
     {
         RotateLeft64(21, 1)
     }

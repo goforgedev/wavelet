@@ -1,0 +1,4 @@
+foreign WrongRune "go:unicode/utf8"
+{
+    fn FullRuneInString(Int) -> Bool
+}

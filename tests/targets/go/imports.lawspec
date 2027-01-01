@@ -1,0 +1,46 @@
+unit go.imports
+
+quoted of type Text -> Text
+unquoted of type Text -> Text
+escaped of type Text -> Text
+direction of type Text -> Text
+component of type Text -> Text
+word of type Bool -> Text
+fullRune of type Text -> Bool
+literal of type Text -> Text
+
+law "|HTML entities decode exactly once| is
+  definition:
+    for all (s of type Text) =>
+      unquoted (quoted s) = s and unquoted "&amp;lt;" = "&lt;"
+    end for all
+  end definition
+end law
+
+law "|Query and path escaping have distinct component rules| is
+  definition:
+    direction "+ /?" = "%2B+%2F%3F" and component "+ /?" = "+%20%2F%3F"
+  end definition
+end law
+
+law "|Boolean imports preserve the bit| is
+  definition:
+    word true = "true" and word false = "false"
+  end definition
+end law
+
+law "|A valid nonempty scalar string has a complete first rune| is
+  definition:
+    for all (s of type Text) =>
+      fullRune (s ++ "🐢") and not (fullRune "")
+    end for all
+  end definition
+end law
+
+law "|Quoting preserves literal metacharacters| is
+  definition:
+    literal "a.b?" = "a\\.b\\?" and escaped "🐢" = "\"\\U0001f422\""
+  end definition
+end law
+
+end unit

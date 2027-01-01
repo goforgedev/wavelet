@@ -1,0 +1,4 @@
+foreign WrongBoolean "go:strconv"
+{
+    fn FormatBool(Text) -> Text
+}

@@ -1,0 +1,8 @@
+foreign GoStrconv "go:strconv"
+{
+    fn Quote(Text) -> Text
+    fn QuoteToASCII(Text) -> Text
+    fn QuoteToGraphic(Text) -> Text
+    fn CanBackquote(Text) -> Bool
+    fn FormatBool(Bool) -> Text
+}

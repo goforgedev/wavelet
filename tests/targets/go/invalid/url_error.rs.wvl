@@ -1,0 +1,4 @@
+foreign MissingError "go:net/url"
+{
+    fn PathUnescape(Text) -> Text
+}
