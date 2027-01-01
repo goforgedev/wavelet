@@ -2,12 +2,43 @@ module HegelHost
 
 export
     main,
+    typescript,
     checker
 
 fn main() -> Text
 {
+    runner(false)
+}
+
+fn typescript() -> Text
+{
+    runner(true)
+}
+
+fn directVerdict() -> Text
+{
+    let a = "    let verdict;\n";
+    let b = "    try{[verdict]=property(...args)}\n";
+    let c =
+        "    catch(error){console.error(\"Binding or model error\",error);proce\
+|ss.exit(3)}\n";
+    text_concat(a, text_concat(b, c))
+}
+
+fn runner(ts: Bool) -> Text
+{
     let s0 = "import { Hegel, generators as g } from \"@hegeldev/hegel\";\n";
-    let s1 = text_concat(s0, "import * as model from \"./model.mjs\";\n");
+    let s1 = text_concat(
+        s0,
+        if ts
+        {
+            "import * as model from \"./model.ts\";\n"
+        }
+        else
+        {
+            "import * as model from \"./model.mjs\";\n"
+        }
+    );
     let s2 = text_concat(s1, "import { readFileSync } from \"node:fs\";\n");
     let s3 = text_concat(
         s2,
@@ -93,7 +124,17 @@ fn main() -> Text
         s29,
         "    const args=draws.map(strategy=>tc.draw(strategy));\n"
     );
-    let s31 = text_concat(s30, "    const [verdict]=property(...args);\n");
+    let s31 = text_concat(
+        s30,
+        if ts
+        {
+            directVerdict()
+        }
+        else
+        {
+            "    const [verdict]=property(...args);\n"
+        }
+    );
     let s32 = text_concat(s31, "    if(verdict===2)tc.assume(false);\n");
     let s33 = text_concat(
         s32,

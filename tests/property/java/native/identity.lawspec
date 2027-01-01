@@ -4,7 +4,7 @@ copy of type Int32 -> Int32
 matches of type Int32 -> Int32 -> Bool
 echo of type Text -> Text
 
-law "|The Java identity preserves every integer| is
+law "|The identity preserves every integer| is
   definition:
     for all (x of type Int32) =>
       matches (copy x) x
