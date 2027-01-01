@@ -50,6 +50,18 @@ python3 tools/parity/lawspec.py /path/to/standalone-lawspec /path/to/wvl > resul
 This measures structural conversion
 only. Execution requires separate checks.
 
+## Converted application evidence
+
+At Atlas commit `46f9f31c5`, all seven views of the 147-file
+`wavelet` directory built the [classic page directly](../../tests/convert/atlas.sh).
+Every page had SHA-256
+`62112bc009200cbd0fe670410ff7a4784213979c20d9a83cf2c51e8b38b0094d`
+with esbuild 0.28.2 and the original camera dependency. All six alternate
+trees converted back to identical Rust-style Wavelet sources. Using the
+prepared data snapshot, the Python-style build passed the Atlas reader,
+history and scroll checks in Chrome. These checks cover selected
+workflows. The full application parity inventory remains open.
+
 ## How to verify a checkout
 
 Start with [bootstrap instructions](../format.md) and the

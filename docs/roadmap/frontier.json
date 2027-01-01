@@ -882,7 +882,8 @@
       "vectorValue",
       "conditionalIndex",
       "appendInduction",
-      "projectedAppend"
+      "projectedAppend",
+      "parserProducts"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -915,7 +916,8 @@
     "key": "views",
     "title": "G2 · Seven syntax views",
     "needs": [
-      "modules"
+      "modules",
+      "projectViews"
     ],
     "note": "Regenerate parsers and printers and test direct execution plus identity-preserving round trips.",
     "done": false
@@ -1961,5 +1963,43 @@
     "note": "Resolve libraries and entries, validate bodies, and report declared and required effects, contract phases and linear consumption without running application code or delegating to a reference CLI.",
     "done": true,
     "evidence": "tests/host/inspect.sh checks seven views, a mixed project, imported functions, the real pool, a disabled execution marker, missing grants, type errors and a broken proof. No legacy workspace, store or totality flags."
+  },
+  {
+    "group": "Wavelet",
+    "key": "projectViews",
+    "title": "Converted projects and typed binding selection",
+    "note": "Run converted Wavelet manifests directly. Preserve local glob and exact path intent. Recheck mixed sibling imports before all target builds.",
+    "needs": [
+      "modules",
+      "wvlPairs",
+      "specPairs",
+      "sourceReview"
+    ],
+    "done": true,
+    "evidence": "tests/views/projects.sh and modules.sh cover seven views, missing sources, sibling conflicts and unrelated files. tests/convert/atlas.sh builds the classic application from each view. External assets and LawSpec files require separate copies."
+  },
+  {
+    "group": "Wavelet",
+    "key": "parserProducts",
+    "title": "Checked parser classifications",
+    "note": "Certify total byte reads and operator or comment classifiers over signed inputs. Replay ordered arguments with an independent decision tree.",
+    "needs": [
+      "kernelClaims",
+      "proofViews"
+    ],
+    "done": true,
+    "evidence": "tests/verify/octets.sh, classifiers.sh and kernel_views.sh check Octets.at and classifier bodies, both signed extremes, stale parameter order, the case budget and seven source views. The contracts are added to test copies."
+  },
+  {
+    "group": "Wavelet",
+    "key": "archiveWire",
+    "title": "Bounded ZIP32 and gzip interoperability",
+    "note": "Validate stored bundles, Go descriptors, incremental checksums and one bounded gzip member using grant input.",
+    "needs": [
+      "varintWire",
+      "grantReads"
+    ],
+    "done": true,
+    "evidence": "tests/library/check.sh checks Go-generated archives, deterministic ZIP32 bytes and three named CRC polynomials. tests/library/encoding/gzip/check.sh compares package bytes including optional npm fixtures and refuses partial output."
   }
 ]
