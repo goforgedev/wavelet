@@ -1,0 +1,134 @@
+module Bindings
+
+import HttpRoutes (
+    Routes,
+    Match,
+    empty,
+    register,
+    issue,
+    dispatch,
+    pathValue
+)
+
+export
+    bind_conflict,
+    bind_method,
+    bind_order,
+    bind_head,
+    bind_allowed,
+    bind_segments,
+    bind_bad,
+    bind_read
+
+fn crossing(a: Text, b: Text) -> Bool
+{
+    let one = register(empty(), "GET", a, "first");
+    let two = register(one, "GET", b, "second");
+    let three = register(two, "GET", "/health", "last");
+    let result = dispatch(three, "GET", "/books/latest");
+    issue(one) == "" && issue(two) == "conflicting routes"
+        && issue(three) == issue(two) && Match_status(result) == 500
+        && Match_id(result) == ""
+}
+
+fn bind_conflict() -> Bool
+{
+    crossing("/books/{id}", "/{type}/latest")
+        && crossing("/{type}/latest", "/books/{id}")
+}
+
+fn bind_method() -> Bool
+{
+    let one = register(empty(), "GET", "/books/{id}", "first");
+    let two = register(one, "", "/books/latest", "next");
+    let same = register(one, "GET", "/books/{title}", "alias");
+    issue(two) != "" && issue(same) != ""
+}
+
+fn paths(reverse: Bool) -> Routes
+{
+    let a = if reverse
+    {
+        "/books/latest"
+    }
+    else
+    {
+        "/books/{id}"
+    };
+    let b = if reverse
+    {
+        "/books/{id}"
+    }
+    else
+    {
+        "/books/latest"
+    };
+    register(register(empty(), "GET", a, a), "GET", b, b)
+}
+
+fn bind_order(reverse: Bool) -> Bool
+{
+    let routes = paths(reverse);
+    Match_id(dispatch(routes, "GET", "/books/latest")) == "/books/latest"
+        && Match_id(dispatch(routes, "GET", "/books/title")) == "/books/{id}"
+}
+
+fn bind_head(reverse: Bool) -> Bool
+{
+    let first = paths(reverse);
+    let next = register(first, "HEAD", "/books/latest", "metadata");
+    Match_id(dispatch(first, "HEAD", "/books/latest")) == "/books/latest"
+        && Match_id(dispatch(next, "HEAD", "/books/latest")) == "metadata"
+        && Match_id(dispatch(next, "GET", "/books/latest")) == "/books/latest"
+}
+
+fn bind_allowed() -> Bool
+{
+    let table = register(paths(false), "POST", "/books/{id}", "insert");
+    let denied = dispatch(table, "DELETE", "/books/latest");
+    let absent = dispatch(table, "GET", "/health");
+    Match_status(denied) == 405 && Match_allow(denied) == "GET, HEAD, POST"
+        && Match_status(absent) == 404 && Match_allow(absent) == ""
+        && pathValue(denied, "id") == ""
+}
+
+fn bind_segments() -> Bool
+{
+    let t = paths(false);
+    let found = dispatch(t, "GET", "/books/A%3FB%23C");
+    Match_status(found) == 200 && pathValue(found, "id") == "A?B#C"
+        && Match_status(dispatch(t, "GET", "/books/A%2FB")) == 400
+        && Match_status(dispatch(t, "GET", "/books/%2e%2e")) == 400
+}
+
+fn bind_bad() -> Bool
+{
+    issue(register(empty(), "GET", "/book/{id}/{id}", "x")) != ""
+        && issue(register(empty(), "GET", "/book/{1}", "x")) != ""
+        && issue(register(empty(), "GET", "/book/{$}/i", "x")) != ""
+}
+
+fn bind_read(reverse: Bool) -> Bool
+{
+    let a = if reverse
+    {
+        "GET"
+    }
+    else
+    {
+        "POST"
+    };
+    let b = if reverse
+    {
+        "POST"
+    }
+    else
+    {
+        "GET"
+    };
+    let start = register(empty(), a, "/books/{id}", a);
+    let table = register(start, b, "/books/{id}", b);
+    issue(table) == ""
+        && Match_id(dispatch(table, "POST", "/books/1")) == "POST"
+        && Match_id(dispatch(table, "GET", "/books/1")) == "GET"
+}

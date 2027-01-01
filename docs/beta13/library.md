@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 23 public package paths to
-35 of the 37 in-memory modules exercised here. IntRange and RangeCursor track
+36 of the 38 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -106,6 +106,7 @@ in this suite only.
 | [Bufio](../../stdlib/io/bufio.rs.wvl) scanBytes and scanLines, [GrantLines](../../stdlib/io/lines.rs.wvl) lines, nextLine, hasLine, token, inputOffset, issue | [Go split functions](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan.go#L292-L371), [Scanner](https://pkg.go.dev/bufio#Scanner) and [line tests](https://github.com/golang/go/blob/go1.26.5/src/bufio/scan_test.go#L175-L310) | Split raw bytes on JS. Read bounded lines using a named Reader and preserve unread bytes across transfers. |
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
+| [HttpRoutes](../../stdlib/net/routes.rs.wvl) register, dispatch, pathValue | [Go ServeMux](https://github.com/golang/go/blob/go1.26.5/src/net/http/server.go#L2480-L2575), [pattern specificity](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern.go#L219-L305) and [conflict tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern_test.go#L358-L420) | Immutable method and path dispatch for exact, fixed-depth local routes on JS. |
 | [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
 | [UrlQuery](../../stdlib/net/query.rs.wvl) parseQuery, fromSearch, get, has, all, keys, add, set, del, encode, search | [Go Values and ParseQuery](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L885-L1020) and [query tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1511-L1587) | Immutable query settings and canonical links, preserving duplicate values on JS. |
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
@@ -556,6 +557,55 @@ uses `u32be` for the file code, file size, record numbers and content
 lengths. Shape types and coordinates are little-endian. The
 [optional Natural Earth check](../encoding.md#inspect-the-layer)
 runs the two orders together on a pinned source archive.
+
+### HTTP route dispatch
+
+Include `HttpRoutes` alongside [LocalRoute](#local-route-resolution)
+and its imports. Build a table by applying `register` to `empty()`.
+The final argument identifies the application handler. The table
+selects a handler by name and provides decoded parameters.
+
+```text
+let books = register(empty(), "GET", "/read/{book}", "book");
+let table = register(books, "GET", "/read/today", "current");
+let result = dispatch(table, "GET", "/read/A%3FB%23C");
+pathValue(result, "book")
+```
+
+The result is `A?B#C`. For `/read/today` the literal wins in either
+registration order. A blank method matches all supported verbs. GET
+also accepts HEAD. A narrower rule wins only if every request it accepts
+also matches the broader rule. Overlap without a strict subset, including
+duplicate patterns, invalidates registration. Check `issue(table)`.
+A failed registration leaves no working subset and dispatch returns 500.
+
+Use `Match_status` to distinguish success (200), rejected input (400),
+missing route (404) and unsupported method for a known route (405).
+On success use `Match_id` and `pathValue`. On 405 use `Match_allow`
+for the sorted, deduplicated methods. The
+[query service](../../tests/library/net/query_host.rs.wvl) reads
+`HttpHost.rawPath()` before decoding. It uses `replyAllow` and
+`replyStatus` on the updated [Node host](../node.md).
+
+The profile supports at most 128 registrations. Each pattern permits
+32 path segments and 1,024 scalar positions. Capture names are distinct
+ASCII identifiers up to 64 characters. Use `/{$}` for the root and
+`/books/{$}` for an exact trailing slash. A single named wildcard
+captures a nonempty segment. Methods start with an uppercase ASCII
+letter and allow further uppercase letters, digits and hyphens up to
+32 characters. The entire table's method list must fit 512 bytes.
+Hosts, CONNECT, subtree and remainder wildcards, automatic redirects
+and request body handling are outside this profile. Dispatch expects
+the original escaped pathname only. It rejects unclean paths and
+encoded separators under the local route rules.
+
+The [Go comparison](../../tests/library/oracle/routes.go) uses ServeMux
+with modern routing enabled. It exercises 1,296 ordered pairs at
+registration and records matched handlers, parameters, statuses and
+Allow values from actual requests. The
+[live mode](#url-query-values) adds 14 raw loopback HTTP checks,
+including the exact bytes after HEAD headers, 405 Allow and a subsequent
+successful response with no stale header.
 
 ### Local route resolution
 
@@ -1145,7 +1195,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 37 modules have 220 laws and 527,163 direct comparisons altogether.
+The 38 modules have 228 laws and 529,683 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1222,7 +1272,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 37 | 220 |
+| JS | 38 | 228 |
 | TS, Go, JVM, CLR and BEAM, each | 16 | 90 |
 | Wasm, arm64-macos and x86_64-linux, each | 4 | 21 |
 
@@ -1252,6 +1302,7 @@ Target counts include IntRange and three word modules on every target.
 | ReadBlock | [7 laws](../../tests/library/io/read.lawspec) | Reject an exact minimum or an exact grant boundary | [12,816](../../tests/library/oracle/read.go) |
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
+| HttpRoutes | [8 laws](../../tests/library/net/routes.lawspec) | Accept conflicting rules, choose by registration order or remove GET fallback for HEAD | [2,520](../../tests/library/oracle/routes.go) |
 | LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |
 | UrlQuery | [7 laws](../../tests/library/net/query.lawspec) | Emit unsorted keys or permit literal semicolons | [4,511](../../tests/library/oracle/query.go) |
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |

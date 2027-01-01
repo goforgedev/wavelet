@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -36,9 +38,64 @@ func expected(path string, status int) map[string]any {
 	values.Del("page")
 	values.Set("pane", "reader")
 	values.Add("layer", "Topology + places")
+	u, err := url.Parse(path)
+	must(err)
+	book := ""
+	if strings.HasPrefix(u.Path, "/read/") {
+		book = strings.TrimPrefix(u.Path, "/read/")
+	}
+	out["book"] = book
 	out["sibling"] = "/read/" + url.PathEscape("A?B#C")
 	out["next"] = "/search?" + values.Encode()
 	return out
+}
+
+// Read the actual loopback response through connection close. HTTP
+// clients usually hide a body sent in error on HEAD.
+func wire(base string) {
+	address := strings.TrimPrefix(base, "http://")
+	for _, r := range []struct {
+		method, path string
+		status       int
+		allow, body  string
+	}{
+		{"HEAD", "/read/John", 200, "", ""},
+		{"HEAD", "/read/John/3", 200, "", ""},
+		{"HEAD", "/search?bad=%ff", 400, "", ""},
+		{"HEAD", "/missing", 404, "", ""},
+		{"PUT", "/read/John", 405, "GET, HEAD", "{\"error\":true}"},
+		{"POST", "/search", 405, "GET, HEAD", "{\"error\":true}"},
+		{"OPTIONS", "/read/today", 405, "GET, HEAD", "{\"error\":true}"},
+		{"GET", "/read/today", 200, "", "{\"today\":true}"},
+		{"GET", "/read/%E6%96%87/A%3FB%23C", 200, "", "{\"book\":\"文\",\"chapter\":\"A?B#C\"}"},
+		{"GET", "/read/A%2FB", 400, "", "{\"error\":true}"},
+		{"GET", "/read/A%5cB", 400, "", "{\"error\":true}"},
+		{"GET", "/read/../search", 400, "", "{\"error\":true}"},
+		{"GET", "/read/%2E%2E/search", 400, "", "{\"error\":true}"},
+		{"PUT", "/missing", 404, "", "{\"error\":true}"},
+	} {
+		c, err := net.DialTimeout("tcp", address, 10*time.Second)
+		must(err)
+		must(c.SetDeadline(time.Now().Add(10 * time.Second)))
+		_, err = fmt.Fprintf(c, "%s %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", r.method, r.path, address)
+		must(err)
+		response, err := io.ReadAll(c)
+		c.Close()
+		must(err)
+		_, tail, ok := bytes.Cut(response, []byte("\r\n\r\n"))
+		if !ok || (r.method == "HEAD" && len(tail) != 0) {
+			panic("unexpected HEAD bytes")
+		}
+		message, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(response)), &http.Request{Method: r.method})
+		must(err)
+		data, err := io.ReadAll(message.Body)
+		message.Body.Close()
+		must(err)
+		if message.StatusCode != r.status || message.Header.Get("Allow") != r.allow || string(data) != r.body {
+			panic(fmt.Sprintf("%+v returned %d %q %q", r, message.StatusCode, message.Header.Get("Allow"), data))
+		}
+	}
+	fmt.Println("14 raw HTTP checks passed, including empty HEAD messages and 405 Allow")
 }
 
 func main() {
@@ -120,5 +177,6 @@ func main() {
 		fmt.Println(n, "Node one-shot links matched Go")
 	} else {
 		fmt.Println(n, "loopback HTTP links and statuses matched Go")
+		wire(base)
 	}
 }

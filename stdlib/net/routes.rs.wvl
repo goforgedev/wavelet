@@ -1,0 +1,564 @@
+module HttpRoutes
+
+import TextSearch (
+    hasPrefix,
+    contains
+)
+import TextReplace (
+    afterMatches
+)
+import TextList (
+    Pieces,
+    split,
+    join
+)
+import TextOrder (
+    sorted,
+    compact
+)
+import LocalRoute (
+    Link,
+    resolve,
+    segment
+)
+import EscapedText (
+    pathUnescape
+)
+
+export
+    Routes,
+    Match,
+    empty,
+    register,
+    issue,
+    dispatch,
+    pathValue
+
+// A literal matches exactly one decoded segment. An empty literal is
+// the trailing slash marker {$}. A capture never matches that marker.
+struct Part
+{
+    name: Text,
+    literal: Text
+}
+
+type Parts = Vec<Part>
+
+struct Rule
+{
+    method: Text,
+    path: Parts,
+    id: Text
+}
+
+type Rules = Vec<Rule>
+
+struct Routes
+{
+    list: Rules,
+    verbs: Pieces,
+    error: Text
+}
+
+type Params = Map<Text,
+    Text>
+
+struct Match
+{
+    status: Int,
+    id: Text,
+    allow: Text,
+    params: Params
+}
+
+struct Choice
+{
+    best: Int,
+    allowed: Pieces
+}
+
+fn empty() -> Routes
+{
+    Routes(Rules_empty(), Pieces_empty(), "")
+}
+
+fn issue(routes: Routes) -> Text
+{
+    Routes_error(routes)
+}
+
+fn failed(s: Text) -> Routes
+{
+    Routes(Rules_empty(), Pieces_empty(), s)
+}
+
+fn letter(n: Int) -> Bool
+{
+    (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+}
+
+fn identifier(s: Text, i: Int) -> Bool
+{
+    if i == text_len(s)
+    {
+        i > 0
+    }
+    else
+    {
+        validLetter(s, i, char_code(text_at(s, i)))
+    }
+}
+
+fn validLetter(s: Text, i: Int, n: Int) -> Bool
+{
+    (letter(n) || n == 95 || (i > 0 && n >= 48 && n <= 57))
+        && identifier(s, i + 1)
+}
+
+fn method(s: Text, i: Int) -> Bool
+{
+    if i == text_len(s)
+    {
+        i > 0
+    }
+    else
+    {
+        methodChar(s, i, char_code(text_at(s, i)))
+    }
+}
+
+fn methodChar(s: Text, i: Int, n: Int) -> Bool
+{
+    ((n >= 65 && n <= 90) || (i > 0 && (n == 45 || (n >= 48 && n <= 57))))
+        && method(s, i + 1)
+}
+
+fn verb(s: Text) -> Bool
+{
+    text_len(s) <= 32 && s != "CONNECT" && method(s, 0)
+}
+
+fn unique(ps: Parts, key: Text, i: Int) -> Bool
+{
+    i == Parts_len(ps)
+        || (Part_name(Parts_get(ps, i)) != key && unique(ps, key, i + 1))
+}
+
+fn badPart() -> Part
+{
+    Part("!", "")
+}
+
+fn capture(s: Text, ps: Parts) -> Part
+{
+    let name = text_slice(s, 1, text_len(s) - 1);
+    if text_len(name) <= 64 && identifier(name, 0) && unique(ps, name, 0)
+    {
+        Part(name, "")
+    }
+    else
+    {
+        badPart()
+    }
+}
+
+fn literal(s: Text) -> Part
+{
+    let decoded = pathUnescape(s, "");
+    if contains(s, "{") || contains(s, "}") || segment(decoded) == ""
+    {
+        badPart()
+    }
+    else
+    {
+        Part("", decoded)
+    }
+}
+
+fn parsePart(s: Text, ps: Parts, last: Bool) -> Part
+{
+    let n = text_len(s);
+    if s == "{$}" && last
+    {
+        Part("", "")
+    }
+    else
+    {
+        if n > 2 && text_at(s, 0) == '{' && text_at(s, n - 1) == '}'
+        {
+            capture(s, ps)
+        }
+        else
+        {
+            literal(s)
+        }
+    }
+}
+
+fn parse(xs: Pieces, i: Int, ps: Parts) -> Parts
+{
+    if i == Pieces_len(xs)
+    {
+        ps
+    }
+    else
+    {
+        push(
+            xs,
+            i,
+            ps,
+            parsePart(Pieces_get(xs, i), ps, i + 1 == Pieces_len(xs))
+        )
+    }
+}
+
+fn push(xs: Pieces, i: Int, ps: Parts, p: Part) -> Parts
+{
+    if Part_name(p) == "!"
+    {
+        Parts_empty()
+    }
+    else
+    {
+        parse(xs, i + 1, Parts_push(ps, p))
+    }
+}
+
+fn parsePattern(pattern: Text) -> Parts
+{
+    if text_len(pattern) > 1024 || !hasPrefix(pattern, "/")
+        || afterMatches(pattern, "/", 33) >= 0 || contains(pattern, "?")
+        || contains(pattern, "#") || contains(pattern, " ")
+    {
+        Parts_empty()
+    }
+    else
+    {
+        parse(split(pattern, "/"), 1, Parts_empty())
+    }
+}
+
+// An unqualified method accepts all. GET also handles HEAD unless a
+// more specific HEAD rule wins.
+fn accepts(m: Text, request: Text) -> Bool
+{
+    m == "" || m == request || (m == "GET" && request == "HEAD")
+}
+
+fn any(p: Part) -> Bool
+{
+    Part_name(p) != ""
+}
+
+fn endpoint(p: Part) -> Bool
+{
+    !any(p) && Part_literal(p) == ""
+}
+
+fn partSubset(x: Part, y: Part) -> Bool
+{
+    if any(y)
+    {
+        !endpoint(x)
+    }
+    else
+    {
+        !any(x) && Part_literal(x) == Part_literal(y)
+    }
+}
+
+fn covers(a: Parts, b: Parts, i: Int, intersection: Bool) -> Bool
+{
+    if i == Parts_len(a)
+    {
+        true
+    }
+    else
+    {
+        (
+            partSubset(Parts_get(a, i), Parts_get(b, i))
+                || (
+                intersection && partSubset(Parts_get(b, i), Parts_get(a, i))
+            )
+        ) && covers(a, b, i + 1, intersection)
+    }
+}
+
+fn sameDepth(x: Rule, y: Rule) -> Bool
+{
+    Parts_len(Rule_path(x)) == Parts_len(Rule_path(y))
+}
+
+fn subset(x: Rule, y: Rule) -> Bool
+{
+    accepts(Rule_method(y), Rule_method(x)) && sameDepth(x, y)
+        && covers(Rule_path(x), Rule_path(y), 0, false)
+}
+
+fn conflict(x: Rule, y: Rule) -> Bool
+{
+    (
+        accepts(Rule_method(x), Rule_method(y))
+            || accepts(Rule_method(y), Rule_method(x))
+    ) && sameDepth(x, y) && covers(Rule_path(x), Rule_path(y), 0, true)
+        && subset(x, y) == subset(y, x)
+}
+
+fn compatible(rs: Rules, x: Rule, i: Int) -> Bool
+{
+    i == Rules_len(rs)
+        || (!conflict(Rules_get(rs, i), x) && compatible(rs, x, i + 1))
+}
+
+fn installed(rs: Rules, r: Rule, verbs: Pieces) -> Routes
+{
+    if text_len(join(verbs, ", ")) > 512
+    {
+        failed("Allow limit")
+    }
+    else
+    {
+        Routes(Rules_push(rs, r), verbs, "")
+    }
+}
+
+fn install(routes: Routes, x: Rule) -> Routes
+{
+    let rs = Routes_list(routes);
+    let methods = Routes_verbs(routes);
+    let updated = if Rule_method(x) == ""
+    {
+        methods
+    }
+    else
+    {
+        compact(sorted(allow(methods, Rule_method(x))))
+    };
+    if Parts_len(Rule_path(x)) == 0
+    {
+        failed("invalid pattern")
+    }
+    else
+    {
+        if compatible(rs, x, 0)
+        {
+            installed(rs, x, updated)
+        }
+        else
+        {
+            failed("conflicting routes")
+        }
+    }
+}
+
+fn register(routes: Routes, m: Text, pattern: Text, id: Text) -> Routes
+{
+    if issue(routes) != ""
+    {
+        routes
+    }
+    else
+    {
+        if id == "" || (m != "" && !verb(m))
+        {
+            failed("invalid rule")
+        }
+        else
+        {
+            if Rules_len(Routes_list(routes)) >= 128
+            {
+                failed("route limit")
+            }
+            else
+            {
+                install(routes, Rule(m, parsePattern(pattern), id))
+            }
+        }
+    }
+}
+
+fn matches(ps: Parts, xs: Pieces, i: Int) -> Bool
+{
+    if i == Parts_len(ps)
+    {
+        true
+    }
+    else
+    {
+        matchesPart(Parts_get(ps, i), Pieces_get(xs, i + 1))
+            && matches(ps, xs, i + 1)
+    }
+}
+
+fn matchesPart(p: Part, x: Text) -> Bool
+{
+    if any(p)
+    {
+        x != ""
+    }
+    else
+    {
+        Part_literal(p) == x
+    }
+}
+
+fn allow(xs: Pieces, m: Text) -> Pieces
+{
+    if m == "GET"
+    {
+        Pieces_push(Pieces_push(xs, m), "HEAD")
+    }
+    else
+    {
+        Pieces_push(xs, m)
+    }
+}
+
+fn selectRule(rs: Rules, i: Int, c: Choice, m: Text) -> Choice
+{
+    let r = Rules_get(rs, i);
+    let best = Choice_best(c);
+    if accepts(Rule_method(r), m)
+    {
+        if best < 0 || subset(r, Rules_get(rs, best))
+        {
+            Choice(i, Choice_allowed(c))
+        }
+        else
+        {
+            c
+        }
+    }
+    else
+    {
+        Choice(best, allow(Choice_allowed(c), Rule_method(r)))
+    }
+}
+
+fn step(rs: Rules, xs: Pieces, m: Text, i: Int, c: Choice) -> Choice
+{
+    let ps = Rule_path(Rules_get(rs, i));
+    if Pieces_len(xs) == Parts_len(ps) + 1 && matches(ps, xs, 0)
+    {
+        selectRule(rs, i, c, m)
+    }
+    else
+    {
+        c
+    }
+}
+
+fn choose(rs: Rules, xs: Pieces, m: Text, i: Int, c: Choice) -> Choice
+{
+    if i == Rules_len(rs)
+    {
+        c
+    }
+    else
+    {
+        choose(rs, xs, m, i + 1, step(rs, xs, m, i, c))
+    }
+}
+
+fn params(ps: Parts, xs: Pieces, i: Int, out: Params) -> Params
+{
+    if i == Parts_len(ps)
+    {
+        out
+    }
+    else
+    {
+        params(
+            ps,
+            xs,
+            i + 1,
+            store(Parts_get(ps, i), Pieces_get(xs, i + 1), out)
+        )
+    }
+}
+
+fn store(p: Part, x: Text, out: Params) -> Params
+{
+    if any(p)
+    {
+        Params_put(out, Part_name(p), x)
+    }
+    else
+    {
+        out
+    }
+}
+
+fn ok(r: Rule, xs: Pieces) -> Match
+{
+    Match(200, Rule_id(r), "", params(Rule_path(r), xs, 0, Params_empty()))
+}
+
+fn rejected(status: Int) -> Match
+{
+    Match(status, "", "", Params_empty())
+}
+
+fn result(rs: Rules, xs: Pieces, c: Choice) -> Match
+{
+    let choices = Choice_allowed(c);
+    if Choice_best(c) >= 0
+    {
+        ok(Rules_get(rs, Choice_best(c)), xs)
+    }
+    else
+    {
+        if Pieces_len(choices) == 0
+        {
+            rejected(404)
+        }
+        else
+        {
+            Match(405, "", join(compact(sorted(choices)), ", "), Params_empty())
+        }
+    }
+}
+
+fn lookup(rs: Rules, m: Text, xs: Pieces) -> Match
+{
+    result(rs, xs, choose(rs, xs, m, 0, Choice(-1, Pieces_empty())))
+}
+
+// Validate the original spelling before decoding the path. An encoded
+// slash, browser-normalized dot or unclean request is never redirected.
+fn route(rs: Rules, m: Text, raw: Text, l: Link) -> Match
+{
+    if !verb(m) || raw == "" || Link_path(l) != raw
+    {
+        rejected(400)
+    }
+    else
+    {
+        lookup(rs, m, split(pathUnescape(raw, ""), "/"))
+    }
+}
+
+fn dispatch(routes: Routes, m: Text, rawPath: Text) -> Match
+{
+    if issue(routes) != ""
+    {
+        rejected(500)
+    }
+    else
+    {
+        route(Routes_list(routes), m, rawPath, resolve("/", rawPath))
+    }
+}
+
+fn pathValue(match: Match, name: Text) -> Text
+{
+    let xs = Match_params(match);
+    if Params_has(xs, name)
+    {
+        Params_get(xs, name)
+    }
+    else
+    {
+        ""
+    }
+}

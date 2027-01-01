@@ -1,0 +1,33 @@
+module RoutingProbe
+
+import HttpRoutes (
+    Match,
+    Routes,
+    empty,
+    register,
+    issue,
+    dispatch,
+    pathValue
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let both = register(empty(), "GET", "/read/{id}", "reader");
+    let t = register(both, "GET", "/read/now", "today");
+    let item = dispatch(t, "GET", "/read/%F0%9F%90%A2");
+    let head = dispatch(t, "HEAD", "/read/now");
+    let post = dispatch(t, "POST", "/read/now");
+    if issue(t) == "" && Match_status(item) == 200
+        && pathValue(item, "id") == "🐢" && Match_id(head) == "today"
+        && Match_status(post) == 405 && Match_allow(post) == "GET, HEAD"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

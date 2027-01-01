@@ -40,7 +40,9 @@ headers from a byte window or a bounded Reader grant.
 keys and canonicalize links shared by browser history and the Node host.
 [Local route resolution](beta13/library.md#local-route-resolution)
 preserves escaped path components and distinguishes query-only changes
-from fragment navigation.
+from fragment navigation. [HTTP route dispatch](beta13/library.md#http-route-dispatch)
+checks route conflicts, captures named segments and computes the allowed
+methods for the Node service.
 
 ## What to reuse
 

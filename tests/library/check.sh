@@ -114,6 +114,15 @@ verify() {
         reject_mutation js 'An anchor inherits the query and a question mark replaces it' \
             "${law[@]}" --bindings "$lost"
         "$wvl" web "$module" "$@" "$src" -o "$web"
+    elif [[ "$module" == HttpRoutes ]]; then
+        local first="$work/first.rs.wvl" head="$work/head.rs.wvl"
+        sed 's/best < 0 || subset(r, Rules_get(rs, best))/best < 0/' "$src" >"$first"
+        reject_mutation js 'A literal route wins independently of registration order' \
+            "${law[@]}" --bindings "$first"
+        sed 's/(m == "GET" \&\& request == "HEAD")/false/' "$src" >"$head"
+        reject_mutation js 'An explicit HEAD overrides the GET fallback' \
+            "${law[@]}" --bindings "$head"
+        "$wvl" web "$module" "$@" "$src" -o "$web"
     elif [[ "$module" == UrlQuery ]]; then
         local semicolon="$work/semicolon.rs.wvl"
         sed 's/contains(s, ";")/false/' "$src" >"$semicolon"
@@ -158,7 +167,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -577,6 +586,10 @@ verify net local_route LocalRoute 's/b != 47/true/' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
     stdlib/path/slash.rs.wvl stdlib/net/query.rs.wvl
 "$work/oracle" local_route | node "$d/net/whatwg.mjs"
+verify net routes HttpRoutes 's/subset(x, y) == subset(y, x)/false/' \
+    'Incomparable patterns fail in either order' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/escaped.rs.wvl \
+    stdlib/path/slash.rs.wvl stdlib/net/{query,local_route}.rs.wvl
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in invalidWriter incomplete atEof malformed tooFar negative; do

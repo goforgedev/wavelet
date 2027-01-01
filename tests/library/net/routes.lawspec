@@ -1,0 +1,66 @@
+unit library.httproutes
+
+conflict of type () -> Bool
+method of type () -> Bool
+order of type Bool -> Bool
+head of type Bool -> Bool
+allowed of type () -> Bool
+segments of type () -> Bool
+bad of type () -> Bool
+read of type Bool -> Bool
+
+law "|Incomparable patterns fail in either order| is
+  definition:
+    conflict ()
+  end definition
+end law
+
+law "|A narrower path cannot compensate for a broader method| is
+  definition:
+    method ()
+  end definition
+end law
+
+law "|A literal route wins independently of registration order| is
+  definition:
+    for all (r of type Bool) =>
+      order r
+    end for all
+  end definition
+end law
+
+law "|An explicit HEAD overrides the GET fallback| is
+  definition:
+    for all (r of type Bool) =>
+      head r
+    end for all
+  end definition
+end law
+
+law "|Method rejection lists each allowed verb exactly once| is
+  definition:
+    allowed ()
+  end definition
+end law
+
+law "|Captures decode delimiters only inside a segment| is
+  definition:
+    segments ()
+  end definition
+end law
+
+law "|Invalid and duplicate capture names cannot register| is
+  definition:
+    bad ()
+  end definition
+end law
+
+law "|Disjoint methods can share one pattern| is
+  definition:
+    for all (r of type Bool) =>
+      read r
+    end for all
+  end definition
+end law
+
+end unit

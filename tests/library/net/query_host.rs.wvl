@@ -26,7 +26,17 @@ import JsonWrite (
     boolean,
     decimal
 )
+import HttpRoutes (
+    Routes,
+    Match,
+    empty,
+    register,
+    dispatch,
+    pathValue
+)
 import HttpHost (
+    rawPath,
+    replyAllow,
     replyStatus
 )
 
@@ -45,9 +55,13 @@ fn reject(code: Int) -> Text
     }
 }
 
-fn body(q: Query, next: Query) -> Text
+fn body(q: Query, next: Query, book: Text) -> Text
 {
-    let first = text_concat("{\"key\":", quote(get(q, "key")));
+    let head = text_concat("{\"book\":", quote(book));
+    let first = text_concat(
+        head,
+        text_concat(",\"key\":", quote(get(q, "key")))
+    );
     let second = text_concat(
         first,
         text_concat(",\"empty\":", boolean(has(q, "empty")))
@@ -67,28 +81,66 @@ fn body(q: Query, next: Query) -> Text
     text_concat(current, text_concat(target, text_concat(action, "}")))
 }
 
-fn checked(q: Query, next: Query) -> Text
+fn routes() -> Routes
 {
-    if issue(q) == "" && issue(next) == ""
+    let a = register(empty(), "GET", "/read/{book}", "book");
+    let b = register(a, "GET", "/read/today", "current");
+    let c = register(b, "GET", "/read/{book}/{chapter}", "chapter");
+    register(c, "GET", "/search", "search")
+}
+
+fn chapter(m: Match) -> Text
+{
+    let book = quote(pathValue(m, "book"));
+    let section = quote(pathValue(m, "chapter"));
+    let start = text_concat("{\"book\":", book);
+    text_concat(start, text_concat(",\"chapter\":", text_concat(section, "}")))
+}
+
+fn checked(m: Match, q: Query, next: Query) -> Text
+{
+    if issue(q) != "" || issue(next) != ""
     {
-        body(q, next)
+        reject(400)
     }
     else
     {
-        reject(400)
+        if Match_id(m) == "current"
+        {
+            "{\"today\":true}"
+        }
+        else
+        {
+            if Match_id(m) == "chapter"
+            {
+                chapter(m)
+            }
+            else
+            {
+                body(q, next, pathValue(m, "book"))
+            }
+        }
     }
 }
 
 fn serve(method: Text, path: Text, query: Text) -> Text
 {
+    let m = dispatch(routes(), method, rawPath());
+    let code = Match_status(m);
     let q = fromSearch(query);
-    if method == "GET"
-        && (path == "/read/🐢" || path == "/search" || path == "/read/A?B#C")
+    if code == 200
     {
-        checked(q, related(q))
+        checked(m, q, related(q))
     }
     else
     {
-        reject(404)
+        if code == 405 && !replyAllow(Match_allow(m))
+        {
+            reject(500)
+        }
+        else
+        {
+            reject(code)
+        }
     }
 }
