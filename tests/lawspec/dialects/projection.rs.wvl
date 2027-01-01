@@ -1,0 +1,43 @@
+module ProjectionCheck
+
+import LawDialects (
+    projectSpec
+)
+
+export
+    main
+
+fn exact(source: Text, view: Text) -> Bool
+{
+    let shown = projectSpec(source, "canonical", view);
+    let restored = projectSpec(shown, view, "canonical");
+    shown != "" && restored == projectSpec(source, "canonical", "canonical")
+        && projectSpec(shown, view, view) == shown
+}
+
+fn fixture() -> Text
+{
+    text_concat(
+        "unit check\nfunction equal (x of type Bool) (y of type Bool) -> Bool\
+| is\n",
+        "  x = y and x == true\nend function\nend unit\n"
+    )
+}
+
+fn main() -> Int
+{
+    let src = fixture();
+    let py =
+        "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
+| x === True\n\n";
+    if projectSpec(src, "canonical", "py") == py && exact(src, "py")
+        && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
+        && exact(src, "ml") && exact(src, "logo") && exact(src, "law")
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -10,7 +10,11 @@ import FormatTokens (
     join,
     pad,
     logicalText,
-    physicalText
+    physicalText,
+    Tokens,
+    tokens,
+    raw,
+    col
 )
 
 export
@@ -51,6 +55,23 @@ struct Flow
 {
     dialect: Text,
     read: Bool
+}
+
+struct Rewrite
+{
+    flow: Flow,
+    context: Text,
+    line: Text,
+    words: Tokens,
+    signature: Bool
+}
+
+struct Edits
+{
+    out: Text,
+    start: Int,
+    skip: Int,
+    depth: Int
 }
 
 fn known(d: Text) -> Bool
@@ -706,6 +727,283 @@ fn indent(p: Page, f: Flow, n: Int) -> Int
     }
 }
 
+// Rewrite bounded token spans. Offset-based slicing deliberately preserves
+// untouched bytes, including whitespace distinguishing f -1 from f - 1.
+fn annotate(r: Rewrite) -> Bool
+{
+    Rewrite_signature(r) || Rewrite_context(r) == "type"
+        || Rewrite_context(r) == "unit" || Rewrite_context(r) == "refinement"
+}
+
+fn expression(r: Rewrite) -> Bool
+{
+    let k = Rewrite_context(r);
+    (
+        !Rewrite_signature(r)
+            && (
+            k == "definition" || k == "function" || k == "for all"
+                || k == "refinement" || k == "type"
+        )
+    ) || starts(Rewrite_line(r), "expect ")
+}
+
+fn spell(x: Text, a: Text, b: Text) -> Text
+{
+    if x == a
+    {
+        b
+    }
+    else
+    {
+        if x == b
+        {
+            a
+        }
+        else
+        {
+            x
+        }
+    }
+}
+
+fn operator(x: Text, d: Text) -> Text
+{
+    if d == "rs"
+    {
+        spell(spell(spell(x, "and", "&&"), "or", "||"), "not", "!")
+    }
+    else
+    {
+        if d == "py"
+        {
+            spell(spell(x, "true", "True"), "false", "False")
+        }
+        else
+        {
+            x
+        }
+    }
+}
+
+fn endOffset(t: Tokens, i: Int) -> Int
+{
+    col(t, i) - 1 + text_len(raw(t, i))
+}
+
+fn span(r: Rewrite, i: Int, a: Edits, begin: Int, last: Int, value: Text) ->
+    Edits
+{
+    let before = text_slice(Rewrite_line(r), Edits_start(a), begin);
+    Edits(
+        join(Edits_out(a), before, value),
+        endOffset(Rewrite_words(r), last),
+        last,
+        Edits_depth(a)
+    )
+}
+
+fn tokenEdit(r: Rewrite, i: Int, a: Edits, last: Int, value: Text) -> Edits
+{
+    span(r, i, a, col(Rewrite_words(r), i) - 1, last, value)
+}
+
+fn assignment(t: Tokens, i: Int) -> Bool
+{
+    raw(t, i - 2) == "let"
+}
+
+// Retain both LawSpec equality spellings. Both operators compare values,
+// and neither means assignment in expression position.
+fn comparison(r: Rewrite, i: Int, a: Edits) -> Edits
+{
+    let t = Rewrite_words(r);
+    let x = raw(t, i);
+    let reading = Flow_read(Rewrite_flow(r));
+    let d = Flow_dialect(Rewrite_flow(r));
+    let triple = raw(t, i + 1) == "=" && endOffset(t, i) == col(t, i + 1) - 1;
+    let y = operator(x, d);
+    if x == "=="
+    {
+        if reading
+        {
+            if triple
+            {
+                tokenEdit(r, i, a, i + 1, "==")
+            }
+            else
+            {
+                tokenEdit(r, i, a, i, "=")
+            }
+        }
+        else
+        {
+            tokenEdit(r, i, a, i, "===")
+        }
+    }
+    else
+    {
+        if x == "=" && !reading && !assignment(t, i)
+        {
+            tokenEdit(r, i, a, i, "==")
+        }
+        else
+        {
+            if x != y
+            {
+                tokenEdit(r, i, a, i, y)
+            }
+            else
+            {
+                a
+            }
+        }
+    }
+}
+
+fn parameters(r: Rewrite, i: Int, a: Edits) -> Edits
+{
+    let t = Rewrite_words(r);
+    let x = raw(t, i);
+    let reading = Flow_read(Rewrite_flow(r));
+    if !reading && x == ")" && Edits_depth(a) == 1 && raw(t, i + 1) == "("
+    {
+        tokenEdit(r, i, a, i + 1, ", ")
+    }
+    else
+    {
+        if reading && x == "," && Edits_depth(a) == 1
+        {
+            tokenEdit(r, i, a, i, ") (")
+        }
+        else
+        {
+            if !reading && i == 1 && x == "("
+                && Rewrite_context(r) == "function"
+            {
+                span(r, i, a, endOffset(t, i - 1), i, "(")
+            }
+            else
+            {
+                a
+            }
+        }
+    }
+}
+
+fn update(r: Rewrite, i: Int, a: Edits) -> Edits
+{
+    let t = Rewrite_words(r);
+    let x = raw(t, i);
+    let reading = Flow_read(Rewrite_flow(r));
+    if i <= Edits_skip(a)
+    {
+        a
+    }
+    else
+    {
+        if annotate(r) && !reading && x == "of" && raw(t, i + 1) == "type"
+            && i > 0
+        {
+            span(r, i, a, endOffset(t, i - 1), i + 1, ":")
+        }
+        else
+        {
+            if annotate(r) && reading && x == ":"
+            {
+                tokenEdit(r, i, a, i, " of type")
+            }
+            else
+            {
+                if Rewrite_signature(r)
+                {
+                    parameters(r, i, a)
+                }
+                else
+                {
+                    if expression(r)
+                    {
+                        comparison(r, i, a)
+                    }
+                    else
+                    {
+                        a
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn nextDepth(n: Int, x: Text) -> Int
+{
+    if x == "(" || x == "[" || x == "{"
+    {
+        n + 1
+    }
+    else
+    {
+        if x == ")" || x == "]" || x == "}"
+        {
+            n - 1
+        }
+        else
+        {
+            n
+        }
+    }
+}
+
+fn edit(r: Rewrite, a: Edits, i: Int, end: Int) -> Edits
+{
+    let mid = (i + end) / 2;
+    if i >= end
+    {
+        a
+    }
+    else
+    {
+        if end - i > 32
+        {
+            edit(r, edit(r, a, i, mid), mid, end)
+        }
+        else
+        {
+            edit(
+                r,
+                with_Edits_depth(
+                    update(r, i, a),
+                    nextDepth(Edits_depth(a), raw(Rewrite_words(r), i))
+                ),
+                i + 1,
+                end
+            )
+        }
+    }
+}
+
+fn rewritten(r: Rewrite) -> Text
+{
+    let result = edit(r, Edits("", 0, -1, 0), 0, Tokens_size(Rewrite_words(r)));
+    let line = Rewrite_line(r);
+    cat(
+        Edits_out(result),
+        text_slice(line, Edits_start(result), text_len(line))
+    )
+}
+
+fn translate(f: Flow, key: Text, x: Text, signature: Bool) -> Text
+{
+    let d = Flow_dialect(f);
+    if x == "" || key == "description" || (d != "py" && d != "rs" && d != "ex")
+    {
+        x
+    }
+    else
+    {
+        rewritten(Rewrite(f, key, x, tokens(x, "law"), signature))
+    }
+}
+
 fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
 {
     let a = header(key, source(f));
@@ -715,7 +1013,15 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
         text_len(Header_prefix(a)),
         text_len(x) - text_len(Header_suffix(a))
     );
-    let h = join(Header_prefix(b), body, Header_suffix(b));
+    let rendered = if key == "law" || key == "function" || key == "for all"
+    {
+        translate(f, key, body, true)
+    }
+    else
+    {
+        body
+    };
+    let h = join(Header_prefix(b), rendered, Header_suffix(b));
     let next = add(with_Page_scope(p, Inside(key, n, Page_scope(p))), n, h);
     if extra == ""
     {
@@ -723,7 +1029,7 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     }
     else
     {
-        add(next, n + 2, extra)
+        add(next, n + 2, translate(f, key, extra, false))
     }
 }
 
@@ -768,7 +1074,7 @@ fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
         }
         else
         {
-            add(p, at, x)
+            add(p, at, translate(f, k, x, false))
         }
     }
 }
