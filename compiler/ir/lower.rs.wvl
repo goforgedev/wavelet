@@ -142,14 +142,44 @@ fn registerReceipt(r: Records, n: Node, path: Text, sig: Ty) -> Records
     }
 }
 
+fn sealKey(single: Bool, key: Text) -> Text
+{
+    if single
+    {
+        text_concat("!", key)
+    }
+    else
+    {
+        key
+    }
+}
+
+// A one-use seal is the same restricted shape, but its first
+// argument is linear and the checked body must consume exactly that
+// binding. Do not give an arbitrary delayed task this representation.
+fn unchangedPayload(first: Node, t: Ty, body: Node) -> Bool
+{
+    if Ty_kind(t) == "linear"
+    {
+        Node_tag(body) == "call" && Node_value(body) == "consume"
+            && arity(body) == 1 && Node_tag(operand_at(body, 0)) == "var"
+            && Node_value(operand_at(body, 0)) == Node_value(first)
+    }
+    else
+    {
+        Ty_kind(t) == "name" && Node_tag(body) == "var"
+            && Node_value(body) == Node_value(first)
+    }
+}
+
 fn receiptBody(r: Records, n: Node, path: Text, sig: Ty, body: Node) -> Records
 {
-    let p = Args_get(Ty_args(sig), 0);
+    let arg = Args_get(Ty_args(sig), 0);
+    let p = erased(arg);
     let key = Args_get(Ty_args(sig), 1);
-    if Node_tag(body) == "var"
-        && Node_value(body) == Node_value(operand_at(n, 0))
-        && Ty_kind(p) == "name" && Ty_kind(key) == "name"
-        && Ty_kind(result_type(sig)) == "name"
+    let single = Ty_kind(arg) == "linear";
+    if unchangedPayload(operand_at(n, 0), arg, body) && Ty_kind(p) == "name"
+        && Ty_kind(key) == "name" && Ty_kind(result_type(sig)) == "name"
         && Ty_name(result_type(sig)) == Ty_name(p)
         && Layouts_has(Records_products(r), Ty_name(p))
         && NameSet_has(Records_seals(r), text_concat(":", Ty_name(key)))
@@ -157,8 +187,8 @@ fn receiptBody(r: Records, n: Node, path: Text, sig: Ty, body: Node) -> Records
         with_Records_seals(
             r,
             NameSet_insert(
-                NameSet_insert(Records_seals(r), path),
-                receiptKey(key, p)
+                NameSet_insert(Records_seals(r), sealKey(single, path)),
+                sealKey(single, receiptKey(key, p))
             )
         )
     }
@@ -170,13 +200,13 @@ fn receiptBody(r: Records, n: Node, path: Text, sig: Ty, body: Node) -> Records
 
 fn receiptType(r: Records, t: Ty) -> Bool
 {
-    Ty_kind(t) == "fn" && !Ty_once(t) && Names_len(Ty_needs(t)) == 0
+    Ty_kind(t) == "fn" && Names_len(Ty_needs(t)) == 0
         && Args_len(Ty_args(t)) == 1
         && Ty_kind(Args_get(Ty_args(t), 0)) == "name"
         && Ty_kind(result_type(t)) == "name"
         && NameSet_has(
         Records_seals(r),
-        receiptKey(Args_get(Ty_args(t), 0), result_type(t))
+        sealKey(Ty_once(t), receiptKey(Args_get(Ty_args(t), 0), result_type(t)))
     )
 }
 
@@ -256,11 +286,14 @@ fn receiptSource(env: Plan, n: Node, locals: NameSet) -> Bool
         }
         else
         {
-            Node_tag(n) == "call" && NamesByOp_has(links, k)
-                && Makers_has(
-                Records_makers(Plan_records(env)),
-                NamesByOp_get(links, k)
-            ) && receiptCall(env, n, NamesByOp_get(links, k))
+            boundSeal(env, n)
+                || (
+                Node_tag(n) == "call" && NamesByOp_has(links, k)
+                    && Makers_has(
+                    Records_makers(Plan_records(env)),
+                    NamesByOp_get(links, k)
+                ) && receiptCall(env, n, NamesByOp_get(links, k))
+            )
         }
     }
 }
@@ -931,6 +964,37 @@ fn projectField(env: Plan, n: Node, start: Int, none: Projection) -> Projection
     }
 }
 
+fn boundSeal(env: Plan, n: Node) -> Bool
+{
+    explicitTask(n, "bind") && sealTarget(env, Node_value(operand_at(n, 0)))
+}
+
+fn sealTarget(env: Plan, k: Text) -> Bool
+{
+    let links = Plan_links(env);
+    NamesByOp_has(links, k)
+        && NameSet_has(
+        Records_seals(Plan_records(env)),
+        sealKey(true, NamesByOp_get(links, k))
+    )
+}
+
+fn opensTask(env: Plan, n: Node, start: Int) -> Bool
+{
+    explicitTask(n, "invoke")
+        && NameSet_has(Plan_receipts(env), Node_value(operand_at(n, 0)))
+        && Ty_once(Args_get(Plan_types(env), start))
+        && receiptType(Plan_records(env), Args_get(Plan_types(env), start))
+        && accessToken(env, operand_at(n, 1))
+}
+
+fn accessToken(env: Plan, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && arity(n) == 0
+        && NameSet_has(World_constructors(Plan_world(env)), Node_value(n))
+        && !NamesByOp_has(Plan_links(env), Node_value(n))
+}
+
 fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
 {
     let none = Projection("", 0, 0);
@@ -953,20 +1017,27 @@ fn projectLocal(env: Plan, n: Node, start: Int) -> Projection
     }
     else
     {
-        if Node_tag(n) == "call" && arity(n) == 1
+        if opensTask(env, n, start)
         {
-            if opensReceipt(env, n, start)
-            {
-                Projection(Node_value(n), 0, 2)
-            }
-            else
-            {
-                projectField(env, n, start, none)
-            }
+            Projection(Node_value(operand_at(n, 0)), 0, 3)
         }
         else
         {
-            none
+            if Node_tag(n) == "call" && arity(n) == 1
+            {
+                if opensReceipt(env, n, start)
+                {
+                    Projection(Node_value(n), 0, 2)
+                }
+                else
+                {
+                    projectField(env, n, start, none)
+                }
+            }
+            else
+            {
+                none
+            }
         }
     }
 }
@@ -1028,11 +1099,32 @@ fn productExpr(env: Plan, n: Node, s: State) -> State
     let p = projectLocal(env, n, State_cursor(s));
     if Projection_name(p) == ""
     {
-        ordinary(env, n, s)
+        if boundSeal(env, n)
+        {
+            boundValue(env, n, s)
+        }
+        else
+        {
+            ordinary(env, n, s)
+        }
     }
     else
     {
         projectValue(env, n, s, p)
+    }
+}
+
+fn boundValue(env: Plan, n: Node, s: State) -> State
+{
+    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
+    let t = Args_get(Plan_types(env), State_cursor(value));
+    if Ty_once(t) && receiptType(Plan_records(env), t)
+    {
+        advance(value, 1)
+    }
+    else
+    {
+        ordinary(env, n, s)
     }
 }
 

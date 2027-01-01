@@ -230,14 +230,27 @@ pool="$base/../../../stdlib/resources/pool.rs.wvl"
 {
    echo 'module PoolScope'
    echo 'import PoolProtocol (sameIdentity)'
-   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank'
+   echo 'export Scope, sameScope, Key, Proof, samePool, Access, Lease, reveal, issue, slotOf, generation, blank, Task, Work, unlockTask'
    sed -n '/^enum Scope$/,/^}$/p; /^fn sameScope(/,/^}$/p;
        /^struct Key$/,/^}$/p; /^struct Proof$/,/^}$/p; /^fn samePool(/,/^}$/p;
        /^enum Access$/,/^}$/p; /^type Lease =/p; /^fn reveal(/,/^}$/p;
        /^fn issue(/,/^}$/p; /^fn generation(/,/^}$/p;
-       /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p' "$pool"
+       /^fn slotOf(/,/^}$/p; /^fn blank(/,/^}$/p;
+       /^type Task =/p; /^type Work =/p; /^fn unlockTask(/,/^}$/p' "$pool"
 } > "$work/lease-api.rs.wvl"
 
+flow_reject() {
+    local change=$1 pattern=$2
+    sed "$change" "$base/taskflow.rs.wvl" >"$work/moved-task.rs.wvl"
+    if "$compiler" build --target "$target" --entry TaskFlow.main \
+        "${lease[@]}" "$work/moved-task.rs.wvl" -o "$work/bad" \
+        >"$work/log" 2>&1; then
+        echo "$target accepted invalid task transfer $change" >&2
+        exit 1
+    fi
+    grep -Fq "$pattern" "$work/log" || { cat "$work/log" >&2; exit 1; }
+    test ! -e "$work/bad"
+}
 lease_case() {
     local name=$1 body=$2
     cat > "$work/$name.rs.wvl" <<WVL
@@ -503,6 +516,27 @@ for target do
             lease_reject "$id" unsupported
         fi
     done
+    "$compiler" run --target "$target" --entry TaskFlow.main \
+        "${lease[@]}" "$base/taskflow.rs.wvl" >"$work/out"
+    printf '20\n22\n30\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    flow_reject 's/let next =/let twice=relay(task);let next =/' \
+        'duplicate linear use'
+    flow_reject 's/let task =/let lost=claim(t);let task =/' \
+        'unconsumed linear values'
+    flow_reject '/^    else/,$ s/^        next$/        claim(t)/' \
+        'branches consume different linear values'
+    flow_reject 's/invoke(t, Resume())/invoke(t, 0)/' 'expected PoolScope.Access'
+    changed='s/bind(unlockTask, linear(proof))/bind(shifted,linear(proof))/'
+    if [[ $target == js ]]; then
+        sed "$changed" "$base/taskflow.rs.wvl" >"$work/changed.rs.wvl"
+        "$compiler" run --target js --entry TaskFlow.main \
+            "${lease[@]}" "$work/changed.rs.wvl" >"$work/out"
+        printf '20\n22\n30\n43\n' >"$work/expected"
+        diff -u "$work/expected" "$work/out"
+    else
+        flow_reject "$changed" unsupported
+    fi
     maps=("$work/stamps.rs.wvl" "$base/stamps.rs.wvl")
     "$compiler" run --target "$target" --entry StampTrace.main \
         "${maps[@]}" >"$work/out"

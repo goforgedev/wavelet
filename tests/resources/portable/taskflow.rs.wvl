@@ -1,0 +1,81 @@
+module TaskFlow
+
+import PoolScope (
+    Key,
+    Scope,
+    Proof,
+    Access,
+    Lease,
+    Task,
+    Work,
+    issue,
+    unlockTask,
+    samePool
+)
+
+export
+    main
+
+fn log(x: Int) -> Int needs { Console }
+{
+    let seen = print(x);
+    x
+}
+
+// The same capture as ResourcePool.delegate. Its single-use Task now
+// crosses a helper return, a second helper, and a branch join.
+fn claim(t: Lease) -> Task
+{
+    bind(unlockTask, linear(t(Resume())))
+}
+
+fn relay(t: Task) -> Task
+{
+    t
+}
+
+fn complete(t: Task) -> Proof
+{
+    invoke(t, Resume())
+}
+
+fn score(t: Task) -> Int
+{
+    let proof = invoke(t, Resume());
+    Proof_slot(proof) + Proof_generation(proof)
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let key = Key(11, Live(fresh_resource()));
+    let t = issue(key, log(20), log(22));
+    let task = claim(t);
+    let next = relay(task);
+    let chosen = if log(30) == 30
+    {
+        next
+    }
+    else
+    {
+        next
+    };
+    let proof = complete(chosen);
+    let local = bind(unlockTask, linear(proof));
+    let result = score(local);
+    if samePool(key, Proof_pool(proof))
+    {
+        result
+    }
+    else
+    {
+        0
+    }
+}
+
+// The transformed fixture must retain this change on JS. Substituting
+// the original proof for an arbitrary delayed computation loses it.
+fn shifted(w: Work, k: Access) -> Proof
+{
+    let x = consume(w);
+    Proof(Proof_pool(x), Proof_slot(x), Proof_generation(x) + 1)
+}

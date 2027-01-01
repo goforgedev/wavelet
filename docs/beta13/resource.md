@@ -137,12 +137,24 @@ so running a task at bind time or evaluating the capture twice fails.
 A singleton enum with one empty constructor uses an internal scalar marker.
 Submitting an Int where Access is required still fails. The original flow
 checker rejects a raw Proof in place of Work, dropping a task, using it
-twice and consuming it along only one branch. The scalar expansion requires
-a known global producer with a linear product as its first argument, and
-explicit local bind and invoke statements. It does not implement indirect
-function parameters, tasks sent to arbitrary workers or general closures.
-The JS pool tests exercise the complete dynamic queue and a deliberately
-weakened completion law.
+twice and consuming it along only one branch. This general local expansion needs a known
+global producer with a linear product as its first argument and explicit
+bind and invoke statements.
+
+[TaskFlow](../../tests/resources/portable/taskflow.rs.wvl) goes further
+for the pool’s specific one-use seal. Its checked body must consume the
+original linear payload and return it unchanged on a singleton token.
+For that shape a task may cross a helper return, a second helper and a
+branch join before invocation, or be passed directly as an argument.
+The trace uses a lease as input to `bind(unlockTask, linear(t(Resume())))`
+and prints `20 22 30 42`. Four negative builds check reuse, abandonment,
+a one-sided branch and the wrong access token. A function that changes
+the generation gives 43 on JS. The other targets must refuse to forward
+it as an unchanged receipt.
+
+The scalar profiles still lack arbitrary delayed function parameters and
+worker dispatch. The JS pool tests exercise the complete dynamic queue
+and a deliberately weakened completion law.
 
 ## Repeated reads of a sealed receipt
 
