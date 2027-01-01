@@ -500,10 +500,12 @@
       "deliveryFrame"
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
-    "done": false,
-    "evidence": "QueueReference, timed schedules, LiveQueue, PoolSmoke and TaskChecks passed on all nine targets. QueueDelivery now fits under the original limits. Composite maps and full receipt traces on every target remain open. Nine callbacks now preserve the two generations, a false guard and the frame limit on all nine backends. See tests/resources/portable/chains.sh.",
+    "done": true,
+    "evidence": "All nine targets passed ownership.sh and stamps.sh with complete public pool consumers, one-use worker transfer, active and stale receipts, duplicate and cross-pool rejection, exhaustion and 60 timed outcomes. Checked composite ordinal and slot addresses preserve independent immutable snapshots. A collision mutant changed 42 to 43. Each component is 31 bits. General record map keys and unbounded frames remain out of scope. Linux used emulation.",
     "start": [
-      "tests/resources/portable/chains.sh"
+      "tests/resources/portable/chains.sh",
+      "tests/resources/portable/ownership.sh",
+      "tests/resources/portable/stamps.sh"
     ]
   },
   {
@@ -933,7 +935,7 @@
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
-    "evidence": "check and effects work for source files. The host runtime, seed and remaining historical commands still require review.",
+    "evidence": "tests/host/bootstrap.sh pins the seed, runtime, primitive ABI and full Node transport. Changed transport bodies and appended instructions fail inspection. inspect.sh, reference.sh and verify.sh passed. The current compiler retains direct host authority. Legacy CLI restoration remains open, including the definition store, notebook, REPL, editor and deployment commands.",
     "start": [
       "tests/host/bootstrap.sh",
       "tests/host/inspect.sh"

@@ -1,0 +1,58 @@
+module PoolStamps
+
+export
+    Key,
+    Ledger,
+    Page,
+    address,
+    putStamp,
+    lookup
+
+// A replay index for receipts from several pools. The first component is
+// a caller-assigned pool ordinal. Live ownership still uses ResourceId.
+struct Key
+{
+    pool: Int,
+    slot: Int
+}
+
+type Ledger = Map<Int,
+    Int>
+
+struct Page
+{
+    writes: Int,
+    index: Ledger
+}
+
+// Both components fit in 31 bits. Splitting the result at 2^31 recovers
+// the original pair without hashing, truncation or signed overflow.
+fn address(k: Key) -> Int
+    requires
+    {
+        Key_pool(k) >= 0 && Key_pool(k) <= 2147483647 && Key_slot(k) >= 0
+            && Key_slot(k) <= 2147483647
+    }
+{
+    Key_pool(k) * 2147483648 + Key_slot(k)
+}
+
+fn putStamp(p: Page, k: Key, n: Int) -> Page
+{
+    let updated = Ledger_put(Page_index(p), address(k), n);
+    Page(Page_writes(p) + 1, updated)
+}
+
+// Zero denotes an empty slot in a new pool.
+fn lookup(p: Page, key: Int) -> Int
+{
+    let records = Page_index(p);
+    if Ledger_has(records, key)
+    {
+        Ledger_get(records, key)
+    }
+    else
+    {
+        0
+    }
+}

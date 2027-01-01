@@ -1,0 +1,40 @@
+module StampHistory
+
+import PoolStamps (
+    Key,
+    Page,
+    Ledger,
+    putStamp,
+    lookup,
+    address
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let a = Key(0, 2147483647);
+    let b = Key(1, 0);
+    let c = Key(2147483647, 2147483647);
+    let root = Ledger_empty();
+    let p = Page(0, root);
+    let one = putStamp(p, a, 20);
+    let two = putStamp(one, b, 22);
+    let three = putStamp(two, c, 43);
+    let four = putStamp(three, a, 21);
+    let x = lookup(two, address(a));
+    let y = lookup(four, address(b));
+    let z = lookup(four, address(c));
+    let changed = lookup(four, address(a));
+    let prior = lookup(two, address(c));
+    if Page_writes(four) == 4 && changed == 21 && prior == 0 && z == 43
+        && address(c) == 4611686018427387903
+    {
+        x + y
+    }
+    else
+    {
+        0
+    }
+}

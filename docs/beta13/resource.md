@@ -1469,3 +1469,26 @@ as well. To isolate them run `node tests/resources/callbacks/dynamic.mjs "$out/w
 [atomics]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/threads/atomics.rt
 [promises]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/promised/src/main.rt
 [condition]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/listening/src/main.rt
+
+## Pool history across helpers after beta.13
+
+[PoolStamps](../../stdlib/resources/stamps.rs.wvl) indexes generation
+observations by pool ordinal and slot. Each coordinate is a nonnegative
+31-bit integer. The high and low halves are disjoint, and the greatest
+address is 2^62 minus one. Use `putStamp(page, key, generation)` to
+obtain a new snapshot and `lookup(page, address(key))` to read it.
+The replay index uses caller-assigned ordinals. It confers no permission
+to release a live lease. The live pool continues to compare its private
+ResourceId even when the public ID, generation and slot are identical.
+
+[Composite key checks](../../tests/resources/portable/stamps.sh) cover
+old snapshots, overwrites, absent addresses, adjacent keys and rejected
+bounds. A changed stride aliases two entries and changes 42 to 43.
+[Ownership checks](../../tests/resources/portable/ownership.sh) exercise
+the public consumers with the full pool library on nine targets. They
+cover valid, stale, duplicate and foreign receipts, invalid worker reuse,
+retirement and the timed delivery schedule. Linux ran under emulation.
+
+The portable representation uses immutable integer maps and a checked
+pair encoding. Arbitrary record keys for Map and unbounded callback
+graphs are outside this result. The existing frame limits still apply.
