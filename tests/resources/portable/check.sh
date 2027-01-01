@@ -415,6 +415,7 @@ source "$base/stop.sh"
 source "$base/validate.sh"
 source "$base/deferred.sh"
 source "$base/arms.sh"
+source "$base/decisions.sh"
 for target do
     request_probes
     status_probes
@@ -432,6 +433,7 @@ for target do
     validate_probes
     deferred_probes
     arm_probes
+    decision_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \
         "$base/../../verify/bounds.rs.wvl")
     test "$answer" = 42

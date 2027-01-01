@@ -450,10 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 27 of the 61 slices. The unchanged module
-first fails at `ResourcePool.checkout` with an unsupported signature.
-This operation inspects the current state, branches on the checkout
-decision and returns one of two updated owners.
+Wasm now accepts at least 29 of the 61 slices. The unchanged module
+first fails at `ResourcePool.probe` with an unsupported signature.
+It passes a stamp lookup directly as an argument to the receipt validator.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -463,13 +462,36 @@ decision and returns one of two updated owners.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
-| Receipt decision | `validate` |
+| Receipt decisions | `validate`, `checkout`, `release` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Checking out and returning leases
+
+[ManualTrace](../../tests/resources/portable/decisions.rs.wvl) calls the
+original `checkout` and `release` at strict bindings. It observes empty,
+granted, busy, returned, duplicate, renewed and stale snapshots. Separate
+owners with the same label cannot exchange receipts. The program tests
+the upper slot boundary, rejection of a queue owner and the result of
+finishing a drained pool.
+
+The success arm may pass one verified versioned update to the seal.
+Its arguments can include a nested receipt producer. The compiler keeps
+argument evaluation in source order and validates the column widths.
+A refusal leaves the map version unchanged. It never calls the write
+helper. A stronger precondition in the test would trap on every refusal.
+Strengthening it again to reject grants must trap on the selected write.
+The restricted profiles reject an arbitrary conditional closure in place
+of the nested receipt.
+
+The five-decision trace in `ManualTrace.repeated` fits the native
+4,040-slot limit. The compiler avoids redundant conditionals for bound
+copies and literals, preserving guards on calls and computed expressions.
+Larger sequences can still exceed the existing native limit.
 
 ## Preserving lazy choices between owners
 

@@ -1,0 +1,130 @@
+module ManualTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Key,
+    Lease,
+    Owner,
+    Report,
+    stamp,
+    seal,
+    checkout,
+    release,
+    finish,
+    openPool,
+    openQueue,
+    samePool,
+    slotOf,
+    generation,
+    shutdown
+)
+
+export
+    main,
+    misuse,
+    repeated,
+    wrong
+
+fn slot() -> Int needs { Console }
+{
+    let ignored = print(1);
+    1
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let owner = openPool(7, 2);
+    let active = checkout(owner, slot());
+    let first = invoke(active, Resume());
+    let receipt = Report_ticket(State_last(first));
+    let grant = seal(first);
+    let retry = checkout(grant, 1);
+    let busy = invoke(retry, Resume());
+    let held = seal(busy);
+    let returned = release(held, receipt);
+    let last = invoke(returned, Resume());
+    let old = stamp(first, 1);
+    let untouched = stamp(busy, 1);
+    let current = stamp(last, 1);
+    let live = seal(last);
+    let stopped = shutdown(live);
+    let done = finish(stopped);
+    if generation(receipt) == 1 && slotOf(receipt) == 1
+        && Report_status(State_last(first)) == "granted"
+        && Report_status(State_last(busy)) == "busy"
+        && Report_status(State_last(last)) == "returned"
+        && Report_held(State_last(busy)) == 1
+        && Report_held(State_last(last)) == 0 && old == 1 && untouched == 1
+        && current == -1 && samePool(State_id(first), State_id(last))
+        && Report_stopped(done)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn repeated() -> Int needs { State }
+{
+    let owner = openPool(8, 1);
+    let active = checkout(owner, 0);
+    let first = invoke(active, Resume());
+    let receipt = Report_ticket(State_last(first));
+    let held = seal(first);
+    let returned = release(held, receipt);
+    let retry = release(returned, receipt);
+    let duplicate = invoke(retry, Resume());
+    let idle = seal(duplicate);
+    let again = checkout(idle, 0);
+    let stale = release(again, receipt);
+    let last = invoke(stale, Resume());
+    let current = stamp(last, 0);
+    let prior = stamp(duplicate, 0);
+    if Report_status(State_last(duplicate)) == "returnedAlready"
+        && Report_held(State_last(duplicate)) == 0 && prior == -1
+        && Report_status(State_last(last)) == "stale"
+        && Report_held(State_last(last)) == 1 && current == 2
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn wrong() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    let grant = checkout(owner, 0);
+    let held = invoke(grant, Resume());
+    let t = Report_ticket(State_last(held));
+    let other = openPool(7, 1);
+    let refused = release(other, t);
+    let wrong = invoke(refused, Resume());
+    let untouched = stamp(wrong, 0);
+    let ready = seal(wrong);
+    let invalid = checkout(ready, 1);
+    let result = finish(invalid);
+    if untouched == 0 && Report_status(State_last(wrong)) == "wrongPool"
+        && Report_status(result) == "invalid" && Report_held(result) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn misuse() -> Int needs { State, Console }
+{
+    let queue = openQueue(9, 1, 1);
+    let invalid = checkout(queue, 0);
+    let ignored = print(66);
+    let s = invoke(invalid, Resume());
+    State_capacity(s)
+}

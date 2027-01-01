@@ -1639,7 +1639,10 @@ fn relocate(xs: Regs, offset: Int, i: Int, out: Regs) -> Regs
 fn expandedName(prefix: Text, name: Text) -> Text
 {
     if text_len(name) > 3
-        && (text_slice(name, 0, 3) == "wk_" || text_slice(name, 0, 3) == "mv_")
+        && (
+        text_slice(name, 0, 3) == "wk_" || text_slice(name, 0, 3) == "mv_"
+            || text_slice(name, 0, 3) == "mm_"
+    )
     {
         text_concat(
             if text_slice(name, 0, 3) == "wk_"
@@ -1648,7 +1651,7 @@ fn expandedName(prefix: Text, name: Text) -> Text
             }
             else
             {
-                "mv_"
+                text_slice(name, 0, 3)
             },
             text_concat(prefix, text_slice(name, 3, text_len(name)))
         )
@@ -1836,7 +1839,7 @@ fn rebaseWrite(xs: Roots, i: Int, base: Int, offset: Int, code: Ops) -> Ops
     }
     else
     {
-        if text_len(key) > 3 && text_slice(key, 0, 3) == "wk_"
+        if writeMark(key)
         {
             writeVersion(
                 code,
@@ -4782,23 +4785,71 @@ fn snapshotReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 
 // A decision over an opened owner must return one new owner in
 // either arm. Only direct references to verified builders qualify.
+fn globalArmCalls(n: Node, x: Node, i: Int) -> Bool
+{
+    i == arity(x)
+        || (directArmCall(n, operand_at(x, i)) && globalArmCalls(n, x, i + 1))
+}
+
+fn directArmCall(n: Node, x: Node) -> Bool
+{
+    (Node_tag(x) != "call" || !shadowed(n, arity(n) - 1, Node_value(x)))
+        && globalArmCalls(n, x, 0)
+}
+
 fn ownerChoice(env: Plan, n: Node, state: Node, x: Node) -> Bool
 {
-    Node_tag(x) == "if" && arity(x) == 3 && safeWritePart(env, operand_at(x, 0))
-        && directOwner(env, n, state, operand_at(x, 1))
-        && directOwner(env, n, state, operand_at(x, 2))
+    Node_tag(x) == "if" && arity(x) == 3 && globalArmCalls(n, x, 0)
+        && safeWritePart(env, operand_at(x, 0))
+        && (
+        directOwner(env, n, state, operand_at(x, 1))
+            || writerOwner(env, n, state, operand_at(x, 1))
+    ) && directOwner(env, n, state, operand_at(x, 2))
+}
+
+// The selected write is one registered record update followed by
+// the corresponding seal. Refuse any other receiver and any second
+// mutation, including a write hidden in a nested argument.
+fn registeredArm(env: Plan, n: Node, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && NamesByOp_has(links, k)
+        && !shadowed(n, arity(n) - 1, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+}
+
+fn writerOwner(env: Plan, n: Node, state: Node, x: Node) -> Bool
+{
+    arity(x) == 1 && registeredArm(env, n, x)
+        && writerBody(env, n, state, operand_at(x, 0))
+}
+
+fn writerBody(env: Plan, n: Node, state: Node, x: Node) -> Bool
+{
+    arity(x) > 0 && registeredArm(env, n, x)
+        && sameLocal(operand_at(x, 0), state) && safeChildren(env, x, 1)
+        && markedRoots(Block_roots(Maker_block(armBuilder(env, x))), 0)
+}
+
+fn markedRoots(xs: Roots, i: Int) -> Bool
+{
+    i + 2 < Roots_len(xs)
+        && (writeMark(Root_name(Roots_get(xs, i))) || markedRoots(xs, i + 1))
+}
+
+fn writeMark(k: Text) -> Bool
+{
+    text_len(k) > 3 && text_slice(k, 0, 3) == "wk_"
 }
 
 fn directOwner(env: Plan, n: Node, state: Node, x: Node) -> Bool
 {
-    let k = Node_value(x);
-    let links = Plan_links(env);
-    Node_tag(x) == "call" && arity(x) > 0 && sameLocal(operand_at(x, 0), state)
-        && NamesByOp_has(links, k) && !shadowed(n, arity(n) - 1, k)
-        && Makers_has(
-        Records_makers(Plan_records(env)),
-        NamesByOp_get(links, k)
-    ) && safeChildren(env, x, 1)
+    arity(x) > 0 && registeredArm(env, n, x)
+        && sameLocal(operand_at(x, 0), state) && safeChildren(env, x, 1)
 }
 
 fn armBuilder(env: Plan, x: Node) -> Maker
@@ -4824,6 +4875,189 @@ fn armResult(env: Plan, call: Node, name: Text, width: Int, s: State) -> State
     {
         s
     }
+}
+
+// Materialize the arguments of a write in source order, including
+// a nested receipt producer. Keep root indices until every argument
+// is bound. Reading these locals back cannot trap or allocate.
+fn temporary(s: State) -> Text
+{
+    text_concat(":arg_", text_concat(localNumber(size(s)), "_"))
+}
+
+fn holdColumns(s: State, regs: Regs, label: Text, i: Int) -> State
+{
+    if i == Regs_len(regs)
+    {
+        s
+    }
+    else
+    {
+        holdColumns(
+            with_State_roots(
+                s,
+                Roots_push(
+                    State_roots(s),
+                    Root("let", makerLane(label, i), Regs_get(regs, i))
+                )
+            ),
+            regs,
+            label,
+            i + 1
+        )
+    }
+}
+
+fn ordinaryColumn(env: Plan, x: Node, s: State) -> State
+{
+    let value = lower_expr(env, x, s);
+    let regs = operandsSince(
+        State_code(value),
+        size(s),
+        size(value),
+        Regs_empty()
+    );
+    holdColumns(value, regs, temporary(s), 0)
+}
+
+fn writeColumn(env: Plan, x: Node, s: State) -> State
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    if Node_tag(x) == "call" && NamesByOp_has(links, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+    {
+        armResult(env, x, temporary(s), Maker_width(armBuilder(env, x)), s)
+    }
+    else
+    {
+        ordinaryColumn(env, x, s)
+    }
+}
+
+fn latest(xs: Regs, i: Int, end: Int) -> Regs
+{
+    if i == end
+    {
+        xs
+    }
+    else
+    {
+        latest(Regs_push(xs, i), i + 1, end)
+    }
+}
+
+fn writeInputs(env: Plan, x: Node, i: Int, step: Step) -> Step
+{
+    if i == arity(x)
+    {
+        step
+    }
+    else
+    {
+        writeInput(
+            env,
+            x,
+            i,
+            step,
+            writeColumn(env, operand_at(x, i), Step_state(step))
+        )
+    }
+}
+
+fn writeInput(env: Plan, x: Node, i: Int, step: Step, next: State) -> Step
+{
+    let start = size(Step_state(step));
+    let roots = Roots_len(State_roots(next));
+    let args = Ty_args(
+        Globals_get(World_globals(Plan_world(env)), Node_value(x))
+    );
+    let count = width(Plan_records(env), Args_get(args, i));
+    if size(next) > start && count > 0
+        && roots >= Roots_len(State_roots(Step_state(step))) + count
+    {
+        writeInputs(
+            env,
+            x,
+            i + 1,
+            Step(
+                next,
+                latest(Step_inputs(step), roots - count, roots),
+                Tests_empty()
+            )
+        )
+    }
+    else
+    {
+        Step(Step_state(step), Regs_empty(), Tests_empty())
+    }
+}
+
+fn readColumns(s: State, cols: Regs, i: Int) -> State
+{
+    if i == Regs_len(cols)
+    {
+        s
+    }
+    else
+    {
+        readColumns(
+            readColumn(s, Roots_get(State_roots(s), Regs_get(cols, i))),
+            cols,
+            i + 1
+        )
+    }
+}
+
+fn readColumn(s: State, r: Root) -> State
+{
+    fieldVar(s, Ops_get(State_code(s), Root_register(r)), Root_name(r))
+}
+
+fn preparedCall(s: State, maker: Maker, cols: Regs, name: Text) -> State
+{
+    let args = readColumns(s, cols, 0);
+    let inputs = operandsSince(
+        State_code(args),
+        size(s),
+        size(args),
+        Regs_empty()
+    );
+    expandMaker(args, maker, inputs, name)
+}
+
+fn sealWrite(env: Plan, seal: Node, name: Text, count: Int, s: State) -> State
+{
+    let x = operand_at(seal, 0);
+    let maker = armBuilder(env, x);
+    let outer = armBuilder(env, seal);
+    let step = writeInputs(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Maker_width(maker) == count && Maker_width(outer) == count
+        && Names_len(Block_params(Maker_block(outer))) == count
+        && Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        sealColumns(
+            preparedCall(Step_state(step), maker, Step_inputs(step), ":write_"),
+            outer,
+            name,
+            count
+        )
+    }
+    else
+    {
+        s
+    }
+}
+
+fn sealColumns(s: State, m: Maker, name: Text, count: Int) -> State
+{
+    let end = Roots_len(State_roots(s));
+    preparedCall(s, m, latest(Regs_empty(), end - count, end), name)
 }
 
 // Guard each strict binding separately, including evaluated arguments
@@ -4902,6 +5136,30 @@ fn guardRoot(code: Ops, r: Root, left: Bool, s: State) -> State
     )
 }
 
+// Bound local reads and literals are already values. Reusing them
+// leaves the version constant relocatable and avoids a branch for
+// each scalar copy. Every check, call and computed tree stays guarded.
+fn inertColumn(k: Text) -> Bool
+{
+    k == "var" || k == "const.Int" || k == "const.Text" || k == "const.Bool"
+        || k == "const.Char"
+}
+
+fn guardedBinding(src: State, i: Int, left: Bool, s: State) -> State
+{
+    let xs = State_roots(src);
+    let r = Roots_get(xs, i);
+    if Root_action(r) == "let"
+        && inertColumn(Op_code(Ops_get(State_code(src), Root_register(r))))
+    {
+        stampRoot(moveTree(State_code(src), Root_register(r), s), Root_name(r))
+    }
+    else
+    {
+        guardRoot(State_code(src), r, left, s)
+    }
+}
+
 fn guardedRoots(src: State, i: Int, left: Bool, s: State) -> State
 {
     if i == Roots_len(State_roots(src))
@@ -4910,12 +5168,7 @@ fn guardedRoots(src: State, i: Int, left: Bool, s: State) -> State
     }
     else
     {
-        guardedRoots(
-            src,
-            i + 1,
-            left,
-            guardRoot(State_code(src), Roots_get(State_roots(src), i), left, s)
-        )
+        guardedRoots(src, i + 1, left, guardedBinding(src, i, left, s))
     }
 }
 
@@ -4929,7 +5182,14 @@ fn guardedArm(env: Plan, x: Node, left: Bool, width: Int, s: State) -> State
     {
         ":no_"
     };
-    let all = armResult(env, x, name, width, s);
+    let all = if Node_tag(operand_at(x, 0)) == "var"
+    {
+        armResult(env, x, name, width, s)
+    }
+    else
+    {
+        sealWrite(env, x, name, width, s)
+    };
     guardedRoots(all, Roots_len(State_roots(s)), left, s)
 }
 
@@ -4989,13 +5249,26 @@ fn conditionalMaker(env: Plan, n: Node, fields: Names, x: Node) -> Block
     }
 }
 
+fn branchBlock(env: Plan, n: Node, fields: Names, body: Node) -> Block
+{
+    let b = conditionalMaker(env, n, fields, body);
+    if Node_tag(operand_at(operand_at(body, 1), 0)) == "call"
+    {
+        markWrite(b, 1)
+    }
+    else
+    {
+        b
+    }
+}
+
 fn openingMaker(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     let body = operand_at(operand_at(n, arity(n) - 1), 0);
     let ready = with_Plan_opening(env, true);
     if Node_tag(body) == "if" && checkedRenewal(env, n, sig)
     {
-        conditionalMaker(ready, n, fields, body)
+        branchBlock(ready, n, fields, body)
     }
     else
     {
