@@ -5,7 +5,7 @@ and print all eligible work. The graph retains the earlier Wavelet and
 Atlas nodes. A checked item records its stated scope. Each new stage
 links to executable evidence or the published artifact inventory. Public
 installation requires a separate registry check after a release is built.
-See the [beta.13 release verification](beta13.md), [beta.12 verification record](beta12.md) and
+See the [beta.14 verification record](beta14.md), [beta.13 release verification](beta13.md), [beta.12 verification record](beta12.md) and
 [release instructions](../release.md).
 
 See [current resource, type and proof checks](../guarantees.md) for the executable evidence and open dependencies.
@@ -268,6 +268,11 @@ and method names to reproducible inputs. The task graph records testable steps
 and their dependencies. A source name alone cannot establish API compatibility.
 
 ## Reachable work across three levels
+
+The [current assessment](dialect-frontier.md) starts at `8f403ec`, after
+the addition of the paired dialect requirements. Run
+`python3 -B tools/levels.py 8f403ec --depth 3 --require-complete`.
+The earlier baseline below remains independently reproducible.
 
 Run this from a checkout with the starting commit in its local history.
 

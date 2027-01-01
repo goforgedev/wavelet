@@ -998,7 +998,7 @@
       "tests/lawspec/algebra/truth.sh",
       "tests/lawspec/singleton/check.sh"
     ],
-    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete."
+    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete. a964d5e. The standalone suite now shrinks only to concrete mismatches. Originally undefined cases remain incomplete. Tests cover zero and midpoint overflow and reject replay with a changed filter."
   },
   {
     "group": "Wavelet",
@@ -1030,11 +1030,11 @@
   {
     "group": "Atlas",
     "key": "types",
-    "title": "Types · 140 open",
+    "title": "Types · 139 open",
     "needs": [],
     "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens. Atlas d7639d86a added corpus containers under 23 original laws, 7,168 Rust comparisons and 512 heading encodings. Broader type coverage remains open."
+    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens. Atlas d7639d86a added corpus containers under 23 original laws, 7,168 Rust comparisons and 512 heading encodings. Broader type coverage remains open. Private Atlas 17bd7b8a9. Chronology passed 47 pinned laws, three Rust tests, 3,077 original cases, 2,016 canonical comparisons and 48 serialization cases. Unplaced spans and general row decoding remain outside this gate."
   },
   {
     "group": "Atlas",
@@ -1048,13 +1048,13 @@
   {
     "group": "Atlas",
     "key": "contracts",
-    "title": "Contracts · 126 open",
+    "title": "Contracts · 124 open",
     "needs": [
       "types"
     ],
     "note": "Check wire schemas, refusal cases and generated client vocabulary.",
     "done": false,
-    "evidence": "Atlas d7639d86a compares the generated summary decoder, rendered generator failures and typed edge counts against pinned implementations. The full schema still depends on types. Private Atlas 458e91ea5 completed wire/time.rs with 512 exact Rust DateClaim encodings and generated F# round trips, supplied year and node labels, schema checks, 12 original laws and three mutation controls."
+    "evidence": "Atlas d7639d86a compares the generated summary decoder, rendered generator failures and typed edge counts against pinned implementations. The full schema still depends on types. Private Atlas 458e91ea5 completed wire/time.rs with 512 exact Rust DateClaim encodings and generated F# round trips, supplied year and node labels, schema checks, 12 original laws and three mutation controls. Private Atlas e336a372b and 2a72eed8a. Two source rows complete. Tested 933 provenance lookups, 12 batches, 450 Axum response comparisons, 10 laws and four mutations on shared offline fixtures. Live service wiring is separate."
   },
   {
     "group": "Atlas",
@@ -1137,14 +1137,14 @@
   {
     "group": "Atlas",
     "key": "graph-laws",
-    "title": "Graph laws · 354 open",
+    "title": "Graph laws · 353 open",
     "needs": [
       "law-tools",
       "graph"
     ],
     "note": "Run contract and graph laws with Wavelet bindings on production functions.",
     "done": false,
-    "evidence": "Atlas a7a350f54. Canonical JSON ran 59 pinned laws with three broken implementations detected. Other graph adapters remain open. Private Atlas d17bf8785 includes exact read bindings and rejects three mutations."
+    "evidence": "Atlas a7a350f54. Canonical JSON ran 59 pinned laws with three broken implementations detected. Other graph adapters remain open. Private Atlas d17bf8785 includes exact read bindings and rejects three mutations. Private Atlas 17bd7b8a9 executes the original 47 chronology laws through Wavelet bindings. Remaining adapters and graph execution still need comparison."
   },
   {
     "group": "Atlas",
@@ -1565,7 +1565,7 @@
     ],
     "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
     "done": false,
-    "evidence": "",
+    "evidence": "1015e75. Eight Utf8Bytes operations passed 38,853 Go comparisons, six laws and three mutations on JS. Other targets and broader library coverage remain open.",
     "stage": 0,
     "start": [
       "tests/targets/go/check.sh"
@@ -1771,7 +1771,8 @@
       "language1",
       "commonLibrary",
       "operational1",
-      "pairedProjects"
+      "pairedProjects",
+      "sequentialLets"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task. Language and library 1.0 both require every production dependency.",
     "evidence": "",
@@ -3885,7 +3886,7 @@
     ],
     "note": "Classify every pinned language topic, library and method as supported with evidence, partial, missing or deliberately different with rationale. Record tests and diagnostic behavior by backend. Reassess on each upstream pin change. Inventory counts cannot pass this gate.",
     "done": false,
-    "evidence": "59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv.",
+    "evidence": "59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv. 1015e75 adds a separate verified UTF-8 comparison supplement. Combined coverage now records 706,874 comparisons for 60 modules, 87 partial references and 7,782 outside the report.",
     "start": [
       "tests/frontier.py",
       "tests/library/evidence.py"
@@ -3957,11 +3958,12 @@
     "title": "Plain Wavelet programs paired with canonical LawSpec",
     "needs": [],
     "note": "Read, run, format and convert file.wvl with LawSpec-style typed functions and grouped arguments. Preserve explicit .law.wvl and distinct .lawspec semantics.",
-    "done": false,
+    "done": true,
     "release": "1.0",
     "start": [
       "tests/dialects/basic.sh"
-    ]
+    ],
+    "evidence": "92dc3e1. tests/dialects/basic.sh executes grouped parameter and legacy bare programs, preserves the legacy comment and runs both named and bare structured conversions."
   },
   {
     "group": "Wavelet",
@@ -3969,11 +3971,12 @@
     "title": "Java-style Wavelet programs",
     "needs": [],
     "note": "Read, run, format and convert file.java.wvl with typed static methods, generics, local declarations and explicit return. Reject unsupported conversions. Keep JVM selection independent.",
-    "done": false,
+    "done": true,
     "release": "1.0",
     "start": [
       "tests/dialects/java.sh"
-    ]
+    ],
+    "evidence": "92dc3e1. tests/dialects/java.sh runs Java-style methods on JS and Wasm, links a generic method with a plain module and rejects three malformed inputs in both writing and check modes."
   },
   {
     "group": "Wavelet",
@@ -3981,11 +3984,12 @@
     "title": "Matching LawSpec source views including Java",
     "needs": [],
     "note": "Read, format, validate, run and convert all nine LawSpec spellings. Include a real Java-style declaration and law body in .java.lawspec. Keep .law.lawspec and .lawspec distinct.",
-    "done": false,
+    "done": true,
     "release": "1.0",
     "start": [
       "tests/lawspec/dialects/check.py"
-    ]
+    ],
+    "evidence": "92dc3e1. tests/lawspec/dialects/check.py passed 81 pairs with 31 checked files per view, bindings, proofs, false laws and projection errors. tests/property/java/native/check.sh compares both JVM suites and replays a shrunk failure at 7."
   },
   {
     "group": "Wavelet",
@@ -3997,11 +4001,12 @@
       "lawSpellings"
     ],
     "note": "Compare restored programs and specifications in all 81 pairs per language. Test formatting, preserved comments, non-mutating checks, collisions and rejection before writing.",
-    "done": false,
+    "done": true,
     "release": "1.0",
     "start": [
       "tests/dialects/pairs.sh"
-    ]
+    ],
+    "evidence": "92dc3e1. tests/dialects/pairs.sh checked 81 pairs per language. tests/convert/check.sh also ran 81 executable conversions, including linear uses, vector and SQL checks, and rejected missing grants, bad proof and double use."
   },
   {
     "group": "Wavelet",
@@ -4011,10 +4016,28 @@
       "pairedConversion"
     ],
     "note": "Check in corresponding programs and laws. Execute them with real external bindings per spelling, detect deliberate mistakes, and exercise infrastructure and mixed-project discovery.",
-    "done": false,
+    "done": true,
     "release": "1.0",
     "start": [
       "tests/dialects/project.sh"
-    ]
+    ],
+    "evidence": "92dc3e1. tests/dialects/project.sh checked nine implementations and their matching calendar specifications at seed 42, count 128. Each caught the year-zero regression. Both infra.wvl and infra.java.wvl passed local infrastructure checks."
+  },
+  {
+    "group": "Wavelet",
+    "key": "sequentialLets",
+    "title": "Sequential indented bindings in programs and specifications",
+    "needs": [
+      "pairedProjects"
+    ],
+    "note": "Read and format ordered, scoped bindings. Retain explicit nesting, check backward compatibility and catch the stale-generation mutation across nine LawSpec views.",
+    "done": true,
+    "release": "1.0",
+    "start": [
+      "tests/lawspec/lets/check.py",
+      "tests/views/grouped.sh",
+      "tests/lawspec/lets/pool.sh"
+    ],
+    "evidence": "tests/lawspec/lets/check.py passed 31 CLI invocations, including comparison operators, shadowing and leakage. All nine views passed five pool laws at seed 42 count 512 and rejected the stale-generation mutant. Fourteen specifications regenerated the same Wavelet bytes. Plain and .law.wvl program checks cover both layouts and reject forward and duplicate locals."
   }
 ]
