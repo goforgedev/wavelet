@@ -911,17 +911,19 @@
       "byteRadix",
       "byteDecode",
       "signedAffine",
-      "affineEvidence"
+      "affineEvidence",
+      "seedBoolReplay"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
-    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open. Pure call-free Boolean helpers now elaborate to closed lambdas with ordered applications. Verified structural replay across seven views and a reversed-arguments mutant. Calls are limited to 1–4 Bool arguments, 128 nodes per declaration and 512 module entries.",
+    "evidence": "tests/verify/rows.sh checks up to four Boolean arguments and an independent truth-table evaluation of the original source. A deliberately weakened translation produces a valid kernel proof but fails source replay. Vector and affine audits still pass. Arbitrary indexed families and independent audits for other source fragments remain open. Acyclic local Boolean helpers now elaborate to closed lambdas with ordered applications. Verified structural replay across seven views and a reversed-arguments mutant. Calls are limited to 1–4 Bool arguments, 128 nodes per declaration and 512 module entries. Helper depth is capped at four edges and expansion at 128 calls.",
     "start": [
       "tests/verify/vector_audit.sh",
       "tests/verify/affine.sh",
       "tests/verify/rows.sh",
       "tests/verify/finite_calls.sh",
-      "tests/verify/calls.sh"
+      "tests/verify/calls.sh",
+      "tests/verify/seed_calls.sh"
     ]
   },
   {
@@ -938,7 +940,7 @@
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
-    "evidence": "The full bootstrap transport, seed and primitive ABI are pinned. Inspection refuses changed and appended instructions. Rebuilt from npm beta.12 with two byte-identical stages. Restored typecheck and selfhost with independent file digests, fresh arithmetic and isolated stages. Ordinary type errors and unsafe archive destinations fail. The host retains filesystem and process authority. Legacy flags, definition store, notebook, REPL, editor and deployment commands remain open. kernelcheck checks, infers, normalizes and replays closed declarations without the old runtime. An emitted CommonJS worker also checks identities. Seven historical inferred types and normal forms matched the independent Python implementation. V4 audit replay remains open.",
+    "evidence": "The full bootstrap transport, seed and primitive ABI are pinned. Inspection refuses changed and appended instructions. Rebuilt from npm beta.12 with two byte-identical stages. Restored typecheck and selfhost with independent file digests, fresh arithmetic and isolated stages. Ordinary type errors and unsafe archive destinations fail. The host retains filesystem and process authority. Legacy flags, definition store, notebook, REPL, editor and deployment commands remain open. kernelcheck checks, infers, normalizes and replays closed declarations without the old runtime. An emitted CommonJS worker also checks identities. Seven historical inferred types and normal forms matched the independent Python implementation. V4 audit replay remains open. Qualified verify entries now validate each module segment. See tests/verify/seed_calls.sh.",
     "start": [
       "tests/host/bootstrap.sh",
       "tests/host/inspect.sh",
@@ -978,7 +980,8 @@
     "title": "L3 · Standalone LawSpec parity",
     "needs": [
       "views",
-      "yearArithmetic"
+      "yearArithmetic",
+      "booleanAlgebraAudit"
     ],
     "note": "Migrate remaining syntax, prelude, adapters, reporting and regressions. Scalar laws already have positive and negative checks across nine targets.",
     "done": false,
@@ -987,9 +990,11 @@
       "tests/lawspec/dialects/unit.sh",
       "tests/lawspec/dialects/check.py",
       "tests/lawspec/workflows/check.py",
-      "tests/lawspec/workflows/views.py"
+      "tests/lawspec/workflows/views.py",
+      "tests/lawspec/algebra/closed.py",
+      "tests/lawspec/algebra/truth.sh"
     ],
-    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open."
+    "evidence": "The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open."
   },
   {
     "group": "Wavelet",
@@ -1021,11 +1026,11 @@
   {
     "group": "Atlas",
     "key": "types",
-    "title": "Types · 144 open",
+    "title": "Types · 142 open",
     "needs": [],
     "note": "Finish the remaining identity, vocabulary, time and wire representations against the pinned Rust types. Use snapshots to start dependent work independently.",
     "done": false,
-    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open."
+    "evidence": "Private Atlas c173fa2ef, wavelet/tests/types/check.sh. 85 selected LawSpec laws, 34 Rust tests, 18 ID wrappers, both fingerprint encodings, 65,536 waypoint ordinals, 3,502 wire probes, 143 ordered objects and four catalogue configurations with 12 rejection cases. Fingerprint calculation and remaining vocabulary still need parity. At fb7d59e66 the independent canonical reader matched 3,339 Rust cases, including 2,886 diagnostic refusals. Nine original Rust tests and 26 projected laws ran. Atlas a7a350f54 now executes all 59 original canonical laws with 60 bindings. Two byte paths each matched 3,339 Rust observations. Typed field reads and construction matched 6,192 observations. Generic Canon, Decode and DecodeOn are open. Private Atlas d17bf8785 matched 515 Rust exact-read cases, four original property tests and six laws. Balanced traversal handled 8,192 sparse reads. Caller-owned values use integer tokens."
   },
   {
     "group": "Atlas",
@@ -1125,14 +1130,14 @@
   {
     "group": "Atlas",
     "key": "graph-laws",
-    "title": "Graph laws · 356 open",
+    "title": "Graph laws · 355 open",
     "needs": [
       "law-tools",
       "graph"
     ],
     "note": "Run contract and graph laws with Wavelet bindings on production functions.",
     "done": false,
-    "evidence": "Atlas a7a350f54. Canonical JSON ran 59 pinned laws with three broken implementations detected. Other graph adapters remain open."
+    "evidence": "Atlas a7a350f54. Canonical JSON ran 59 pinned laws with three broken implementations detected. Other graph adapters remain open. Private Atlas d17bf8785 includes exact read bindings and rejects three mutations."
   },
   {
     "group": "Atlas",
@@ -1517,16 +1522,20 @@
     "title": "Contended I/O coverage",
     "needs": [
       "workerIsolation",
-      "fullpool"
+      "fullpool",
+      "frameOwner"
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "inventory/check.sh --all exercises all 281 indexed library signatures (175 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Raw imports and exceptional page teardown remain separate.",
+    "evidence": "inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check.",
     "stage": 0,
     "start": [
       "tests/resources/inventory/check.sh",
       "tests/resources/rows/check.sh",
-      "tests/resources/packed/check.sh"
+      "tests/resources/packed/check.sh",
+      "tests/resources/page/check.sh",
+      "tests/resources/gpu/boundary.sh",
+      "tests/resources/gpu/check.sh"
     ]
   },
   {
@@ -3379,5 +3388,134 @@
     "done": true,
     "note": "Verify public versions, metadata, tarball identity and fresh installation with tools/npm/verify-public.sh after browser approval.",
     "evidence": "tools/npm/verify-public.sh verified public beta.13 versions and repository URLs, exact tarballs, the pinned dependency, fresh CLI resolution, paired syntax conversion, Atlas and compiler rules. See docs/roadmap/beta13.md."
+  },
+  {
+    "group": "Wavelet",
+    "key": "pageLifetime",
+    "title": "Fatal page exits and final navigation",
+    "needs": [
+      "web"
+    ],
+    "note": "Retire page-owned resources on failure and final pagehide while preserving cached pages.",
+    "done": true,
+    "evidence": "Chrome reproduced the previous leak, then passed five exits covering startup, dispatch, cleanup errors and navigation. Queued callbacks and stale handles were checked.",
+    "start": [
+      "tests/resources/page/check.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "glClaim",
+    "title": "One exclusive WebGL claim per device in a runtime",
+    "needs": [
+      "pageLifetime"
+    ],
+    "note": "Refuse conflicting claims by context identity and retire all children after a host failure.",
+    "done": true,
+    "evidence": "Chrome checked a renamed canvas, legacy sharing, contention, independent contexts and three shader deletions despite a driver exception.",
+    "start": [
+      "tests/resources/gpu/boundary.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "frameOwner",
+    "title": "Linear drawing owner and scoped frame",
+    "needs": [
+      "glClaim",
+      "borrow"
+    ],
+    "note": "Require one terminal transfer and restrict drawing to a borrowed frame in OwnedGL.",
+    "done": true,
+    "evidence": "Two rendered frames matched center and corner pixels. A real shader trap released both shaders. Two release mutations and nine invalid programs were detected.",
+    "start": [
+      "tests/resources/gpu/check.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "finiteHelperChain",
+    "title": "Finite proof checking across local calls",
+    "needs": [
+      "proof"
+    ],
+    "note": "Follow acyclic pure local Boolean helpers in finite preconditions, bodies and postconditions.",
+    "done": true,
+    "evidence": "Ordinary checking and executable truth rows passed. Unreachable cycles, malformed signatures, depth and expansion excesses were rejected.",
+    "start": [
+      "tests/verify/finite_calls.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "kernelHelperChain",
+    "title": "Audit nested Boolean applications independently",
+    "needs": [
+      "finiteHelperChain",
+      "kernelCommand"
+    ],
+    "note": "Elaborate ordered nested helper calls and re-evaluate original source by name during replay.",
+    "done": true,
+    "evidence": "Seven views passed. Reversing an inner edge and replaying a changed leaf were both detected.",
+    "start": [
+      "tests/verify/calls.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "seedBoolReplay",
+    "title": "Proof replay against the shipped Boolean seed",
+    "needs": [
+      "kernelHelperChain",
+      "typedArguments"
+    ],
+    "note": "Verify qualified module entries and replay a temporary theorem over the unmodified shipped functions.",
+    "done": true,
+    "evidence": "Three seed consumers executed. Seven syntax views passed and eleven invalid entry paths and wrong names failed.",
+    "start": [
+      "tests/verify/seed_calls.sh"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "closedAlgebra",
+    "title": "Closed binary LawSpec applications",
+    "needs": [
+      "views"
+    ],
+    "note": "Check homogeneous typed binary operations and distinct quantified inputs for the algebra prelude.",
+    "done": true,
+    "evidence": "Commutativity, associativity and idempotence ran in JS and Chrome. Two broken laws and five malformed uses were rejected.",
+    "start": [
+      "tests/lawspec/algebra/closed.py"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "exactAlgebra",
+    "title": "Directional laws over exact integers",
+    "needs": [
+      "closedAlgebra"
+    ],
+    "note": "Run the original algebra unit including both directions of division, identities and distributivity.",
+    "done": true,
+    "evidence": "Pinned standalone JS and browser runs passed 19 quantified laws and 23 examples. All eight views detected an incorrect right division adapter.",
+    "start": [
+      "tests/lawspec/workflows/views.py"
+    ]
+  },
+  {
+    "group": "Wavelet",
+    "key": "booleanAlgebraAudit",
+    "title": "Finite reference equations for the algebra prelude",
+    "needs": [
+      "exactAlgebra"
+    ],
+    "note": "Compare generated cases to independently evaluated Boolean equations with every operator and argument assignment.",
+    "done": true,
+    "evidence": "All 27 instances had both passing and failing verdicts. All 25,952 comparisons matched.",
+    "start": [
+      "tests/lawspec/algebra/truth.sh"
+    ]
   }
 ]

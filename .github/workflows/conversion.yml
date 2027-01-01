@@ -32,6 +32,7 @@ jobs:
           bash tests/host/kernelcheck.sh "$RUNNER_TEMP/wvl"
           bash tests/verify/finite_calls.sh "$RUNNER_TEMP/wvl"
           bash tests/verify/calls.sh "$RUNNER_TEMP/wvl"
+          bash tests/verify/seed_calls.sh "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/workflows/check.py "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/workflows/views.py "$RUNNER_TEMP/wvl"
           python3 -B tests/lawspec/algebra/closed.py "$RUNNER_TEMP/wvl"

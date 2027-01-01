@@ -58,8 +58,8 @@ truth table independently for up to four Boolean inputs. Replacing a
 guarded implication with a constant produces a theorem the kernel can
 prove. The source audit must reject that substitution.
 
-The [I/O audit](../resources.md) exercises 281 library foreign signatures,
-including 175 browser calls and 90 comparisons against Go. Refused browser
+The [I/O audit](../resources.md) exercises 282 library foreign signatures,
+including 176 browser calls and 90 comparisons against Go. Refused browser
 operations count as exercised paths. The ledger distinguishes runtime
 cleanup from the ownership checks the compiler actually enforces.
 [SQL result owners](../node.md#scoped-sql-results) must be consumed once.
@@ -71,7 +71,7 @@ programs failed compilation. Raw SQL handles still need manual release.
 
 The original work graph had two starting streams and twenty downstream
 streams. Mapperino depended on the map, making 21 downstream checks.
-The private branch at `81cffea56` also includes separate checks for
+The private branch at `d17bf8785` also includes separate checks for
 geographic closure and mention lookup. The 25 entry checks passed in
 batches. To reproduce them, run these commands from the Atlas checkout.
 
@@ -83,7 +83,7 @@ python3 -B wavelet/parity/audit/ledger.py --require-complete
 ```
 
 The final command still fails. Of 1,766 pinned Rust and F# paths,
-27 have complete evidence, 80 are partial and 1,659 are pending.
+30 have complete evidence, 80 are partial and 1,656 are pending.
 Keep the full acceptance dependencies in the graph. Browser checks use
 a private snapshot. The service test uses five disposable sections.
 The shared locks, authoritative graph, deployment and reference fixtures
@@ -120,6 +120,54 @@ The compile planner passed eleven quantified laws. It matched 266 Rust
 command probes and 20,178 planning decisions. The test compares worker
 commands as data and never launches them. Substituting the first worker
 phase for the second failed the command law.
+
+The exact reader groups adjacent verses and Book of Concord paragraphs.
+It matched 515 Rust requests including 198 refusals, six original laws
+and four Rust property tests. Balanced traversal handled 8,192 sparse
+ranges and stopped at the first failed callback. The caller supplies
+integer tokens for values and errors. Database integration is separate.
+
+## Three rounds of executable checks
+
+These are bounded prerequisites of the open proof, runtime and I/O
+goals. Use a fresh compiler built with the pinned beta.12 bootstrap
+recipe below. The tests require Node and Chrome. Each row depends on
+the one above it within the same column.
+
+| Round | Source proofs | LawSpec | Browser resources |
+| --- | --- | --- | --- |
+| 1 | [Check acyclic helper calls](../../tests/verify/finite_calls.sh) | [Check closed binary operators](../../tests/lawspec/algebra/closed.py) | [Dispose failed or abandoned pages](../../tests/resources/page/check.sh) |
+| 2 | [Replay and independently audit nested calls](../../tests/verify/calls.sh) | [Run directional laws over exact integers in eight views](../../tests/lawspec/workflows/views.py) | [Claim devices exclusively and handle driver failures](../../tests/resources/gpu/boundary.sh) |
+| 3 | [Verify a temporary theorem over the shipped Boolean module](../../tests/verify/seed_calls.sh) | [Compare Boolean equations exhaustively](../../tests/lawspec/algebra/exhaustive.mjs) | [Consume one-use owners and draw through borrowed frames](../../tests/resources/gpu/check.sh) |
+
+```sh
+out=$(mktemp -d)
+bash tools/convert/from-beta12.sh "$BETA12" "$out/wvl"
+check_round() {
+  python3 -B tools/frontier.py --wvl "$out/wvl" --start "$@"
+}
+check_round finiteHelperChain closedAlgebra pageLifetime
+check_round kernelHelperChain exactAlgebra glClaim
+check_round seedBoolReplay booleanAlgebraAudit frameOwner
+```
+
+The [Python view](../../examples/lawspec/algebra/algebra.py.lawspec)
+preserves 19 quantified laws and 23 examples. All eight views detect an
+incorrect right division adapter for subtraction. Across 27 finite
+instances, every one of 25,952 generated verdicts matched the independent
+Boolean equations. Higher-order partial applications remain outside
+this algebra fragment.
+
+[Proof calls](../finite-proofs.md#local-boolean-helpers) allow four
+helper edges and 128 expanded calls. The CLI validates each segment in
+a qualified name. A changed leaf requires new evidence even if its truth
+table is the same. Three real consumers ran with the seed test.
+
+[Scoped WebGL](../resources.md#page-lifetime-and-graphics-ownership)
+covers devices within one generated runtime. Two missing releases and
+nine invalid programs were detected. A failing fragment shader released
+both shaders. Raw handles and separate JavaScript runtimes can still
+bypass the scoped API.
 
 ## Further checks on the open frontier
 
