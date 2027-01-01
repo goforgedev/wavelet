@@ -7,6 +7,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -62,6 +63,14 @@ func makeCases(root string) {
 	must(links.WriteHeader(&tar.Header{Name: "package/link", Typeflag: tar.TypeSymlink, Linkname: "LICENSE"}))
 	must(links.Close())
 	write("linked.tgz", compress(linked.Bytes()))
+	var broken bytes.Buffer
+	doc := tar.NewWriter(&broken)
+	bad := []byte("{} []")
+	must(doc.WriteHeader(&tar.Header{Name: "package/package.json", Mode: 0644, Size: int64(len(bad))}))
+	_, err := doc.Write(bad)
+	must(err)
+	must(doc.Close())
+	write("broken.tgz", compress(broken.Bytes()))
 }
 func verify(path string, raw []byte) {
 	zipped := bytes.NewReader(read(path))
@@ -76,6 +85,7 @@ func verify(path string, raw []byte) {
 	}
 	input := bytes.NewReader(raw)
 	t := tar.NewReader(input)
+	var small, full bytes.Buffer
 	fmt.Println("saved")
 	for _, name := range names {
 		header, err := t.Next()
@@ -85,10 +95,18 @@ func verify(path string, raw []byte) {
 			panic("unexpected tar member " + header.Name)
 		}
 		fmt.Println(header.Name, header.Mode, len(raw)-input.Len(), header.Size)
+		if name == "package.json" {
+			data, err := io.ReadAll(t)
+			must(err)
+			must(json.Compact(&small, data))
+			must(json.Indent(&full, data, ">", "  "))
+		}
 	}
 	if _, err = t.Next(); err != io.EOF {
 		panic("unexpected trailing entry")
 	}
+	fmt.Println(small.String())
+	fmt.Println(full.String())
 	fmt.Fprintf(os.Stderr, "Go verified %d bytes and %d package members of %s\n", len(raw), len(names), path)
 }
 func main() {

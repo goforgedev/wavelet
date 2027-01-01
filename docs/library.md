@@ -23,6 +23,8 @@ with an exact output budget. [Incremental CRC-32](beta13/library.md#incremental-
 can check byte windows as they arrive. [Single-member gzip](beta13/library.md#reading-a-gzip-package)
 and [read-only USTAR](beta13/library.md#inspecting-ustar-files) inspect
 the LawSpec package in the optional interoperability check.
+[JSON compaction and indentation](beta13/library.md#formatting-json-data)
+preserve the spelling of its manifest tokens.
 
 ## What to reuse
 
@@ -53,7 +55,7 @@ For Wavelet, record compiler seed, generated rule comparison, actual runner, hos
 | Area | Present evidence | What is still needed |
 | --- | --- | --- |
 | Values and containers | Checked Int, Bool and Unit in the nine-target profile. Text, vectors, maps and variants on the richer JS path | Shared representation laws, comparable iteration behavior, checked conversions, allocation limits and equivalent errors on every runner |
-| Formats | ByteView, JsonStream, JsonWrite, Archive, Tar, Shapefile, Csv, BinaryVarint and focused tests | Streaming APIs, malformed input corpus, compatibility fixtures, full compression and encoding support |
+| Formats | ByteView, JsonStream, JsonWrite, JsonFormat, Archive, Tar, Shapefile, Csv, BinaryVarint and focused tests | Streaming APIs, malformed input corpus, compatibility fixtures, full compression and encoding support |
 | I/O and networking | Node process and shared-library calls, browser asset requests, [exact and bounded reads](beta13/library.md#exact-and-bounded-input), [prefix copies](beta13/library.md#copying-a-prefix), line scanning, [independent file windows](beta13/library.md#independent-file-windows) and [section seeks](beta13/library.md#reading-a-section) in memory | Direct positioned file I/O, cancellation, HTTP server callbacks, TLS through established libraries, SQL drivers, connection lifetime and error mapping |
 | Concurrency | Browser event loop and retained application state | Concurrent task and channel semantics, cancellation, backpressure, race tests and deterministic scheduling |
 | Browser | Typed imports, UI data, resource lifetimes, optional JS/TS bundling | Complete Wasm browser support, structured emission for remaining target templates, tested disposal across providers |

@@ -5,6 +5,11 @@ import Archive (
     Packed,
     gunzip
 )
+import JsonFormat (
+    Formatted,
+    compact,
+    indent
+)
 import Tar (
     Member,
     Members,
@@ -55,18 +60,67 @@ fn summary(files: Members, i: Int, result: Text) -> Text
     }
 }
 
-fn save(raw: Bytes, files: Members) -> Text needs { Streams }
+fn details(v: View) -> Text
+{
+    let small = compact(v, 8192);
+    let full = indent(v, ">", "  ", 8192);
+    if Formatted_error(small) != "" || Formatted_error(full) != ""
+    {
+        ""
+    }
+    else
+    {
+        text_concat(
+            Formatted_text(small),
+            text_concat("\n", Formatted_text(full))
+        )
+    }
+}
+
+fn manifest(files: Members, i: Int) -> Text
+{
+    if i == Members_len(files)
+    {
+        ""
+    }
+    else
+    {
+        if Member_name(Members_get(files, i)) == "package/package.json"
+        {
+            details(Member_data(Members_get(files, i)))
+        }
+        else
+        {
+            manifest(files, i + 1)
+        }
+    }
+}
+
+fn save(raw: Bytes, files: Members, json: Text) -> Text needs { Streams }
 {
     let out = writer("tar");
     let size = write_all(out, raw);
     let closed = close_writer(out);
     if size == byte_len(raw)
     {
-        summary(files, 0, "saved")
+        text_concat(summary(files, 0, "saved"), text_concat("\n", json))
     }
     else
     {
         "short write"
+    }
+}
+
+fn checked(raw: Bytes, files: Members) -> Text needs { Streams }
+{
+    let json = manifest(files, 0);
+    if json == ""
+    {
+        "invalid package JSON"
+    }
+    else
+    {
+        save(raw, files, json)
     }
 }
 
@@ -75,7 +129,7 @@ fn inspectPackage(raw: Bytes) -> Text needs { Streams }
     let listing = inspect(view(raw), 16, 65536);
     if Listing_error(listing) == ""
     {
-        save(raw, Listing_items(listing))
+        checked(raw, Listing_items(listing))
     }
     else
     {

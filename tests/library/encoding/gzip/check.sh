@@ -10,7 +10,7 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local
 d=tests/library/encoding
 "$wvl" format --check "$d/gzip.rs.wvl"
 "$wvl" build --target js --entry PackageReader.main \
-    stdlib/encoding/{byte_view,archive,tar}.rs.wvl stdlib/text/strconv.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
+    stdlib/encoding/{byte_view,archive,tar,json_stream,json_format}.rs.wvl stdlib/text/strconv.rs.wvl stdlib/io/{read,grant_read}.rs.wvl \
     "$d/gzip.rs.wvl" -o "$work/decode.cjs"
 go build -o "$work/inspect" "$d/gzip/check.go"
 source_dir=$PWD/tools/npm/lawspec
@@ -32,7 +32,7 @@ decode() {
         local manifest
         manifest=$(./inspect "$name.tgz" "$name.tar")
         [[ "$result" == "$manifest" ]]
-        echo "$result"
+        echo "Checked the USTAR listing and both JSON formats of $name.tgz"
     else
         [[ "$result" != saved && -n "$result" && ! -e "$name.tar" ]]
         if [[ "$expected" != any ]]; then [[ "$result" == "$expected" ]]; fi
@@ -46,6 +46,7 @@ decode damaged 'gzip CRC mismatch'
 decode limit 'gzip output exceeds byte budget'
 decode long 'input too long'
 decode linked 'invalid or unsupported USTAR header'
+decode broken 'invalid package JSON'
 if [[ -n ${WVL_LIBRARY_LAWSPEC_TGZ:-} ]]; then
     shasum -a 256 -c - <<'SUM'
 49c0005fc7a01107180b4d3c0eb2fd005a9ad25f0c816977c6e611beed0b7f62  published.tgz

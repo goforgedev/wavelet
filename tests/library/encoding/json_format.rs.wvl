@@ -1,0 +1,86 @@
+module JsonProbe
+
+import ByteView (
+    view,
+    window
+)
+import JsonFormat (
+    Formatted,
+    compact,
+    indent,
+    validJson
+)
+
+export
+    main,
+    validInput,
+    compressed,
+    indented,
+    badCompact,
+    badIndent,
+    nested,
+    inner,
+    issueAt
+
+fn validInput(raw: Bytes) -> Bool
+{
+    validJson(view(raw))
+}
+
+fn compressed(raw: Bytes, n: Int) -> Text
+{
+    Formatted_text(compact(view(raw), n))
+}
+
+fn indented(raw: Bytes, prefix: Text, unit: Text, n: Int) -> Text
+{
+    Formatted_text(indent(view(raw), prefix, unit, n))
+}
+
+fn rejected(f: Formatted) -> Bool
+{
+    Formatted_text(f) == "" && Formatted_error(f) != ""
+}
+
+fn badCompact(raw: Bytes, n: Int) -> Bool
+{
+    rejected(compact(view(raw), n))
+}
+
+fn badIndent(raw: Bytes, prefix: Text, unit: Text, n: Int) -> Bool
+{
+    rejected(indent(view(raw), prefix, unit, n))
+}
+
+fn nested(raw: Bytes) -> Bool
+{
+    rejected(indent(view(raw), "", "  ", 4096))
+}
+
+fn inner(raw: Bytes) -> Text
+{
+    let v = window(view(raw), 1, byte_len(raw) - 2);
+    Formatted_text(compact(v, byte_len(raw)))
+}
+
+fn issueAt(raw: Bytes) -> Int
+{
+    Formatted_offset(compact(view(raw), byte_len(raw)))
+}
+
+fn main() -> Int
+{
+    let raw = utf8("  { \"a\" : [ null, 1.2e+00 ] } \n");
+    if validInput(raw) && compressed(raw, 64) == "{\"a\":[null,1.2e+00]}"
+        && indented(utf8(" [ ]\n"), "", " ", 3) == "[]\n"
+        && badCompact(utf8("true false"), 32)
+        && badIndent(utf8("\"\\uD800\""), "", "", 32)
+        && rejected(compact(window(view(raw), 1, -1), 32))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

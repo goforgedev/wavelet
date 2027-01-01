@@ -1,0 +1,315 @@
+module JsonFormat
+
+import ByteView (
+    View,
+    Cursor,
+    valid
+)
+import JsonStream (
+    Stream,
+    fromView,
+    next,
+    done,
+    failed,
+    offset,
+    isObject,
+    isArray,
+    isEnd,
+    isKey
+)
+
+export
+    Formatted,
+    compact,
+    indent,
+    validJson
+
+// A token's original byte span preserves number spelling, string
+// escapes and repeated keys. Only inter-token separators change.
+struct Formatted
+{
+    text: Text,
+    error: Text,
+    offset: Int
+}
+
+struct Style
+{
+    pretty: Bool,
+    prefix: Text,
+    unit: Text,
+    lead: Int,
+    width: Int
+}
+
+struct Write
+{
+    previous: Stream,
+    first: Bool,
+    room: Int,
+    result: Formatted
+}
+
+fn opening(s: Stream) -> Bool
+{
+    isArray(s) || isObject(s)
+}
+
+fn depth(s: Stream) -> Int
+{
+    if opening(s)
+    {
+        Stream_depth(s) - 1
+    }
+    else
+    {
+        Stream_depth(s)
+    }
+}
+
+fn padding(unit: Text, n: Int) -> Text
+{
+    if n <= 0
+    {
+        ""
+    }
+    else
+    {
+        if n == 1
+        {
+            unit
+        }
+        else
+        {
+            extend(padding(text_concat(unit, unit), n / 2), unit, n % 2)
+        }
+    }
+}
+
+fn extend(base: Text, unit: Text, extra: Int) -> Text
+{
+    if extra == 0
+    {
+        base
+    }
+    else
+    {
+        text_concat(base, unit)
+    }
+}
+
+fn atLine(style: Style, w: Write, s: Stream) -> Bool
+{
+    let prior = Write_previous(w);
+    Style_pretty(style) && !Write_first(w) && !isKey(prior)
+        && !(opening(prior) && isEnd(s))
+}
+
+fn separator(style: Style, w: Write, s: Stream) -> Text
+{
+    let prior = Write_previous(w);
+    if Write_first(w) || opening(prior) || isEnd(s)
+    {
+        ""
+    }
+    else
+    {
+        if isKey(prior)
+        {
+            if Style_pretty(style)
+            {
+                ": "
+            }
+            else
+            {
+                ":"
+            }
+        }
+        else
+        {
+            ","
+        }
+    }
+}
+
+fn reject(s: Stream, issue: Text) -> Write
+{
+    Write(s, false, 0, Formatted("", issue, offset(s)))
+}
+
+fn after(s: Stream) -> Int
+{
+    Cursor_offset(Stream_after(s))
+}
+
+fn span(v: View, a: Int, b: Int) -> Text
+{
+    let base = View_start(v);
+    decode_utf8(byte_slice(View_bytes(v), base + a, base + b))
+}
+
+fn put(w: Write, s: Stream, n: Int, text: Text) -> Write
+{
+    let full = text_concat(Formatted_text(Write_result(w)), text);
+    Write(s, false, Write_room(w) - n, Formatted(full, "", after(s)))
+}
+
+fn addToken(style: Style, w: Write, s: Stream, v: View) -> Write
+{
+    let punctuation = separator(style, w, s);
+    let line = atLine(style, w, s);
+    let spaces = if line
+    {
+        Style_lead(style) + Style_width(style) * depth(s)
+    }
+    else
+    {
+        0
+    };
+    let n = text_len(punctuation) + spaces + after(s) - offset(s);
+    if n > Write_room(w)
+    {
+        reject(s, "JSON output exceeds byte budget")
+    }
+    else
+    {
+        writeToken(style, w, s, v, punctuation, line, n)
+    }
+}
+
+fn writeToken(
+    style: Style,
+    w: Write,
+    s: Stream,
+    v: View,
+    punctuation: Text,
+    line: Bool,
+    n: Int
+) -> Write
+{
+    let left = if line
+    {
+        text_concat(Style_prefix(style), padding(Style_unit(style), depth(s)))
+    }
+    else
+    {
+        ""
+    };
+    let token = span(v, offset(s), after(s));
+    put(w, s, n, text_concat(punctuation, text_concat(left, token)))
+}
+
+fn tail(style: Style, w: Write, s: Stream, v: View) -> Write
+{
+    let i = after(Write_previous(w));
+    let n = offset(s) - i;
+    if !Style_pretty(style)
+    {
+        put(w, s, 0, "")
+    }
+    else
+    {
+        if n > Write_room(w)
+        {
+            reject(s, "JSON output exceeds byte budget")
+        }
+        else
+        {
+            put(w, s, n, span(v, i, offset(s)))
+        }
+    }
+}
+
+fn step(style: Style, w: Write, v: View) -> Write
+{
+    let s = if Write_first(w)
+    {
+        Write_previous(w)
+    }
+    else
+    {
+        next(Write_previous(w))
+    };
+    if failed(s)
+    {
+        reject(s, Stream_error(s))
+    }
+    else
+    {
+        if done(s)
+        {
+            tail(style, w, s, v)
+        }
+        else
+        {
+            if Stream_depth(s) > 10000
+            {
+                reject(s, "JSON nesting exceeds 10000")
+            }
+            else
+            {
+                addToken(style, w, s, v)
+            }
+        }
+    }
+}
+
+fn walk(style: Style, w: Write, v: View, fuel: Int) -> Write
+{
+    if Formatted_error(Write_result(w)) != "" || done(Write_previous(w))
+    {
+        w
+    }
+    else
+    {
+        if fuel == 1
+        {
+            step(style, w, v)
+        }
+        else
+        {
+            walk(style, walk(style, w, v, fuel / 2), v, fuel - fuel / 2)
+        }
+    }
+}
+
+fn render(style: Style, v: View, budget: Int) -> Formatted
+{
+    if !valid(v) || budget < 0
+    {
+        Formatted("", "invalid JSON byte view or budget", 0)
+    }
+    else
+    {
+        formatInput(style, v, budget)
+    }
+}
+
+fn formatInput(style: Style, v: View, budget: Int) -> Formatted
+{
+    let w = Write(fromView(v), true, budget, Formatted("", "", 0));
+    Write_result(walk(style, w, v, View_length(v) + 1))
+}
+
+fn compact(v: View, maxBytes: Int) -> Formatted
+{
+    render(Style(false, "", "", 0, 0), v, maxBytes)
+}
+
+fn indent(v: View, prefix: Text, unit: Text, maxBytes: Int) -> Formatted
+{
+    let lead = text_concat("\n", prefix);
+    let style = Style(
+        true,
+        lead,
+        unit,
+        byte_len(utf8(lead)),
+        byte_len(utf8(unit))
+    );
+    render(style, v, maxBytes)
+}
+
+fn validJson(v: View) -> Bool
+{
+    Formatted_error(compact(v, View_length(v))) == ""
+}

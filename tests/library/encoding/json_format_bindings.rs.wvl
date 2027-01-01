@@ -1,0 +1,68 @@
+module Bindings
+
+import ByteView (
+    view
+)
+import JsonFormat (
+    Formatted,
+    compact,
+    indent,
+    validJson
+)
+
+export
+    bind_spelling,
+    bind_lines,
+    bind_emptyValues,
+    bind_trailing,
+    bind_invalidUnicode,
+    bind_room
+
+fn bind_spelling() -> Bool
+{
+    let raw = utf8("  { \"k\": 1.25E+003, \"k\" : \"\\u0061 [ , ]\" }  ");
+    let output = compact(view(raw), 80);
+    Formatted_text(output) == "{\"k\":1.25E+003,\"k\":\"\\u0061 [ , ]\"}"
+}
+
+fn bind_lines() -> Bool
+{
+    let raw = utf8(" \r\n [ { \"a\" : 2 } ]\t \r\n");
+    let result = indent(view(raw), ">", "-", 80);
+    Formatted_text(result) == "[\n>-{\n>--\"a\": 2\n>-}\n>]\t \r\n"
+}
+
+fn bind_emptyValues() -> Bool
+{
+    let raw = utf8("[ [ ], { } ]");
+    let result = indent(view(raw), "", "  ", 64);
+    Formatted_text(result) == "[\n  [],\n  {}\n]"
+}
+
+fn bind_trailing() -> Bool
+{
+    let raw = utf8("true false");
+    let out = compact(view(raw), 32);
+    Formatted_error(out) != "" && Formatted_offset(out) == 5
+        && Formatted_text(out) == "" && !validJson(view(utf8(" [1,")))
+}
+
+fn bind_invalidUnicode() -> Bool
+{
+    !validJson(view(b"\x22\xff\x22")) && !validJson(view(utf8("\"\\uD800\"")))
+        && !validJson(view(utf8("\"\\uDC00\"")))
+        && validJson(view(utf8("\"\\uD83D\\uDC22\"")))
+}
+
+fn bind_room(n: Int) -> Bool
+{
+    let output = compact(view(utf8(" \"🐢\" ")), n);
+    if n < 6
+    {
+        Formatted_text(output) == "" && Formatted_error(output) != ""
+    }
+    else
+    {
+        Formatted_text(output) == "\"🐢\"" && Formatted_error(output) == ""
+    }
+}

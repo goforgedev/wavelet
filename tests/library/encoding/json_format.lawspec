@@ -1,0 +1,48 @@
+unit library.json_format
+
+spelling of type () -> Bool
+lines of type () -> Bool
+emptyValues of type () -> Bool
+trailing of type () -> Bool
+invalidUnicode of type () -> Bool
+room of type Int32 -> Bool
+
+law "|Compaction preserves repeated keys and token spelling| is
+  definition:
+    spelling ()
+  end definition
+end law
+
+law "|Indentation preserves final whitespace and prefixes nested lines| is
+  definition:
+    lines ()
+  end definition
+end law
+
+law "|Empty arrays and objects stay on one line| is
+  definition:
+    emptyValues ()
+  end definition
+end law
+
+law "|No result survives a second value or truncated input| is
+  definition:
+    trailing ()
+  end definition
+end law
+
+law "|Malformed scalar sequences never pass validation| is
+  definition:
+    invalidUnicode ()
+  end definition
+end law
+
+law "|The output budget counts the four bytes of a scalar| is
+  definition:
+    for all (n of type Int32) =>
+      room 5 and room 6 and room n
+    end for all
+  end definition
+end law
+
+end unit

@@ -140,3 +140,23 @@ consume the bytes preceding each request without retaining them.
 [JsonWrite](../stdlib/encoding/json_write.rs.wvl) emits JSON string, signed integer and Boolean tokens. Use `quote(text)`, `decimal(n)` and `boolean(flag)`. The string writer escapes control characters, quotes and backslashes. The [turtle example](../tools/studio/json.rs.wvl) shows how to compose those tokens into a record and read it with [JsonStream](../stdlib/encoding/json_stream.rs.wvl).
 
 The [Studio exercises](studio.md#json-lab) use the low-level `quoteWith`, `startWith` and `nextWith` functions. These accept a caller-supplied escape policy or hexadecimal step and can deliberately produce invalid results. For the usual JSON rules, use `quote`, `start` and `next`. To test a different hexadecimal step, pass it to every token read. The convenience functions `field`, `skip` and `complete` advance with the standard step.
+
+## Compact or indent one JSON value
+
+Use ByteView, JsonStream and [JsonFormat](../stdlib/encoding/json_format.rs.wvl).
+Call `compact(v, maxBytes)` or `indent(v, prefix, unit, maxBytes)`.
+For example, `indent(view(raw), "", "  ", 8192)` uses two spaces per
+level and limits the UTF-8 result to 8 KiB. An empty
+`Formatted_error(result)` indicates success. On success,
+`Formatted_text(result)` returns the whole transformed value and
+`Formatted_offset(result)` gives the number of input bytes consumed.
+On failure, text is empty and the offset is relative to the input view
+at the reported error or token. The output limit covers the resulting
+UTF-8 bytes. Limit input and style strings separately.
+
+`validJson(v)` checks exactly one scalar-valid JSON value and whitespace
+through the end of the view. It uses the compact formatter and can
+allocate intermediate strings. All three functions reject nesting deeper
+than 10,000 containers, malformed UTF-8 and isolated surrogate escapes.
+See [Go comparison cases](beta13/library.md#formatting-json-data) for
+the Unicode difference and exact whitespace behavior.

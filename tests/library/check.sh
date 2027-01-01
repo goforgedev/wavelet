@@ -93,6 +93,12 @@ verify() {
         reject_mutation js 'Gzip preflight checks reserved flags and the optional header CRC' \
             "${law[@]}" --bindings "$unchecked"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == JsonFormat ]]; then
+        local lost="$work/lost.rs.wvl"
+        sed 's/if !Style_pretty(style)/if true/' "$src" >"$lost"
+        reject_mutation js 'Indentation preserves final whitespace and prefixes nested lines' \
+            "${law[@]}" --bindings "$lost"
+        "$wvl" web JsonProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == Tar ]]; then
         local ignored="$work/ignored.rs.wvl"
         sed 's/field(v, 148, 8) == sum(v, 0, 148) + 256 + sum(v, 156, 356)/true/' "$src" >"$ignored"
@@ -111,7 +117,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -408,6 +414,8 @@ for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
         if(a.active || a.automatic || a.writes || a.opened!==5 || a.closed!==5) process.exit(1)'
     [[ ! -e catalog.zip ]]
 )
+verify encoding json_format JsonFormat 's/n > Write_room(w)/n > Write_room(w) + 1/' \
+    'The output budget counts the four bytes of a scalar' stdlib/encoding/{byte_view,json_stream}.rs.wvl
 verify encoding tar Tar 's/n > Scan_budget(s)/false/' \
     'Both member and payload budgets are enforced' stdlib/encoding/{byte_view,archive}.rs.wvl
 bash "$d/encoding/gzip/check.sh" "$wvl"
