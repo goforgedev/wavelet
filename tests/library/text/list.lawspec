@@ -25,6 +25,13 @@ law "|Splitting after keeps the separator on the left| is
   end definition
 end law
 
+law "|Fields retain pending words across balanced splits| is
+  definition:
+    spaced "alpha🐢beta　γδ  final" = "alpha🐢beta γδ final" and spaced "alone" =
+      "alone"
+  end definition
+end law
+
 law "|Field normalization is idempotent| is
   definition:
     for all (s of type Text) =>

@@ -13,6 +13,13 @@ law "|Empty patterns include the final boundary| is
   end definition
 end law
 
+law "|A separator can cross the last candidate of a search window| is
+  definition:
+    occurs "12345678:🐢abc:🐢" ":🐢" = 2 and all "12345678:🐢abc:🐢" ":🐢" "/" =
+      "12345678/abc/"
+  end definition
+end law
+
 law "|Matches consume the entire old pattern| is
   definition:
     occurs "11111" "11" = 2 and change "banana" "ana" "X" 1 = "bXna" and all

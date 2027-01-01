@@ -45,6 +45,18 @@ verify() {
     fi
     sed "$mutation" "$src" >"$mutant"
     reject_mutation js "$reason" "${law[@]}" --bindings "$mutant"
+    if [[ "$module" == TextReplace ]]; then
+        local clipped="$work/window.rs.wvl"
+        sed 's/window(s, part, w, pos, pos + size)/window(s, part, w, pos, pos + size - 1)/' "$src" >"$clipped"
+        reject_mutation js 'A separator can cross the last candidate of a search window' \
+            "${law[@]}" --bindings "$clipped"
+    fi
+    if [[ "$module" == TextList ]]; then
+        local lost="$work/lost.rs.wvl"
+        sed 's/scan(s, white, i, j, Segment_pending(a))/scan(s, white, i, j, -1)/' "$src" >"$lost"
+        reject_mutation js 'Fields retain pending words across balanced splits' \
+            "${law[@]}" --bindings "$lost"
+    fi
     if [[ "$module" == TextOrder ]]; then
         local reverse="$work/ties.rs.wvl"
         sed 's/before(b, a, cmp) < 0/before(b, a, cmp) <= 0/' "$src" >"$reverse"
@@ -345,6 +357,7 @@ verify text case TextCase 's/point(titleRows(), c)/point(upperRows(), c)/' \
     'Uppercase and titlecase follow simple mappings' stdlib/text/case_data.rs.wvl
 verify text list_case TextListCase 's/mapped(xs, capitalize)/mapped(xs, toUpper)/' \
     'Capitalize each preserves the remainder of each item' stdlib/text/{search,replace,parts,list,case_data,case}.rs.wvl
+bash "$d/text/pipeline/check.sh" "$wvl"
 verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
 verify text unquote TextUnquote 's/c > 255/c > 254/' \

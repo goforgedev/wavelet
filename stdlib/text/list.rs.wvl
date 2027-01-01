@@ -2,15 +2,14 @@ module TextList
 
 import TextParts (
     splitCount,
-    splitStart,
-    fieldCount,
-    fieldStart
+    splitStart
 )
 import TextReplace (
     repeat,
     replace
 )
 import TextSearch (
+    spaceSet,
     trimSpace,
     trim,
     trimLeft,
@@ -45,10 +44,19 @@ type Unary = fn(Text) -> Text
 
 type Pair = fn(Text, Text) -> Text
 
+// Use the same Unicode spaces as TextSearch and TextParts. Classify the
+// input once. A pending token carries its start across split boundaries.
+type White = Set<Char>
+
+struct Segment
+{
+    pending: Int,
+    complete: Pieces
+}
+
 // Split at a known boundary. The left side owns the separator exactly when
 // requested. Each branch gets its exact output length, including empties.
-fn build(s: Text, sep: Text, k: Int, keep: Bool, words: Bool, acc: Pieces) ->
-    Pieces
+fn build(s: Text, sep: Text, k: Int, keep: Bool) -> Pieces
 {
     let half = k / 2;
     let right = if k < 2
@@ -57,16 +65,9 @@ fn build(s: Text, sep: Text, k: Int, keep: Bool, words: Bool, acc: Pieces) ->
     }
     else
     {
-        if words
-        {
-            fieldStart(s, half)
-        }
-        else
-        {
-            splitStart(s, sep, half)
-        }
+        splitStart(s, sep, half)
     };
-    let left = if words || keep || k < 2
+    let left = if keep || k < 2
     {
         right
     }
@@ -76,33 +77,19 @@ fn build(s: Text, sep: Text, k: Int, keep: Bool, words: Bool, acc: Pieces) ->
     };
     if k == 0
     {
-        acc
+        Pieces_empty()
     }
     else
     {
         if k == 1
         {
-            Pieces_push(
-                acc,
-                if words
-                {
-                    trimSpace(s)
-                }
-                else
-                {
-                    s
-                }
-            )
+            Pieces_push(Pieces_empty(), s)
         }
         else
         {
-            build(
-                text_slice(s, right, text_len(s)),
-                sep,
-                k - half,
-                keep,
-                words,
-                build(text_slice(s, 0, left), sep, half, keep, words, acc)
+            Pieces_concat(
+                build(text_slice(s, 0, left), sep, half, keep),
+                build(text_slice(s, right, text_len(s)), sep, k - half, keep)
             )
         }
     }
@@ -110,12 +97,12 @@ fn build(s: Text, sep: Text, k: Int, keep: Bool, words: Bool, acc: Pieces) ->
 
 fn splitN(s: Text, sep: Text, n: Int) -> Pieces
 {
-    build(s, sep, splitCount(s, sep, n), false, false, Pieces_empty())
+    build(s, sep, splitCount(s, sep, n), false)
 }
 
 fn splitAfterN(s: Text, sep: Text, n: Int) -> Pieces
 {
-    build(s, sep, splitCount(s, sep, n), true, false, Pieces_empty())
+    build(s, sep, splitCount(s, sep, n), true)
 }
 
 fn split(s: Text, sep: Text) -> Pieces
@@ -128,9 +115,90 @@ fn splitAfter(s: Text, sep: Text) -> Pieces
     splitAfterN(s, sep, -1)
 }
 
+fn spaces(chars: Text, i: Int, out: White) -> White
+{
+    if i == text_len(chars)
+    {
+        out
+    }
+    else
+    {
+        spaces(chars, i + 1, White_insert(out, text_at(chars, i)))
+    }
+}
+
+fn finish(s: Text, i: Int, start: Int) -> Segment
+{
+    if start < 0
+    {
+        Segment(-1, Pieces_empty())
+    }
+    else
+    {
+        Segment(-1, Pieces_push(Pieces_empty(), text_slice(s, start, i)))
+    }
+}
+
+fn visit(s: Text, white: White, i: Int, start: Int) -> Segment
+{
+    if White_has(white, text_at(s, i))
+    {
+        finish(s, i, start)
+    }
+    else
+    {
+        Segment(
+            if start < 0
+            {
+                i
+            }
+            else
+            {
+                start
+            },
+            Pieces_empty()
+        )
+    }
+}
+
+fn combined(a: Segment, b: Segment) -> Segment
+{
+    Segment(
+        Segment_pending(b),
+        Pieces_concat(Segment_complete(a), Segment_complete(b))
+    )
+}
+
+fn rest(s: Text, white: White, i: Int, j: Int, a: Segment) -> Segment
+{
+    combined(a, scan(s, white, i, j, Segment_pending(a)))
+}
+
+fn scan(s: Text, white: White, i: Int, j: Int, start: Int) -> Segment
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        Segment(start, Pieces_empty())
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            visit(s, white, i, start)
+        }
+        else
+        {
+            rest(s, white, mid, j, scan(s, white, i, mid, start))
+        }
+    }
+}
+
 fn fields(s: Text) -> Pieces
 {
-    build(s, "", fieldCount(s), false, true, Pieces_empty())
+    let white = spaces(spaceSet(), 0, White_empty());
+    let a = scan(s, white, 0, text_len(s), -1);
+    Segment_complete(combined(a, finish(s, text_len(s), Segment_pending(a))))
 }
 
 fn length(xs: Pieces) -> Int
@@ -166,29 +234,29 @@ fn join(xs: Pieces, sep: Text) -> Text
     combine(xs, sep, 0, length(xs))
 }
 
-fn each(xs: Pieces, f: Unary, i: Int, j: Int, acc: Pieces) -> Pieces
+fn each(xs: Pieces, f: Unary, i: Int, j: Int) -> Pieces
 {
     let mid = i + (j - i) / 2;
     if i == j
     {
-        acc
+        Pieces_empty()
     }
     else
     {
         if j == i + 1
         {
-            Pieces_push(acc, f(Pieces_get(xs, i)))
+            Pieces_push(Pieces_empty(), f(Pieces_get(xs, i)))
         }
         else
         {
-            each(xs, f, mid, j, each(xs, f, i, mid, acc))
+            Pieces_concat(each(xs, f, i, mid), each(xs, f, mid, j))
         }
     }
 }
 
 fn mapped(xs: Pieces, f: Unary) -> Pieces
 {
-    each(xs, f, 0, length(xs), Pieces_empty())
+    each(xs, f, 0, length(xs))
 }
 
 fn repeated(n: Int, s: Text) -> Text

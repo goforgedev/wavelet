@@ -1,0 +1,49 @@
+module ListPipeline
+
+import TextList (
+    Pieces,
+    fields,
+    split,
+    splitAfterN,
+    join
+)
+import TextListCase (
+    upperEach
+)
+import TextOrder (
+    sortedStableFunc,
+    compact
+)
+
+export
+    transform,
+    separated,
+    words,
+    prefix
+
+fn width(a: Text, b: Text) -> Int
+{
+    text_len(a) - text_len(b)
+}
+
+fn transform(s: Text, sep: Text) -> Text
+{
+    let pieces = upperEach(split(s, sep));
+    let ordered = sortedStableFunc(pieces, width);
+    join(compact(ordered), "|")
+}
+
+fn separated(s: Text, sep: Text) -> Text
+{
+    join(split(s, sep), "|")
+}
+
+fn words(s: Text) -> Text
+{
+    join(fields(s), "|")
+}
+
+fn prefix(s: Text, sep: Text, n: Int) -> Text
+{
+    join(splitAfterN(s, sep, n), "|")
+}

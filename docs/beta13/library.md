@@ -1236,6 +1236,61 @@ and TextList together. For example,
 TextList exposes no capacity because the Wavelet vector is immutable.
 The JS run checks the original vector after a derived value is computed.
 
+### Text pipeline
+
+[TextReplace](../../stdlib/text/replace.rs.wvl) checks candidate starts
+in expanding windows of the original text. A separator starting at the
+last position in a window can finish outside it. A short field no longer
+requires a search over a copy of every remaining suffix. Long repeated
+patterns can still make matching expensive. [TextList](../../stdlib/text/list.rs.wvl)
+joins balanced spans for splits and mapping. Its fields scanner carries a
+pending token's start across branches. It classifies each input scalar
+once using the same whitespace set as TextSearch. Vector concatenation
+can still copy O(n log n) element references, and a split can revisit
+prefixes while dividing a span.
+
+The [Wavelet program](../../tests/library/text/pipeline/pipeline.rs.wvl)
+uses a fixed
+[Go generator](../../tests/library/text/pipeline/input.go).
+For exactly `n` pieces starting at index zero, repeat and truncate
+the following two cycles independently. Escapes use Go string notation.
+
+```go
+[]string{"12345678", "ἄ", "🐢", "a", "Z", "z", "a", "abc", "Æ",
+    "a\u0301", "𝔄", "\x00", "甲", "", "", "x", ""}
+[]string{"\t", "\r\n", "\u0085", "\u00a0", "\u1680", "\u2007",
+    "\u2028", "\u2029", "\u202f", "\u205f", "\u3000", "  "}
+```
+
+The raw input joins the pieces with `:🐢`. The whitespace input instead
+prefixes each piece with the corresponding gap from the second cycle.
+The [comparison](../../tests/library/text/pipeline/check.mjs) requires
+four results to agree byte for byte, each joined with `|` in the end.
+
+- [Split](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L351-L361)
+  preserves every piece, including adjacent and trailing empties.
+- [SplitAfterN](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L335-L348)
+  retains the separator on the left and uses the integer limit `n/2`.
+- [Fields](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L375-L428)
+  removes whitespace runs and returns only nonempty tokens.
+- Split, then [uppercase each](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go#L684-L726)
+  as for the XGo string slice operation. [Stable sort](https://github.com/golang/go/blob/go1.26.5/src/slices/sort.go#L33-L41)
+  by scalar count. [Compact](https://github.com/golang/go/blob/go1.26.5/src/slices/slices.go#L358-L384)
+  consecutive identical strings. Distinct equal-width strings retain their order.
+
+A different byte count, different content, compilation failure, process
+failure or stack overflow fails the gate. The comparison runs Node with
+a 256 KiB stack and a 512 MiB old-space limit. The latter limits part of
+the JS heap. Total process memory can exceed it. The routine gate uses 4,096 pieces.
+The following also checks 131,072. The library suite includes the
+TextReplace and TextList laws and rejects test copies that clip the
+last candidate or forget a pending field across branches.
+
+```sh
+WVL_LIBRARY_PIPELINE_SIZE=131072 bash tests/library/text/pipeline/check.sh /absolute/path/to/wvl
+WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
+```
+
 ### CSV and TSV
 
 `Csv` reads and writes in-memory text on the JS vector profile.
@@ -1805,7 +1860,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 51 modules have 326 laws and 612,173 direct comparisons altogether.
+The 51 modules have 328 laws and 612,173 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1882,8 +1937,8 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 51 | 326 |
-| TS, Go, JVM, CLR and BEAM, each | 21 | 126 |
+| JS | 51 | 328 |
+| TS, Go, JVM, CLR and BEAM, each | 21 | 127 |
 | Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
 
 Go differential comparisons exercise the web export of each module.
@@ -1893,12 +1948,12 @@ Target counts include IntRange, Duration, Calendar, Pcg and three word modules o
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
 | TextSearch | [7 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [35,943](../../tests/library/oracle/search.go) |
-| TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [10,719](../../tests/library/oracle/replace.go) |
+| TextReplace | [6 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [10,719](../../tests/library/oracle/replace.go) |
 | Strconv | [8 laws](../../tests/library/text/strconv.lawspec) | Reject the representable lower bound | [89,692](../../tests/library/oracle/strconv.go) |
 | SlashPath | [6 laws](../../tests/library/path/slash.lawspec) | Clean names before validation | [7,865](../../tests/library/oracle/slash.go) |
 | EscapedText | [6 laws](../../tests/library/encoding/escaped.lawspec) | Change which query character becomes a plus | [9,053](../../tests/library/oracle/escaped.go) |
 | TextParts | [5 laws](../../tests/library/text/parts.lawspec) | Add an extra empty-separator component | [7,001](../../tests/library/oracle/parts.go) |
-| TextList | [5 laws](../../tests/library/text/list.lawspec) | Repeat each element once too often | [4,430](../../tests/library/oracle/list.go) |
+| TextList | [6 laws](../../tests/library/text/list.lawspec) | Repeat each element once too often | [4,430](../../tests/library/oracle/list.go) |
 | TextCase | [5 laws](../../tests/library/text/case.lawspec) | Use uppercase mapping for titlecase | [24,530](../../tests/library/oracle/case.go) |
 | TextListCase | [3 laws](../../tests/library/text/list_case.lawspec) | Uppercase every scalar instead of the initial one | [648](../../tests/library/oracle/list_case.go) |
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |

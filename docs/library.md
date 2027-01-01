@@ -18,6 +18,9 @@ conversion and [binary64 parsing and shortest formatting](beta13/library.md#bina
 use the JS vector profile. [IntOrder](beta13/library.md#signed-integer-ordering)
 uses [typed vector concatenation](beta13/library.md#joining-immutable-vectors)
 to sort signed integers and search duplicate runs on that profile.
+The [text pipeline](beta13/library.md#text-pipeline) also checks
+Unicode splitting, uppercase mapping, stable sorting and compaction
+together.
 The package inventory generator uses the text operations, [grant-backed line scanning](beta13/library.md#buffered-line-input)
 with [XGo line iteration tests](beta13/library.md#xgo-line-iteration)
 and [strict CSV and TSV handling](beta13/library.md#csv-and-tsv)

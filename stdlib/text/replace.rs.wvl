@@ -1,9 +1,5 @@
 module TextReplace
 
-import TextSearch (
-    index
-)
-
 export
     count,
     afterMatches,
@@ -36,25 +32,104 @@ fn repeat(s: Text, n: Int) -> Text
     }
 }
 
-fn advanceOne(s: Text, part: Text, pos: Int) -> Int
+// Search candidate starts directly in the original Text. An endpoint
+// limits the starts only. A match can extend outside that interval.
+// Avoid making new suffixes which would need their own scalar indexes.
+fn window(s: Text, part: Text, w: Int, a: Int, b: Int) -> Int
 {
-    let w = text_len(part);
-    let n = text_len(s);
-    let next = if pos + w <= n && text_slice(s, pos, pos + w) == part
+    let mid = a + (b - a) / 2;
+    let first = if b <= a + 1
     {
-        0
+        if a < b && text_slice(s, a, a + w) == part
+        {
+            a
+        }
+        else
+        {
+            -1
+        }
     }
     else
     {
-        index(text_slice(s, pos, n), part)
+        window(s, part, w, a, mid)
     };
-    if next < 0
+    if first >= 0 || b <= a + 1
+    {
+        first
+    }
+    else
+    {
+        window(s, part, w, mid, b)
+    }
+}
+
+fn ahead(s: Text, part: Text, w: Int, pos: Int, left: Int, step: Int) -> Int
+{
+    let size = if step < left
+    {
+        step
+    }
+    else
+    {
+        left
+    };
+    let found = window(s, part, w, pos, pos + size);
+    if found >= 0
+    {
+        found + w
+    }
+    else
+    {
+        if size == left
+        {
+            -1
+        }
+        else
+        {
+            ahead(
+                s,
+                part,
+                w,
+                pos + size,
+                left - size,
+                if size <= left - size
+                {
+                    size * 2
+                }
+                else
+                {
+                    left - size
+                }
+            )
+        }
+    }
+}
+
+fn advanceOne(s: Text, part: Text, pos: Int) -> Int
+{
+    let w = text_len(part);
+    let left = text_len(s) - pos - w + 1;
+    if left <= 0
     {
         -1
     }
     else
     {
-        pos + next + w
+        if text_slice(s, pos, pos + w) == part
+        {
+            pos + w
+        }
+        else
+        {
+            if left == 1
+            {
+                -1
+            }
+            else
+            {
+                ahead(s, part, w, pos + 1, left - 1, 8)
+            }
+        }
     }
 }
 
