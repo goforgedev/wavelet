@@ -72,6 +72,27 @@ fn examples(proof: Term) -> Bool needs { State }
     ) && Answer_error(check(ap(ap(slice, z), yes), unit, 500000)) != ""
 }
 
+// Width ten, exactly one available byte and an empty decision tail.
+// Immediate stopping has the same position type but a different proof.
+fn progresses(proof: Term) -> Bool needs { State }
+{
+    let z = number(0);
+    let nat = atom("Nat");
+    let done = two("refl", nat, z);
+    let unit = three("Eq", nat, z, z);
+    let pair = two("sum", unit, unit);
+    let next = two("inr", pair, done);
+    let stop = two("inl", pair, done);
+    let step = ap(ap(proof, atom("false")), atom("false"));
+    let last = ap(ap(ap(step, number(9)), z), one("nil", atom("Bool")));
+    observe(
+        last,
+        two("refl", pair, next),
+        three("Eq", pair, next, next),
+        three("Eq", pair, stop, next)
+    )
+}
+
 fn main() -> Int needs { Input, State }
 {
     let raw = read_source(buffer_new());
@@ -87,6 +108,7 @@ fn main() -> Int needs { Input, State }
     else
     {
         if ok && (byte_at(raw, 0) != 84 || examples(Receipt_proof(r)))
+            && (byte_at(raw, 0) != 80 || progresses(Receipt_proof(r)))
             && !recheck(r, src, owner, name, "Bytes", 1)
             && !recheck(r, src, owner, "asciiEnd", "Bytes", 500000)
             && !recheck(

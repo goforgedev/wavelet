@@ -37,7 +37,13 @@ awk -f tests/verify/ascii.awk compiler/interfaces/literals.rs.wvl >"$tmp/src/asc
     sed 's/^export asciiEnd$/export asciiEnd, escapeWindow/' "$tmp/src/ascii.rs.wvl"
     awk -f tests/verify/window.awk compiler/interfaces/literals.rs.wvl
 } >"$tmp/src/window.rs.wvl"
-"$wvl" format "$tmp/src/ascii.rs.wvl" "$tmp/src/window.rs.wvl"
+{
+    sed 's/^export asciiEnd$/export asciiEnd, escapeWindow/' "$tmp/src/ascii.rs.wvl"
+    awk -v strict=1 -f tests/verify/window.awk compiler/interfaces/literals.rs.wvl
+} >"$tmp/src/progress.rs.wvl"
+"$wvl" format "$tmp/src/"{ascii,window,progress}.rs.wvl
+sed 's/> 127/> 91/' "$tmp/src/progress.rs.wvl" > "$tmp/src/stopped.rs.wvl"
+sed 's/== 92/== 91/' "$tmp/src/progress.rs.wvl" > "$tmp/src/newfirst.rs.wvl"
 sed 's/9223372036854775807 - 10/9223372036854775807 - 9/' "$tmp/src/window.rs.wvl" > "$tmp/src/overflow.rs.wvl"
 sed 's/> 127/> 126/' "$tmp/src/window.rs.wvl" > "$tmp/src/othercut.rs.wvl"
 sed 's/i >= byte_len(src) || //' "$tmp/src/ascii.rs.wvl" >"$tmp/src/unclipped.rs.wvl"
@@ -152,7 +158,7 @@ check() {
     if [[ $1 == P || $1 == M ]]; then base=markers; fi
     if [[ $1 == D ]]; then base=digit; fi
     if [[ $1 == S ]]; then base=${5:-payload}; fi
-    if [[ $1 == E ]]; then base=window; fi
+    if [[ $1 == E ]]; then base=${5:-window}; fi
     if [[ $1 == A ]]; then base=ascii; fi
     if [[ $1 == W ]]; then base=first; fi
     if [[ $1 == O ]]; then base=octet; fi
@@ -187,6 +193,9 @@ for view in rs py ml ex lisp law logo; do
     check E "$view" "$view/window.$view.wvl" 42
     check E "$view" "$view/overflow.$view.wvl" 1
     check E "$view" "$view/othercut.$view.wvl" 2
+    check E "$view" "$view/progress.$view.wvl" 42 progress
+    check E "$view" "$view/stopped.$view.wvl" 1 progress
+    check E "$view" "$view/newfirst.$view.wvl" 2 progress
     check A "$view" "$view/ascii.$view.wvl" 42
     check A "$view" "$view/unclipped.$view.wvl" 1
     check A "$view" "$view/newcut.$view.wvl" 2

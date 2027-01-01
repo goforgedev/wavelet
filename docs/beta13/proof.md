@@ -564,12 +564,46 @@ index is `Position(min(bound, available))`, with `bound` read from the
 postcondition. The proof binds the scanner predicate to the caller
 receipt. It assumes that the returned slice has length `end - i`.
 
-These checks establish the endpoint addition and two length limits
-under the stated preconditions. Call-site satisfaction of the guard,
-UTF-8 validity, nonempty output and subsequent decoding remain open.
-The shipped bootstrap sources use the same two helper bodies without
-the proof clauses. The tests supply those clauses in a closed module
-so beta.12 can still rebuild the compiler.
+The bounds permit an empty result. In the decoder, `readScalar` calls
+`escaped` when the current byte is 92 (backslash). A second contract
+on the same helper proves a nonempty result for this case.
+
+```rust
+    requires {
+        0 <= i && i < byte_len(src) && i <= 9223372036854775807 - 10
+            && byte_at(src, i) == 92
+    }
+    proves {
+        byte_len(result) <= 10 && byte_len(result) <= byte_len(src) - i
+            && 1 <= byte_len(result)
+    }
+```
+
+The first read follows both index checks. The request must be positive
+and the first byte must pass the actual scanner cutoff, at most 127.
+Replay computes the decision from both literals and includes them in
+the receipt identity. For any remaining request `r`, remaining input
+length `b` and decision vector `xs` of length `min(r, b)`, it checks
+
+```text
+scan(r+1, b+1, decision :: xs) = inr(scan(r, b, xs))
+```
+
+The right injection records an advance. A rejected byte reduces the
+left side to the other injection, so reflexivity fails. In particular,
+a one-byte input starting at zero yields a slice of length one.
+
+The decoder appends one space to the decoded slice before reading
+scalar 1. Since the scanner stops before the first non-ASCII byte,
+ordinary ASCII decoding preserves the nonzero length. The appended
+space therefore supplies scalar 1 even for a lone backslash. The
+runtime test exercises this implication with the decoder expressions.
+Kernel evidence covers the bounded scan and progress. It assumes the
+source-to-decision mapping and slice semantics. It does not verify
+UTF-8 decoding, padding, call-site guard satisfaction or later escape
+processing. The shipped bootstrap sources use the same two helper
+bodies without the proof clauses. The tests supply those clauses in a
+closed module so beta.12 can still rebuild the compiler.
 
 ### Classifying signed byte reads
 
@@ -1138,6 +1172,13 @@ allocating an oversized input. The last valid cursor is `Int.max − 10`.
 The next ten values fail the precondition and overflow if evaluated
 without it. The full window declaration must fail proof checking when
 the reserve comparison is removed, including in every source view.
+
+The strict variant checks 1,028 padded lookups at four starting offsets,
+including every following byte and the end of the input. Both checkers
+reject eleven additional mutations. Removing the contract reproduces
+four index errors from an empty input, a rejected first byte, a cutoff
+below the backslash and a zero-width request. Seven-view replay also
+rejects a changed first-byte premise even when it still permits progress.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12

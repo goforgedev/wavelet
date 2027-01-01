@@ -2701,7 +2701,8 @@ fn scanProof(n: Node) -> Bool
 
 // Only a checked local scan with both bounds can supply the end of a
 // caller's byte slice. A signature or a single-bound scan is insufficient.
-fn windowScan(ns: Children, key: Text, i: Int, found: Bool) -> Bool
+fn windowScan(ns: Children, key: Text, i: Int, found: Bool, required: Int) ->
+    Bool
 {
     if i == Children_len(ns)
     {
@@ -2712,28 +2713,38 @@ fn windowScan(ns: Children, key: Text, i: Int, found: Bool) -> Bool
         if Node_tag(Children_get(ns, i)) == "fn"
             && Node_value(Children_get(ns, i)) == key
         {
-            !found && doubleScan(Children_get(ns, i))
-                && windowScan(ns, key, i + 1, true)
+            !found && doubleScan(Children_get(ns, i), required)
+                && windowScan(ns, key, i + 1, true, required)
         }
         else
         {
-            windowScan(ns, key, i + 1, found)
+            windowScan(ns, key, i + 1, found, required)
         }
     }
 }
 
-fn doubleScan(n: Node) -> Bool
+fn acceptsFirst(guard: Node, required: Int) -> Bool
 {
-    scanProof(n) && pairOp(operand(operand(operand(n, 6), 0), 0), "or")
+    let threshold = constant(operand(operand(guard, 1), 1));
+    required <= threshold && threshold <= 127
 }
 
-fn windowGuard(n: Node, src: Text, i: Text, width: Text) -> Bool
+fn doubleScan(n: Node, required: Int) -> Bool
+{
+    scanProof(n) && pairOp(operand(operand(operand(n, 6), 0), 0), "or")
+        && (
+        required < 0
+            || acceptsFirst(operand(operand(operand(n, 6), 0), 0), required)
+    )
+}
+
+fn windowGuard(n: Node, src: Text, i: Text, width: Text, op: Text) -> Bool
 {
     pairOp(n, "and") && pairOp(operand(n, 0), "and")
         && pairOp(operand(operand(n, 0), 0), "<=")
         && constantIs(operand(operand(operand(n, 0), 0), 0), "0")
         && variableIs(operand(operand(operand(n, 0), 0), 1), i)
-        && scanEdge(operand(operand(n, 0), 1), "<=", src, i)
+        && scanEdge(operand(operand(n, 0), 1), op, src, i)
         && pairOp(operand(n, 1), "<=")
         && variableIs(operand(operand(n, 1), 0), i)
         && pairOp(operand(operand(n, 1), 1), "-")
@@ -2761,6 +2772,43 @@ fn windowPost(n: Node, src: Text, i: Text, width: Text) -> Bool
         && variableIs(operand(operand(operand(n, 1), 1), 1), i)
 }
 
+// A strict first read must follow its bounds checks. The callee has
+// to advance on that exact byte, with room in both the input and request.
+fn windowPolicy(
+    n: Node,
+    ns: Children,
+    src: Text,
+    i: Text,
+    width: Text,
+    key: Text
+) -> Bool
+{
+    let guard = operand(operand(n, 3), 0);
+    let post = operand(operand(n, 4), 0);
+    if windowGuard(guard, src, i, width, "<=")
+    {
+        windowPost(post, src, i, width) && windowScan(ns, key, 1, false, -1)
+    }
+    else
+    {
+        number(width) > 0 && pairOp(guard, "and")
+            && windowGuard(operand(guard, 0), src, i, width, "<")
+            && pairOp(operand(guard, 1), "==")
+            && scanMatches(operand(guard, 1), src, i) && pairOp(post, "and")
+            && windowPost(operand(post, 0), src, i, width)
+            && pairOp(operand(post, 1), "<=")
+            && constantIs(operand(operand(post, 1), 0), "1")
+            && windowLen(operand(operand(post, 1), 1), "result")
+            && windowScan(
+            ns,
+            key,
+            1,
+            false,
+            constant(operand(operand(guard, 1), 1))
+        )
+    }
+}
+
 fn windowRule(n: Node, ns: Children, src: Text, i: Text, width: Text) -> Bool
 {
     let key = Node_value(operand(operand(n, 5), 0));
@@ -2768,13 +2816,11 @@ fn windowRule(n: Node, ns: Children, src: Text, i: Text, width: Text) -> Bool
     let body = operand(operand(n, 6), 0);
     src != i && end != src && end != i && end != "result" && key != src
         && key != i && key != end && key != Node_value(n) && number(width) <= 64
-        && decimal(number(width)) == width
-        && windowGuard(operand(operand(n, 3), 0), src, i, width)
-        && windowPost(operand(operand(n, 4), 0), src, i, width)
-        && Node_tag(body) == "call" && Node_value(body) == "byte_slice"
-        && size(body) == 3 && variableIs(operand(body, 0), src)
-        && variableIs(operand(body, 1), i) && variableIs(operand(body, 2), end)
-        && windowScan(ns, key, 1, false)
+        && decimal(number(width)) == width && Node_tag(body) == "call"
+        && Node_value(body) == "byte_slice" && size(body) == 3
+        && variableIs(operand(body, 0), src) && variableIs(operand(body, 1), i)
+        && variableIs(operand(body, 2), end)
+        && windowPolicy(n, ns, src, i, width, key)
 }
 
 fn windowArguments(n: Node, ns: Children, src: Text, i: Text) -> Bool

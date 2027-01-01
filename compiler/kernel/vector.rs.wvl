@@ -3034,21 +3034,35 @@ fn clippedWitness() -> Derivation
 
 // Check the source predicate separately from the endpoint theorem.
 // The ordered literals remain part of the receipt identity.
-fn byteValue(s: Text, i: Int, v: Int) -> Bool
+fn codeNumber(s: Text, i: Int, v: Int) -> Int
 {
-    if i == text_len(s)
+    if v > 255 || v < 0
     {
-        v <= 255
+        -1
     }
     else
     {
-        byteDigit(s, i, v, char_code(text_at(s, i)) - 48)
+        if i == text_len(s)
+        {
+            v
+        }
+        else
+        {
+            byteDigit(s, i, v, char_code(text_at(s, i)) - 48)
+        }
     }
 }
 
-fn byteDigit(s: Text, i: Int, v: Int, d: Int) -> Bool
+fn byteDigit(s: Text, i: Int, v: Int, d: Int) -> Int
 {
-    d >= 0 && d < 10 && byteValue(s, i + 1, v * 10 + d)
+    if d >= 0 && d <= 9
+    {
+        codeNumber(s, i + 1, v * 10 + d)
+    }
+    else
+    {
+        -1
+    }
 }
 
 fn listTests(left: Text, right: Text) -> Text
@@ -3070,7 +3084,7 @@ fn readsCode(n: Node, src: Text, i: Text) -> Bool
         && sameVar(arg(arg(n, 0), 0), src) && sameVar(arg(arg(n, 0), 1), i)
         && Node_tag(arg(n, 1)) == "literal" && Node_value(arg(n, 1)) != ""
         && text_len(Node_value(arg(n, 1))) <= 10
-        && byteValue(Node_value(arg(n, 1)), 0, 0)
+        && codeNumber(Node_value(arg(n, 1)), 0, 0) >= 0
 }
 
 fn scanTest(n: Node, src: Text, i: Text) -> Text
@@ -3100,7 +3114,12 @@ fn orderedNames(n: Node, x: Text, y: Text) -> Bool
 
 fn scanUpper(n: Node, src: Text, position: Text) -> Bool
 {
-    count(n) == 2 && Node_tag(n) == "<=" && sameVar(arg(n, 0), position)
+    scanLimit(n, src, position, "<=")
+}
+
+fn scanLimit(n: Node, src: Text, position: Text, op: Text) -> Bool
+{
+    count(n) == 2 && Node_tag(n) == op && sameVar(arg(n, 0), position)
         && count(arg(n, 1)) == 1 && Node_tag(arg(n, 1)) == "call"
         && Node_value(arg(n, 1)) == "byte_len"
         && sameVar(arg(arg(n, 1), 0), src)
@@ -3296,35 +3315,126 @@ fn returnedLength(d: Derivation, actual: Int, bound: Int) -> Derivation
     )
 }
 
-fn windowParts(callee: Node, post: Int, reserved: Int, amount: Node) ->
+// Specialize the checked callee at nonzero width and available length.
+// Quantify over every remaining decision vector. If the head test fails,
+// the scan reduces to inl and reflexivity cannot establish this equality.
+fn firstAdvance(d: Derivation, decision: Term) -> Derivation
+{
+    let rest = variable(2);
+    let w = successor(rest);
+    let b = variable(1);
+    let step = ap(Derivation_proof(d), w);
+    let tail = ap(ap(ap(Derivation_proof(d), rest), b), variable(0));
+    let seq = four("cons", bit(), smaller(rest, b), decision, variable(0));
+    let got = ap(ap(step, successor(b)), seq);
+    let out = positions(smaller(w, successor(b)));
+    let next = two("inr", out, tail);
+    let eq = three("Eq", out, got, next);
+    quantify(
+        atom("Nat"),
+        quantify(
+            atom("Nat"),
+            quantify(
+                family(bit(), smaller(variable(1), variable(0))),
+                derived(two("refl", out, next), eq)
+            )
+        )
+    )
+}
+
+fn advanceDecision(first: Text, cut: Int) -> Term
+{
+    if codeNumber(first, 0, 0) <= cut
+    {
+        atom("true")
+    }
+    else
+    {
+        atom("false")
+    }
+}
+
+fn takeWindow(d: Derivation, actual: Int, post: Int, first: Text, cut: Int) ->
     Derivation
+{
+    let bounds = returnedLength(d, actual, post);
+    if first == ""
+    {
+        bounds
+    }
+    else
+    {
+        if actual > 0 && cut >= 0 && cut <= 127
+        {
+            regionCase(0, bounds, firstAdvance(d, advanceDecision(first, cut)))
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn windowParts(
+    callee: Node,
+    post: Int,
+    reserved: Int,
+    amount: Node,
+    first: Text
+) -> Derivation
 {
     let d = byteDeclaration(callee);
     let actual = widthLiteral(amount);
-    if actual >= 0 && count(callee) == 7 && Node_tag(arg(callee, 6)) == "body"
-        && count(arg(callee, 6)) == 1 && count(arg(arg(callee, 6), 0)) == 3
+    if actual >= 0 && reserved >= 0 && post >= 0 && count(callee) == 7
+        && Node_tag(arg(callee, 6)) == "body" && count(arg(callee, 6)) == 1
+        && count(arg(arg(callee, 6), 0)) == 3
         && Node_tag(arg(arg(arg(callee, 6), 0), 0)) == "or"
         && Derivation_payload(d) != ""
     {
-        with_Derivation_payload(
-            regionCase(
-                0,
-                windowMath(reserved, actual),
-                returnedLength(d, actual, post)
-            ),
-            text_concat(
-                "window/",
-                text_concat(
-                    Node_value(amount),
-                    text_concat("/", Derivation_payload(d))
-                )
-            )
+        windowEvidence(
+            d,
+            post,
+            reserved,
+            actual,
+            Node_value(amount),
+            first,
+            arg(arg(arg(arg(callee, 6), 0), 0), 1)
         )
     }
     else
     {
         invalid()
     }
+}
+
+fn windowEvidence(
+    d: Derivation,
+    post: Int,
+    reserved: Int,
+    actual: Int,
+    width: Text,
+    first: Text,
+    test: Node
+) -> Derivation
+{
+    let cut = codeNumber(Node_value(arg(test, 1)), 0, 0);
+    let key = text_concat(width, text_concat("/", Derivation_payload(d)));
+    let id = if first == ""
+    {
+        key
+    }
+    else
+    {
+        text_concat(first, text_concat("/first/", key))
+    };
+    with_Derivation_payload(
+        regionCase(
+            0,
+            windowMath(reserved, actual),
+            takeWindow(d, actual, post, first, cut)
+        ),
+        text_concat("window/", id)
+    )
 }
 
 fn widthLiteral(n: Node) -> Int
@@ -3340,14 +3450,14 @@ fn widthLiteral(n: Node) -> Int
     }
 }
 
-fn reservedWidth(n: Node, src: Text, i: Text) -> Int
+fn reservedWidth(n: Node, src: Text, i: Text, op: Text) -> Int
 {
     if count(n) == 2 && Node_tag(n) == "and" && count(arg(n, 0)) == 2
         && Node_tag(arg(n, 0)) == "and" && count(arg(arg(n, 0), 0)) == 2
         && Node_tag(arg(arg(n, 0), 0)) == "<="
         && exactZero(arg(arg(arg(n, 0), 0), 0))
         && sameVar(arg(arg(arg(n, 0), 0), 1), i)
-        && scanUpper(arg(arg(n, 0), 1), src, i) && count(arg(n, 1)) == 2
+        && scanLimit(arg(arg(n, 0), 1), src, i, op) && count(arg(n, 1)) == 2
         && Node_tag(arg(n, 1)) == "<=" && sameVar(arg(arg(n, 1), 0), i)
         && count(arg(arg(n, 1), 1)) == 2 && Node_tag(arg(arg(n, 1), 1)) == "-"
         && Node_tag(arg(arg(arg(n, 1), 1), 0)) == "literal"
@@ -3391,6 +3501,42 @@ fn windowBinder(x: Text, key: Text) -> Bool
     byteBinder(x) && x != "byte_slice" && x != key
 }
 
+fn windowConditions(
+    guard: Node,
+    post: Node,
+    src: Text,
+    i: Text,
+    callee: Node,
+    amount: Node
+) -> Derivation
+{
+    if count(guard) == 2 && Node_tag(guard) == "and" && equals(arg(guard, 1))
+        && readsCode(arg(guard, 1), src, i) && count(post) == 2
+        && Node_tag(post) == "and" && count(arg(post, 1)) == 2
+        && Node_tag(arg(post, 1)) == "<="
+        && widthLiteral(arg(arg(post, 1), 0)) == 1
+        && bytesLength(arg(arg(post, 1), 1), "result")
+    {
+        windowParts(
+            callee,
+            windowBound(arg(post, 0), src, i),
+            reservedWidth(arg(guard, 0), src, i, "<"),
+            amount,
+            Node_value(arg(arg(guard, 1), 1))
+        )
+    }
+    else
+    {
+        windowParts(
+            callee,
+            windowBound(post, src, i),
+            reservedWidth(guard, src, i, "<="),
+            amount,
+            ""
+        )
+    }
+}
+
 fn checkWindow(ns: Children, n: Node, src: Text, i: Text) -> Derivation
 {
     let end = Node_value(arg(n, 5));
@@ -3398,23 +3544,22 @@ fn checkWindow(ns: Children, n: Node, src: Text, i: Text) -> Derivation
     let key = Node_value(call);
     let slot = sliceLocal(ns, key, 1, 0);
     let run = arg(arg(n, 6), 0);
-    let reserved = reservedWidth(arg(arg(n, 3), 0), src, i);
-    let bound = windowBound(arg(arg(n, 4), 0), src, i);
-    if slot > 0 && key != Node_value(n) && reserved >= 0 && bound >= 0
-        && src != i && end != i && end != src && windowBinder(src, key)
-        && windowBinder(i, key) && windowBinder(end, key)
-        && Node_tag(call) == "call" && count(call) == 3
-        && sameVar(arg(call, 0), src) && sameVar(arg(call, 1), i)
-        && count(arg(call, 2)) == 2 && Node_tag(arg(call, 2)) == "+"
-        && sameVar(arg(arg(call, 2), 0), i) && Node_tag(run) == "call"
-        && Node_value(run) == "byte_slice" && count(run) == 3
-        && sameVar(arg(run, 0), src) && sameVar(arg(run, 1), i)
-        && sameVar(arg(run, 2), end)
+    if slot > 0 && key != Node_value(n) && src != i && end != i && end != src
+        && windowBinder(src, key) && windowBinder(i, key)
+        && windowBinder(end, key) && Node_tag(call) == "call"
+        && count(call) == 3 && sameVar(arg(call, 0), src)
+        && sameVar(arg(call, 1), i) && count(arg(call, 2)) == 2
+        && Node_tag(arg(call, 2)) == "+" && sameVar(arg(arg(call, 2), 0), i)
+        && Node_tag(run) == "call" && Node_value(run) == "byte_slice"
+        && count(run) == 3 && sameVar(arg(run, 0), src)
+        && sameVar(arg(run, 1), i) && sameVar(arg(run, 2), end)
     {
-        windowParts(
+        windowConditions(
+            arg(arg(n, 3), 0),
+            arg(arg(n, 4), 0),
+            src,
+            i,
             Children_get(ns, slot),
-            bound,
-            reserved,
             arg(arg(call, 2), 1)
         )
     }

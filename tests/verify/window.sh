@@ -13,6 +13,25 @@ grep -Fq 'cat(decode_utf8(escapeWindow(src, i)), " ")' "$src"
         sed 's/^export asciiEnd$/export asciiEnd, escapeWindow/'
     awk -f tests/verify/window.awk "$src"
 } > "$tmp/window.rs.wvl"
+# Capture the actual decode, padding and second scalar lookup. Check
+# readScalar still dispatches to escaped on the required backslash.
+sed -n '/^fn readScalar(/,/^}/p' "$src" > "$tmp/dispatch"
+grep -Fq 'let c = byte_at(src, i);' "$tmp/dispatch"
+grep -Fq 'if c == 92' "$tmp/dispatch"
+grep -Fq 'escaped(src, i, bytes)' "$tmp/dispatch"
+{
+    awk -f tests/verify/ascii.awk "$src" |
+        sed 's/^export asciiEnd$/export asciiEnd, escapeWindow, probe/'
+    awk -v strict=1 -f tests/verify/window.awk "$src"
+    sed -n '/^fn cat(/,/^}/p' compiler/interfaces/index.rs.wvl
+    sed -n '/^fn byte(/,/^}/p' "$src"
+    echo 'fn probe(src: Bytes, i: Int) -> Int {'
+    sed -n '/^fn escaped(/,/^}/ {
+        /let text = cat(/p
+        s/.*escape(text, 2, \(byte(text, 1)\), bytes);/    \1/p
+    }' "$src"
+    echo '}'
+} > "$tmp/progress.rs.wvl"
 "$wvl" compile WindowReceipt.main stdlib/compiler/bytes.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,vector}.rs.wvl \
     tests/verify/window_receipt.rs.wvl -o "$tmp/check.cjs"
@@ -34,7 +53,7 @@ refuse() {
     grep -Fq 'unsupported proof fragment' log || { echo "$1"; cat log; exit 1; }
 }
 reject() {
-    sed "$2" window.rs.wvl > "$1.rs.wvl"
+    sed "$2" "${3:-window}.rs.wvl" > "$1.rs.wvl"
     refuse "$1.rs.wvl"
     kernel "$1.rs.wvl" 1
 }
@@ -61,6 +80,40 @@ for k in 0 1 64; do
     "$wvl" web InterfaceLiterals "width$k.rs.wvl" -o "width$k.mjs"
     kernel "width$k.rs.wvl" 42
 done
+# The stricter proof rules out immediate stopping. Mutate the callee
+# independently of the caller and require both checkers to reject it.
+"$wvl" web InterfaceLiterals progress.rs.wvl -o progress.mjs
+kernel progress.rs.wvl 42 P
+reject stopped 's/> 127/> 91/' progress
+reject nonascii 's/== 92/== 128/' progress
+reject notascii 's/> 127/> 128/' progress
+reject allowempty 's/i < byte_len(src)/i <= byte_len(src)/' progress
+reject ahead 's/byte_at(src, i) == 92/byte_at(src, i + 1) == 92/' progress
+reject absent '/== 92/d' progress
+reject zero 's/10/0/g' progress
+reject two 's/1 <= byte_len(result)/2 <= byte_len(result)/' progress
+reject uncheckedmax 's/ \&\& i <= 9223372036854775807 - 10//' progress
+reject wrongbyte 's/== 92/!= 92/' progress
+reject before 's/0 <= i \&\& i </byte_at(src, i) == 92 \&\& 0 <= i \&\& i </;/^ *\&\& byte_at(src, i) == 92$/d' progress
+for k in 1 64; do
+    sed "s/10/$k/g" progress.rs.wvl > "strict$k.rs.wvl"
+    "$wvl" web InterfaceLiterals "strict$k.rs.wvl" -o "strict$k.mjs"
+    kernel "strict$k.rs.wvl" 42
+done
+# The boundary byte itself advances under the strict greater-than test.
+for cut in 0 92 127; do
+    sed "s/> 127/> $cut/;s/== 92/== $cut/" progress.rs.wvl > "cut$cut.rs.wvl"
+    "$wvl" web InterfaceLiterals "cut$cut.rs.wvl" -o "cut$cut.mjs"
+    kernel "cut$cut.rs.wvl" 42
+done
+# Execute the unguarded lookup when these premises are false.
+for input in progress stopped zero; do
+    sed '/^fn escapeWindow(/,/^}/ {
+        /^    requires$/,/^    }$/d
+        /^    proves$/,/^    }$/d
+    }' "$input.rs.wvl" > "raw$input.rs.wvl"
+    "$wvl" web InterfaceLiterals "raw$input.rs.wvl" -o "raw$input.mjs"
+done
 # Isolate the signed endpoint expression to reach the integer boundary
 # without creating a fictitious oversized buffer.
 guard=$(sed -n 's/^.*\&\& \(i <= 9223372036854775807 - 10\)$/\1/p' window.rs.wvl)
@@ -74,11 +127,14 @@ test -n "$guard" && test -n "$expr"
 } > cursor.rs.wvl
 "$wvl" web Cursor cursor.rs.wvl -o cursor.mjs
 mkdir src
-cp window.rs.wvl missing.rs.wvl noscan.rs.wvl src/
+cp window.rs.wvl missing.rs.wvl noscan.rs.wvl progress.rs.wvl stopped.rs.wvl src/
 for view in rs py ml ex logo lisp law; do
     "$wvl" convert src --to "$view" -o "$view" >log
     "$wvl" web InterfaceLiterals "$view/window.$view.wvl" -o "$view.mjs"
     cmp window.mjs "$view.mjs"
+    "$wvl" web InterfaceLiterals "$view/progress.$view.wvl" -o "p$view.mjs"
+    cmp progress.mjs "p$view.mjs"
+    refuse "$view/stopped.$view.wvl"
     refuse "$view/missing.$view.wvl"
     refuse "$view/noscan.$view.wvl"
 done
@@ -90,6 +146,28 @@ import { escapeWindow } from './window.mjs'
 import { escapeWindow as empty } from './width0.mjs'
 import { escapeWindow as single } from './width1.mjs'
 import { escapeWindow as wide } from './width64.mjs'
+import { probe, escapeWindow as strict } from './progress.mjs'
+import { probe as unguarded } from './rawprogress.mjs'
+import { probe as stopped } from './rawstopped.mjs'
+import { probe as zero } from './rawzero.mjs'
+let lookups=0
+for(let i=0;i<4;i++) for(let next=-1;next<256;next++){
+    const src=Uint8Array.from([...Array(i).fill(255),92,...(next<0?[]:[next,65])])
+    const window=strict(src,BigInt(i))
+    assert.equal(window.length,next<0 || next>127 ? 1 : 3)
+    assert.equal(window[0],92)
+    assert.ok(window.every(x=>x<=127))
+    assert.equal(probe(src,BigInt(i)),BigInt(next<0 || next>127 ? 32 : next))
+    lookups++
+}
+for(const [src,i] of [[[],0n],[[92],1n],[[128],0n],[[91],0n],[[92],-1n]]){
+    assert.throws(()=>probe(Uint8Array.from(src),i),/requires failed/)
+}
+for(const bytes of [[],[128]]){
+    assert.throws(()=>unguarded(Uint8Array.from(bytes),0n),/index/)
+}
+for(const fn of [stopped,zero]) assert.throws(()=>fn(Uint8Array.of(92),0n),/index/)
+console.log(lookups,'padded lookups passed, four unguarded index failures reproduced')
 const max=2n**63n-1n
 assert.equal(checked(max-10n),max)
 assert.equal(raw(max-10n),max)
