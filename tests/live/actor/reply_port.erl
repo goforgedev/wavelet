@@ -29,6 +29,23 @@ handle_call({move, Key, Dest}, {Caller, _}, P=#port{}) ->
 handle_call({send, Key, Payload}, {Caller, _}, P=#port{}) ->
     Act = decide(P, 2, Caller, Key, false, false, false),
     apply_action(Act, Payload, P);
+%% The bridge is asynchronous. Recheck authority and the local clock
+%% at this serialized delivery point, even if the caller was suspended.
+handle_call({send_before, Key, Payload, Until}, {Caller, _}, P=#port{})
+  when is_integer(Until) ->
+    case decide(P, 2, Caller, Key, false, false, false) of
+        2 ->
+            case erlang:monotonic_time(millisecond) < Until of
+                true -> apply_action(2, Payload, P);
+                false -> expire(P,expired)
+            end;
+        0 -> {reply, denied, P}
+    end;
+handle_call({abandon, Key}, {Caller, _}, P=#port{}) ->
+    case decide(P, 2, Caller, Key, false, false, false) of
+        2 -> expire(P,abandoned);
+        0 -> {reply, denied, P}
+    end;
 handle_call({cancel, Token}, {Caller, _}, P=#port{}) ->
     Controls = Caller =:= P#port.client andalso Token =:= P#port.cancel,
     Act = decide(P, 3, Caller, undefined, false, Controls, false),
@@ -50,6 +67,10 @@ apply_action(2, Value, P) ->
     P#port.address ! {outcome, P#port.cancel, {ok, Value}},
     {reply, sent, close(P)};
 apply_action(3, _, P) -> {reply, cancelled, close(P)}.
+
+expire(P,Why) ->
+    P#port.address ! {outcome, P#port.cancel, Why},
+    {reply, Why, close(P)}.
 
 close(P) ->
     demonitor(P#port.owner_ref, [flush]),

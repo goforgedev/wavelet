@@ -1,0 +1,58 @@
+unit live.link
+
+allowed of type Int32 -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->
+  Int32 -> Bool
+
+law "|Only a new serial can open an idle reply| is
+  definition:
+    for all (active :: Bool) (base :: Int32) (serial :: Int32) (budget :: Int32)
+      =>
+      allowed 1 active true 7 7 base serial budget = (not active and base >= 0
+        and serial > base and budget > 0)
+    end for all
+  end definition
+end law
+
+law "|An active current reply commits before its deadline| is
+  definition:
+    for all (active :: Bool) (id :: Int32) (stamp :: Int32) (budget :: Int32) =>
+      allowed 2 active true 7 7 id stamp budget = (active and id > 0 and id =
+        stamp and budget > 0)
+    end for all
+  end definition
+end law
+
+law "|Revocation does not need a positive time budget| is
+  definition:
+    for all (active :: Bool) (id :: Int32) (budget :: Int32) =>
+      allowed 3 active true 7 7 id id budget = (active and id > 0)
+    end for all
+  end definition
+end law
+
+law "|The previous opening and third parties always lose| is
+  definition:
+    for all (command :: Int32) (active :: Bool) =>
+      not (allowed command active true 2 1 3 3 10) and not (allowed command
+        active false 2 2 3 3 10) and not (allowed 1 false false 2 2 2 3 10) and
+        not (allowed 1 false true 2 1 2 3 10)
+    end for all
+  end definition
+end law
+
+law "|At the exact deadline only revocation is valid| is
+  definition:
+    not (allowed 1 false true 1 1 0 1 0) and not (allowed 2 true true 1 1 1 1 0)
+      and allowed 3 true true 1 1 1 1 0 and allowed 2 true true 1 1 1 1 1
+  end definition
+end law
+
+law "|A completed ticket cannot reopen or cross openings| is
+  definition:
+    not (allowed 1 false true 2 2 1 1 1) and not (allowed 2 true true 2 1 1 1 1)
+      and not (allowed 2 true false 2 2 1 1 1) and not (allowed 3 true true 2 2
+      1 2 1)
+  end definition
+end law
+
+end unit

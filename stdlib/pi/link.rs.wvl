@@ -1,0 +1,36 @@
+module ReplyLink
+
+export
+    permit
+
+// The owner supplies peer identity from its transport and measures its
+// own remaining duration. A message cannot select either observation.
+// 1 open a fresh reply, 2 commit once, 3 revoke even after expiry.
+fn permit(
+    command: Int,
+    active: Bool,
+    peer: Bool,
+    epoch: Int,
+    incoming: Int,
+    latest: Int,
+    serial: Int,
+    remaining: Int
+) -> Bool
+{
+    if !peer || epoch <= 0 || epoch != incoming || serial <= 0 || latest < 0
+    {
+        false
+    }
+    else
+    {
+        if command == 1
+        {
+            !active && serial > latest && remaining > 0
+        }
+        else
+        {
+            active && serial == latest
+                && (command == 3 || (command == 2 && remaining > 0))
+        }
+    }
+}

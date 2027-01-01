@@ -227,3 +227,47 @@ Both functions also run on BEAM. The versioned public directory contains
 the Wasm bytes and the adapter. Browser tests verify the Wasm request and
 compare 162 option counts across the two execution sites against a third
 calculation in the test. The JS hook still handles DOM and socket effects.
+
+## Passing a reply between runtimes
+
+Run `bash tests/live/bridge/check.sh /absolute/path/to/wvl` with Node 26
+and OTP. The [driver](../../tests/live/bridge/bridge_test.erl) sends
+the same public fastener query to a separate local Node service. A
+calculation process receives six integers. It has no file, network or
+reply authority. Its answer remains provisional until the bridge commits.
+
+1. The client opens a reply alias in OTP. Moving the right to the
+   [port owner](../../tests/live/bridge/bridge.erl) replaces its key.
+   The client keeps the cancellation key. The local adapter checks the
+   controller process and its fresh handle on each command.
+2. The owner sends a request over a private
+   [Erlang port](https://www.erlang.org/doc/system/ports.html).
+   The transmitted data has no address or reusable key. A fresh opening
+   number disambiguates restarts. A strictly increasing serial identifies
+   a request within that opening.
+3. The [same policy](../../stdlib/pi/link.rs.wvl) runs as an Erlang module
+   and as import-free Wasm. Each side measures its own deadline. A peer
+   cannot set the local tick. The Node host creates a one-use return
+   channel for each admission. [ReplyDelivery](../../stdlib/pi/deliver.rs.wvl)
+   consumes that endpoint to send the calculated scalar. A cancellation
+   retires capacity. A successor waits for the previous process to close.
+4. The OTP owner checks the reply against the current connection and
+   request. The alias service checks ownership, the rotated key and its
+   local deadline at delivery. Cancelling at that service suppresses an
+   answer even when the port owner was suspended. Losing either the port
+   owner or Node reports failure through the owner monitor.
+
+The two-byte packet prefix frames exactly 73 request bytes or 25 reply
+bytes. Each has a one-byte operation and signed 64-bit big-endian
+opening and serial. Requests add a millisecond budget and six arguments.
+Replies carry one integer. The [tests](../../tests/live/bridge/check.sh)
+cover cancelled, late, duplicate, reordered and stale messages, a killed
+owner, forced Node exit during a call, and a fresh connection. Six laws
+include explicit examples at the exact deadline. Four incorrect policies
+must fail.
+
+Peer identity relies on the local inherited pipe and trusted OTP and Node
+adapters. Opening and serial numbers serve ordering only. This evidence
+covers a single outstanding call per local connection. Network peer
+authentication, arbitrary remote code, and exactly-once external effects
+are outside this profile.

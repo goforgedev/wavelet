@@ -486,7 +486,7 @@
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false,
-    "evidence": "The portable suite covers pool leases and tasks through helpers and local Claim maps, including lazy reads. Requests and the complete live pool remain open."
+    "evidence": "Portable tests cover claims, leases and one-use tasks plus local Requests snapshots and three handoff schedules. Complete live pool and Text statuses remain open."
   },
   {
     "group": "Wavelet",
@@ -1708,7 +1708,8 @@
       "workerIsolation"
     ],
     "note": "Bridge separate runtimes with caller authentication, revocation, expiry and replay denial. Require a checked owner on both sides across suspension, crash and reconnect. Node and OTP are separate profiles today.",
-    "done": false
+    "done": true,
+    "evidence": "tests/live/bridge/check.sh moves an OTP grant to a private process port. Node consumes a linear endpoint for the isolated calculation result. Checks include wrong principals, epochs, expiry, suspension, both owner and Node crashes and reconnect. Local inherited pipe only, trusted controllers. No network identity claim."
   },
   {
     "group": "Wavelet",

@@ -1,0 +1,20 @@
+module ReplyDelivery
+
+import ReplyEndpoint (
+    Endpoint,
+    handle,
+    respond
+)
+
+export
+    deliver
+
+fn send(value: Int, endpoint: Endpoint) -> Bool needs { State }
+{
+    respond(endpoint, value)
+}
+
+fn deliver(value: Int) -> Bool needs { State }
+{
+    handle(bind(send, value))
+}
