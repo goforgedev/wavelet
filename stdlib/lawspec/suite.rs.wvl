@@ -44,8 +44,8 @@ import LawProperty (
     Trials,
     Decision,
     defaults,
-    evaluate,
-    reproduce
+    evaluateShrinking,
+    reproduceShrinking
 )
 import LawSMT (
     Query,
@@ -362,6 +362,17 @@ fn property(f: Focus, x: Int) -> Decision
     classifyTrial(one(f, x))
 }
 
+// A failed check can mean either a concrete mismatch or an inability to
+// compute the result. Only a concrete mismatch can replace an earlier one.
+fn concreteMismatch(f: Focus, x: Int) -> Bool
+{
+    cases(
+        Report_verdict(one(f, x)),
+        Counterexample(_, _, _, _, _), true,
+        _, false
+    )
+}
+
 fn witness(f: Focus, d: Failure, expected: Int, actual: Int) -> Detail
 {
     let smaller = one(f, Failure_reduced(d));
@@ -389,7 +400,7 @@ fn propertyFailure(s: Suite, f: Focus, r: Result, d: Failure, skip: Int) ->
         Counterexample(x, y, z, a, b), "counterexample",
         _, "incomplete"
     );
-    if !reproduce(Trials(r, skip), property(f))
+    if !reproduceShrinking(Trials(r, skip), property(f), concreteMismatch(f))
         || Failure_trial(d) != Result_checked(r)
     {
         problem(s, Focus_origin(f), "property", "failure did not replay")
@@ -731,7 +742,12 @@ fn runWithSolver(
 fn sample(s: Suite, f: Focus) -> Suite
 {
     let plan = defaults(Suite_seed(s), Suite_count(s));
-    let trials = evaluate(Law_name(Focus_law(f)), plan, property(f));
+    let trials = evaluateShrinking(
+        Law_name(Focus_law(f)),
+        plan,
+        property(f),
+        concreteMismatch(f)
+    );
     campaign(s, f, Trials_result(trials), Trials_rejected(trials))
 }
 

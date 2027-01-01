@@ -12,7 +12,9 @@ export
     Judge,
     Trials,
     evaluate,
+    evaluateShrinking,
     reproduce,
+    reproduceShrinking,
     forAll,
     forAllWhen,
     Plan,
@@ -94,7 +96,8 @@ struct Cursor
 struct Campaign
 {
     plan: Plan,
-    judge: Judge
+    judge: Judge,
+    shrinkable: Test
 }
 
 fn validate(p: Plan) -> Text
@@ -233,9 +236,27 @@ fn draw(p: Plan, i: Int, seed: Int) -> Int
     drawRange(Plan_low(p), Plan_high(p), i, seed)
 }
 
-fn survives(judge: Judge, x: Int) -> Bool
+// A checked interpreter can stop a trial for an undefined operation.
+// It must not use such an input to minimize an actual counterexample.
+// The filter only runs on failures. It cannot promote a pass or a discard.
+fn survives(c: Campaign, x: Int) -> Bool
 {
-    cases(judge(x), FailTrial(), false, _, true)
+    let judge = Campaign_judge(c);
+    let eligible = Campaign_shrinkable(c);
+    cases(judge(x), FailTrial(), !eligible(x), _, true)
+}
+
+fn minimize(c: Campaign, i: Int, x: Int) -> Failure
+{
+    let eligible = Campaign_shrinkable(c);
+    if eligible(x)
+    {
+        reduce(survives(c), i, x, anchor(Campaign_plan(c)))
+    }
+    else
+    {
+        Failure(i, x, x, 0)
+    }
 }
 
 fn step(c: Campaign, state: Cursor) -> Cursor
@@ -258,12 +279,7 @@ fn step(c: Campaign, state: Cursor) -> Cursor
         judge(x),
         AcceptTrial(), Cursor(skipped, next, i, Sampled()),
         RejectTrial(), Cursor(skipped + 1, next, i, Sampled()),
-        FailTrial(), Cursor(
-            skipped,
-            next,
-            i,
-            Falsified(reduce(survives(judge), i, x, anchor(p)))
-        )
+        FailTrial(), Cursor(skipped, next, i, Falsified(minimize(c, i, x)))
     )
 }
 
@@ -295,10 +311,10 @@ fn visit(c: Campaign, s: Cursor, count: Int) -> Cursor
     }
 }
 
-fn execute(name: Text, p: Plan, judge: Judge) -> Trials
+fn execute(name: Text, p: Plan, judge: Judge, shrinkable: Test) -> Trials
 {
     let state = visit(
-        Campaign(p, judge),
+        Campaign(p, judge, shrinkable),
         Cursor(0, Plan_seed(p), 0, Sampled()),
         8 + Plan_count(p)
     );
@@ -316,7 +332,20 @@ fn execute(name: Text, p: Plan, judge: Judge) -> Trials
     )
 }
 
+fn unrestricted(x: Int) -> Bool
+{
+    true
+}
+
 fn evaluate(name: Text, p: Plan, judge: Judge) -> Trials
+{
+    evaluateShrinking(name, p, judge, unrestricted)
+}
+
+// The original failing trial always stops the campaign. An ineligible
+// failure remains at its original value and records zero shrink probes.
+fn evaluateShrinking(name: Text, p: Plan, judge: Judge, shrinkable: Test) ->
+    Trials
 {
     let problem = validate(p);
     if problem != ""
@@ -325,7 +354,7 @@ fn evaluate(name: Text, p: Plan, judge: Judge) -> Trials
     }
     else
     {
-        execute(name, p, judge)
+        execute(name, p, judge, shrinkable)
     }
 }
 
@@ -396,10 +425,15 @@ fn same(a: Failure, b: Failure) -> Bool
         && Failure_probes(a) == Failure_probes(b)
 }
 
-fn confirm(t: Trials, f: Failure, judge: Judge) -> Bool
+fn confirm(t: Trials, f: Failure, judge: Judge, shrinkable: Test) -> Bool
 {
     let r = Trials_result(t);
-    let again = evaluate(Result_name(r), Result_plan(r), judge);
+    let again = evaluateShrinking(
+        Result_name(r),
+        Result_plan(r),
+        judge,
+        shrinkable
+    );
     let actual = Trials_result(again);
     Trials_rejected(t) == Trials_rejected(again)
         && Result_checked(r) == Result_checked(actual)
@@ -412,9 +446,14 @@ fn confirm(t: Trials, f: Failure, judge: Judge) -> Bool
 
 fn reproduce(t: Trials, judge: Judge) -> Bool
 {
+    reproduceShrinking(t, judge, unrestricted)
+}
+
+fn reproduceShrinking(t: Trials, judge: Judge, shrinkable: Test) -> Bool
+{
     cases(
         Result_outcome(Trials_result(t)),
-        Falsified(f), confirm(t, f, judge),
+        Falsified(f), confirm(t, f, judge, shrinkable),
         _, false
     )
 }

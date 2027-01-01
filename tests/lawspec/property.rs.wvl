@@ -5,7 +5,9 @@ import LawProperty (
     Trials,
     Decision,
     evaluate,
+    evaluateShrinking,
     reproduce,
+    reproduceShrinking,
     forAllWhen,
     forAll,
     Failure,
@@ -200,6 +202,31 @@ fn guardChecks() -> Bool
 | rejected=9"
 }
 
+fn atLeastFifty(x: Int) -> Bool
+{
+    x >= 50
+}
+
+// Restrict only minimization, keeping the failing trial and all discards.
+// Replay must detect using a different failure filter.
+fn filtered() -> Bool
+{
+    let p = Plan(42, 5, -100, 100);
+    let t = evaluateShrinking("partial", p, onlyPositive, atLeastFifty);
+    let stop = evaluateShrinking("stop", p, onlyPositive, rejectsAll);
+    Trials_rejected(t) == 1 && witness(Trials_result(t), 2, 100, 50)
+        && reproduceShrinking(t, onlyPositive, atLeastFifty)
+        && !reproduce(t, onlyPositive)
+        && !reproduceShrinking(t, onlyPositive, rejectsAll)
+        && reproduceShrinking(stop, onlyPositive, rejectsAll)
+        && witness(Trials_result(stop), 2, 100, 100)
+        && cases(
+        Result_outcome(Trials_result(stop)),
+        Falsified(f), Failure_probes(f) == 0,
+        _, false
+    )
+}
+
 fn main() -> Int
 {
     if !sequences() || !edges()
@@ -220,7 +247,7 @@ fn main() -> Int
             }
             else
             {
-                if !rejected() || !guardChecks()
+                if !rejected() || !guardChecks() || !filtered()
                 {
                     4
                 }

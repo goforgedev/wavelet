@@ -211,6 +211,41 @@ fn guards() -> Bool
         && Record_skipped(row(yes, 1)) == 23
 }
 
+// Undefined values are not smaller counterexamples. A real mismatch
+// survives even when zero or a midpoint overflows during minimization.
+fn concrete(body: Text, reduced: Int) -> Bool
+{
+    let s = run(list("shrink"), list(integers(body)), 42, 16, -4, 4);
+    let r = row(s, 1);
+    !accepted(s) && Record_layer(r) == "property"
+        && Record_status(r) == "counterexample" && Record_checked(r) == 1
+        && Record_skipped(r) == 0
+        && cases(
+        Record_detail(r),
+        Trial(x, small, n, a, b), x == -2147483648 && small == reduced
+            && n == 32 && a == x && b == 1,
+        _, false
+    )
+}
+
+fn shrinkChecks() -> Bool
+{
+    let zero = "if x = 0 then 2147483647 + 1 else 1 end if";
+    let mid =
+        "if x = -1073741824 then 2147483647 + 1 else if x < -1073741824 then 1\
+| else x end if end if";
+    let s = run(list("overflow"), list(integers("x - 1")), 42, 16, -4, 4);
+    let r = row(s, 1);
+    concrete(zero, -1) && concrete(mid, -1073741825)
+        && Record_status(r) == "incomplete" && Record_checked(r) == 1
+        && Record_skipped(r) == 0 && !accepted(s)
+        && cases(
+        Record_detail(r),
+        Undefined(x, reason), x == -2147483648 && reason == "Int32 overflow",
+        _, false
+    )
+}
+
 fn main() -> Int
 {
     let disrupted = run(
@@ -223,7 +258,7 @@ fn main() -> Int
     );
     if good(valid()) && bad(wrong()) && guards() && noProof() && invalid()
         && !accepted(disrupted) && Suite_failures(disrupted) == 2
-        && report() == report()
+        && report() == report() && shrinkChecks()
     {
         42
     }
