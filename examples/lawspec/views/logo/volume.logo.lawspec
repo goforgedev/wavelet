@@ -12,7 +12,11 @@ program volume
     end if
   end
 
-  to toggle (x :: Bool) -> Bool
+  to toggle
+    ; A checkbox changes its state once.
+    (x :: Bool)
+    ; A second toggle returns the initial state.
+    -> Bool
     not x
   end
 

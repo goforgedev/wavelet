@@ -27,7 +27,12 @@ requested view, parses the projection and compares the restored bytes.
 It preserves comments, including declarations quoted inside comments.
 Most expressions remain shared. For example, a Python-style property can
 still use LawSpec's `first matching case`. Source columns can change.
-Comments that split a header can prevent a projection. Unsupported inputs,
+Function headers may have comments after the name or a complete
+parameter group, before a complete result annotation. The [Python
+example](../examples/lawspec/views/py/headers.py.lawspec) preserves the
+comment positions across all views. Comments inside individual tokens,
+partial types or other header shapes can still prevent a projection.
+Unsupported inputs,
 duplicate destination names, ambiguous suffixes and file/directory
 collisions stop the batch. `--check` also performs the round trip and never
 writes a file. A normal run stages files beside the destination and renames

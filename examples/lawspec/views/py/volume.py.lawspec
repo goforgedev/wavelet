@@ -11,7 +11,11 @@ spec volume:
       end if
     end if
 
-  def toggle(x :: Bool) -> Bool:
+  def toggle
+    # A checkbox changes its state once.
+    (x :: Bool)
+    # A second toggle returns the initial state.
+    -> Bool:
     not x
 
   property "stableLevel":

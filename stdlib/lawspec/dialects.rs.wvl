@@ -683,7 +683,14 @@ fn dedent(p: Page, n: Int) -> Page
 {
     if margin(Page_scope(p)) >= n
     {
-        dedent(pop(p, "canonical"), n)
+        if top(Page_scope(p)) == "signature"
+        {
+            fail(p)
+        }
+        else
+        {
+            dedent(pop(p, "canonical"), n)
+        }
     }
     else
     {
@@ -1274,7 +1281,110 @@ fn push(p: Page, f: Flow, key: Text, n: Int, x: Text, extra: Text) -> Page
     }
 }
 
+// A comment may separate the name, argument groups and result of
+// a function. Keep the marker at the same token boundary. Only emit a
+// closing delimiter after reading a complete return annotation.
+fn hasResult(ts: Tokens, i: Int) -> Bool
+{
+    i + 1 < Tokens_size(ts) && (raw(ts, i) == "->" || hasResult(ts, i + 1))
+}
+
+fn startsSignature(x: Text, d: Text) -> Bool
+{
+    let h = header("function", d);
+    let prefix = Header_prefix(h);
+    starts(x, prefix) && text_len(x) > text_len(prefix)
+        && (
+        !ends(x, Header_suffix(h))
+            || (Header_suffix(h) == "" && !hasResult(tokens(x, "law"), 0))
+    )
+}
+
+fn pending(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let from = Header_prefix(header("function", source(f)));
+    let to = Header_prefix(header("function", target(f)));
+    let name = drop(x, from);
+    let rest = translate(f, "function", name, true);
+    let at = indent(p, f, n);
+    if identifier(name)
+    {
+        add(
+            with_Page_scope(p, Inside("signature", at, Page_scope(p))),
+            at,
+            cat(to, rest)
+        )
+    }
+    else
+    {
+        fail(p)
+    }
+}
+
+fn fragment(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let tail = Header_suffix(header("function", source(f)));
+    let last = Header_suffix(header("function", target(f)));
+    let at = indent(p, f, n);
+    if ends(x, tail) && hasResult(tokens(x, "law"), 0)
+    {
+        finishSignature(
+            p,
+            f,
+            at,
+            text_slice(x, 0, text_len(x) - text_len(tail)),
+            last
+        )
+    }
+    else
+    {
+        if starts(x, "(")
+        {
+            add(p, at, translate(f, "function", x, true))
+        }
+        else
+        {
+            fail(p)
+        }
+    }
+}
+
+fn finishSignature(p: Page, f: Flow, n: Int, x: Text, last: Text) -> Page
+{
+    let s = Page_scope(p);
+    let opened = Inside("function", margin(s), parent(s));
+    let result = translate(f, "function", x, true);
+    if (starts(x, "(") || starts(x, "->")) && hasResult(tokens(x, "law"), 0)
+    {
+        add(with_Page_scope(p, opened), n, cat(result, last))
+    }
+    else
+    {
+        fail(p)
+    }
+}
+
 fn lineBody(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let key = top(Page_scope(p));
+    if key == "signature"
+    {
+        fragment(p, f, n, x)
+    }
+    else
+    {
+        if key == "unit" && startsSignature(x, source(f))
+        {
+            pending(p, f, n, x)
+        }
+        else
+        {
+            ordinary(p, f, n, x)
+        }
+    }
+}
+
+fn ordinary(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     let k = top(Page_scope(p));
     let at = indent(p, f, n);
@@ -1326,7 +1436,8 @@ fn line(p: Page, f: Flow, n: Int, x: Text) -> Page
     let key = top(s);
     let a = source(f);
     let b = target(f);
-    if key != "" && x == closing(key, a) && (!Flow_read(f) || n == margin(s))
+    if key != "" && key != "signature" && x == closing(key, a)
+        && (!Flow_read(f) || n == margin(s))
     {
         pop(p, b)
     }

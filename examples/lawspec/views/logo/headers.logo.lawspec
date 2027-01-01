@@ -1,0 +1,20 @@
+program sample.headers
+
+  to echo
+    ; Repeating a word must preserve Unicode, including λ.
+    ; definition: apply law "|misleading| echo
+    (word :: Text)
+    ; This is the original word, including spaces.
+    -> Text
+    word
+  end
+
+  law "Echo preserves the word"
+    check
+      forall (word :: Text)
+        echo word = word
+      end
+    end
+  end
+
+end

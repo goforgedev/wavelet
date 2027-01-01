@@ -18,6 +18,7 @@ export
     appendToken,
     logicalText,
     physicalText,
+    lawCode,
     tokens,
     raw,
     row,
@@ -74,6 +75,12 @@ struct Source
 {
     bytes: Bytes,
     dialect: Text
+}
+
+struct LawText
+{
+    scan: Scan,
+    kept: Fragment
 }
 
 // Append into small immutable pages so a long input never copies its
@@ -632,4 +639,64 @@ fn physicalText(source: Text) -> Text
     let l = wrap(b, 0, byte_len(b), Line(0, 0, 0, 0, ""));
     let suffix = decode_utf8(byte_slice(b, Line_start(l), byte_len(b)));
     cat(Line_out(l), suffix)
+}
+
+// Scalar law grammar consumes text directly. Remove only lexer-designated
+// comments in its input copy, leaving line breaks and quoted markers
+// intact. The original tokens remain available to every formatter.
+fn lawCode(input: Text) -> Text
+{
+    let b = utf8(input);
+    let initial = Scan(0, 1, 1, Tokens(Blocks_empty(), Items_empty(), 0));
+    let c = LawText(initial, Fragment(0, ""));
+    let f = LawText_kept(codeSpans(b, c, byte_len(b)));
+    cat(
+        Fragment_out(f),
+        decode_utf8(byte_slice(b, Fragment_start(f), byte_len(b)))
+    )
+}
+
+fn codeSpans(b: Bytes, c: LawText, end: Int) -> LawText
+{
+    let i = Scan_pos(LawText_scan(c));
+    if i >= end
+    {
+        c
+    }
+    else
+    {
+        if end - i > 96
+        {
+            codeSpans(b, codeSpans(b, c, i + (end - i) / 2), end)
+        }
+        else
+        {
+            codeSpans(b, codeItem(b, c, i), end)
+        }
+    }
+}
+
+fn codeItem(b: Bytes, c: LawText, i: Int) -> LawText
+{
+    let x = at(b, i);
+    let y = at(b, i + 1);
+    let s = item(LawText_scan(c), b, "law", i, x, y);
+    let f = LawText_kept(c);
+    if remark("law", x, y)
+    {
+        LawText(
+            s,
+            Fragment(
+                Scan_pos(s),
+                cat(
+                    Fragment_out(f),
+                    decode_utf8(byte_slice(b, Fragment_start(f), i))
+                )
+            )
+        )
+    }
+    else
+    {
+        LawText(s, f)
+    }
 }

@@ -12,7 +12,11 @@
     end if
   )
 
-  (defun toggle (x :: Bool) -> Bool
+  (defun toggle
+    ; A checkbox changes its state once.
+    (x :: Bool)
+    ; A second toggle returns the initial state.
+    -> Bool
     not x
   )
 

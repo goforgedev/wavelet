@@ -12,7 +12,11 @@ mod volume {
     end if
   }
 
-  fn toggle(x :: Bool) -> Bool {
+  fn toggle
+    // A checkbox changes its state once.
+    (x :: Bool)
+    // A second toggle returns the initial state.
+    -> Bool {
     ! x
   }
 

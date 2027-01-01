@@ -12,7 +12,11 @@ function clampLevel (x :: Int32) -> Int32 is
   end if
 end function
 
-function toggle (x :: Bool) -> Bool is
+function toggle
+  -- A checkbox changes its state once.
+  (x :: Bool)
+  -- A second toggle returns the initial state.
+-> Bool is
   not x
 end function
 

@@ -32,7 +32,9 @@ fn rejects(input: Text, source: Text) -> Bool
 
 fn malformed() -> Bool
 {
-    rejects("spec x:\n  handle Sample\n  nonsense\n", "py")
+    rejects("spec x:\n  def f\n    # missing result\n    (x: Bool)\n", "py")
+        && rejects("mod x {\n  fn f\n    // broken\n    nonsense\n}\n", "rs")
+        && rejects("spec x:\n  handle Sample\n  nonsense\n", "py")
         && rejects("spec name with spaces:\n  handle Sample\n", "py")
         && rejects("spec x:\n  import a.b as chosen trailing\n", "py")
         && rejects(

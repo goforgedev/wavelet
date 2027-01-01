@@ -480,7 +480,8 @@
     "needs": [
       "slots",
       "scope",
-      "portableProducts"
+      "portableProducts",
+      "localStamps"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false
@@ -875,7 +876,8 @@
     "title": "Indexed source types and proofs",
     "needs": [
       "vectorValue",
-      "conditionalIndex"
+      "conditionalIndex",
+      "appendInduction"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false
@@ -1340,7 +1342,8 @@
     "key": "legacyViews",
     "title": "Remaining standalone grammar",
     "needs": [
-      "specPairs"
+      "specPairs",
+      "functionNotes"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
@@ -1752,5 +1755,38 @@
     "note": "Load distinct checked functions in one VM. Keep private operations on the service and refuse stale public asset versions.",
     "done": true,
     "evidence": "tests/live/phoenix/check.sh runs three named OTP modules. Browser and service counts for 162 alternate choices match an independent oracle. Stale stock requests are refused. Public content identity only."
+  },
+  {
+    "group": "Wavelet",
+    "key": "functionNotes",
+    "title": "Comments between function header groups",
+    "needs": [
+      "specPairs"
+    ],
+    "note": "Preserve notes before argument groups and result types. Route leading :: declarations with quantified bodies to the structured reader. Retain the scalar proof reader.",
+    "done": true,
+    "evidence": "tests/lawspec/dialects/check.py runs all 64 pairs, including the commented volume proof and quantified headers. Incomplete signatures fail in projection.rs.wvl."
+  },
+  {
+    "group": "Wavelet",
+    "key": "appendInduction",
+    "title": "Checked suffix-copy induction",
+    "needs": [
+      "conditionalIndex"
+    ],
+    "note": "Verify copying until a bounded cursor reaches a source length or depth. Reject altered bounds, steps and copied inputs.",
+    "done": true,
+    "evidence": "tests/verify/append.sh adds contracts to real compiler helpers and a generated LawSpec append. Only the direct recursive forms and normal returns are covered."
+  },
+  {
+    "group": "Wavelet",
+    "key": "localStamps",
+    "title": "Immutable local map histories",
+    "needs": [
+      "portableProducts"
+    ],
+    "note": "Exercise computed keys, conditional snapshots, divergent histories, overwrites and traps on missing keys.",
+    "done": true,
+    "evidence": "tests/resources/portable/stamps.rs.wvl passed on all nine profiles. Local integer maps only. Passing maps across arbitrary function boundaries remains open."
   }
 ]

@@ -10,6 +10,7 @@ import LawRules (
     spec_drawKind
 )
 import FormatTokens (
+    Tokens,
     cat,
     join,
     decimal
@@ -219,11 +220,41 @@ struct RowData
     values: Text
 }
 
+// Both readers accept a leading function with ::. Only the older
+// scalar grammar requires a quoted law application in every definition.
+// Inspect code tokens so examples in comments and descriptions cannot
+// redirect a quantified law to the scalar reader.
+fn scalarDefinition(c: Cursor, i: Int, end: Int) -> Bool
+{
+    let mid = i + (end - i) / 2;
+    if i >= end
+    {
+        false
+    }
+    else
+    {
+        if i + 1 == end
+        {
+            at(c, i) == "definition" && at(c, i + 1) == ":"
+                && at(c, i + 2) == "apply" && at(c, i + 3) == "law"
+                && prefix(at(c, i + 4), "\"|")
+        }
+        else
+        {
+            scalarDefinition(c, i, mid) || scalarDefinition(c, mid, end)
+        }
+    }
+}
+
 fn extended(source: Text) -> Bool
 {
     let c = start(source);
     let p = path(take(c, 1));
-    next(c) == "unit" && ok(p) && (next(p) != "function" || at(p, 4) != "::")
+    next(c) == "unit" && ok(p)
+        && (
+        next(p) != "function" || at(p, 4) != "::"
+            || !scalarDefinition(c, 0, Tokens_size(Cursor_stream(c)))
+    )
 }
 
 fn compileUnit(source: Text, seed: Int, count: Int) -> Program

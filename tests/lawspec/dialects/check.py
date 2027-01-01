@@ -52,6 +52,7 @@ def matrix(src):
     def unit(name):
         return base / (name + ext)
     call('check', unit('data'))
+    call('test', unit('headers'), '--count', '128', '--engine', 'standalone')
     call('test', unit('atlas'), '--count', '128', '--engine', 'standalone')
     call('test', unit('counter'), '--bindings', tmp / 'counter.rs.wvl',
          '--engine', 'standalone')

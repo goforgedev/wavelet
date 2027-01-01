@@ -12,7 +12,11 @@ module volume = struct
     end if
   end
 
-  let toggle (x :: Bool) -> Bool = begin
+  let toggle
+    -- A checkbox changes its state once.
+    (x :: Bool)
+    -- A second toggle returns the initial state.
+    -> Bool = begin
     not x
   end
 

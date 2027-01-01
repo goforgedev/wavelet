@@ -12,7 +12,11 @@ defmodule volume do
     end if
   end
 
-  def toggle(x :: Bool) -> Bool do
+  def toggle
+    # A checkbox changes its state once.
+    (x :: Bool)
+    # A second toggle returns the initial state.
+    -> Bool do
     not x
   end
 

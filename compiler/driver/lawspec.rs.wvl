@@ -79,6 +79,7 @@ import ViewConversion (
     initial
 )
 import FormatTokens (
+    lawCode,
     Tokens,
     tokens,
     raw
@@ -1087,7 +1088,7 @@ fn structured(o: Options, p: Program) -> Job needs { State }
 
 fn scalar(o: Options, source: Text) -> Job needs { State }
 {
-    let s = readSpec(logical(source));
+    let s = readSpec(lawCode(logical(source)));
     let j = Job("", "", Tasks_empty(), "", Names_empty());
     let loc = join(decimal(Spec_line(s)), ":", decimal(Spec_column(s)));
     if Options_error(o) != ""

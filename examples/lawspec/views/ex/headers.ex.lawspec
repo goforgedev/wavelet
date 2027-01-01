@@ -1,0 +1,20 @@
+defmodule sample.headers do
+
+  def echo
+    # Repeating a word must preserve Unicode, including λ.
+    # definition: apply law "|misleading| echo
+    (word :: Text)
+    # This is the original word, including spaces.
+    -> Text do
+    word
+  end
+
+  property "Echo preserves the word" do
+    check do
+      forall (word :: Text) do
+        echo word == word
+      end
+    end
+  end
+
+end
