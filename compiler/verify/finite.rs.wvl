@@ -76,6 +76,8 @@ struct Verdict
     problem: Text
 }
 
+type Classes = Vec<Int>
+
 fn size(n: Node) -> Int
 {
     Children_len(Node_children(n))
@@ -663,43 +665,176 @@ fn both(a: Verdict, b: Verdict) -> Verdict
 // Saturating Int to 0..255 preserves every comparison with an
 // interior byte literal. Check both expression trees, including
 // short-circuited arms, before using these representatives.
-fn classTest(n: Node, key: Text) -> Bool
+fn classTest(n: Node, keys: Values, single: Bool) -> Bool
 {
     let op = Node_tag(n);
     if pairOp(n, "and") || pairOp(n, "or")
     {
-        classTest(operand(n, 0), key) && classTest(operand(n, 1), key)
+        classTest(operand(n, 0), keys, single)
+            && classTest(operand(n, 1), keys, single)
     }
     else
     {
         size(n) == 2
             && (
-            op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">"
-                || op == ">="
-        ) && variableIs(operand(n, 0), key)
+            op == "==" || op == "!="
+                || (
+                single && (op == "<" || op == "<=" || op == ">" || op == ">=")
+            )
+        ) && Node_tag(operand(n, 0)) == "var"
+            && Values_has(keys, Node_value(operand(n, 0)))
             && Node_tag(operand(n, 1)) == "literal"
             && constant(operand(n, 1)) > 0 && constant(operand(n, 1)) < 255
     }
 }
 
-fn classPair(claim: Node, body: Node, key: Text) -> Bool
+fn classPair(claim: Node, body: Node, keys: Values, single: Bool) -> Bool
 {
     pairOp(claim, "==") && variableIs(operand(claim, 0), "result")
-        && classTest(operand(claim, 1), key) && classTest(body, key)
+        && classTest(operand(claim, 1), keys, single)
+        && classTest(body, keys, single)
 }
 
-fn classifier(n: Node) -> Bool
+fn classifier(n: Node, i: Int, keys: Values) -> Bool
 {
-    size(n) == 4 && appendField(operand(n, 0), "Int")
-        && Node_tag(operand(n, 1)) == "result"
-        && Node_value(operand(n, 1)) == "Bool"
-        && unaryClause(operand(n, 2), "proves")
-        && unaryClause(operand(n, 3), "body")
-        && classPair(
-        operand(operand(n, 2), 0),
-        operand(operand(n, 3), 0),
-        Node_value(operand(n, 0))
-    )
+    let field = operand(n, i);
+    let key = Node_value(field);
+    if i + 3 == size(n)
+    {
+        Node_tag(field) == "result" && key == "Bool"
+            && unaryClause(operand(n, i + 1), "proves")
+            && unaryClause(operand(n, i + 2), "body")
+            && classPair(
+            operand(operand(n, i + 1), 0),
+            operand(operand(n, i + 2), 0),
+            keys,
+            i == 1
+        )
+    }
+    else
+    {
+        appendField(field, "Int") && !Values_has(keys, key)
+            && classifier(n, i + 1, Values_put(keys, key, i))
+    }
+}
+
+// Two or three arguments admit equality and disequality only. Each
+// literal in either expression represents itself. All other signed
+// values are interchangeable with zero, which cannot be a literal.
+fn listed(xs: Classes, i: Int, x: Int) -> Bool
+{
+    i < Classes_len(xs) && (Classes_get(xs, i) == x || listed(xs, i + 1, x))
+}
+
+fn collect(n: Node, key: Text, xs: Classes) -> Classes
+{
+    let left = operand(n, 0);
+    let right = operand(n, 1);
+    if Node_tag(n) == "and" || Node_tag(n) == "or"
+    {
+        collect(right, key, collect(left, key, xs))
+    }
+    else
+    {
+        if variableIs(left, key) && !listed(xs, 0, constant(right))
+        {
+            Classes_push(xs, constant(right))
+        }
+        else
+        {
+            xs
+        }
+    }
+}
+
+fn classify(n: Node, i: Int, w: Witness, budget: Int) -> Verdict
+{
+    let count = size(n) - 3;
+    let key = Node_value(operand(n, i));
+    if i == count
+    {
+        decide(n, w)
+    }
+    else
+    {
+        classBudget(
+            n,
+            i,
+            w,
+            budget,
+            collect(
+                operand(operand(n, count + 2), 0),
+                key,
+                collect(
+                    operand(operand(operand(n, count + 1), 0), 1),
+                    key,
+                    Classes_push(Classes_empty(), 0)
+                )
+            )
+        )
+    }
+}
+
+fn classBudget(n: Node, i: Int, w: Witness, budget: Int, xs: Classes) -> Verdict
+{
+    let width = Classes_len(xs);
+    if width > budget
+    {
+        Verdict(false, "proof domain exceeds 256 cases or 16 parameters")
+    }
+    else
+    {
+        alternatives(n, i, w, budget / width, xs, 0, width)
+    }
+}
+
+fn alternatives(
+    n: Node,
+    i: Int,
+    w: Witness,
+    budget: Int,
+    xs: Classes,
+    lo: Int,
+    hi: Int
+) -> Verdict
+{
+    let mid = (lo + hi) / 2;
+    if hi == lo + 1
+    {
+        classify(
+            n,
+            i + 1,
+            assign(w, Node_value(operand(n, i)), Classes_get(xs, lo), false),
+            budget
+        )
+    }
+    else
+    {
+        both(
+            alternatives(n, i, w, budget, xs, lo, mid),
+            alternatives(n, i, w, budget, xs, mid, hi)
+        )
+    }
+}
+
+fn exhaustive(n: Node) -> Verdict
+{
+    let w = Witness(Values_empty(), "");
+    if size(n) >= 4 && size(n) <= 6 && classifier(n, 0, Values_empty())
+    {
+        if size(n) == 4
+        {
+            domain(n, 0, w, 256, Interval(0, 255), false)
+        }
+        else
+        {
+            classify(n, 0, w, 256)
+        }
+    }
+    else
+    {
+        explore(n, 0, w, 256)
+    }
 }
 
 fn explore(n: Node, i: Int, w: Witness, budget: Int) -> Verdict
@@ -722,14 +857,7 @@ fn explore(n: Node, i: Int, w: Witness, budget: Int) -> Verdict
                 i,
                 w,
                 budget,
-                if i == 0 && classifier(n)
-                {
-                    Interval(0, 255)
-                }
-                else
-                {
-                    bounds(n, Node_value(p), 0, Interval(-outside(), outside()))
-                },
+                bounds(n, Node_value(p), 0, Interval(-outside(), outside())),
                 false
             )
         }
@@ -2444,11 +2572,7 @@ fn find(c: Context, n: Node, i: Int, ns: Children) -> Context
         {
             if supported(n, 0)
             {
-                finish(
-                    c,
-                    operand(n, i),
-                    explore(n, 0, Witness(Values_empty(), ""), 256)
-                )
+                finish(c, operand(n, i), exhaustive(n))
             }
             else
             {

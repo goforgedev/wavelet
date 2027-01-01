@@ -442,6 +442,48 @@ both canonical truth tables. Equivalent spellings can share evidence.
 This rule adds no precondition to the caller and admits no other
 unbounded arithmetic.
 
+### Operator pairs and comment markers
+
+The [parser](../../compiler/parser/reader.rs.wvl) and
+[scanner](../../compiler/scanner/lex.rs.wvl) also use two bytes
+together and, for a comment, the numeric spelling style. The
+[formatter](../../stdlib/compiler/tokens.rs.wvl) shares the operator
+classifier. Their standard library predicates use literal equality.
+A two or three parameter classifier may use `==` or `!=` with an Int
+parameter on the left and an integer from 1 through 254 on the right.
+Conjunction and disjunction may group these tests in any order.
+For example a checked extraction of the operator function reads
+
+```rust
+fn op_pair(a: Int, b: Int) -> Bool
+    proves {
+        result == ((b == 62 && (a == 45 || a == 124))
+            || (b == 61 && (a == 61 || a == 33 || a == 60 || a == 62))
+            || (a == 38 && b == 38) || (a == 124 && b == 124))
+    }
+{
+    (a == 45 && b == 62)
+        || ((a == 61 || a == 33 || a == 60 || a == 62) && b == 61)
+        || (a == 38 && b == 38) || (a == 124 && (b == 124 || b == 62))
+}
+```
+
+For each argument the compiler collects distinct literals from both
+sides and adds zero as the representative for all other values.
+Equality with any mentioned literal is constant across that last
+class. The product therefore covers the entire signed domain. It must
+fit the same 256-case budget. The actual operator function needs
+8 × 5 = 40 cases. The comment function needs 8 × 5 × 3 = 120.
+
+Independent replay assigns eight Boolean binders per parameter in
+declaration order. It encodes each literal test as eight bit decisions,
+merges trees in descending variable order and removes redundant choices
+with identical branches. A separate source size check limits admission.
+The kernel checks equality of the resulting closed functions. The
+trusted translation includes the encoding, branch merging and removal
+of redundant choices. The rule excludes ordering comparisons, calls,
+arithmetic and direct equality between two parameters.
+
 ## Preserving a guarded input read
 
 The [preserve example](../../tests/verify/vector_values.rs.wvl) appends
@@ -875,13 +917,16 @@ seven views, each with a rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
 
 The [classifier gate](../../tests/verify/classifiers.sh) adds only
-contracts to `Octets.cont`, `blank`, `digit`, `alpha` and `punctuation`
-in scratch. The parser built with those definitions replays each one.
-The gate applies the checked digit tree at both boundaries and checks
-all five web exports from −1 through 256 and at both signed extremes.
+contracts to `Octets.cont`, `blank`, `digit`, `alpha`, `punctuation`,
+`op_pair` and `comment` in scratch. The parser built with those
+definitions replays each one. The gate applies the checked trees at
+concrete indices. Web execution covers −1 through 256 and both signed
+extremes, including all 67,600 pairs of those values. Twelve styles
+exercise each pair for comments. The exact 256-class boundary passes
+and a 272-class declaration fails in both checkers.
 The emitted modules must agree byte for byte across all seven views,
 and a defect on negative inputs must prevent emission in each view.
-Nine mutations include changes that agree on every byte but disagree
+Fifteen mutations include changes that agree on every byte but disagree
 on one of the signed tails. Replacing both sides with a valid, changed
 classifier also invalidates the original receipt.
 

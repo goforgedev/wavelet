@@ -3,6 +3,8 @@ module BooleanEvidence
 import KernelTerm (
     Term,
     get_arg,
+    tick,
+    same,
     bad,
     good,
     atom,
@@ -48,6 +50,14 @@ struct Names
 {
     bindings: Scope,
     depth: Int
+}
+
+type Codes = Set<Int>
+
+struct Spread
+{
+    codes: Codes,
+    size: Int
 }
 
 fn arg(n: Node, i: Int) -> Node
@@ -471,7 +481,325 @@ fn classGoal(post: Node, body: Node, key: Text) -> Term
     }
 }
 
-fn theorem(n: Node) -> Term
+// Multi-input classifiers use equality or disequality. Construct each
+// test as eight bit decisions, then combine ordered trees directly.
+// Unlike the ordinary verifier this never runs the function on tuples.
+fn equalityBits(offset: Int, x: Int, left: Int, hit: Term, miss: Term) -> Term
+{
+    if left == 0
+    {
+        hit
+    }
+    else
+    {
+        equalityBits(
+            offset + 1,
+            x / 2,
+            left - 1,
+            if x % 2 == 1
+            {
+                branch(variable(offset), hit, miss)
+            }
+            else
+            {
+                branch(variable(offset), miss, hit)
+            },
+            miss
+        )
+    }
+}
+
+fn bitIndex(t: Term) -> Int
+{
+    Term_index(get_arg(t, 3))
+}
+
+fn side(t: Term, i: Int, j: Int) -> Term
+{
+    if bitIndex(t) == i
+    {
+        get_arg(t, j)
+    }
+    else
+    {
+        t
+    }
+}
+
+fn ordered(i: Int, low: Term, high: Term, meter: Stack) -> Term needs { State }
+{
+    if !good(low) || !good(high)
+    {
+        bad()
+    }
+    else
+    {
+        if same(low, high, meter)
+        {
+            low
+        }
+        else
+        {
+            branch(variable(i), high, low)
+        }
+    }
+}
+
+fn merged(op: Text, a: Term, b: Term, meter: Stack) -> Term needs { State }
+{
+    if !tick(meter) || !good(a) || !good(b)
+    {
+        bad()
+    }
+    else
+    {
+        if Term_tag(a) != "boolElim"
+        {
+            joined(op, a, b)
+        }
+        else
+        {
+            if Term_tag(b) != "boolElim"
+            {
+                joined(op, b, a)
+            }
+            else
+            {
+                mergeAt(
+                    op,
+                    a,
+                    b,
+                    meter,
+                    if bitIndex(a) > bitIndex(b)
+                    {
+                        bitIndex(a)
+                    }
+                    else
+                    {
+                        bitIndex(b)
+                    }
+                )
+            }
+        }
+    }
+}
+
+fn mergeAt(op: Text, a: Term, b: Term, meter: Stack, i: Int) -> Term needs {
+    State }
+{
+    ordered(
+        i,
+        merged(op, side(a, i, 1), side(b, i, 1), meter),
+        merged(op, side(a, i, 2), side(b, i, 2), meter),
+        meter
+    )
+}
+
+fn compared(k: Text, offset: Int, v: Int) -> Term
+{
+    if v <= 0 || v >= 255
+    {
+        bad()
+    }
+    else
+    {
+        if k == "=="
+        {
+            equalityBits(offset, v, 8, yes(), no())
+        }
+        else
+        {
+            equalityBits(offset, v, 8, no(), yes())
+        }
+    }
+}
+
+fn diagram(n: Node, names: Scope, meter: Stack) -> Term needs { State }
+{
+    let op = Node_tag(n);
+    if !tick(meter) || count(n) != 2
+    {
+        bad()
+    }
+    else
+    {
+        if op == "and" || op == "or"
+        {
+            merged(
+                op,
+                diagram(arg(n, 0), names, meter),
+                diagram(arg(n, 1), names, meter),
+                meter
+            )
+        }
+        else
+        {
+            if (op == "==" || op == "!=") && Node_tag(arg(n, 0)) == "var"
+                && Scope_has(names, Node_value(arg(n, 0)))
+                && Node_tag(arg(n, 1)) == "literal"
+                && text_len(Node_value(arg(n, 1))) <= 10
+            {
+                compared(
+                    op,
+                    Scope_get(names, Node_value(arg(n, 0))),
+                    decimal(Node_value(arg(n, 1)), 0, 0)
+                )
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+}
+
+// Track the same source admission limit independently. Only diagram
+// constructs terms. The set cannot provide evidence for a comparison.
+fn mark(s: Spread, v: Int) -> Spread
+{
+    if Codes_has(Spread_codes(s), v)
+    {
+        s
+    }
+    else
+    {
+        Spread(Codes_insert(Spread_codes(s), v), Spread_size(s) + 1)
+    }
+}
+
+fn footprint(n: Node, key: Text, s: Spread) -> Spread
+{
+    if count(n) == 2
+    {
+        if Node_tag(n) == "and" || Node_tag(n) == "or"
+        {
+            footprint(arg(n, 0), key, footprint(arg(n, 1), key, s))
+        }
+        else
+        {
+            if Node_value(arg(n, 0)) == key
+                && text_len(Node_value(arg(n, 1))) <= 10
+            {
+                mark(s, decimal(Node_value(arg(n, 1)), 0, 0))
+            }
+            else
+            {
+                s
+            }
+        }
+    }
+    else
+    {
+        s
+    }
+}
+
+fn combined(
+    n: Node,
+    i: Int,
+    names: Scope,
+    budget: Int,
+    body: Node,
+    rhs: Node,
+    meter: Stack
+) -> Term needs { State }
+{
+    let part = arg(n, i);
+    let key = Node_value(part);
+    let width = count(n) - 3;
+    if budget < 1
+    {
+        bad()
+    }
+    else
+    {
+        if i == width
+        {
+            close(
+                8 * width,
+                bit(),
+                diagram(body, names, meter),
+                diagram(rhs, names, meter)
+            )
+        }
+        else
+        {
+            if Node_tag(part) == "field" && count(part) == 1
+                && Node_value(arg(part, 0)) == "Int" && key != "result"
+                && !Scope_has(names, key)
+            {
+                combined(
+                    n,
+                    i + 1,
+                    Scope_put(names, key, 8 * (width - 1 - i)),
+                    budget / Spread_size(
+                        footprint(
+                            body,
+                            key,
+                            footprint(rhs, key, Spread(Codes_empty(), 1))
+                        )
+                    ),
+                    body,
+                    rhs,
+                    meter
+                )
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+}
+
+fn classifierGoal(n: Node, post: Node, body: Node) -> Term needs { State }
+{
+    let meter = stack_push(stack_new(), 500000);
+    if Node_tag(post) == "==" && count(post) == 2
+        && Node_tag(arg(post, 0)) == "var"
+        && Node_value(arg(post, 0)) == "result"
+    {
+        completed(
+            combined(n, 0, Scope_empty(), 256, body, arg(post, 1), meter),
+            meter
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn completed(t: Term, meter: Stack) -> Term needs { State }
+{
+    if stack_pop(meter) > 0
+    {
+        t
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn theorem(n: Node) -> Term needs { State }
+{
+    let w = count(n) - 3;
+    if (w == 2 || w == 3) && Node_tag(arg(n, 0)) == "field"
+        && count(arg(n, 0)) == 1 && Node_value(arg(arg(n, 0), 0)) == "Int"
+        && Node_tag(arg(n, w)) == "result" && Node_value(arg(n, w)) == "Bool"
+        && Node_tag(arg(n, w + 1)) == "proves" && count(arg(n, w + 1)) == 1
+        && Node_tag(arg(n, w + 2)) == "body" && count(arg(n, w + 2)) == 1
+    {
+        classifierGoal(n, arg(arg(n, w + 1), 0), arg(arg(n, w + 2), 0))
+    }
+    else
+    {
+        simple(n)
+    }
+}
+
+fn simple(n: Node) -> Term
 {
     if count(n) == 4 && Node_tag(arg(n, 0)) == "field" && count(arg(n, 0)) == 1
         && Node_value(arg(arg(n, 0), 0)) == "Int"
@@ -487,7 +815,7 @@ fn theorem(n: Node) -> Term
     }
 }
 
-fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term
+fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term needs { State }
 {
     if i == Children_len(nodes)
     {
@@ -499,7 +827,8 @@ fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term
     }
 }
 
-fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term
+fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term needs {
+    State }
 {
     if Node_tag(n) == "fn" && Node_value(n) == key
     {
@@ -518,7 +847,7 @@ fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term
     }
 }
 
-fn selected(nodes: Children, i: Int, key: Text, t: Term) -> Term
+fn selected(nodes: Children, i: Int, key: Text, t: Term) -> Term needs { State }
 {
     if good(t)
     {
@@ -530,7 +859,7 @@ fn selected(nodes: Children, i: Int, key: Text, t: Term) -> Term
     }
 }
 
-fn claim(r: Report, owner: Text, name: Text) -> Term
+fn claim(r: Report, owner: Text, name: Text) -> Term needs { State }
 {
     let ns = Report_declarations(r);
     if Errors_len(Report_errors(r)) == 0 && Children_len(ns) > 0

@@ -66,6 +66,38 @@ fn checked(src: Bytes, key: Text) -> Bool needs { State }
         && recheck(r, src, "Octets", key, 500000)
 }
 
+fn samples(src: Bytes, key: Text, many: Bool) -> Bool needs { State }
+{
+    let r = certify(src, "Octets", key);
+    if Receipt_trust(r) == "kernel-checked"
+        && recheck(r, src, "Octets", key, 500000)
+    {
+        applyCases(get_arg(Receipt_claim(r), 1), many)
+    }
+    else
+    {
+        false
+    }
+}
+
+fn applyCases(f: Term, many: Bool) -> Bool needs { State }
+{
+    if many
+    {
+        matches(applyByte(applyByte(f, 1, 128), 47, 128), 47, "true")
+            && matches(applyByte(applyByte(f, 1, 128), 47, 128), 46, "false")
+            && matches(applyByte(applyByte(f, 2, 128), 35, 128), 255, "true")
+            && matches(applyByte(applyByte(f, 3, 128), 35, 128), 255, "false")
+    }
+    else
+    {
+        matches(applyByte(f, 45, 128), 62, "true")
+            && matches(applyByte(f, 62, 128), 45, "false")
+            && matches(applyByte(f, 124, 128), 124, "true")
+            && matches(applyByte(f, 124, 128), 255, "false")
+    }
+}
+
 fn valid(src: Bytes, r: Receipt) -> Bool needs { State }
 {
     let changed = utf8(
@@ -86,21 +118,42 @@ fn valid(src: Bytes, r: Receipt) -> Bool needs { State }
         "digit",
         500000
     ) && checked(src, "cont") && checked(src, "blank") && checked(src, "alpha")
-        && checked(src, "punctuation")
+        && checked(src, "punctuation") && samples(src, "op_pair", false)
+        && samples(src, "comment", true)
 }
 
+// A one-byte tag selects the declaration for refusal probes.
 fn main() -> Int needs { Input, State }
 {
-    let src = utf8(logicalText(decode_utf8(read_source(buffer_new()))));
-    let r = certify(src, "Octets", "digit");
-    let ok = recheck(r, src, "Octets", "digit", 500000);
+    let input = read_source(buffer_new());
+    let tag = byte_at(input, 0);
+    let src = utf8(
+        logicalText(decode_utf8(byte_slice(input, 1, byte_len(input))))
+    );
+    let key = if tag == 80
+    {
+        "op_pair"
+    }
+    else
+    {
+        if tag == 67
+        {
+            "comment"
+        }
+        else
+        {
+            "digit"
+        }
+    };
+    let r = certify(src, "Octets", key);
+    let ok = recheck(r, src, "Octets", key, 500000);
     if Receipt_trust(r) == "rejected" && !ok
     {
         1
     }
     else
     {
-        if ok && valid(src, r)
+        if ok && (tag != 68 || valid(src, r))
         {
             42
         }
