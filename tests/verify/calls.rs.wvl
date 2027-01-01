@@ -1,0 +1,45 @@
+module Gate
+
+export
+    pick
+
+fn choose(a: Bool, b: Bool, c: Bool, d: Bool) -> Bool
+{
+    let take = a && b;
+    if take
+    {
+        c
+    }
+    else
+    {
+        d
+    }
+}
+
+fn invert(a: Bool) -> Bool
+{
+    !a
+}
+
+fn pick(a: Bool, b: Bool, c: Bool) -> Bool
+    requires
+    {
+        a || b
+    }
+    proves
+    {
+        result == (
+            if a && !b
+            {
+                c
+            }
+            else
+            {
+                !c
+            }
+        )
+    }
+{
+    let deny = invert(b);
+    choose(deny, a, c, invert(c))
+}

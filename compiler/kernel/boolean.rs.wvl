@@ -55,7 +55,14 @@ type Scope = Map<Text,
 struct Names
 {
     bindings: Scope,
-    depth: Int
+    depth: Int,
+    definitions: Children
+}
+
+struct Row
+{
+    vars: Scope,
+    definitions: Children
 }
 
 type Codes = Set<Int>
@@ -134,7 +141,116 @@ fn combine(op: Text, x: Term, y: Term) -> Term
     }
 }
 
+// A helper elaborates to a closed function. Its body sees only the
+// formal parameters and local bindings, never the caller's scope.
+// Clearing the declaration list excludes recursion and transitive calls.
+fn helperResult(n: Node, s: Names, i: Int) -> Term
+{
+    let part = arg(n, i);
+    let name = Node_value(part);
+    if Node_tag(part) == "body" && count(part) == 1 && i + 1 == count(n)
+    {
+        term(arg(part, 0), s)
+    }
+    else
+    {
+        if Node_tag(part) == "let" && count(part) == 1 && i + 1 < count(n)
+            && name != "result" && !Scope_has(Names_bindings(s), name)
+        {
+            ap(
+                abstractBool(helperResult(n, extend(s, name), i + 1)),
+                term(arg(part, 0), s)
+            )
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn formalTerms(n: Node, s: Names, i: Int, width: Int) -> Term
+{
+    let part = arg(n, i);
+    let key = Node_value(part);
+    if i == width && Node_tag(part) == "result" && key == "Bool"
+    {
+        helperResult(n, s, i + 1)
+    }
+    else
+    {
+        if i < width && Node_tag(part) == "field" && count(part) == 1
+            && Node_value(arg(part, 0)) == "Bool" && key != "result"
+            && !Scope_has(Names_bindings(s), key)
+        {
+            abstractBool(formalTerms(n, extend(s, key), i + 1, width))
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn applyArgs(call: Node, s: Names, i: Int, callee: Term) -> Term
+{
+    if i == count(call)
+    {
+        callee
+    }
+    else
+    {
+        applyArgs(call, s, i + 1, ap(callee, term(arg(call, i), s)))
+    }
+}
+
+fn localFunction(call: Node, s: Names, body: Node) -> Term
+{
+    let width = count(call);
+    let empty = Names(Scope_empty(), 0, Children_empty());
+    if width > 0 && width <= 4 && count(body) >= width + 2
+    {
+        applyArgs(call, s, 0, formalTerms(body, empty, 0, width))
+    }
+    else
+    {
+        bad()
+    }
+}
+
 fn term(n: Node, scope: Names) -> Term
+{
+    if Node_tag(n) == "call"
+    {
+        callTerm(n, scope, Names_definitions(scope))
+    }
+    else
+    {
+        basicTerm(n, scope)
+    }
+}
+
+fn callTerm(n: Node, s: Names, ns: Children) -> Term
+{
+    let index = if Children_len(ns) > 1
+    {
+        definitionSlot(ns, Node_value(n), 1, -1)
+    }
+    else
+    {
+        -1
+    };
+    if index > 0 && !Scope_has(Names_bindings(s), Node_value(n))
+    {
+        localFunction(n, s, Children_get(ns, index))
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn basicTerm(n: Node, scope: Names) -> Term
 {
     let op = Node_tag(n);
     let raw = Node_value(n);
@@ -202,7 +318,11 @@ fn expression(op: Text, n: Node, s: Names, x: Term) -> Term
 
 fn extend(s: Names, key: Text) -> Names
 {
-    Names(Scope_put(Names_bindings(s), key, Names_depth(s)), Names_depth(s) + 1)
+    Names(
+        Scope_put(Names_bindings(s), key, Names_depth(s)),
+        Names_depth(s) + 1,
+        Names_definitions(s)
+    )
 }
 
 // Preserve every binding and the actual result as a lambda application.
@@ -1529,7 +1649,7 @@ fn simple(n: Node, ns: Children) -> Term
     }
     else
     {
-        declaration(n, Names(Scope_empty(), 0), 0)
+        declaration(n, Names(Scope_empty(), 0, ns), 0)
     }
 }
 
@@ -1854,7 +1974,131 @@ fn binaryValue(k: Text, a: Int, b: Int) -> Int
     }
 }
 
-fn testValue(n: Node, env: Scope) -> Int
+// Independent named interpretation of a call. Evaluate each argument
+// in the old row before entering the private row of the helper.
+fn putRow(env: Row, key: Text, v: Int) -> Row
+{
+    with_Row_vars(env, Scope_put(Row_vars(env), key, v))
+}
+
+fn evalLocal(n: Node, i: Int, r: Row) -> Int
+{
+    let step = arg(n, i);
+    if count(step) == 1 && i + 1 == count(n) && Node_tag(step) == "body"
+    {
+        testValue(arg(step, 0), r)
+    }
+    else
+    {
+        if Node_tag(step) == "let" && count(step) == 1 && i + 1 < count(n)
+        {
+            storeLocal(n, i, r, testValue(arg(step, 0), r))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn storeLocal(n: Node, i: Int, r: Row, v: Int) -> Int
+{
+    let name = Node_value(arg(n, i));
+    if v < 0 || Scope_has(Row_vars(r), name) || name == "result"
+    {
+        -1
+    }
+    else
+    {
+        evalLocal(n, i + 1, putRow(r, name, v))
+    }
+}
+
+fn evalArgs(n: Node, call: Node, caller: Row, local: Row, i: Int) -> Int
+{
+    let field = arg(n, i);
+    let key = Node_value(field);
+    if i == count(call) && Node_tag(field) == "result" && key == "Bool"
+    {
+        evalLocal(n, i + 1, local)
+    }
+    else
+    {
+        if i < count(call) && Node_tag(field) == "field" && count(field) == 1
+            && Node_value(arg(field, 0)) == "Bool" && key != "result"
+            && !Scope_has(Row_vars(local), key)
+        {
+            evalArg(n, call, caller, local, i, testValue(arg(call, i), caller))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn evalArg(n: Node, call: Node, caller: Row, local: Row, i: Int, v: Int) -> Int
+{
+    if v < 0
+    {
+        -1
+    }
+    else
+    {
+        evalArgs(
+            n,
+            call,
+            caller,
+            putRow(local, Node_value(arg(n, i)), v),
+            i + 1
+        )
+    }
+}
+
+fn resolveCall(call: Node, env: Row, ns: Children, i: Int) -> Int
+{
+    if i >= Children_len(ns)
+    {
+        -1
+    }
+    else
+    {
+        evalCandidate(call, env, ns, i, Children_get(ns, i))
+    }
+}
+
+fn evalCandidate(call: Node, env: Row, ns: Children, i: Int, n: Node) -> Int
+{
+    if Node_tag(n) == "fn" && Node_value(n) == Node_value(call)
+    {
+        if count(n) >= count(call) + 2 && count(call) > 0 && count(call) <= 4
+        {
+            evalArgs(n, call, env, Row(Scope_empty(), Children_empty()), 0)
+        }
+        else
+        {
+            -1
+        }
+    }
+    else
+    {
+        resolveCall(call, env, ns, i + 1)
+    }
+}
+
+fn testValue(n: Node, env: Row) -> Int
+{
+    if Node_tag(n) == "call"
+    {
+        resolveCall(n, env, Row_definitions(env), 1)
+    }
+    else
+    {
+        evalBasic(n, env)
+    }
+}
+
+fn evalBasic(n: Node, env: Row) -> Int
 {
     let k = Node_tag(n);
     let s = Node_value(n);
@@ -1865,9 +2109,9 @@ fn testValue(n: Node, env: Scope) -> Int
     }
     else
     {
-        if k == "var" && Scope_has(env, s)
+        if k == "var" && Scope_has(Row_vars(env), s)
         {
-            Scope_get(env, s)
+            Scope_get(Row_vars(env), s)
         }
         else
         {
@@ -1883,7 +2127,7 @@ fn testValue(n: Node, env: Scope) -> Int
     }
 }
 
-fn testOp(n: Node, env: Scope, a: Int) -> Int
+fn testOp(n: Node, env: Row, a: Int) -> Int
 {
     let k = Node_tag(n);
     if a < 0
@@ -1917,7 +2161,7 @@ fn testOp(n: Node, env: Scope, a: Int) -> Int
     }
 }
 
-fn auditBody(n: Node, i: Int, env: Scope, post: Node) -> Int
+fn auditBody(n: Node, i: Int, env: Row, post: Node) -> Int
 {
     let step = arg(n, i);
     let v = testValue(arg(step, 0), env);
@@ -1929,12 +2173,12 @@ fn auditBody(n: Node, i: Int, env: Scope, post: Node) -> Int
     {
         if Node_tag(step) == "let" && i + 1 < count(n)
         {
-            auditBody(n, i + 1, Scope_put(env, Node_value(step), v), post)
+            auditBody(n, i + 1, putRow(env, Node_value(step), v), post)
         }
         else
         {
             if Node_tag(step) == "body" && i + 1 == count(n)
-                && testValue(post, Scope_put(env, "result", v)) == 1
+                && testValue(post, putRow(env, "result", v)) == 1
             {
                 1
             }
@@ -1946,7 +2190,7 @@ fn auditBody(n: Node, i: Int, env: Scope, post: Node) -> Int
     }
 }
 
-fn auditRow(n: Node, i: Int, env: Scope, allow: Int) -> Int
+fn auditRow(n: Node, i: Int, env: Row, allow: Int) -> Int
 {
     if allow != 1
     {
@@ -1977,15 +2221,15 @@ fn auditBoth(a: Int, b: Int) -> Int
     }
 }
 
-fn auditRows(n: Node, i: Int, env: Scope) -> Int
+fn auditRows(n: Node, i: Int, env: Row) -> Int
 {
     let f = arg(n, i);
     let key = Node_value(f);
     if Node_tag(f) == "field" && i < 4
     {
         auditBoth(
-            auditRows(n, i + 1, Scope_put(env, key, 0)),
-            auditRows(n, i + 1, Scope_put(env, key, 1))
+            auditRows(n, i + 1, putRow(env, key, 0)),
+            auditRows(n, i + 1, putRow(env, key, 1))
         )
     }
     else
@@ -2029,6 +2273,6 @@ fn sourceHolds(parsed: Report, name: Text) -> Bool
     pos > 0
         && (
         !boolFields(Children_get(ns, pos), 0)
-            || auditRows(Children_get(ns, pos), 0, Scope_empty()) > 0
+            || auditRows(Children_get(ns, pos), 0, Row(Scope_empty(), ns)) > 0
     )
 }

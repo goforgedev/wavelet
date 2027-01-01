@@ -28,8 +28,9 @@ The generated program retains proved postconditions as runtime checks.
 * Use pure, first-order functions with Bool or Int parameters and result.
   Local bindings, conditionals, Boolean operators, equality, comparisons,
   negation, addition, subtraction and multiplication are supported.
-  Calls, effects, recursion, division and other types are outside this
-  fragment. An unsupported operation in a dead branch still fails.
+  The Boolean case also accepts local helpers as described below.
+  Effects, recursion, division and other types remain unsupported.
+  An unsupported operation in a dead branch still fails.
 * Supply literal lower and upper bounds on each Int in `requires`.
   Use the parameter on the left, with `<`, `<=`, `>`, `>=` or `==`.
   Separate clauses and top-level conjunctions narrow the search.
@@ -50,6 +51,34 @@ All seven Wavelet views carry `proves`. Use `wvl run` or build a target
 to check a declaration. Formatting or converting a source file alone
 does not discharge any postcondition.
 
+## Local Boolean helpers
+
+With a compiler rebuilt after beta.13, a Boolean postcondition may
+depend on [a local function](../tests/verify/calls.rs.wvl). Calls are
+allowed in the guard, local bindings, body and claimed result. The
+caller and each helper take one to four Boolean parameters and return
+a Boolean. The caller can have one guard and must have one proof.
+The compiler checks up to 128 syntax nodes per declaration and up to
+512 module entries on this path. Each helper must be a pure local
+definition with no contract or further calls. Calls may be nested in
+the caller's expressions.
+
+```sh
+wvl check tests/verify/calls.rs.wvl
+wvl verify --entry Gate.pick tests/verify/calls.rs.wvl
+```
+
+The [finite checker](../tests/verify/finite_calls.sh) evaluates the
+actual arguments before entering a fresh environment. The kernel
+elaborator independently builds closed lambdas and retains the ordered
+applications in the claim. The source audit evaluates formal parameters
+by name. [The mutation test](../tests/verify/calls.sh) reverses the
+argument order in the elaborator and supplies an incorrect caller.
+The generated proof passes the kernel but fails the source audit.
+Even an equivalent helper with a different body requires fresh evidence.
+
+Use [kernelcheck](kernelcheck.md) to replay closed terms from JSON.
+
 ## Separate kernel replay
 
 [BooleanEvidence](../compiler/kernel/boolean.rs.wvl) independently
@@ -57,8 +86,9 @@ elaborates a restricted declaration from an rs source buffer into
 a dependent Boolean theorem. Run the ordinary compiler first. Select
 a named module function with one to four Boolean arguments, a Boolean
 result, at most one precondition and a single `proves` clause. The
-expression language here has only Boolean literals, local names,
-conditionals, negation, conjunction, disjunction and equality tests.
+expression language supports Boolean literals, local names, conditionals,
+negation, conjunction, disjunction, equality tests and the local calls
+described above.
 
 The theorem asserts that some assignment satisfies the guard and that
 every assignment satisfying it meets the postcondition. The elaborator
