@@ -409,6 +409,39 @@ The proof assumes immutable bytes and the usual length and access
 semantics. This rule neither proves byte arithmetic nor exports a
 general theorem about signed machine integers.
 
+### Classifying signed byte reads
+
+A caller can pass the sentinel from `Octets.at` directly to a
+classifier. The following postcondition holds on the entire signed
+domain, including negative arguments and integers larger than a byte.
+
+```rust
+fn digit(b: Int) -> Bool
+    proves { result == (b > 47 && b < 58) }
+{
+    b >= 48 && b <= 57
+}
+```
+
+Both expressions must consist of comparisons between the sole input
+on the left and an integer literal from 1 through 254 on the right,
+joined with `&&` and `||`. For each allowed comparison every input
+below zero has the same truth value as zero. The corresponding upper
+representative is 255. This equivalence extends through both Boolean
+connectives. The ordinary checker therefore exhausts the 256 classes
+within the original case budget. A comparison with zero or 255, an
+arithmetic operand or a hidden unsupported arm prevents this reduction.
+
+`BooleanEvidence` separately translates the implementation and claim
+into closed functions of eight Boolean arguments, most significant bit
+first. It merges identical constant branches. The kernel checks
+reflexivity against equality of the two functions by conversion.
+The signed reduction and the translation of comparisons to decision
+trees remain trusted. The receipt binds the module, function and
+both canonical truth tables. Equivalent spellings can share evidence.
+This rule adds no precondition to the caller and admits no other
+unbounded arithmetic.
+
 ## Preserving a guarded input read
 
 The [preserve example](../../tests/verify/vector_values.rs.wvl) appends
@@ -751,6 +784,7 @@ bash tests/verify/vector_distinct.sh "$out/wvl"
 bash tests/verify/index_bounds.sh "$out/wvl"
 bash tests/verify/index_read.sh "$out/wvl"
 bash tests/verify/octets.sh "$out/wvl"
+bash tests/verify/classifiers.sh "$out/wvl"
 bash tests/verify/conditional.sh "$out/wvl"
 bash tests/verify/append.sh "$out/wvl"
 bash tests/verify/clamp.sh "$out/wvl"
@@ -835,6 +869,15 @@ both bounds from −1 to one past the end for lengths 0 to 8.
 All three loop forms and both bounded parameter orders compile in
 seven views, each with a rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
+
+The [classifier gate](../../tests/verify/classifiers.sh) adds only
+contracts to `Octets.cont`, `blank`, `digit`, `alpha` and `punctuation`
+in scratch. The parser built with those definitions replays each one.
+The gate applies the checked digit tree at both boundaries and checks
+all five web exports from −1 through 256 and at both signed extremes.
+Nine mutations include changes that agree on every byte but disagree
+on one of the signed tails. Replacing both sides with a valid, changed
+classifier also invalidates the original receipt.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12

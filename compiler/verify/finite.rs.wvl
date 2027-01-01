@@ -660,6 +660,48 @@ fn both(a: Verdict, b: Verdict) -> Verdict
     }
 }
 
+// Saturating Int to 0..255 preserves every comparison with an
+// interior byte literal. Check both expression trees, including
+// short-circuited arms, before using these representatives.
+fn classTest(n: Node, key: Text) -> Bool
+{
+    let op = Node_tag(n);
+    if pairOp(n, "and") || pairOp(n, "or")
+    {
+        classTest(operand(n, 0), key) && classTest(operand(n, 1), key)
+    }
+    else
+    {
+        size(n) == 2
+            && (
+            op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">"
+                || op == ">="
+        ) && variableIs(operand(n, 0), key)
+            && Node_tag(operand(n, 1)) == "literal"
+            && constant(operand(n, 1)) > 0 && constant(operand(n, 1)) < 255
+    }
+}
+
+fn classPair(claim: Node, body: Node, key: Text) -> Bool
+{
+    pairOp(claim, "==") && variableIs(operand(claim, 0), "result")
+        && classTest(operand(claim, 1), key) && classTest(body, key)
+}
+
+fn classifier(n: Node) -> Bool
+{
+    size(n) == 4 && appendField(operand(n, 0), "Int")
+        && Node_tag(operand(n, 1)) == "result"
+        && Node_value(operand(n, 1)) == "Bool"
+        && unaryClause(operand(n, 2), "proves")
+        && unaryClause(operand(n, 3), "body")
+        && classPair(
+        operand(operand(n, 2), 0),
+        operand(operand(n, 3), 0),
+        Node_value(operand(n, 0))
+    )
+}
+
 fn explore(n: Node, i: Int, w: Witness, budget: Int) -> Verdict
 {
     let p = operand(n, i);
@@ -680,7 +722,14 @@ fn explore(n: Node, i: Int, w: Witness, budget: Int) -> Verdict
                 i,
                 w,
                 budget,
-                bounds(n, Node_value(p), 0, Interval(-outside(), outside())),
+                if i == 0 && classifier(n)
+                {
+                    Interval(0, 255)
+                }
+                else
+                {
+                    bounds(n, Node_value(p), 0, Interval(-outside(), outside()))
+                },
                 false
             )
         }

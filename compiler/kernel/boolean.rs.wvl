@@ -295,6 +295,198 @@ fn declaration(n: Node, s: Names, i: Int) -> Term
     }
 }
 
+// Translate a unary classifier to an eight-bit decision tree. Every
+// literal must be strictly inside 0..255. The two outer leaves thus
+// stand for the entire signed tails, including both machine extremes.
+// A malformed operand fails even when the other one decides the result.
+fn decimal(s: Text, i: Int, x: Int) -> Int
+{
+    if i == text_len(s)
+    {
+        x
+    }
+    else
+    {
+        addDigit(s, i, x, char_code(text_at(s, i)) - 48)
+    }
+}
+
+fn addDigit(s: Text, i: Int, x: Int, d: Int) -> Int
+{
+    if d < 0 || d > 9
+    {
+        -1
+    }
+    else
+    {
+        decimal(s, i + 1, x * 10 + d)
+    }
+}
+
+fn leaf(k: Text, x: Int, c: Int) -> Term
+{
+    let less = k == "<" || k == "<=" || k == "!=";
+    let more = k == ">" || k == ">=" || k == "!=";
+    let equal = k == "==" || k == "<=" || k == ">=";
+    if c <= 0 || c >= 255 || !(less || more || equal)
+    {
+        bad()
+    }
+    else
+    {
+        if (x < c && less) || (x > c && more) || (x == c && equal)
+        {
+            yes()
+        }
+        else
+        {
+            no()
+        }
+    }
+}
+
+fn joined(op: Text, a: Term, b: Term) -> Term
+{
+    if !good(a) || !good(b)
+    {
+        bad()
+    }
+    else
+    {
+        if (op == "and" && Term_tag(a) == "true")
+            || (op == "or" && Term_tag(a) == "false")
+        {
+            b
+        }
+        else
+        {
+            a
+        }
+    }
+}
+
+fn outcome(n: Node, key: Text, x: Int) -> Term
+{
+    let op = Node_tag(n);
+    if count(n) != 2
+    {
+        bad()
+    }
+    else
+    {
+        if op == "and" || op == "or"
+        {
+            joined(op, outcome(arg(n, 0), key, x), outcome(arg(n, 1), key, x))
+        }
+        else
+        {
+            if Node_tag(arg(n, 0)) == "var" && Node_value(arg(n, 0)) == key
+                && Node_tag(arg(n, 1)) == "literal"
+                && text_len(Node_value(arg(n, 1))) <= 10
+            {
+                leaf(op, x, decimal(Node_value(arg(n, 1)), 0, 0))
+            }
+            else
+            {
+                bad()
+            }
+        }
+    }
+}
+
+fn splitBit(i: Int, low: Term, high: Term) -> Term
+{
+    let k = Term_tag(low);
+    if !good(low) || !good(high)
+    {
+        bad()
+    }
+    else
+    {
+        if (k == "true" || k == "false") && k == Term_tag(high)
+        {
+            low
+        }
+        else
+        {
+            branch(variable(i), high, low)
+        }
+    }
+}
+
+fn table(n: Node, key: Text, lo: Int, length: Int, bits: Int) -> Term
+{
+    let half = length / 2;
+    if bits == 0
+    {
+        outcome(n, key, lo)
+    }
+    else
+    {
+        splitBit(
+            bits - 1,
+            table(n, key, lo, half, bits - 1),
+            table(n, key, lo + half, half, bits - 1)
+        )
+    }
+}
+
+// Equality of closed functions. Keep both independently elaborated
+// sides in the claim. Kernel conversion checks a reflexivity witness.
+fn close(bits: Int, ty: Term, a: Term, b: Term) -> Term
+{
+    if !good(a) || !good(b)
+    {
+        bad()
+    }
+    else
+    {
+        if bits == 0
+        {
+            three("Eq", ty, a, b)
+        }
+        else
+        {
+            close(bits - 1, pi_ty(bit(), ty), abstractBool(a), abstractBool(b))
+        }
+    }
+}
+
+fn classGoal(post: Node, body: Node, key: Text) -> Term
+{
+    if key != "result" && Node_tag(post) == "==" && count(post) == 2
+        && Node_tag(arg(post, 0)) == "var"
+        && Node_value(arg(post, 0)) == "result"
+    {
+        close(
+            8,
+            bit(),
+            table(body, key, 0, 256, 8),
+            table(arg(post, 1), key, 0, 256, 8)
+        )
+    }
+    else
+    {
+        bad()
+    }
+}
+
+fn theorem(n: Node) -> Term
+{
+    if count(n) == 4 && Node_tag(arg(n, 0)) == "field" && count(arg(n, 0)) == 1
+        && Node_value(arg(arg(n, 0), 0)) == "Int"
+        && Node_tag(arg(n, 1)) == "result" && Node_value(arg(n, 1)) == "Bool"
+        && Node_tag(arg(n, 2)) == "proves" && count(arg(n, 2)) == 1
+        && Node_tag(arg(n, 3)) == "body" && count(arg(n, 3)) == 1
+    {
+        classGoal(arg(arg(n, 2), 0), arg(arg(n, 3), 0), Node_value(arg(n, 0)))
+    }
+    else
+    {
+        declaration(n, Names(Scope_empty(), 0), 0)
+    }
+}
+
 fn select(nodes: Children, i: Int, key: Text, out: Term) -> Term
 {
     if i == Children_len(nodes)
@@ -317,7 +509,7 @@ fn visit(nodes: Children, i: Int, key: Text, out: Term, n: Node) -> Term
         }
         else
         {
-            selected(nodes, i, key, declaration(n, Names(Scope_empty(), 0), 0))
+            selected(nodes, i, key, theorem(n))
         }
     }
     else
@@ -386,9 +578,21 @@ fn make(t: Term, name: Text, w: Term, ok: Bool) -> Receipt needs { State }
     }
 }
 
+fn witness(t: Term, meter: Stack) -> Term needs { State }
+{
+    if Term_tag(t) == "Eq"
+    {
+        two("refl", get_arg(t, 0), get_arg(t, 1))
+    }
+    else
+    {
+        prove(t, meter)
+    }
+}
+
 fn issue(t: Term, name: Text, meter: Stack) -> Receipt needs { State }
 {
-    let w = prove(t, meter);
+    let w = witness(t, meter);
     make(t, name, w, good(t) && stack_pop(meter) > 0)
 }
 
@@ -411,7 +615,7 @@ fn recheck(saved: Receipt, source: Bytes, owner: Text, name: Text, fuel: Int) ->
 {
     let fresh = claim(parse_source(source), owner, name);
     let meter = stack_push(stack_new(), fuel);
-    let w = prove(fresh, meter);
+    let w = witness(fresh, meter);
     let left = stack_pop(meter);
     left > 0
         && Answer_error(
