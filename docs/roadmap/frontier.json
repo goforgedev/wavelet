@@ -2329,7 +2329,8 @@
       "record",
       "scalarFamilies",
       "scalarInference",
-      "scalarAxes"
+      "scalarAxes",
+      "genericText"
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
@@ -2799,7 +2800,7 @@
     ],
     "done": true,
     "note": "Partition nonnegative inputs by quotient and remainder after a sign test, for power-of-two divisors 2 through 256.",
-    "evidence": "tests/verify/quotient.sh checks the BinaryHex.decodedLen body in a test copy across all seven views. Twelve alterations and a stale receipt fail."
+    "evidence": "tests/verify/quotient.sh verifies the shipped BinaryHex.decodedLen in seven views. Twelve alterations and a stale receipt fail. Hex and varint consumers passed."
   },
   {
     "group": "Wavelet",
@@ -2811,5 +2812,16 @@
     "done": true,
     "note": "Compare stable ordering, compaction and both searches on Unicode keys with Go.",
     "evidence": "tests/library/text/order/scale.mjs checks three distributions, including 131072-item runs. Seven Hegel laws passed. Three broken implementations failed."
+  },
+  {
+    "group": "Wavelet",
+    "key": "genericText",
+    "title": "Use Text as an independent generic key or payload",
+    "needs": [
+      "scalarAxes"
+    ],
+    "done": true,
+    "note": "Check all four single instances and all sixteen pairs. Preserve unsupported-target checks for reachable strings.",
+    "evidence": "tests/targets/scalars.sh exercised explicit and inferred Unicode calls in seven views and all six hosted backends. Three native word profiles refuse an exported string result. Word-only callers still pass on all nine."
   }
 ]

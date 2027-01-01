@@ -86,7 +86,7 @@ bad 'expected Int' "$id fn main()->Int{id(id(true))}"
 bad 'expected Bool' 'fn id<T>(x:T)->T{0} fn main()->Int{42}'
 bad 'expected Int' "$id fn main()->Int{id::<Int>(false)}"
 bad 'expected Int' "$id fn main()->Int{id::<Bool>(false)}"
-bad 'unknown value' "$id fn main()->Int{id::<Text>(42)}"
+bad 'expected Text' "$id fn main()->Int{id::<Text>(42)}"
 bad 'unknown value' "$id fn main()->Int{id::<Missing>(42)}"
 bad 'conflicting scalar family' "$id fn id(x:Int)->Int{x} fn main()->Int{42}"
 bad 'uppercase type parameter' 'fn id<Int>(x:Int)->Int{x} fn main()->Int{42}'
@@ -104,7 +104,7 @@ bad 'conflicting scalar family' "$pair fn fst<T>(x:T)->T{x} fn main()->Int{42}"
 bad 'cannot infer scalar type argument' 'fn tag<A,B>(x:A,y:Int)->A{x}
 fn main()->Int{tag(42,0)}'
 bad 'type argument|unknown value' "$pair fn main()->Int{fst::<Int>(42,true)}"
-bad 'unknown value' "$pair fn main()->Int{fst::<Int,Text>(42,true)}"
+bad 'expected Text' "$pair fn main()->Int{fst::<Int,Text>(42,true)}"
 bad 'expected Bool' "$pair fn main()->Int{fst::<Int,Bool>(42,1)}"
 bad 'expected Int' "$pair fn main()->Int{fst(true,42)}"
 bad 'expected Int' 'fn choose<A,B>(x:A,y:B,z:A)->A{x}
@@ -129,3 +129,31 @@ for target in js ts go wasm beam jvm clr arm64-macos x86_64-linux; do
     test "$("$wvl" run --target "$target" --entry Selector.main inferred)" = 42
     echo "$target explicit and inferred scalar families passed"
 done
+
+# Mix an inferred Unicode key and a Text value in both argument orders.
+# Reject a different key with the same prefix. No implicit normalization.
+mkdir labels
+cp source/choices.rs.wvl labels
+cat > labels/main.rs.wvl <<'WVL'
+module Labels
+import Choices (choose, lookup, lookupOr)
+export main
+fn main() -> Text {
+    let key = choose(true, "é📚", "unused");
+    let n = lookup(key, "é📚", 42, 0);
+    let label = lookupOr::<Text, Int>("unknown", n, 42, "目录");
+    lookup("é", key, "wrong prefix", label)
+}
+WVL
+for view in rs py ml ex lisp law logo; do
+    "$wvl" convert labels --to "$view" -o "labels-$view"
+    test "$("$wvl" run --entry Labels.main "labels-$view")" = 目录
+done
+for target in ts go beam jvm clr; do
+    test "$("$wvl" run --target "$target" --entry Labels.main labels)" = 目录
+done
+for target in wasm arm64-macos x86_64-linux; do
+    refuse 'unsupported signature' build --target "$target" \
+        --entry Labels.main labels -o artifact
+done
+echo 'Text inference, explicit applications and unsupported targets passed'

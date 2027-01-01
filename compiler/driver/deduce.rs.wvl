@@ -168,7 +168,7 @@ fn result(n: Node, i: Int) -> Text
 
 fn scalar(t: Text) -> Bool
 {
-    t == "Bool" || t == "Int" || t == "Char"
+    t == "Bool" || t == "Int" || t == "Char" || t == "Text"
 }
 
 // The generated signatures differ precisely at occurrences of the
@@ -308,7 +308,14 @@ fn plain(s: Text) -> Text
             }
             else
             {
-                ""
+                if c == 34
+                {
+                    "Text"
+                }
+                else
+                {
+                    ""
+                }
             }
         }
     }

@@ -27,7 +27,8 @@ export
     expand
 
 // Int, Bool and Char are the word-sized argument types shared by all
-// backends. Check every declared specialization even in a library with no
+// backends. Text needs a hosted backend when reachable from the entry.
+// Check every declared specialization even in a library with no
 // callers. In particular an Int operation cannot escape through an unused
 // type parameter. No generic value is boxed and no effects are erased.
 type Keys = Set<Text>
@@ -161,7 +162,8 @@ fn namesFor(n: Node, out: Children) -> Children
 {
     let a = Children_push(out, instance(n, "Int"));
     let b = Children_push(a, instance(n, "Bool"));
-    Children_push(b, instance(n, "Char"))
+    let c = Children_push(b, instance(n, "Char"));
+    Children_push(c, instance(n, "Text"))
 }
 
 fn expose(n: Node, owner: Text, seen: Keys, out: Children) -> Children
@@ -188,7 +190,8 @@ fn pairNames(n: Node, out: Children) -> Children
 {
     let a = namesFor(instance(n, "Int"), out);
     let b = namesFor(instance(n, "Bool"), a);
-    namesFor(instance(n, "Char"), b)
+    let c = namesFor(instance(n, "Char"), b);
+    namesFor(instance(n, "Text"), c)
 }
 
 // Only rewrite complete type arguments. A client can reverse the
@@ -286,7 +289,8 @@ fn pairVariants(n: Node, out: Children) -> Children
     let p = text_slice(k, text_len(k) - 3, text_len(k) - 2);
     let a = lastVariants(replace(n, p, "Int"), out);
     let b = lastVariants(replace(n, p, "Bool"), a);
-    lastVariants(replace(n, p, "Char"), b)
+    let c = lastVariants(replace(n, p, "Char"), b);
+    lastVariants(replace(n, p, "Text"), c)
 }
 
 fn lastVariants(n: Node, out: Children) -> Children
@@ -295,7 +299,8 @@ fn lastVariants(n: Node, out: Children) -> Children
     let p = text_slice(k, text_len(k) - 1, text_len(k));
     let a = Children_push(out, replace(n, p, "Int"));
     let b = Children_push(a, replace(n, p, "Bool"));
-    Children_push(b, replace(n, p, "Char"))
+    let c = Children_push(b, replace(n, p, "Char"));
+    Children_push(c, replace(n, p, "Text"))
 }
 
 fn header(n: Node, own: Text, seen: Keys) -> Node

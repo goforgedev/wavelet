@@ -288,10 +288,21 @@ lookup[Char, Int](mark, '+', 42, 0)
 lookup(mark, '+', 42, 0)
 ```
 
+Text can be either the key or the payload. These calls return the
+same label on JS, TypeScript, Go, BEAM, the JVM and .NET.
+
+```py
+lookup[Text, Text]("é📚", "é📚", "目录", "unknown")
+lookup("é📚", "é📚", "目录", "unknown")
+```
+
+Wasm and the two machine-code targets reject a reachable Text
+signature. A word-only caller can still import the same generic library.
+
 Give all type arguments or let the compiler infer them all. The two
 parameters must be distinct names, though both may resolve to the same
-type. The compiler checks all three instances of a single parameter
-and all nine ordered pairs of two parameters. Even an unused definition
+type. The compiler checks all four instances of a single parameter
+and all sixteen ordered pairs of two parameters. Even an unused definition
 must pass each check. For example, returning a constant
 integer as T fails the Bool check. Declared effects, contracts, visibility
 and grant checks apply to each concrete body.
@@ -302,7 +313,7 @@ local names, common scalar operations and nested calls with a known result
 can guide selection. The regular checker then validates every argument.
 Use an explicit argument when there is no such evidence. The compiler
 does not infer a type from an expected result alone. This profile excludes
-records, Text, resource handles and higher-order type arguments. It does
+records, resource handles and higher-order type arguments. It does
 not implement general constrained polymorphism or type classes.
 
 [The regression suite](../tests/targets/scalars.sh) runs flat programs and

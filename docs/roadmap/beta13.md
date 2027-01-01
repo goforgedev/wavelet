@@ -21,7 +21,7 @@ dependencies for production qualification.
 | Lean 4, Idris 2, Rattle | [Bufio.dropCR](../../stdlib/io/bufio.rs.wvl) checks the guarded read and resulting length. [Kernel tests](../../tests/verify/kernel.sh) cover universe limits and visible names. | The content of the returned prefix is outside this claim. |
 | Unison, Erlang/OTP, Go, Rattle, Lean 4 | [Typed worker calls](../../tests/live/bridge/bridge_test.erl) check each argument against the registered signature and every reply against the channel owner's expectation. | Private OTP port with Int, Bool and Char. No general reflection. |
 | Go, Go+/XGo, BloodLang, Erlang/OTP, Unison | [Input strategies](../lawspec.md#select-inputs-with-a-harness) select boundary values or inclusive ranges in all eight views. Hegel shrank a false capacity law to 9 and replayed it. | Single-unit Int32 inputs. A narrow campaign can miss a failure. |
-| Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One or two type parameters over Int, Bool and Char. No type classes. |
+| Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One or two type parameters over Int, Bool and Char, plus Text on six hosted targets. No type classes. |
 | Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call and [the minimum signed Int](../../tests/targets/signed.sh). | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
@@ -118,7 +118,7 @@ leave recorded project values and linked references open.
   owner can also poll one unfinished job, collect a second result and
   revoke the first. The comparison with Unison covers named, compiled pure calculations.
 * The [kernel command](../check.md) checks shipped JSON, UTF-8 and ZIP
-  classifiers, including the negative JSON hex sentinel. Checks also cover
+  classifiers, including the negative JSON hex sentinel. [Decoded length](../../tests/verify/quotient.sh) carries a checked quotient bound in the shipped BinaryHex module. Checks also cover
   [byte order](../../tests/verify/words.sh) and [UTF-8 assembly](../../tests/verify/utf8.sh). The Idris 2 and
   Lean 4 comparison concerns specific proof rules, with arbitrary dependent
   families still open. [Signed affine claims](../../tests/verify/affine.sh)
