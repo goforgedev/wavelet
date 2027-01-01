@@ -1,0 +1,52 @@
+unit library.utf8
+
+malformed of type () -> Bool
+incomplete of type () -> Bool
+replacement of type () -> Bool
+reverse of type () -> Bool
+legal of type Int32 -> Bool
+width of type Int32 -> Int32
+roundTrip of type Text -> Bool
+
+law "|Malformed input consumes exactly one byte| is
+  definition:
+    malformed ()
+  end definition
+end law
+
+law "|Only an unfinished legal prefix needs more input| is
+  definition:
+    incomplete ()
+  end definition
+end law
+
+law "|An encoded replacement is distinct from an error and from EOF| is
+  definition:
+    replacement ()
+  end definition
+end law
+
+law "|A reverse read must end at the window boundary| is
+  definition:
+    reverse ()
+  end definition
+end law
+
+law "|Only Unicode scalars have a positive encoded width| is
+  definition:
+    for all (r of type Int32) =>
+      legal r = (r >= 0 and r <= 1114111 and (r < 55296 or r > 57343)) and legal
+        r = (width r > 0)
+    end for all
+  end definition
+end law
+
+law "|Text retains scalar count and both endpoints| is
+  definition:
+    for all (s of type Text) =>
+      roundTrip s
+    end for all
+  end definition
+end law
+
+end unit

@@ -25,6 +25,29 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'inventory'):
             library.render(partial)
 
+    def test_new_module(self):
+        previous=deepcopy(self.report)
+        previous['modules'].pop('Utf8Bytes')
+        log='Utf8Bytes 7 Go comparisons passed\nUtf8Bytes js passed\n'
+        done='Library focus Utf8Bytes verified\n'
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'log'
+            for bad in [log,done,log+done+done,log+log+done,
+                        log+done.replace('Utf8Bytes','ByteView')]:
+                path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    library.extend(previous,path,Path(__file__))
+            path.write_text(log+done)
+            added=library.extend(previous,path,Path(__file__))
+            self.assertEqual(added['compiler'],previous['compiler'])
+            self.assertEqual(added['modules']['Utf8Bytes']['comparisons'],7)
+            self.assertIn('compiler',added['modules']['Utf8Bytes'])
+            with self.assertRaises(ValueError):
+                library.extend(added,path,Path(__file__))
+            added['modules']['Utf8Bytes']['compiler']='stale'
+            with self.assertRaisesRegex(ValueError,'digest'):
+                library.render(added)
+
     def test_incomplete(self):
         modules = self.report['modules']
         summary = f'Library group all verified {len(modules)} modules'

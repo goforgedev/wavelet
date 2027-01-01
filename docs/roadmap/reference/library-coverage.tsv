@@ -66,6 +66,7 @@ go	library	unicode	c19862e5f8415b4f24b189d065ed739517c548ba	partial	TextCase	-	t
 go	library	unicode	c19862e5f8415b4f24b189d065ed739517c548ba	partial	TextSearch	-	tests/library/text/search.lawspec	js,ts,go,jvm,clr,beam	35943	Scalar case mappings, simple folds, classification and spacing
 go	library	unicode/utf8	c19862e5f8415b4f24b189d065ed739517c548ba	partial	EscapedText	-	tests/library/encoding/escaped.lawspec	js,ts,go,jvm,clr,beam	9053	Byte offsets, encoding and validation of UTF-8 text
 go	library	unicode/utf8	c19862e5f8415b4f24b189d065ed739517c548ba	partial	TextSearch	-	tests/library/text/search.lawspec	js,ts,go,jvm,clr,beam	35943	Byte offsets, encoding and validation of UTF-8 text
+go	library	unicode/utf8	c19862e5f8415b4f24b189d065ed739517c548ba	partial	Utf8Bytes	-	tests/library/encoding/utf8.lawspec	js	38853	FullRune, DecodeRune, DecodeLastRune, RuneCount, Valid, RuneStart, ValidRune and RuneLen on byte windows and signed scalar inputs
 xgo	method	[]string.Cap	80e3d6a1446e7d7715b4aa66e08684463747df8b	partial	TextSlice	capacity	tests/library/text/slice.lawspec	js	1939	Explicit slice only. Ordinary vector capacity remains open
 xgo	method	[]string.Capitalize	80e3d6a1446e7d7715b4aa66e08684463747df8b	partial	TextListCase	capitalizeEach	tests/library/text/list_case.lawspec	js	648	Immutable vector
 xgo	method	[]string.Join	80e3d6a1446e7d7715b4aa66e08684463747df8b	partial	TextList	join	tests/library/text/list.lawspec	js	4430	Immutable vector

@@ -24,6 +24,35 @@ def registered():
                 r'^verify (\w+) (\w+) (\w+) ',script,re.M)}
 
 
+def measurements(modules,lines):
+    observed = {}
+    for module in modules:
+        counts = [int(m[1]) for line in lines if (m:=re.fullmatch(
+            module+r' (\d+) Go comparisons passed',line))]
+        targets = [m[1] for line in lines if (m:=re.fullmatch(
+            module+r' ([\w-]+) passed',line))]
+        if len(counts)!=1 or counts[0]<=0 or 'js' not in targets or len(targets)!=len(set(targets)):
+            raise ValueError('missing or repeated measurement for '+module)
+        observed[module] = dict(comparisons=counts[0],programs=targets)
+    return observed
+
+
+def extend(previous,log,compiler):
+    """Attach a new module without attributing older runs to its compiler."""
+    if not compiler or not compiler.is_file():
+        raise ValueError('supply the exact compiler used for this run')
+    lines=log.read_text().splitlines()
+    focus=[m[1] for line in lines if (m:=re.fullmatch(
+        r'Library focus (\w+) verified',line))]
+    old=previous['modules']
+    if (len(focus)!=1 or set(registered())-set(old)!=set(focus)
+            or any(line.startswith('Library group ') for line in lines)):
+        raise ValueError('expected one new verified module')
+    added=measurements(focus,lines)
+    added[focus[0]]['compiler']=sha256(compiler.read_bytes()).hexdigest()
+    return {**previous,'modules':{**old,**added}}
+
+
 def observe(log, compiler):
     if not compiler or not compiler.is_file():
         raise ValueError('supply the exact compiler used for this run')
@@ -41,15 +70,7 @@ def observe(log, compiler):
             (sorted(totals) != sorted(groups.items()) or
              sum(n for _,n in totals) != len(modules))):
         raise ValueError('incomplete library run')
-    observed = {}
-    for module in modules:
-        counts = [int(m[1]) for line in lines if (m:=re.fullmatch(
-            module+r' (\d+) Go comparisons passed',line))]
-        targets = [m[1] for line in lines if (m:=re.fullmatch(
-            module+r' ([\w-]+) passed',line))]
-        if len(counts)!=1 or counts[0]<=0 or 'js' not in targets or len(targets)!=len(set(targets)):
-            raise ValueError('missing or repeated measurement for '+module)
-        observed[module] = dict(comparisons=counts[0],programs=targets)
+    observed = measurements(modules,lines)
     return dict(compiler=sha256(compiler.read_bytes()).hexdigest(),
                 modules=observed,pins=json.loads((ref/'pins.json').read_text()))
 
@@ -64,6 +85,8 @@ def render(report):
     if not re.fullmatch('[a-f0-9]{64}',report['compiler']):
         raise ValueError('invalid compiler digest')
     for module,sample in report['modules'].items():
+        if not re.fullmatch('[a-f0-9]{64}',sample.get('compiler',report['compiler'])):
+            raise ValueError('invalid compiler digest: '+module)
         programs=sample['programs']
         if ('js' not in programs or len(programs)!=len(set(programs)) or
                 type(sample['comparisons']) is not int or sample['comparisons']<1):
@@ -95,13 +118,17 @@ def render(report):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--log',type=Path)
+    runs=parser.add_mutually_exclusive_group()
+    runs.add_argument('--log',type=Path)
+    runs.add_argument('--add-log',type=Path,
+                      help='append the one newly registered module from a focused run')
     parser.add_argument('--wvl',type=Path)
     args=parser.parse_args()
     results=ref/'library-run.json'
     table=ref/'library-coverage.tsv'
-    if args.log:
-        report=observe(args.log,args.wvl)
+    if args.log or args.add_log:
+        report=(observe(args.log,args.wvl) if args.log else
+                extend(json.loads(results.read_text()),args.add_log,args.wvl))
         result=render(report)
         results.write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
         table.write_text(result)

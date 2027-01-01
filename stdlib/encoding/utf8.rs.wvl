@@ -1,0 +1,240 @@
+module Utf8Bytes
+
+import ByteView (
+    View,
+    Cursor,
+    valid,
+    octet,
+    width,
+    scalar
+)
+
+export
+    Decoded,
+    decodeRune,
+    decodeLastRune,
+    fullRune,
+    runeStart,
+    validRune,
+    runeLen,
+    validUtf8,
+    runeCount
+
+// A literal U+FFFD has size 3. A decoding error has size 1, EOF size 0.
+struct Decoded
+{
+    code: Int,
+    size: Int
+}
+
+struct Scan
+{
+    next: Int,
+    count: Int,
+    clean: Bool
+}
+
+fn validRune(r: Int) -> Bool
+{
+    r >= 0 && r <= 1114111 && (r < 55296 || r > 57343)
+}
+
+fn runeLen(r: Int) -> Int
+{
+    if !validRune(r)
+    {
+        -1
+    }
+    else
+    {
+        if r < 128
+        {
+            1
+        }
+        else
+        {
+            if r < 2048
+            {
+                2
+            }
+            else
+            {
+                if r < 65536
+                {
+                    3
+                }
+                else
+                {
+                    4
+                }
+            }
+        }
+    }
+}
+
+// RuneStart tests the continuation tag, not whether a lead byte is legal.
+fn runeStart(b: Int) -> Bool
+{
+    b >= 0 && b <= 255 && (b < 128 || b >= 192)
+}
+
+fn continuation(b: Int) -> Bool
+{
+    b >= 128 && b < 192
+}
+
+fn badSecond(a: Int, b: Int) -> Bool
+{
+    !continuation(b) || (a == 224 && b < 160) || (a == 237 && b >= 160)
+        || (a == 240 && b < 144) || (a == 244 && b >= 144)
+}
+
+// A prefix that is already malformed cannot become legal by appending
+// bytes. It is ready to consume as a single decoding error.
+fn fullRune(v: View) -> Bool
+    requires
+    {
+        valid(v)
+    }
+{
+    let n = View_length(v);
+    let a = octet(v, 0);
+    n > 0
+        && (
+        a < 194 || a > 244 || n >= 4 || (n >= 2 && a < 224)
+            || (n >= 3 && a < 240) || (n >= 2 && badSecond(a, octet(v, 1)))
+            || (n >= 3 && !continuation(octet(v, 2)))
+    )
+}
+
+fn decodeAt(v: View, i: Int) -> Decoded
+{
+    let c = Cursor(v, i, 1, 1);
+    let n = width(c);
+    if n == 0
+    {
+        Decoded(65533, 1)
+    }
+    else
+    {
+        Decoded(scalar(c), n)
+    }
+}
+
+fn decodeRune(v: View) -> Decoded
+    requires
+    {
+        valid(v)
+    }
+{
+    if View_length(v) == 0
+    {
+        Decoded(65533, 0)
+    }
+    else
+    {
+        decodeAt(v, 0)
+    }
+}
+
+// Inspect at most four bytes. A valid encoding followed by stray
+// continuation bytes is not a valid suffix.
+fn finish(v: View, i: Int) -> Decoded
+{
+    let r = decodeAt(v, i);
+    if Decoded_size(r) == View_length(v) - i
+    {
+        r
+    }
+    else
+    {
+        Decoded(65533, 1)
+    }
+}
+
+fn suffix(v: View, i: Int) -> Decoded
+{
+    if i > 0 && View_length(v) - i < 4 && !runeStart(octet(v, i))
+    {
+        suffix(v, i - 1)
+    }
+    else
+    {
+        finish(v, i)
+    }
+}
+
+fn decodeLastRune(v: View) -> Decoded
+    requires
+    {
+        valid(v)
+    }
+{
+    let n = View_length(v);
+    if n == 0
+    {
+        Decoded(65533, 0)
+    }
+    else
+    {
+        suffix(v, n - 1)
+    }
+}
+
+// A left half may finish a rune past the midpoint. Pass its actual
+// next offset to the right half. Bound stack depth even on ASCII.
+fn resume(v: View, stop: Int, s: Scan) -> Scan
+{
+    scan(v, stop, Scan_next(s), s)
+}
+
+fn step(v: View, stop: Int, i: Int, s: Scan) -> Scan
+{
+    let n = width(Cursor(v, i, 1, 1));
+    let next = i + if n > 0
+    {
+        n
+    }
+    else
+    {
+        1
+    };
+    scan(v, stop, next, Scan(next, Scan_count(s) + 1, Scan_clean(s) && n > 0))
+}
+
+fn scan(v: View, stop: Int, i: Int, s: Scan) -> Scan
+{
+    if i >= stop
+    {
+        s
+    }
+    else
+    {
+        if stop - i > 32
+        {
+            resume(v, stop, scan(v, i + (stop - i) / 2, i, s))
+        }
+        else
+        {
+            step(v, stop, i, s)
+        }
+    }
+}
+
+fn runeCount(v: View) -> Int
+    requires
+    {
+        valid(v)
+    }
+{
+    Scan_count(scan(v, View_length(v), 0, Scan(0, 0, true)))
+}
+
+fn validUtf8(v: View) -> Bool
+    requires
+    {
+        valid(v)
+    }
+{
+    Scan_clean(scan(v, View_length(v), 0, Scan(0, 0, true)))
+}

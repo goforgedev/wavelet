@@ -53,6 +53,8 @@ reads the real Go comparison stream through bounded grants.
 checks ordered regular-file matches across the compiler and stdlib trees.
 [Byte window search](encoding.md#search-a-byte-window) supports the
 package readers and checks source line positions against Go.
+[UTF-8 byte windows](#utf-8-byte-windows) support streaming prefixes,
+reverse decoding and explicit recovery from malformed input on JS.
 [Binary hex](encoding.md#encode-and-decode-hex-bytes) transports arbitrary
 byte strings for the integer oracle and the Wasm section inspector.
 [Binary Base64](encoding.md#base64-for-binary-payloads) reads and writes
@@ -304,3 +306,64 @@ unique
 unsafe
 weak
 ```
+
+## UTF-8 byte windows
+
+[Utf8Bytes](../stdlib/encoding/utf8.rs.wvl) reads [ByteView](../stdlib/encoding/byte_view.rs.wvl)
+windows of arbitrary bytes. Import the two modules to inspect incomplete
+input before asking a reader to consume it.
+
+```rs
+module ReadRune
+
+import ByteView (view, window)
+import Utf8Bytes (Decoded, decodeRune, fullRune)
+
+export main
+
+fn main() -> Int
+{
+    let v = view(b"\xf0\x90\x80\x80");
+    if fullRune(window(v, 0, 3)) { -1 } else { Decoded_code(decodeRune(v)) }
+}
+```
+
+The example returns 65536. `fullRune` accepts an already malformed
+prefix because appending more bytes cannot repair it. A truncated but
+otherwise legal prefix still needs input. Both `decodeRune` and
+`decodeLastRune` consume one byte on error and return U+FFFD. Check
+`Decoded_size` to distinguish an error (1), a literal U+FFFD (3) and
+empty input (0). Decoding from the end examines at most four bytes.
+
+`runeCount` counts malformed bytes individually. `validUtf8` rejects
+them. Both require a valid view, as do the prefix and decoding operations.
+`runeStart` tests the continuation tag and rejects integers outside
+0–255. `validRune` and `runeLen` take signed integers and reject surrogates
+and values outside 0–0x10FFFF. Invalid scalars have length −1.
+
+Run the focused JS check with the packaged compiler from the repository root.
+
+```sh
+bash tests/library/check.sh "$WVL" --utf8
+```
+
+The [Go oracle](../tests/library/oracle/utf8.go) compares the eight byte
+reader and scalar operations with Go's [unicode/utf8](https://pkg.go.dev/unicode/utf8).
+Cases include all one-byte inputs, every possible second octet for nine
+selected leads, truncated encodings, sentinels just outside the visible
+window and long repeated sequences. The [six laws](../tests/library/encoding/utf8.lawspec)
+also cover text round trips and scalar boundaries. The runner checks three
+deliberate changes to error width, reverse alignment and incomplete-prefix
+handling. The [JS smoke test](../tests/library/encoding/utf8.rs.wvl)
+checks signed integers outside Go's byte and rune domains separately.
+This evidence covers the JS profile. It excludes encoding, string-specific
+overloads and other backends.
+
+The [coverage table](roadmap/reference/library-coverage.tsv) records
+`Utf8Bytes` separately from Go UTF-8 operations on text. Its focused run
+has its own compiler digest in [library-run.json](roadmap/reference/library-run.json).
+Only a newly registered module can be added to an existing baseline with
+`python3 -B tools/parity/library.py --add-log FILE --wvl "$WVL"`. The
+log must include the successful focus marker, positive Go comparison count
+and passing JS program. A subsequent full [library run](roadmap/reference/README.md#library-execution-evidence)
+replaces the combined record.

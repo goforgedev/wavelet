@@ -30,3 +30,4 @@ strings	TextSearch,TextReplace,TextParts,TextList,TextCase,TextListCase	Search, 
 time	Duration,DurationText,Calendar,Rfc3339	Four-digit Gregorian dates, fixed-offset RFC 3339 and signed nanoseconds with saturating Abs and Round, Truncate and exact integer unit conversions, String and exact-place duration parsing
 unicode	TextCase,TextSearch	Scalar case mappings, simple folds, classification and spacing
 unicode/utf8	TextSearch,EscapedText	Byte offsets, encoding and validation of UTF-8 text
+unicode/utf8	Utf8Bytes	FullRune, DecodeRune, DecodeLastRune, RuneCount, Valid, RuneStart, ValidRune and RuneLen on byte windows and signed scalar inputs

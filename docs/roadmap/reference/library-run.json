@@ -441,6 +441,13 @@
         "js"
       ]
     },
+    "Utf8Bytes": {
+      "comparisons": 38853,
+      "compiler": "e5682f9ae119c557db69d0d0c7314cb027bf8d5d210c85bfb0a0ca7e705478de",
+      "programs": [
+        "js"
+      ]
+    },
     "VarintWord": {
       "comparisons": 10832,
       "programs": [

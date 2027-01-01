@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 selection=${WVL_LIBRARY_GROUP-all}
+if [[ ${2:-} == --utf8 ]]; then selection=archives; fi
 case "$selection" in
     all|text|scalar|streams|archives|binary|service) ;;
     *) echo "Unknown WVL_LIBRARY_GROUP '$selection'" >&2; exit 2 ;;
@@ -173,6 +174,15 @@ verify() {
         reject_mutation js 'The first byte after the sample is ignored' \
             "${law[@]}" --bindings "$longer"
         "$wvl" web ContentProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == Utf8Bytes ]]; then
+        local suffix="$work/trailing.rs.wvl" prefix="$work/too-short.rs.wvl"
+        sed 's/Decoded_size(r) == View_length(v) - i/true/' "$src" >"$suffix"
+        reject_mutation js 'A reverse read must end at the window boundary' \
+            "${law[@]}" --bindings "$suffix"
+        sed 's/a == 244 \&\& b >= 144/a == 244 \&\& b > 144/' "$src" >"$prefix"
+        reject_mutation js 'Only an unfinished legal prefix needs more input' \
+            "${law[@]}" --bindings "$prefix"
+        "$wvl" web Utf8Checks "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == BinaryHex ]]; then
         local broken="$work/hex-odd.rs.wvl"
         sed 's/if n % 2 == 1/if false/' "$src" >"$broken"
@@ -354,7 +364,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
+        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|Utf8Bytes|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|TarWriter|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonObject|JsonDecoder|JsonMarshal|StructuredLog|GzipWriter|Zlib|Png|HttpProblem|MediaType|ProblemRead|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
@@ -657,6 +667,19 @@ done
 fi # library_group
 
 if library_group archives; then
+verify encoding utf8 Utf8Bytes 's/Decoded(65533, 1)/Decoded(65533, 0)/' \
+    'Malformed input consumes exactly one byte' stdlib/encoding/byte_view.rs.wvl
+if "$wvl" run --target js --entry Utf8Checks.malformed \
+    stdlib/encoding/{byte_view,utf8}.rs.wvl "$d/encoding/utf8.rs.wvl" >"$work/failed" 2>&1; then
+    echo 'UTF-8 reader accepted an invalid byte window' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+if [[ ${2:-} == --utf8 ]]; then
+    [[ $(cat "$work/verified") == Utf8Bytes ]]
+    echo 'Library focus Utf8Bytes verified'
+    exit 0
+fi
 verify encoding archive Archive 's/w(span, first + 4) == packed/true/' \
     'A descriptor cannot substitute different member sizes' stdlib/encoding/byte_view.rs.wvl
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,archive}.rs.wvl \
