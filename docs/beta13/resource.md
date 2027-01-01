@@ -201,6 +201,14 @@ commit. Allocating a replacement in the same slot cannot revive the old
 name. At a branch join a node must be valid on both paths to be read.
 The branch itself can either commit or rewind.
 
+Returning a node or mark through a helper preserves its creation order.
+An ID allocated before a mark remains valid when moved after that mark.
+An ID allocated after a mark stays invalid after rewind, including through
+nested calls, an `if` or `cases`. When the branches select different IDs,
+the continuation must be safe for each possible origin. Tests cover both
+branches in one arena and a helper choosing between arenas. A forwarded
+mark must still be the innermost active mark when closed.
+
 Imported and recursive helpers can return fresh nodes or marks and close
 a caller’s mark. A possible rewind invalidates later nodes even when the
 helper also has a commit path. The compiler tracks this order for a single
@@ -211,9 +219,9 @@ remains responsible for unknown owners, generation checks and stack order
 outside the known local history.
 
 [View checks](../../tests/resources/aliases/views.sh) convert the same
-six programs to rs, py, ml, logo, ex, lisp and law. Every form runs the
-valid program and refuses five ownership mistakes before emitting an
-artifact. These 42 language checks use the JS runner.
+seven programs to rs, py, ml, logo, ex, lisp and law. Every form runs the
+valid program and refuses six ownership mistakes before emitting an
+artifact. These 49 language checks use the JS runner.
 
 ## Language features still missing
 

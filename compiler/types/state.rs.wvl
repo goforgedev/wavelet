@@ -1437,7 +1437,7 @@ fn recordHandle(c: Context, n: Node, t: Ty) -> Context
     {
         if !bad(c) && Calls_survey(Context_calls(c)) && memoryValue(t)
         {
-            recordOwner(c, n, memorySite(c, n))
+            recordOwner(recordAge(c, n, t), n, memorySite(c, n))
         }
         else
         {
@@ -2307,15 +2307,304 @@ fn freshMemory(c: Context, n: Node, site: Text) -> Bool
     }
 }
 
-// Only fresh node creation joins this list. A child projection can
-// name a node from before the checkpoint and must not be aged here.
+// Site keys start with a number (allocation) or ? (formal).
+// A separate @local entry records possible source nodes or marks.
+// Keep these distinct from owner facts. An arena and its projections
+// can share an owner without having the same lifetime.
+fn ageKey(local: Text) -> Text
+{
+    text_concat("@", local)
+}
+
+fn saveAge(c: Context, local: Text, sources: Names) -> Context
+{
+    with_Context_memoryEvents(
+        c,
+        Layouts_put(Context_memoryEvents(c), ageKey(local), sources)
+    )
+}
+
+fn ages(c: Context, local: Text) -> Names
+{
+    let all = Context_memoryEvents(c);
+    let key = ageKey(local);
+    if Layouts_has(all, key)
+    {
+        Layouts_get(all, key)
+    }
+    else
+    {
+        Names_empty()
+    }
+}
+
+fn ageUnion(xs: Names, ys: Names, i: Int) -> Names
+{
+    if i == Names_len(ys)
+    {
+        xs
+    }
+    else
+    {
+        ageUnion(
+            if contains(xs, Names_get(ys, i), 0)
+            {
+                xs
+            }
+            else
+            {
+                Names_push(xs, Names_get(ys, i))
+            },
+            ys,
+            i + 1
+        )
+    }
+}
+
+fn resultAges(c: Context, n: Node, i: Int, facts: NameSet, xs: Names) -> Names
+{
+    if i >= Children_len(Node_children(n))
+    {
+        xs
+    }
+    else
+    {
+        resultAges(
+            c,
+            n,
+            i + 1,
+            facts,
+            if NameSet_has(facts, text_concat(">", position(i)))
+            {
+                ageUnion(xs, ageSources(c, operand(n, i)), 0)
+            }
+            else
+            {
+                xs
+            }
+        )
+    }
+}
+
+fn caseAges(c: Context, n: Node, i: Int, xs: Names) -> Names
+{
+    if i >= Children_len(Node_children(n))
+    {
+        xs
+    }
+    else
+    {
+        caseAges(c, n, i + 2, ageUnion(xs, ageSources(c, operand(n, i)), 0))
+    }
+}
+
+fn callAges(c: Context, n: Node, k: Text) -> Names
+{
+    let links = Calls_links(Context_calls(c));
+    let ends = Calls_endings(Context_calls(c));
+    if k == "cases"
+    {
+        caseAges(c, n, 2, Names_empty())
+    }
+    else
+    {
+        if NamesByOp_has(links, k) && Endings_has(ends, NamesByOp_get(links, k))
+        {
+            resultAges(
+                c,
+                n,
+                0,
+                Endings_get(ends, NamesByOp_get(links, k)),
+                Names_empty()
+            )
+        }
+        else
+        {
+            Names_empty()
+        }
+    }
+}
+
+fn ageSources(c: Context, n: Node) -> Names
+{
+    let k = Node_value(n);
+    if Node_tag(n) == "var"
+    {
+        ages(c, k)
+    }
+    else
+    {
+        if Node_tag(n) == "if"
+        {
+            ageUnion(
+                ageSources(c, operand(n, 1)),
+                ageSources(c, operand(n, 2)),
+                0
+            )
+        }
+        else
+        {
+            if Node_tag(n) == "call" && !Globals_has(Context_locals(c), k)
+            {
+                callAges(c, n, k)
+            }
+            else
+            {
+                Names_empty()
+            }
+        }
+    }
+}
+
+fn timed(t: Ty) -> Bool
+{
+    Ty_name(t) == "ExprId" || Ty_name(t) == "Checkpoint"
+}
+
+fn recordAge(c: Context, n: Node, t: Ty) -> Context
+{
+    if timed(t)
+    {
+        with_Context_requested(
+            c,
+            exportResult(ageSources(c, n), 0, Context_requested(c))
+        )
+    }
+    else
+    {
+        c
+    }
+}
+
+// A move preserves the age of the original resource. For a choice,
+// using the most recent possible birth catches either invalid arm.
+fn transferAt(xs: Names, keys: Names, i: Int) -> Int
+{
+    if i == 0 || contains(keys, Names_get(xs, i - 1), 0)
+    {
+        i
+    }
+    else
+    {
+        transferAt(xs, keys, i - 1)
+    }
+}
+
+fn placeAge(xs: Names, at: Int, local: Text, i: Int, out: Names) -> Names
+{
+    let next = if i == at
+    {
+        Names_push(out, local)
+    }
+    else
+    {
+        out
+    };
+    if i == Names_len(xs)
+    {
+        next
+    }
+    else
+    {
+        placeAge(xs, at, local, i + 1, Names_push(next, Names_get(xs, i)))
+    }
+}
+
+fn transferAge(c: Context, local: Text, site: Text, keys: Names) -> Context
+{
+    let all = Context_memoryEvents(c);
+    let xs = if Layouts_has(all, site)
+    {
+        Layouts_get(all, site)
+    }
+    else
+    {
+        Names_empty()
+    };
+    let at = transferAt(xs, keys, Names_len(xs));
+    if at == 0 || contains(xs, local, 0)
+    {
+        c
+    }
+    else
+    {
+        with_Context_memoryEvents(
+            c,
+            Layouts_put(all, site, placeAge(xs, at, local, 0, Names_empty()))
+        )
+    }
+}
+
+fn ageSite(c: Context, key: Text) -> Text
+{
+    let owners = Context_memoryOwners(c);
+    if NamesByOp_has(owners, key)
+    {
+        NamesByOp_get(owners, key)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn commonAgeSite(c: Context, keys: Names, i: Int) -> Text
+{
+    if i == Names_len(keys)
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == Names_len(keys)
+        {
+            ageSite(c, Names_get(keys, i))
+        }
+        else
+        {
+            sameSite(
+                ageSite(c, Names_get(keys, i)),
+                commonAgeSite(c, keys, i + 1)
+            )
+        }
+    }
+}
+
+fn selectedSite(c: Context, n: Node, t: Ty) -> Text
+{
+    let site = memorySite(c, n);
+    if site == "" && timed(t)
+    {
+        commonAgeSite(c, ageSources(c, n), 0)
+    }
+    else
+    {
+        site
+    }
+}
+
+// A branch may choose different arenas. Register every known source
+// so rewinding either arena invalidates the shared continuation.
+fn transferAcross(c: Context, local: Text, keys: Names, i: Int) -> Context
+{
+    if i == Names_len(keys)
+    {
+        c
+    }
+    else
+    {
+        transferAcross(
+            transferAge(c, local, ageSite(c, Names_get(keys, i)), keys),
+            local,
+            keys,
+            i + 1
+        )
+    }
+}
+
 fn rememberMemory(c: Context, item: Node, site: Text) -> Context
 {
     let local = Node_value(item);
-    let owner = with_Context_memoryOwners(
-        c,
-        NamesByOp_put(Context_memoryOwners(c), local, site)
-    );
     let source = operand(item, 0);
     let all = Context_memoryEvents(c);
     let xs = if Layouts_has(all, site)
@@ -2326,12 +2615,52 @@ fn rememberMemory(c: Context, item: Node, site: Text) -> Context
     {
         Names_empty()
     };
-    if freshMemory(c, source, site)
+    let keys = ageSources(c, source);
+    if site != "" && freshMemory(c, source, site)
     {
-        with_Context_memoryEvents(
-            owner,
-            Layouts_put(all, site, Names_push(xs, local))
+        saveAge(
+            with_Context_memoryEvents(
+                c,
+                Layouts_put(all, site, Names_push(xs, local))
+            ),
+            local,
+            Names_push(Names_empty(), local)
         )
+    }
+    else
+    {
+        saveAge(
+            if site == ""
+            {
+                transferAcross(c, local, keys, 0)
+            }
+            else
+            {
+                transferAge(c, local, site, keys)
+            },
+            local,
+            keys
+        )
+    }
+}
+
+fn memoryBinding(c: Context, item: Node, t: Ty) -> Context
+{
+    let site = selectedSite(c, operand(item, 0), t);
+    let owner = if site == ""
+    {
+        c
+    }
+    else
+    {
+        with_Context_memoryOwners(
+            c,
+            NamesByOp_put(Context_memoryOwners(c), Node_value(item), site)
+        )
+    };
+    if timed(t)
+    {
+        rememberMemory(owner, item, site)
     }
     else
     {
@@ -2339,24 +2668,11 @@ fn rememberMemory(c: Context, item: Node, site: Text) -> Context
     }
 }
 
-fn memoryBinding(c: Context, item: Node) -> Context
-{
-    let site = memorySite(c, operand(item, 0));
-    if site == ""
-    {
-        c
-    }
-    else
-    {
-        rememberMemory(c, item, site)
-    }
-}
-
 fn functionBinding(c: Context, item: Node, t: Ty) -> Context
 {
     if !bad(c) && memoryValue(t)
     {
-        memoryBinding(c, item)
+        memoryBinding(c, item, t)
     }
     else
     {
@@ -2802,7 +3118,7 @@ fn formal(c: Context, n: Node, t: Ty, i: Int) -> Context
     let k = Ty_name(t);
     let allowed = Context_allowed(c);
     let arg = callbackFormal(define(c, n, Node_value(n), t), n, t, i);
-    let bound = if memoryValue(t)
+    let owned = if memoryValue(t)
     {
         with_Context_memoryOwners(
             arg,
@@ -2812,6 +3128,14 @@ fn formal(c: Context, n: Node, t: Ty, i: Int) -> Context
     else
     {
         arg
+    };
+    let bound = if timed(t)
+    {
+        saveAge(owned, Node_value(n), Names_push(Names_empty(), position(i)))
+    }
+    else
+    {
+        owned
     };
     if grantType(t)
         || (
@@ -3165,9 +3489,51 @@ fn exportCheckpoint(c: Context, token: Node, rewind: Bool) -> Context
     }
 }
 
+fn currentMark(c: Context, xs: Names, i: Int, key: Text) -> Text
+{
+    if i == 0
+    {
+        ""
+    }
+    else
+    {
+        if contains(ages(c, Names_get(xs, i - 1)), key, 0)
+            && Globals_has(Context_locals(c), Names_get(xs, i - 1))
+            && Ty_name(Globals_get(Context_locals(c), Names_get(xs, i - 1))) ==
+            "Checkpoint"
+        {
+            Names_get(xs, i - 1)
+        }
+        else
+        {
+            currentMark(c, xs, i - 1, key)
+        }
+    }
+}
+
+fn markKey(c: Context, token: Node, xs: Names) -> Text
+{
+    let keys = ageSources(c, token);
+    if Node_tag(token) == "var"
+    {
+        Node_value(token)
+    }
+    else
+    {
+        if Names_len(keys) == 1
+        {
+            currentMark(c, xs, Names_len(xs), Names_get(keys, 0))
+        }
+        else
+        {
+            ""
+        }
+    }
+}
+
 fn closeCheckpoint(c: Context, n: Node, token: Node, rewind: Bool) -> Context
 {
-    let site = memorySite(c, token);
+    let site = selectedSite(c, token, named("Checkpoint"));
     let all = Context_memoryEvents(c);
     let xs = if Layouts_has(all, site)
     {
@@ -3177,8 +3543,8 @@ fn closeCheckpoint(c: Context, n: Node, token: Node, rewind: Bool) -> Context
     {
         Names_empty()
     };
-    let key = Node_value(token);
-    if Node_tag(token) == "var" && contains(xs, key, 0)
+    let key = markKey(c, token, xs);
+    if contains(xs, key, 0)
     {
         afterMark(c, n, xs, Names_len(xs), key, rewind)
     }

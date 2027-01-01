@@ -6,7 +6,14 @@ trap 'rm -rf "$work"' EXIT
 export WVL_REFERENCE="$work/disabled"
 cat >"$work/helpers.rs.wvl" <<'WVL'
 module History
-export point, appendLeaf, keep, undo, undoLater, closeBoth
+export point, appendLeaf, keep, undo, undoLater, closeBoth, via, relay, pick, carry
+fn via(x:ExprId)->ExprId{x}
+fn relay(x:ExprId)->ExprId{
+    let next=via(x);
+    next
+}
+fn pick(choose:Bool,x:ExprId,y:ExprId)->ExprId{if choose {x}else{y}}
+fn carry(m:Checkpoint)->Checkpoint{m}
 fn point(a:Arena)->Checkpoint needs {State}{arena_mark(a)}
 fn appendLeaf(a:Arena)->ExprId needs {State}{
     let w=arena_write(a);
@@ -27,8 +34,9 @@ WVL
 fixture() {
     cat > "$work/marks.rs.wvl" <<WVL
 module Marks
-import History (point, appendLeaf, keep, undo, undoLater, closeBoth)
+import History (point, appendLeaf, keep, undo, undoLater, closeBoth, via, relay, pick, carry)
 export main
+enum Choice {First,Second}
 fn main()->Int needs {State}{
     let base=arena_new(8);
     let start=arena_write(base);
@@ -80,4 +88,21 @@ deny 'let a=undoLater(outer,b,3);arena_value(a,child)' "$expired"
 deny 'let inner=point(b);let x=appendLeaf(b);let c=undo(b,inner);arena_value(c,x)' "$expired"
 deny 'let inner=point(b);let a=undo(b,outer);42' "$order"
 deny 'let inner=point(b);let a=keep(b,outer);42' "$order"
+accept 'let saved=relay(prior);let a=undo(b,outer);arena_value(a,saved)'
+accept 'let saved=if true {prior}else{prior};let a=undo(b,outer);arena_value(a,saved)'
+accept 'let saved=cases(First(),First(),prior,Second(),prior);let a=undo(b,outer);arena_value(a,saved)'
+accept 'let saved=pick(false,prior,child);let a=keep(b,outer);arena_value(a,saved)'
+accept 'let saved=carry(outer);let a=undo(b,saved);arena_value(a,prior)'
+accept 'let saved=carry(outer);let a=arena_commit(b,carry(saved));arena_value(a,child)'
+deny 'let saved=via(child);let a=arena_rewind(b,outer);arena_value(a,saved)' "$expired"
+deny 'let saved=relay(child);let a=undo(b,outer);arena_value(a,saved)' "$expired"
+deny 'let saved=if true {prior}else{child};let a=undo(b,outer);arena_value(a,saved)' "$expired"
+deny 'let saved=cases(First(),First(),child,Second(),prior);let a=undo(b,outer);arena_value(a,saved)' "$expired"
+deny 'let saved=pick(false,prior,child);let a=undo(b,outer);arena_value(a,saved)' "$expired"
+deny 'let saved=carry(outer);let a=undo(b,saved);arena_value(a,child)' "$expired"
+deny 'let saved=carry(outer);let a=arena_rewind(b,carry(saved));arena_value(a,child)' "$expired"
+deny 'let inner=point(b);let saved=carry(outer);let a=keep(b,saved);42' "$order"
+deny 'let inner=point(b);let a=arena_commit(b,carry(outer));42' "$order"
+deny 'let inner=point(b);let saved=carry(inner);let a=keep(b,outer);42' "$order"
+deny 'let other=arena_new(2);let x=appendLeaf(other);let saved=pick(false,x,child);let a=undo(b,outer);arena_value(a,saved)' "$expired"
 echo 'Nested checkpoint order and expression lifetime checks passed'
