@@ -12,7 +12,7 @@ sed 's/linear(s))/linear(with_State_capacity(s,9)))/' \
 
 # A released owner is consumed even if its state is read only once.
 owner_case() {
-    local id=$1 reason=$2 change=$3
+    local id=owner-$1 reason=$2 change=$3
     sed "$change" "$base/state.rs.wvl" >"$work/$id.rs.wvl"
     if "$compiler" build --target "$target" --entry StateTrace.main \
         "${state_api[@]}" "$work/$id.rs.wvl" -o "$work/bad" \
