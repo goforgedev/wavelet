@@ -256,3 +256,46 @@ bash tests/convert/atlas.sh "$work/wvl" /path/to/atlas/wavelet
 The test converts each view back to Rust-like Wavelet, compares the resulting
 files with a direct `rs` conversion and builds the classic page directly from
 each converted tree, comparing the HTML with the reference. It writes only to a temporary directory.
+
+## Generic functions over portable scalars
+
+[Choices](../examples/scalars/choices.rs.wvl) declares a selector over
+one type parameter. [Selector](../examples/scalars/main.rs.wvl) uses
+Bool, Char and Int in one call chain. Run it in another view with
+
+```sh
+wvl convert examples/scalars --to py -o selector
+wvl check --entry Selector.main selector
+wvl run --entry Selector.main selector
+```
+
+The output is 42. The Python-flavored declaration uses
+`def choose[T](useFirst: Bool, first: T, second: T) -> T:`.
+The Rust-flavored declaration uses `fn choose<T>`. Either call below
+selects the same instance in the Python view.
+
+```py
+choose[Int](valid, 42, 0)
+choose(valid, 42, 0)
+```
+
+In Rust syntax write `choose::<Int>(valid, 42, 0)` for an explicit call.
+The compiler checks **all three** instances of every declared family,
+including definitions with no callers. For example, returning a constant
+integer as T fails the Bool check. Declared effects, contracts, visibility
+and grant checks apply to each concrete body.
+
+A parameter is one uppercase ASCII letter. Only an argument whose declared
+type varies with that parameter supplies evidence. Literals, parameter and
+local names, common scalar operations and nested calls with a known result
+can guide selection. The regular checker then validates every argument.
+Use an explicit argument when there is no such evidence. The compiler
+does not infer a type from an expected result alone. This profile excludes
+records, Text, resource handles and higher-order type arguments. It does
+not implement general constrained polymorphism or type classes.
+
+[The regression suite](../tests/targets/scalars.sh) runs flat programs and
+named modules in all seven views and executes explicit and inferred calls
+on all nine targets. Its mutation changes the fallback and must change the
+result. Invalid bodies, mismatched arguments, inaccessible imports and a
+missing capability declaration must fail before emitting a Go artifact.

@@ -92,7 +92,26 @@ fn lookup(c: Context, point: Site, id: Text, code: Text) -> Context
     }
     else
     {
-        issue(c, code, point, absent())
+        issue(
+            c,
+            if code == "unknown value"
+                && Table_has(
+                table,
+                value(text_concat(Site_name(point), "@Int"))
+            )
+            {
+                text_concat(
+                    "cannot infer scalar type argument for ",
+                    Site_name(point)
+                )
+            }
+            else
+            {
+                code
+            },
+            point,
+            absent()
+        )
     }
 }
 

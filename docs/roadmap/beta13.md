@@ -11,7 +11,7 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
-| Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) cross a module boundary. The checker checks every instance, including unused definitions. | One type parameter over Int, Bool and Char. No type classes. |
+| Idris 2, Lean 4, Go, Go+/XGo, Rattle | [Generic functions](../../examples/scalars/choices.rs.wvl) accept explicit or [inferred arguments](../convert.md#generic-functions-over-portable-scalars) across modules and flat files. The checker validates every instance, including unused definitions. | One type parameter over Int, Bool and Char. No type classes. |
 | Go, Go+/XGo, Erlang/OTP, Rattle | [Typed CLI arguments](../../tests/targets/arguments.sh) apply a public entry and its preconditions on all nine targets. Seven source views accept the same call and [the minimum signed Int](../../tests/targets/signed.sh). | Scalar input types depend on the target. Arguments are data. They cannot select host operations. |
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |

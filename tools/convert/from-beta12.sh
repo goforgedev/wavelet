@@ -13,7 +13,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     compiler/kernel/{views,boolean_views,vector_views,command}.rs.wvl \
     stdlib/encoding/json_write.rs.wvl compiler/driver/arguments.rs.wvl \
     compiler/verify/affine.rs.wvl compiler/kernel/affine.rs.wvl \
-    compiler/driver/scalars.rs.wvl \
+    compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
     -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'

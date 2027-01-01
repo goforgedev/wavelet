@@ -34,6 +34,8 @@ import ViewUnit (
 )
 import Stream (
     Pos,
+    stem,
+    rich,
     Arities
 )
 import TypeData (
@@ -291,7 +293,7 @@ fn collectOne(
     }
     else
     {
-        remember(p, path, prepare(tree, view, false, Parsed_arities(p)))
+        remember(p, path, flatUnit(tree, view, Parsed_arities(p)))
     };
     collect(xs, i + 1, loadSource, next, required)
 }
@@ -419,9 +421,9 @@ fn add(lib: Library, xs: Children, i: Int, required: Bool) -> Library
 fn addOne(lib: Library, xs: Children, i: Int, required: Bool) -> Library
 {
     let n = Children_get(xs, i);
-    let name = Node_value(n);
+    let name = familyName(Node_value(n), 0);
     let defs = Library_optional(lib);
-    let next = if Node_tag(n) != "fn"
+    let next = if Node_tag(n) != "fn" || name == ""
     {
         if required
         {
@@ -491,7 +493,8 @@ fn catalog(p: Parsed, count: Int, i: Int, lib: Library) -> Library
 
 fn catalogOne(p: Parsed, count: Int, i: Int, lib: Library) -> Library
 {
-    let out = finish(Units_get(Parsed_units(p), i), Parsed_arities(p));
+    let file = Units_get(Parsed_units(p), i);
+    let out = finish(file, Parsed_arities(p));
     let required = i < count;
     let next = if Output_message(out) != ""
     {
@@ -514,7 +517,19 @@ fn catalogOne(p: Parsed, count: Int, i: Int, lib: Library) -> Library
     }
     else
     {
-        add(lib, Output_root(out), 0, required)
+        add(
+            lib,
+            if rich(UnitFile_pending(file))
+            {
+                folded(Output_root(out), 0, empty())
+            }
+            else
+            {
+                Output_root(out)
+            },
+            0,
+            required
+        )
     };
     catalog(p, count, i + 1, next)
 }
@@ -523,7 +538,8 @@ fn declared(xs: Children, name: Text, i: Int) -> Bool
 {
     i < Children_len(xs)
         && (
-        Node_value(Children_get(xs, i)) == name || declared(xs, name, i + 1)
+        familyName(Node_value(Children_get(xs, i)), 0) == name
+            || declared(xs, name, i + 1)
     )
 }
 
@@ -543,7 +559,14 @@ fn visit(p: Program, defs: Definitions, xs: Children, i: Int) -> Program
 fn visitOne(p: Program, defs: Definitions, xs: Children, i: Int) -> Program
 {
     let n = Children_get(xs, i);
-    let name = Node_value(n);
+    let name = if Node_tag(n) == "call"
+    {
+        familyName(Node_value(n), 0)
+    }
+    else
+    {
+        ""
+    };
     let next = if Node_tag(n) == "call" && Definitions_has(defs, name)
         && !declared(Program_root(p), name, 0)
     {
@@ -646,5 +669,111 @@ fn program(paths: Names, loadSource: ReadSource, list: ListSources) -> Program
             Library_optional(lib),
             2
         )
+    }
+}
+
+// Retry extended grammar only after the basic reader refuses the file.
+// A view carries type arguments in a reserved token. Only a successful
+// extended parse can introduce that token into executable identifiers.
+fn flatUnit(tree: Tree, view: Int, names: Arities) -> UnitFile
+{
+    let basic = prepare(tree, view, false, names);
+    if Pos_error(UnitFile_pending(basic)) != ""
+    {
+        preferExtended(basic, prepare(tree, view, true, names))
+    }
+    else
+    {
+        basic
+    }
+}
+
+fn preferExtended(basic: UnitFile, candidate: UnitFile) -> UnitFile
+{
+    if Pos_error(UnitFile_pending(candidate)) == ""
+    {
+        candidate
+    }
+    else
+    {
+        basic
+    }
+}
+
+fn folded(xs: Children, i: Int, out: Children) -> Children
+{
+    if i == Children_len(xs)
+    {
+        out
+    }
+    else
+    {
+        folded(xs, i + 1, Children_push(out, foldNode(Children_get(xs, i))))
+    }
+}
+
+fn foldNode(n: Node) -> Node
+{
+    let k = Node_value(n);
+    let tag = Node_tag(n);
+    let base = if tag == "fn" || tag == "call"
+    {
+        stem(k)
+    }
+    else
+    {
+        k
+    };
+    let key = if base == k
+    {
+        k
+    }
+    else
+    {
+        scalarName(tag, base, text_slice(k, text_len(base) + 12, text_len(k)))
+    };
+    Node(
+        tag,
+        key,
+        Node_line(n),
+        Node_column(n),
+        folded(Node_children(n), 0, empty())
+    )
+}
+
+fn scalarName(tag: Text, base: Text, t: Text) -> Text
+{
+    if tag == "fn"
+        && (
+        text_len(t) != 1 || char_code(text_at(t, 0)) < 65
+            || char_code(text_at(t, 0)) > 90
+    )
+    {
+        ""
+    }
+    else
+    {
+        join(base, "@", t)
+    }
+}
+
+// Flat siblings are indexed by declaration, never by the caller's chosen
+// type. Select the original family once before constructing its instances.
+fn familyName(s: Text, i: Int) -> Text
+{
+    if i == text_len(s)
+    {
+        s
+    }
+    else
+    {
+        if char_code(text_at(s, i)) == 64
+        {
+            text_slice(s, 0, i)
+        }
+        else
+        {
+            familyName(s, i + 1)
+        }
     }
 }

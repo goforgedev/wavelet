@@ -2316,11 +2316,12 @@
     "needs": [
       "modules",
       "record",
-      "scalarFamilies"
+      "scalarFamilies",
+      "scalarInference"
     ],
     "done": false,
     "note": "Preserve type variables through parsing and interface export. Check two independent instantiations, ambiguous calls, mismatched arguments and malformed implementations. Constrain and specialize checked code without erasing ownership.",
-    "evidence": "The built-in vector and map operations do not establish user-defined generic functions or protocol resolution."
+    "evidence": "Checked Int, Bool and Char families now work with argument inference. General type constraints, multiple parameters, records, ownership parameters and type classes remain open."
   },
   {
     "group": "Wavelet",
@@ -2455,6 +2456,18 @@
     ],
     "done": true,
     "note": "Expand one scalar parameter at Int, Bool and Char before checking every variant, including unused bodies and latent effects.",
+    "evidence": "tests/targets/scalars.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "scalarInference",
+    "title": "Deduce a scalar instance from typed arguments across seven views",
+    "needs": [
+      "scalarFamilies",
+      "signedMinimum"
+    ],
+    "done": true,
+    "note": "Use literals, bindings and nested calls to select an instance, then check every argument. Reject missing evidence, wrong types and lost effects.",
     "evidence": "tests/targets/scalars.sh"
   }
 ]

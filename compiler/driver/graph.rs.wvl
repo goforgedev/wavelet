@@ -80,7 +80,20 @@ fn identities(table: Table) -> Table
 fn flatGraph(path: Text, nodes: Children, plain: Table) -> Graph
 {
     let src = Source(path, "", nodes, identities(plain));
-    let files = Files_push(Files_empty(), src);
+    let result = expand(Files_push(Files_empty(), src));
+    let files = Expansion_files(result);
+    if Expansion_error(result) != ""
+    {
+        Graph(files, false, Expansion_error(result))
+    }
+    else
+    {
+        flatLinked(files, Files_get(files, 0))
+    }
+}
+
+fn flatLinked(files: Files, src: Source) -> Graph
+{
     let resolution = resolve(files, src, utf8(""));
     let fault = Resolution_issue(resolution);
     let g = issue(Graph(files, false, ""), resolution);

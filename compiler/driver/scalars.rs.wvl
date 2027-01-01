@@ -1,5 +1,8 @@
 module ScalarFunctions
 
+import DeduceScalars (
+    deduce
+)
 import Syntax (
     Node,
     Children
@@ -279,7 +282,7 @@ fn files(fs: Files, i: Int, seen: Keys, out: Files) -> Expansion
 {
     if i == Files_len(fs)
     {
-        Expansion(out, "")
+        Expansion(deduce(out), "")
     }
     else
     {

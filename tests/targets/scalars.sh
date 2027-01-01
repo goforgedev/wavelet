@@ -23,6 +23,33 @@ mkdir mixed
 cp py/choices.py.wvl ml/main.ml.wvl mixed/
 test "$("$wvl" run --entry Selector.main mixed)" = 42
 
+
+# Exercise inference from arguments and locals, including a binding in a
+# specialized function. The fixed Bool parameter supplies no type hint.
+mkdir -p inferred flat
+for file in source/*.rs.wvl; do
+    sed -E 's/::<[[:alpha:]]+>//g' "$file" > "inferred/${file##*/}"
+done
+{
+    sed -n '/^fn choose/,$p' inferred/choices.rs.wvl
+    sed -n '/^fn main/,$p' inferred/main.rs.wvl
+} > flat/example.rs.wvl
+for view in rs py ml ex lisp law logo; do
+    "$wvl" convert flat --to "$view" -o "flat-$view"
+    "$wvl" convert inferred --to "$view" -o "implicit-$view"
+    test "$("$wvl" run "flat-$view/example.$view.wvl")" = 42
+    test "$("$wvl" run --entry Selector.main "implicit-$view")" = 42
+done
+echo 'Inferred calls in flat files and modules passed in all seven views'
+
+mkdir siblings
+cp flat/example.rs.wvl siblings/combined
+sed '/^fn main/,$d' siblings/combined > siblings/helpers.rs.wvl
+sed -n '/^fn main/,$p' siblings/combined > siblings/main.rs.wvl
+test "$("$wvl" run siblings/main.rs.wvl)" = 42
+sed -n '/^fn main/,$p' source/main.rs.wvl > siblings/main.rs.wvl
+test "$("$wvl" run siblings/main.rs.wvl)" = 42
+
 # A module-local family must not expand an unrelated import.
 mkdir ordinary
 cp source/choices.rs.wvl ordinary/
@@ -51,6 +78,11 @@ bad() {
     refuse "$1" build --target go --entry Bad.main rejected -o artifact
 }
 id='fn id<T>(x:T)->T{x}'
+bad 'cannot infer scalar type argument' 'fn tag<T>(n:Int)->Int{n}
+fn main()->Int{tag(42)}'
+bad 'expected Int' 'fn first<T>(x:T,y:T)->T{x}
+fn main()->Int{first(42,false)}'
+bad 'expected Int' "$id fn main()->Int{id(id(true))}"
 bad 'expected Bool' 'fn id<T>(x:T)->T{0} fn main()->Int{42}'
 bad 'expected Int' "$id fn main()->Int{id::<Int>(false)}"
 bad 'expected Int' "$id fn main()->Int{id::<Bool>(false)}"
@@ -75,5 +107,6 @@ echo 'Scalar declarations, imports, bodies and seven views passed'
 
 for target in js ts go wasm beam jvm clr arm64-macos x86_64-linux; do
     test "$("$wvl" run --target "$target" --entry Selector.main source)" = 42
-    echo "$target scalar families passed"
+    test "$("$wvl" run --target "$target" --entry Selector.main inferred)" = 42
+    echo "$target explicit and inferred scalar families passed"
 done
