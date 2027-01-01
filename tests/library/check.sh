@@ -165,6 +165,12 @@ verify() {
         reject_mutation js 'Cancellation prevents both ordinary and filtered output' \
             "${law[@]}" --bindings "$active"
         "$wvl" web LogProbe "$@" "$src" "$test.rs.wvl" -o "$web"
+    elif [[ "$module" == HttpProblem ]]; then
+        local invalid="$work/invalid-problem.rs.wvl"
+        sed 's/|| title == ""/|| false/' "$src" >"$invalid"
+        reject_mutation js 'Only recognized errors have prepared bodies' \
+            "${law[@]}" --bindings "$invalid"
+        "$wvl" web ProblemProbe "$@" "$src" "$test.rs.wvl" -o "$web"
     elif [[ "$module" == JsonMarshal ]]; then
         local unsorted="$work/unsorted.rs.wvl" injected="$work/injected.rs.wvl"
         sed 's/sorted(Index_keys(index))/Index_keys(index)/' "$src" >"$unsorted"
@@ -230,7 +236,7 @@ verify() {
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
         TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
-        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png) targets=js ;;
+        Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
@@ -672,6 +678,10 @@ verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w
     'Byte limits include the closing array bracket' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \
     stdlib/encoding/{byte_view,json_stream,json_write}.rs.wvl
+verify net problem HttpProblem 's/JInt(code)/JInt(500)/' \
+    'Status in the document matches the transport' \
+    stdlib/text/{search,replace,parts,list,order}.rs.wvl \
+    stdlib/encoding/{byte_view,json_stream,json_write,json_marshal}.rs.wvl
 verify log record StructuredLog 's/Policy_maxBytes(p) - 1/Policy_maxBytes(p)/' \
     'The line feed consumes the last byte' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

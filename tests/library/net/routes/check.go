@@ -23,7 +23,15 @@ func must(err error) {
 	}
 }
 
-func expected(path string, status int) map[string]any {
+func expected(path string, status int, typed bool) map[string]any {
+	if status >= 400 && typed {
+		detail := map[int]string{
+			400: "Check the path and query.",
+			404: "Choose a listed resource.",
+			405: "Use a method in Allow.",
+		}[status]
+		return map[string]any{"type": "about:blank", "title": http.StatusText(status), "status": float64(status), "detail": detail}
+	}
 	if status >= 400 {
 		return map[string]any{"error": true}
 	}
@@ -52,7 +60,7 @@ func expected(path string, status int) map[string]any {
 
 // Read the actual loopback response through connection close. HTTP
 // clients usually hide a body sent in error on HEAD.
-func wire(base string) {
+func wire(base string, typed bool) {
 	address := strings.TrimPrefix(base, "http://")
 	for _, r := range []struct {
 		method, path string
@@ -91,6 +99,14 @@ func wire(base string) {
 		data, err := io.ReadAll(message.Body)
 		message.Body.Close()
 		must(err)
+		if typed && r.status >= 400 && r.method != "HEAD" {
+			want, err := json.Marshal(expected(r.path, r.status, true))
+			must(err)
+			r.body = string(want)
+		}
+		if message.Header.Get("Content-Type") != "application/json; charset=utf-8" {
+			panic("unexpected response type")
+		}
 		if message.StatusCode != r.status || message.Header.Get("Allow") != r.allow || string(data) != r.body {
 			panic(fmt.Sprintf("%+v returned %d %q %q", r, message.StatusCode, message.Header.Get("Allow"), data))
 		}
@@ -100,6 +116,8 @@ func wire(base string) {
 
 func main() {
 	host, program := os.Args[1], os.Args[2]
+	typed := len(os.Args) > 4 && os.Args[4] == "problem"
+	fmt.Println("Testing problem format", typed)
 	base := ""
 	client := &http.Client{Timeout: 10 * time.Second}
 	if os.Getenv("WVL_LIBRARY_HTTP") == "1" {
@@ -149,7 +167,7 @@ func main() {
 		}
 		var reply map[string]any
 		must(json.Unmarshal(raw, &reply))
-		want := expected(path, status)
+		want := expected(path, status, typed)
 		exact, err := json.Marshal(want)
 		must(err)
 		if base == "" {
@@ -190,6 +208,6 @@ func main() {
 		fmt.Println(n, "Node one-shot links matched Go")
 	} else {
 		fmt.Println(n, "loopback HTTP links and statuses matched Go")
-		wire(base)
+		wire(base, typed)
 	}
 }

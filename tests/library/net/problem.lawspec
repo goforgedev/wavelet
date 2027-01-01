@@ -1,0 +1,57 @@
+unit library.problem
+
+known of type () -> Bool
+unrecognized of type Int32 -> Bool
+client of type () -> Bool
+failed of type () -> Bool
+small of type () -> Bool
+detail of type () -> Bool
+document of type Text -> Bool
+
+law "|Reasons include both success and error classes| is
+  definition:
+    known ()
+  end definition
+end law
+
+law "|Only recognized errors have prepared bodies| is
+  definition:
+    for all (n of type Int32) =>
+      unrecognized 499 and unrecognized 200 and unrecognized n
+    end for all
+  end definition
+end law
+
+law "|Status in the document matches the transport| is
+  definition:
+    client ()
+  end definition
+end law
+
+law "|Invalid errors expose neither a status nor a body| is
+  definition:
+    failed ()
+  end definition
+end law
+
+law "|One missing octet refuses the entire body| is
+  definition:
+    small ()
+  end definition
+end law
+
+law "|Public detail is a single escaped string| is
+  definition:
+    detail ()
+  end definition
+end law
+
+law "|A caller can budget the exact size of its detail| is
+  definition:
+    for all (s of type Text) =>
+      document s
+    end for all
+  end definition
+end law
+
+end unit

@@ -1,0 +1,13 @@
+module ProblemHost
+
+import QueryHost (
+    serveProblems
+)
+
+export
+    serve
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    serveProblems(method, path, query)
+}

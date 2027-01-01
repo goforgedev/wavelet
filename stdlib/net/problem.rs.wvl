@@ -1,0 +1,227 @@
+module HttpProblem
+
+import TextParts (
+    splitAt
+)
+import JsonMarshal (
+    Value,
+    Fields,
+    Marshaled,
+    marshal,
+    put
+)
+
+export
+    Problem,
+    Reply,
+    statusText,
+    prepare
+
+// Only place public, caller-facing detail in a reply.
+struct Problem
+{
+    status: Int,
+    detail: Text
+}
+
+// A failed preparation exposes neither a usable status nor a body.
+struct Reply
+{
+    status: Int,
+    body: Text,
+    error: Text
+}
+
+// Standard reason phrases from Go 1.26.5 net/http.StatusText.
+// Empty positions within a row indicate unrecognized status codes.
+// Copyright 2009 The Go Authors.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google LLC nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+fn phrase(values: Text, index: Int) -> Text
+{
+    splitAt(values, "|", -1, index, "")
+}
+
+fn success(code: Int) -> Text
+{
+    if code == 226
+    {
+        "IM Used"
+    }
+    else
+    {
+        phrase(
+            "OK|Created|Accepted|Non-Authoritative Information|No Content|Reset\
+| Content|Partial Content|Multi-Status|Already Reported",
+            code - 200
+        )
+    }
+}
+
+fn client(code: Int) -> Text
+{
+    if code == 451
+    {
+        "Unavailable For Legal Reasons"
+    }
+    else
+    {
+        if code < 421
+        {
+            phrase(
+                "Bad Request|Unauthorized|Payment Required|Forbidden|Not\
+| Found|Method Not Allowed|Not Acceptable|Proxy Authentication Required|Request\
+| Timeout|Conflict|Gone|Length Required|Precondition Failed|Request Entity Too\
+| Large|Request URI Too Long|Unsupported Media Type|Requested Range Not\
+| Satisfiable|Expectation Failed|I'm a teapot",
+                code - 400
+            )
+        }
+        else
+        {
+            phrase(
+                "Misdirected Request|Unprocessable Entity|Locked|Failed\
+| Dependency|Too Early|Upgrade Required||Precondition Required|Too Many\
+| Requests||Request Header Fields Too Large",
+                code - 421
+            )
+        }
+    }
+}
+
+fn errorText(code: Int) -> Text
+{
+    if code < 500
+    {
+        client(code)
+    }
+    else
+    {
+        phrase(
+            "Internal Server Error|Not Implemented|Bad Gateway|Service\
+| Unavailable|Gateway Timeout|HTTP Version Not Supported|Variant Also\
+| Negotiates|Insufficient Storage|Loop Detected||Not Extended|Network\
+| Authentication Required",
+            code - 500
+        )
+    }
+}
+
+fn statusText(code: Int) -> Text
+{
+    if code < 100 || code >= 600
+    {
+        ""
+    }
+    else
+    {
+        if code >= 400
+        {
+            errorText(code)
+        }
+        else
+        {
+            if code >= 300
+            {
+                phrase(
+                    "Multiple Choices|Moved Permanently|Found|See Other|Not\
+| Modified|Use Proxy||Temporary Redirect|Permanent Redirect",
+                    code - 300
+                )
+            }
+            else
+            {
+                if code >= 200
+                {
+                    success(code)
+                }
+                else
+                {
+                    phrase(
+                        "Continue|Switching Protocols|Processing|Early Hints",
+                        code - 100
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn fields(code: Int, title: Text, detail: Text) -> Fields
+{
+    let a = put(Fields_empty(), "type", JText("about:blank"));
+    let b = put(a, "title", JText(title));
+    let c = put(b, "status", JInt(code));
+    if detail == ""
+    {
+        c
+    }
+    else
+    {
+        put(c, "detail", JText(detail))
+    }
+}
+
+fn result(code: Int, body: Marshaled) -> Reply
+{
+    if Marshaled_error(body) == ""
+    {
+        Reply(code, Marshaled_text(body), "")
+    }
+    else
+    {
+        Reply(0, "", Marshaled_error(body))
+    }
+}
+
+// RFC 9457 about:blank. Validate the status and prepare the complete
+// JSON body before committing either to a transport.
+fn prepare(p: Problem, maxBytes: Int) -> Reply
+{
+    let code = Problem_status(p);
+    let title = statusText(code);
+    let detail = Problem_detail(p);
+    if code < 400 || code > 599 || title == ""
+    {
+        Reply(0, "", "expected a recognized HTTP error")
+    }
+    else
+    {
+        if text_len(detail) > 4096 || byte_len(utf8(detail)) > 4096
+            || maxBytes < 0 || maxBytes > 32768
+        {
+            Reply(0, "", "HTTP problem size limit")
+        }
+        else
+        {
+            result(
+                code,
+                marshal(JObject(fields(code, title, detail)), maxBytes)
+            )
+        }
+    }
+}

@@ -1,0 +1,62 @@
+module ProblemProbe
+
+import HttpProblem (
+    Problem,
+    Reply,
+    statusText,
+    prepare
+)
+
+export
+    main,
+    phrase,
+    body,
+    code,
+    refused
+
+fn phrase(n: Int) -> Text
+{
+    statusText(n)
+}
+
+fn body(n: Int, detail: Text, limit: Int) -> Text
+{
+    Reply_body(prepare(Problem(n, detail), limit))
+}
+
+fn code(n: Int, detail: Text, limit: Int) -> Int
+{
+    let r = prepare(Problem(n, detail), limit);
+    if Reply_error(r) == "" && Reply_body(r) != ""
+    {
+        Reply_status(r)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn refused(n: Int, detail: Text, limit: Int) -> Bool
+{
+    let r = prepare(Problem(n, detail), limit);
+    Reply_error(r) != "" && Reply_status(r) == 0 && Reply_body(r) == ""
+}
+
+fn main() -> Int
+{
+    let message = body(404, "", 256);
+    let n = byte_len(utf8(message));
+    if message ==
+        "{\"status\":404,\"title\":\"Not Found\",\"type\":\"about:blank\"}"
+        && code(404, "", n) == 404 && refused(404, "", n - 1)
+        && refused(200, "", n) && refused(499, "", n)
+        && code(500, "retry", 128) == 500
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

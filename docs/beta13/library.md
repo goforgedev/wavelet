@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 28 public package paths to
-42 of the 44 in-memory modules exercised here. IntRange and RangeCursor track
+43 of the 45 in-memory modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -141,6 +141,7 @@ in this suite only.
 | [ByteView](../../stdlib/encoding/byte_view.rs.wvl) u16be, i16be, u32be, i32be, u64be, i64be and their le variants | [Go ByteOrder](https://pkg.go.dev/encoding/binary#ByteOrder), [readers](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary.go#L69-L206) and [tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/binary/binary_test.go#L589-L630) | Read signed or unsigned words from a bounded byte view on JS. Unsigned 64-bit values retain both 32-bit halves. |
 | ByteView.equal, compare, index, lastIndex, indexByte, lastIndexByte, hasPrefix, hasSuffix | [Go bytes.Compare](https://pkg.go.dev/bytes#Compare), [search tests](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes_test.go#L308-L378) and [prefix checks](https://github.com/golang/go/blob/go1.26.5/src/bytes/bytes.go#L594-L603) | Unsigned lexical order and raw byte searches relative to a view, even with invalid UTF-8. |
 | [HttpRoutes](../../stdlib/net/routes.rs.wvl) register, dispatch, pathValue | [Go ServeMux](https://github.com/golang/go/blob/go1.26.5/src/net/http/server.go#L2480-L2575), [pattern specificity](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern.go#L219-L305) and [conflict tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/pattern_test.go#L358-L420) | Immutable method and path dispatch for exact, fixed-depth local routes on JS. |
+| [HttpProblem](../../stdlib/net/problem.rs.wvl) statusText and prepare | [Go StatusText](https://github.com/golang/go/blob/go1.26.5/src/net/http/status.go#L79-L209), [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html#section-4.2.1) and [Go JSON](https://github.com/golang/go/blob/go1.26.5/src/encoding/json/encode.go#L158-L183) | Recognized HTTP status phrases, bounded about:blank JSON error bodies and matching transport status on JS. |
 | [LocalRoute](../../stdlib/net/local_route.rs.wvl) resolve, href, segment, part and [RouteHistory](../../stdlib/net/route_history.rs.wvl) pushRoute, replaceRoute | [Go ResolveReference](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L1025-L1144), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1200-L1355), [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-5.2) and [WHATWG paths](https://url.spec.whatwg.org/#url-path-segment) | Resolve restricted local routes and apply browser history updates on JS. |
 | [UrlQuery](../../stdlib/net/query.rs.wvl) parseQuery, fromSearch, get, has, all, keys, add, set, del, encode, search | [Go Values and ParseQuery](https://github.com/golang/go/blob/go1.26.5/src/net/url/url.go#L885-L1020) and [query tests](https://github.com/golang/go/blob/go1.26.5/src/net/url/url_test.go#L1511-L1587) | Immutable query settings and canonical links, preserving duplicate values on JS. |
 | [ContentType](../../stdlib/net/content_type.rs.wvl) detect and [GrantContent](../../stdlib/net/grant_content.rs.wvl) inspect | [Go DetectContentType](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff.go#L12-L304), [tests](https://github.com/golang/go/blob/go1.26.5/src/net/http/sniff_test.go#L19-L90) and [WHATWG signatures](https://mimesniff.spec.whatwg.org/#matching-a-mime-type-pattern) | Advisory MIME type from a window or Reader grant on JS. |
@@ -778,6 +779,51 @@ Allow values from actual requests. The
 [live mode](#url-query-values) adds 14 raw loopback HTTP checks,
 including the exact bytes after HEAD headers, 405 Allow and a subsequent
 successful response with no stale header.
+
+### HTTP problem replies
+
+Include [HttpProblem](../../stdlib/net/problem.rs.wvl) and the
+[JSON reply modules](../encoding.md#build-a-typed-json-reply).
+`statusText(code)` returns Go's standard phrase for a known status
+and empty text otherwise. `prepare` accepts recognized 4xx or 5xx
+errors with up to 4,096 UTF-8 bytes of public detail. The maximum
+output budget must be between 0 and 32,768 bytes. An empty detail is
+omitted. Keep private request values, paths and diagnostics out of
+the detail. The service example uses a fixed message for each public
+error condition.
+
+```text
+let reply = prepare(Problem(404, "Choose a listed resource."), 256);
+Reply_body(reply)
+```
+
+```json
+{"detail":"Choose a listed resource.","status":404,"title":"Not Found","type":"about:blank"}
+```
+
+Check `Reply_error(reply)` before setting the HTTP status from
+`Reply_status(reply)`. Failed preparation returns a nonempty error,
+status zero and no body. Successful output uses a restricted RFC 9457
+shape. The current transport serves `application/json`. Content
+negotiation, `application/problem+json`, localized titles, custom
+problem types, instances and extensions remain open. Errors issued
+by the host before application dispatch retain the host's format.
+
+The [query service](../../tests/library/net/query_host.rs.wvl)
+keeps its original `serve` entry and `{"error":true}` replies.
+Use [ProblemHost](../../tests/library/net/problem_host.rs.wvl) as
+the service entry at build time to select `serveProblems` instead.
+The [runner](../../tests/library/net/routes/check.sh) checks both
+entries against the same successful responses. The
+[Go comparison](../../tests/library/oracle/problem.go) covers codes
+−1 through 700, exact byte limits, embedded JSON punctuation, HTML
+escaping, Unicode and control bytes. To exercise the actual loopback
+transport, use Node 26 and the local Go compiler.
+
+```sh
+out=$(mktemp -d)
+WVL_LIBRARY_HTTP=1 bash tests/library/net/routes/check.sh /absolute/path/to/wvl "$out"
+```
 
 ### Local route resolution
 
@@ -1435,7 +1481,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 44 modules have 275 laws and 551,433 direct comparisons altogether.
+The 45 modules have 282 laws and 553,292 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1512,7 +1558,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 44 | 275 |
+| JS | 45 | 282 |
 | TS, Go, JVM, CLR and BEAM, each | 18 | 105 |
 | Wasm, arm64-macos and x86_64-linux, each | 5 | 28 |
 
@@ -1547,6 +1593,7 @@ Target counts include IntRange, Duration and three word modules on every target.
 | Bufio | [5 laws](../../tests/library/io/bufio.lawspec) | Strip the wrong control byte before LF | [8,288](../../tests/library/oracle/bufio.go) |
 | ByteView | [9 laws](../../tests/library/encoding/byte_view.lawspec) | Swap a byte order, ignore a prefix length or return the first overlapping match for lastIndex | 19,373 across [words](../../tests/library/oracle/byte_view.go) and [byte searches](../../tests/library/oracle/bytes.go) |
 | HttpRoutes | [8 laws](../../tests/library/net/routes.lawspec) | Accept conflicting rules, choose by registration order or remove GET fallback for HEAD | [2,520](../../tests/library/oracle/routes.go) |
+| HttpProblem | [7 laws](../../tests/library/net/problem.lawspec) | Replace the embedded status or accept an unrecognized status | [1,859](../../tests/library/oracle/problem.go) |
 | LocalRoute | [6 laws](../../tests/library/net/local_route.lawspec) | Decode a slash in a path segment or drop the inherited query | [2,307](../../tests/library/oracle/local_route.go) |
 | UrlQuery | [7 laws](../../tests/library/net/query.lawspec) | Emit unsorted keys or permit literal semicolons | [4,511](../../tests/library/oracle/query.go) |
 | ContentType | [6 laws](../../tests/library/net/content_type.lawspec) | Read the MP4 version as a brand or examine byte 513 | [2,674](../../tests/library/oracle/content_type.go) |

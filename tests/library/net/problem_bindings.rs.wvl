@@ -1,0 +1,94 @@
+module Bindings
+
+import HttpProblem (
+    Problem,
+    Reply,
+    statusText,
+    prepare
+)
+
+export
+    bind_known,
+    bind_unrecognized,
+    bind_client,
+    bind_failed,
+    bind_small,
+    bind_detail,
+    bind_document
+
+fn rejected(r: Reply) -> Bool
+{
+    Reply_error(r) != "" && Reply_status(r) == 0 && Reply_body(r) == ""
+}
+
+fn bind_known() -> Bool
+{
+    statusText(103) == "Early Hints" && statusText(204) == "No Content"
+        && statusText(308) == "Permanent Redirect"
+        && statusText(405) == "Method Not Allowed"
+        && statusText(503) == "Service Unavailable" && statusText(306) == ""
+        && statusText(509) == ""
+}
+
+fn bind_unrecognized(n: Int) -> Bool
+{
+    let r = prepare(Problem(n, ""), 256);
+    if n < 400 || n > 599 || statusText(n) == ""
+    {
+        rejected(r)
+    }
+    else
+    {
+        Reply_status(r) == n && Reply_error(r) == "" && Reply_body(r) != ""
+    }
+}
+
+fn bind_client() -> Bool
+{
+    let r = prepare(Problem(404, ""), 256);
+    Reply_status(r) == 404 && Reply_error(r) == ""
+        && Reply_body(r) ==
+        "{\"status\":404,\"title\":\"Not Found\",\"type\":\"about:blank\"}"
+}
+
+fn bind_failed() -> Bool
+{
+    rejected(prepare(Problem(-1, ""), 256))
+        && rejected(prepare(Problem(304, ""), 256))
+        && rejected(prepare(Problem(429, ""), -1))
+        && rejected(prepare(Problem(503, ""), 32769))
+}
+
+fn bind_small() -> Bool
+{
+    let p = Problem(400, "🐢");
+    let r = prepare(p, 256);
+    let n = byte_len(utf8(Reply_body(r)));
+    Reply_error(r) == "" && Reply_body(prepare(p, n)) == Reply_body(r)
+        && rejected(prepare(p, n - 1))
+}
+
+fn bind_detail() -> Bool
+{
+    let r = prepare(Problem(403, "\"<>&\n"), 256);
+    Reply_body(r) ==
+        "{\"detail\":\"\\\"\\u003c\\u003e\\u0026\\n\",\"status\":403,\"title\":\
+|\"Forbidden\",\"type\":\"about:blank\"}"
+}
+
+fn bind_document(s: Text) -> Bool
+{
+    let p = Problem(502, s);
+    let r = prepare(p, 32768);
+    let n = byte_len(utf8(Reply_body(r)));
+    if byte_len(utf8(s)) > 4096
+    {
+        rejected(r)
+    }
+    else
+    {
+        Reply_status(r) == 502 && Reply_error(r) == ""
+            && Reply_body(prepare(p, n)) == Reply_body(r)
+            && rejected(prepare(p, n - 1))
+    }
+}

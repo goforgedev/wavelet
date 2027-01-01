@@ -28,6 +28,11 @@ import JsonMarshal (
     marshal,
     put
 )
+import HttpProblem (
+    Problem,
+    Reply,
+    prepare
+)
 import HttpRoutes (
     Routes,
     Match,
@@ -43,7 +48,8 @@ import HttpHost (
 )
 
 export
-    serve
+    serve,
+    serveProblems
 
 fn flag(name: Text) -> Text
 {
@@ -51,7 +57,7 @@ fn flag(name: Text) -> Text
     Marshaled_text(marshal(JObject(fields), 64))
 }
 
-fn reject(code: Int) -> Text
+fn legacy(code: Int) -> Text
 {
     if replyStatus(code)
     {
@@ -63,7 +69,59 @@ fn reject(code: Int) -> Text
     }
 }
 
-fn reply(fields: Fields) -> Text
+// This service never copies query values, paths or diagnostics into
+// public problem details.
+fn advice(code: Int) -> Text
+{
+    if code == 400
+    {
+        "Check the path and query."
+    }
+    else
+    {
+        if code == 404
+        {
+            "Choose a listed resource."
+        }
+        else
+        {
+            if code == 405
+            {
+                "Use a method in Allow."
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn send(r: Reply) -> Text
+{
+    if Reply_error(r) == "" && replyStatus(Reply_status(r))
+    {
+        Reply_body(r)
+    }
+    else
+    {
+        legacy(500)
+    }
+}
+
+fn reject(code: Int, typed: Bool) -> Text
+{
+    if typed
+    {
+        send(prepare(Problem(code, advice(code)), 256))
+    }
+    else
+    {
+        legacy(code)
+    }
+}
+
+fn reply(fields: Fields, typed: Bool) -> Text
 {
     let out = marshal(JObject(fields), 1048576);
     if Marshaled_error(out) == ""
@@ -72,11 +130,11 @@ fn reply(fields: Fields) -> Text
     }
     else
     {
-        reject(500)
+        reject(500, typed)
     }
 }
 
-fn body(q: Query, next: Query, book: Text) -> Text
+fn body(q: Query, next: Query, book: Text, typed: Bool) -> Text
 {
     let head = put(Fields_empty(), "book", JText(book));
     let first = put(head, "key", JText(get(q, "key")));
@@ -86,7 +144,7 @@ fn body(q: Query, next: Query, book: Text) -> Text
     let target = put(current, "next", JText(link("/search", next)));
     let relative = text_concat("../", segment("A?B#C"));
     let sibling = href(resolve("/read/ISA/1", relative));
-    reply(put(target, "sibling", JText(sibling)))
+    reply(put(target, "sibling", JText(sibling)), typed)
 }
 
 fn routes() -> Routes
@@ -97,17 +155,17 @@ fn routes() -> Routes
     register(c, "GET", "/search", "search")
 }
 
-fn chapter(m: Match) -> Text
+fn chapter(m: Match, typed: Bool) -> Text
 {
     let book = put(Fields_empty(), "book", JText(pathValue(m, "book")));
-    reply(put(book, "chapter", JText(pathValue(m, "chapter"))))
+    reply(put(book, "chapter", JText(pathValue(m, "chapter"))), typed)
 }
 
-fn checked(m: Match, q: Query, next: Query) -> Text
+fn checked(m: Match, q: Query, next: Query, typed: Bool) -> Text
 {
     if issue(q) != "" || issue(next) != ""
     {
-        reject(400)
+        reject(400, typed)
     }
     else
     {
@@ -119,34 +177,45 @@ fn checked(m: Match, q: Query, next: Query) -> Text
         {
             if Match_id(m) == "chapter"
             {
-                chapter(m)
+                chapter(m, typed)
             }
             else
             {
-                body(q, next, pathValue(m, "book"))
+                body(q, next, pathValue(m, "book"), typed)
             }
         }
     }
 }
 
-fn serve(method: Text, path: Text, query: Text) -> Text
+fn respond(method: Text, query: Text, typed: Bool) -> Text
 {
     let m = dispatch(routes(), method, rawPath());
     let code = Match_status(m);
     let q = fromSearch(query);
     if code == 200
     {
-        checked(m, q, related(q))
+        checked(m, q, related(q), typed)
     }
     else
     {
         if code == 405 && !replyAllow(Match_allow(m))
         {
-            reject(500)
+            reject(500, typed)
         }
         else
         {
-            reject(code)
+            reject(code, typed)
         }
     }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    respond(method, query, false)
+}
+
+// Select the problem format at service build time, never from query data.
+fn serveProblems(method: Text, path: Text, query: Text) -> Text
+{
+    respond(method, query, true)
 }
