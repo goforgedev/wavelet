@@ -4,10 +4,10 @@
 set -euo pipefail
 out=${1:?provide a new output directory}
 mkdir "$out"
-cd "$out"
 export LC_ALL=C GOPROXY=off GOWORK=off GOTOOLCHAIN=local
 go version
-go list std | grep -Ev '(^|/)(internal|vendor)(/|$)' | sort >go-stdlib.txt
+bash "$(dirname "$0")/generate/packages.sh" "${2:-${WVL:-wvl}}" >"$out/go-stdlib.txt"
+cd "$out"
 repo=https://raw.githubusercontent.com/goplus
 revision=80e3d6a1446e7d7715b4aa66e08684463747df8b
 curl -fsSL "$repo/xgo/$revision/cl/builtin.go" -o xgo

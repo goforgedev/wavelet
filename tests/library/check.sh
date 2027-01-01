@@ -45,6 +45,12 @@ verify() {
     fi
     sed "$mutation" "$src" >"$mutant"
     reject_mutation js "$reason" "${law[@]}" --bindings "$mutant"
+    if [[ "$module" == TextOrder ]]; then
+        local changed="$work/bounds.rs.wvl"
+        sed 's/target) < 0/target) <= 0/' "$src" >"$changed"
+        reject_mutation js 'Binary search returns the first equal position' \
+            "${law[@]}" --bindings "$changed"
+    fi
     if [[ "$module" == FloatParse ]]; then
         local bad="$work/decimal.rs.wvl"
         sed 's/power >= 6/power >= 7/' "$src" >"$bad"
@@ -55,9 +61,14 @@ verify() {
             "${law[@]}" --bindings "$bad"
     fi
     "$wvl" web "$module" "$@" "$src" -o "$web"
-    "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
+    local callbacks=
+    if [[ "$module" == TextOrder ]]; then
+        callbacks="$work/compare.mjs"
+        "$wvl" web OrderChecks "$@" "$src" "$test.rs.wvl" -o "$callbacks"
+    fi
+    "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == RangeCursor ]]; then targets=js; fi
+    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == RangeCursor ]]; then targets=js; fi
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -172,6 +183,17 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify text order TextOrder 's/Pieces_get(b, j)) <= 0/Pieces_get(b, j)) < 0/' \
+    'Stable sorting preserves input order within equal lengths' stdlib/text/{search,replace,parts,list,slice}.rs.wvl
+if "$wvl" run --target js --entry OrderChecks.unsorted \
+    stdlib/text/{search,replace,parts,list,slice,order}.rs.wvl "$d/text/order.rs.wvl" \
+    >"$work/failed" 2>&1; then
+    echo 'Unsorted search index accepted' >&2
+    exit 1
+fi
+grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+bash "$d/generate/packages.sh" "$wvl" --check >"$work/packages.txt"
+echo "Checked $(wc -l <"$work/packages.txt" | tr -d ' ') public package paths"
 verify text slice TextSlice 's/Slice_limit(s) - Slice_first(s)/Slice_stop(s) - Slice_first(s)/' \
     'An empty view can retain all backing entries' stdlib/text/{search,replace,parts,list}.rs.wvl
 for entry in tooHigh hidden inverted negative escape; do

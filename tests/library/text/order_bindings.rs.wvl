@@ -1,0 +1,85 @@
+module Bindings
+
+import TextList (
+    Pieces,
+    split,
+    join
+)
+import TextSearch (
+    compare
+)
+import TextOrder (
+    sorted,
+    sortedStableFunc,
+    compact,
+    isSorted,
+    index,
+    lowerBound,
+    member
+)
+
+export
+    bind_arrange,
+    bind_stable,
+    bind_reduce,
+    bind_ordered,
+    bind_rank,
+    bind_member,
+    bind_preserved,
+    bind_partitioned
+
+fn width(a: Text, b: Text) -> Int
+{
+    text_len(a) - text_len(b)
+}
+
+fn bind_arrange(s: Text) -> Text
+{
+    join(sorted(split(s, ",")), ",")
+}
+
+fn bind_stable(s: Text) -> Text
+{
+    join(sortedStableFunc(split(s, ","), width), ",")
+}
+
+fn bind_reduce(s: Text) -> Text
+{
+    join(compact(split(s, ",")), ",")
+}
+
+fn bind_ordered(s: Text) -> Bool
+{
+    isSorted(split(s, ","))
+}
+
+fn bind_rank(s: Text, t: Text) -> Int
+{
+    lowerBound(index(sorted(split(s, ","))), t)
+}
+
+fn bind_member(s: Text, t: Text) -> Bool
+{
+    member(index(sorted(split(s, ","))), t)
+}
+
+fn bind_preserved(s: Text) -> Bool
+{
+    let xs = split(s, ",");
+    let ys = sorted(xs);
+    let distinct = compact(ys);
+    Pieces_len(xs) == Pieces_len(ys) && Pieces_len(distinct) <= Pieces_len(ys)
+        && join(xs, ",") == s
+}
+
+fn bind_partitioned(s: Text, target: Text) -> Bool
+{
+    let ys = sorted(split(s, ","));
+    let ix = index(ys);
+    let at = lowerBound(ix, target);
+    let n = Pieces_len(ys);
+    at >= 0 && at <= n
+        && (at == 0 || compare(Pieces_get(ys, at - 1), target) < 0)
+        && (at == n || compare(Pieces_get(ys, at), target) >= 0)
+        && member(ix, target) == (at < n && Pieces_get(ys, at) == target)
+}

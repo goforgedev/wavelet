@@ -17,7 +17,7 @@ The inventory script fetches these two registries and checks their digests.
 Run the following from the checkout with a fresh output directory.
 
 ```sh
-bash tests/library/inventory.sh .artifacts/go-inventory
+bash tests/library/inventory.sh .artifacts/go-inventory /absolute/path/to/wvl
 diff -u docs/beta13/go-stdlib.txt .artifacts/go-inventory/go-stdlib.txt
 diff -u docs/beta13/xgo-methods.tsv .artifacts/go-inventory/xgo-methods.tsv
 diff -u docs/beta13/xgo-other.tsv .artifacts/go-inventory/xgo-other.tsv
@@ -25,7 +25,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link eleven public package paths to
-17 of the 19 modules exercised here. IntRange and RangeCursor track
+18 of the 20 modules exercised here. IntRange and RangeCursor track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
 The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
@@ -100,6 +100,8 @@ in this suite only.
 | formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [IntRange](../../stdlib/math/range.rs.wvl) canRange, rangeLength, rangeHas, rangeAt | [XGo registration](https://github.com/goplus/xgo/blob/80e3d6a1446e7d7715b4aa66e08684463747df8b/cl/builtin.go#L71-L79) and [pinned implementation](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L25-L56) | Signed 64-bit first value, exclusive stop, nonzero step. Count must fit a nonnegative Int. |
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
+| [TextOrder](../../stdlib/text/order.rs.wvl) sorted, sortedStableFunc, isSorted, isSortedFunc, compact, compactFunc | [Go stable sort](https://pkg.go.dev/slices#SortStableFunc), [Go compaction tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L785-L844) | Immutable TextList.Pieces on JS. Stable sorting and first-of-run compaction with either scalar order or caller-supplied functions. |
+| index, indexFunc, lowerBound, member | [Go binary search tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L284-L361), [custom comparator](https://pkg.go.dev/slices#BinarySearchFunc) | Check ordering once, then return either the first insertion position or whether the key is present. |
 | [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
 
 The balanced search avoids one call frame per character. Comparison and
@@ -147,6 +149,43 @@ and TextList together. For example,
 `join(trimSpaceEach(split(" a , b ,", ",")), "|")` returns "a|b|".
 TextList exposes no capacity because the Wavelet vector is immutable.
 The JS run checks the original vector after a derived value is computed.
+
+### Sorting and searching
+
+`sorted(xs)` uses the scalar order of TextSearch.compare. Pass
+`values(view)` to restrict sorting to the visible portion of a TextSlice.
+For a custom order, `sortedStableFunc(xs, cmp)` retains the original
+order of equal items. The caller supplies a strict weak ordering as
+a function returning a negative, zero or positive Int. `compact(xs)`
+keeps the first element of each run of adjacent equal items. For example,
+`compact(sorted(xs))` yields unique names in order. `compactFunc` takes
+an equivalence predicate on the current and preceding values.
+
+Construct a search index with `index(xs)` or `indexFunc(xs, cmp)`.
+Both reject unsorted data. The index retains the immutable vector and
+its comparator. `lowerBound(ix, key)` returns the first equivalent item's
+position or the insertion position, including the length for keys after
+the last item. `member(ix, key)` uses comparator equality. The constructor
+makes a linear pass. Each lookup uses logarithmically many comparisons.
+The stable merge sort uses logarithmic stack depth and O(n log n)
+comparisons. JS vector appends currently copy the previous array, so
+total element copies can be quadratic.
+
+The [ledger generator](../../tests/library/generate/packages.rs.wvl) reads
+the output of `go list std` and the coverage table through two explicit
+reader grants. It filters vendor and internal subtrees, orders and
+compacts paths, and checks each reference by binary search before
+emitting the list. Run it offline with the following command.
+
+```sh
+bash tests/library/generate/packages.sh /absolute/path/to/wvl --check
+```
+
+The check compares the result to the host's C-locale sort, repeats with
+unsorted duplicates and non-public paths, then requires a missing package
+reference to fail without writing the list. The Go differential also
+passes separately compiled Wavelet callbacks to compare distinct names
+of equal scalar lengths, making stable tie handling observable.
 
 ### Explicit slice capacity
 
@@ -338,7 +377,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 19 modules have 102 laws and 290,017 direct comparisons altogether.
+The 20 modules have 108 laws and 305,702 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -389,7 +428,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 19 | 102 |
+| JS | 20 | 108 |
 | TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
 | Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
 
@@ -417,6 +456,7 @@ Target counts include IntRange and both word modules on every target.
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
+| TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
 Of the [56 method references](xgo-methods.tsv), Cap remains open for

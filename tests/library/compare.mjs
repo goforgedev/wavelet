@@ -7,11 +7,17 @@ import { verifyCoverage } from './catalog.mjs'
 
 const calls = new Set()
 const api = await import(pathToFileURL(process.argv[2]))
+const callbacks = process.argv[4] ? await import(pathToFileURL(process.argv[4])) : {}
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
 const decode = value => {
     if (typeof value === 'number') {
         assert(Number.isSafeInteger(value))
         return BigInt(value)
+    }
+    if (value && typeof value === 'object' && 'callback' in value) {
+        assert(Object.hasOwn(callbacks, value.callback))
+        assert.equal(typeof callbacks[value.callback], 'function')
+        return callbacks[value.callback]
     }
     if (value && typeof value === 'object' && 'call' in value) {
         assert(Object.hasOwn(api, value.call), value.call)

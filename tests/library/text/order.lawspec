@@ -1,0 +1,56 @@
+unit library.order
+
+arrange of type Text -> Text
+stable of type Text -> Text
+reduce of type Text -> Text
+ordered of type Text -> Bool
+rank of type Text -> Text -> Int32
+member of type Text -> Text -> Bool
+preserved of type Text -> Bool
+partitioned of type Text -> Text -> Bool
+
+law "|Stable sorting preserves input order within equal lengths| is
+  definition:
+    stable "🐢,zz,z,aa,b,z" = "🐢,z,b,z,zz,aa"
+  end definition
+end law
+
+law "|Binary search returns the first equal position| is
+  definition:
+    rank "b,a,b,d,b" "b" = 1 and rank "b,a,b,d,b" "c" = 4 and rank "b,a,b,d,b"
+      "e" = 5 and member "b,a,b,d,b" "d" and not (member "b,a,b,d,b" "c")
+  end definition
+end law
+
+law "|Compaction collapses adjacent equal values only| is
+  definition:
+    reduce "b,a,a,b,b,a" = "b,a,b,a" and reduce ",,x,," = ",x,"
+  end definition
+end law
+
+law "|Sorting is ordered and idempotent| is
+  definition:
+    for all (s of type Text) =>
+      ordered (arrange s) and arrange (arrange s) = arrange s and stable (stable
+        s) = stable s
+    end for all
+  end definition
+end law
+
+law "|The input survives sorting and compaction| is
+  definition:
+    for all (s of type Text) =>
+      preserved s and reduce (reduce s) = reduce s
+    end for all
+  end definition
+end law
+
+law "|The insertion point partitions a sorted input| is
+  definition:
+    for all (s of type Text) (target of type Text) =>
+      partitioned s target
+    end for all
+  end definition
+end law
+
+end unit

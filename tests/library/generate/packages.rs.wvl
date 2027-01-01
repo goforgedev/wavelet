@@ -1,0 +1,113 @@
+module StandardPackages
+grants
+
+import TextList (
+    Pieces,
+    fields,
+    split,
+    join
+)
+import TextOrder (
+    Index,
+    sorted,
+    compact,
+    index,
+    member
+)
+import TextSearch (
+    contains,
+    indexRune
+)
+
+export
+    main
+
+fn publicPath(name: Text) -> Bool
+{
+    let padded = text_concat("/", text_concat(name, "/"));
+    !contains(padded, "/internal/") && !contains(padded, "/vendor/")
+}
+
+fn keep(xs: Pieces, i: Int, out: Pieces) -> Pieces
+{
+    let name = Pieces_get(xs, i);
+    if publicPath(name)
+    {
+        Pieces_push(out, name)
+    }
+    else
+    {
+        out
+    }
+}
+
+fn select(xs: Pieces, i: Int, j: Int, out: Pieces) -> Pieces
+{
+    let h = i + (j - i) / 2;
+    if i == j
+    {
+        out
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            keep(xs, i, out)
+        }
+        else
+        {
+            select(xs, h, j, select(xs, i, h, out))
+        }
+    }
+}
+
+fn exists(ix: Index, row: Text) -> Bool
+{
+    let end = indexRune(row, 9);
+    row == "" || (end > 0 && member(ix, text_slice(row, 0, end)))
+}
+
+fn listed(ix: Index, rows: Pieces, i: Int, j: Int) -> Bool
+{
+    let h = i + (j - i) / 2;
+    if i >= j
+    {
+        true
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            exists(ix, Pieces_get(rows, i))
+        }
+        else
+        {
+            listed(ix, rows, i, h) && listed(ix, rows, h, j)
+        }
+    }
+}
+
+fn checked(names: Pieces, rows: Pieces) -> Text
+    requires
+    {
+        Pieces_len(names) > 0 && Pieces_len(rows) > 1
+    }
+    requires
+    {
+        listed(index(names), rows, 1, Pieces_len(rows))
+    }
+{
+    join(names, "\n")
+}
+
+fn main() -> Text needs { Streams }
+{
+    let input = reader("packages");
+    let names = fields(decode_utf8(read_all_bytes(input)));
+    let done = close_reader(input);
+    let registry = reader("references");
+    let rows = split(decode_utf8(read_all_bytes(registry)), "\n");
+    let closed = close_reader(registry);
+    let paths = select(names, 0, Pieces_len(names), Pieces_empty());
+    checked(compact(sorted(paths)), rows)
+}

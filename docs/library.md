@@ -8,7 +8,9 @@ The [portable library checks](beta13/library.md) cover selected
 functions. Fixed-width word operations and [integer ranges](beta13/library.md#integer-ranges)
 run across the nine-target profile. The six text targets support signed and unsigned integer
 conversion and [binary64 parsing and shortest formatting](beta13/library.md#binary64-conversion).
-Vector operations here require JS.
+[Stable sorting, compaction and binary search](beta13/library.md#sorting-and-searching)
+use the JS vector profile. The package inventory generator uses those
+operations to validate the coverage table.
 
 ## What to reuse
 

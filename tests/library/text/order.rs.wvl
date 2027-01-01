@@ -1,0 +1,72 @@
+module OrderChecks
+
+import TextList (
+    Pieces,
+    split,
+    join
+)
+import TextSlice (
+    fromVector,
+    reslice,
+    values
+)
+import TextOrder (
+    sorted,
+    sortedStableFunc,
+    isSorted,
+    compact,
+    compactFunc,
+    index,
+    indexFunc,
+    lowerBound,
+    member
+)
+
+export
+    width,
+    same,
+    main,
+    unsorted
+
+fn width(a: Text, b: Text) -> Int
+{
+    text_len(a) - text_len(b)
+}
+
+fn same(a: Text, b: Text) -> Bool
+{
+    width(a, b) == 0
+}
+
+fn unsorted() -> Int
+{
+    lowerBound(index(split("b,a", ",")), "a")
+}
+
+fn main() -> Int
+{
+    let all = split("outside,🐢,zz,z,aa,b,z,hidden", ",");
+    let xs = values(reslice(fromVector(all), 1, 7));
+    let ys = sorted(xs);
+    let stable = sortedStableFunc(xs, width);
+    let byWidth = indexFunc(stable, width);
+    let lookup = index(ys);
+    if !isSorted(xs) && isSorted(ys) && join(ys, ",") == "aa,b,z,z,zz,🐢"
+        && join(compact(ys), ",") == "aa,b,z,zz,🐢"
+        && join(stable, ",") == "🐢,z,b,z,zz,aa"
+        && join(compactFunc(stable, same), ",") == "🐢,zz"
+        && lowerBound(byWidth, "μ") == 0 && lowerBound(byWidth, "μλ") == 4
+        && member(byWidth, "w") && !member(byWidth, "xyz")
+        && lowerBound(lookup, "z") == 2 && lowerBound(lookup, "zzz") == 5
+        && !member(lookup, "zzz") && member(lookup, "z")
+        && join(xs, ",") == "🐢,zz,z,aa,b,z"
+        && join(all, ",") == "outside,🐢,zz,z,aa,b,z,hidden"
+        && lowerBound(index(Pieces_empty()), "a") == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

@@ -1,0 +1,238 @@
+module TextOrder
+
+import TextList (
+    Pieces
+)
+import TextSearch (
+    compare
+)
+
+export
+    Order,
+    Same,
+    Index,
+    sorted,
+    sortedStableFunc,
+    isSorted,
+    isSortedFunc,
+    compact,
+    compactFunc,
+    index,
+    indexFunc,
+    lowerBound,
+    member
+
+type Order = fn(Text, Text) -> Int
+
+type Same = fn(Text, Text) -> Bool
+
+// Keep the order that was checked with the immutable vector. A search
+// must use the same notion of equality and direction as its constructor.
+struct Index
+{
+    data: Pieces,
+    order: Order
+}
+
+struct Run
+{
+    left: Int,
+    right: Int,
+    out: Pieces
+}
+
+fn take(a: Pieces, b: Pieces, cmp: Order, r: Run) -> Run
+{
+    let i = Run_left(r);
+    let j = Run_right(r);
+    let out = Run_out(r);
+    if j == Pieces_len(b)
+        || (i < Pieces_len(a) && cmp(Pieces_get(a, i), Pieces_get(b, j)) <= 0)
+    {
+        Run(i + 1, j, Pieces_push(out, Pieces_get(a, i)))
+    }
+    else
+    {
+        Run(i, j + 1, Pieces_push(out, Pieces_get(b, j)))
+    }
+}
+
+// Both merging and traversing the source keep logarithmic stack depth.
+fn merge(a: Pieces, b: Pieces, cmp: Order, n: Int, r: Run) -> Run
+{
+    let h = n / 2;
+    if n == 1
+    {
+        take(a, b, cmp, r)
+    }
+    else
+    {
+        merge(a, b, cmp, n - h, merge(a, b, cmp, h, r))
+    }
+}
+
+fn halves(xs: Pieces, cmp: Order, i: Int, j: Int) -> Pieces
+{
+    let mid = i + (j - i) / 2;
+    if j == i + 1
+    {
+        Pieces_push(Pieces_empty(), Pieces_get(xs, i))
+    }
+    else
+    {
+        Run_out(
+            merge(
+                halves(xs, cmp, i, mid),
+                halves(xs, cmp, mid, j),
+                cmp,
+                j - i,
+                Run(0, 0, Pieces_empty())
+            )
+        )
+    }
+}
+
+fn ordered(xs: Pieces, cmp: Order, i: Int, j: Int) -> Bool
+{
+    let mid = i + (j - i) / 2;
+    if i >= j
+    {
+        true
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            cmp(Pieces_get(xs, i - 1), Pieces_get(xs, i)) <= 0
+        }
+        else
+        {
+            ordered(xs, cmp, i, mid) && ordered(xs, cmp, mid, j)
+        }
+    }
+}
+
+fn isSortedFunc(xs: Pieces, cmp: Order) -> Bool
+{
+    ordered(xs, cmp, 1, Pieces_len(xs))
+}
+
+fn isSorted(xs: Pieces) -> Bool
+{
+    isSortedFunc(xs, compare)
+}
+
+fn sortedStableFunc(xs: Pieces, cmp: Order) -> Pieces
+{
+    if isSortedFunc(xs, cmp)
+    {
+        xs
+    }
+    else
+    {
+        halves(xs, cmp, 0, Pieces_len(xs))
+    }
+}
+
+fn sorted(xs: Pieces) -> Pieces
+{
+    sortedStableFunc(xs, compare)
+}
+
+fn different(xs: Pieces, same: Same, i: Int, j: Int, out: Pieces) -> Pieces
+{
+    let mid = i + (j - i) / 2;
+    if i == j
+    {
+        out
+    }
+    else
+    {
+        if i + 1 == j
+        {
+            keep(xs, same, i, out)
+        }
+        else
+        {
+            different(xs, same, mid, j, different(xs, same, i, mid, out))
+        }
+    }
+}
+
+fn keep(xs: Pieces, same: Same, i: Int, out: Pieces) -> Pieces
+{
+    let value = Pieces_get(xs, i);
+    if i > 0 && same(value, Pieces_get(xs, i - 1))
+    {
+        out
+    }
+    else
+    {
+        Pieces_push(out, value)
+    }
+}
+
+fn equal(a: Text, b: Text) -> Bool
+{
+    a == b
+}
+
+fn compactFunc(xs: Pieces, same: Same) -> Pieces
+{
+    different(xs, same, 0, Pieces_len(xs), Pieces_empty())
+}
+
+fn compact(xs: Pieces) -> Pieces
+{
+    compactFunc(xs, equal)
+}
+
+fn indexFunc(xs: Pieces, cmp: Order) -> Index
+    requires
+    {
+        isSortedFunc(xs, cmp)
+    }
+{
+    Index(xs, cmp)
+}
+
+fn index(xs: Pieces) -> Index
+{
+    indexFunc(xs, compare)
+}
+
+// Find the first element that is not less than the target. An equal
+// element keeps its left neighbors in play so duplicates return first.
+fn seek(xs: Pieces, cmp: Order, target: Text, lo: Int, hi: Int) -> Int
+{
+    let mid = lo + (hi - lo) / 2;
+    if lo == hi
+    {
+        lo
+    }
+    else
+    {
+        if cmp(Pieces_get(xs, mid), target) < 0
+        {
+            seek(xs, cmp, target, mid + 1, hi)
+        }
+        else
+        {
+            seek(xs, cmp, target, lo, mid)
+        }
+    }
+}
+
+fn lowerBound(ix: Index, target: Text) -> Int
+{
+    let xs = Index_data(ix);
+    seek(xs, Index_order(ix), target, 0, Pieces_len(xs))
+}
+
+fn member(ix: Index, target: Text) -> Bool
+{
+    let i = lowerBound(ix, target);
+    let xs = Index_data(ix);
+    let cmp = Index_order(ix);
+    i < Pieces_len(xs) && cmp(Pieces_get(xs, i), target) == 0
+}
