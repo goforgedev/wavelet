@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 29 of the 61 slices. The unchanged module
-first fails at `ResourcePool.probe` with an unsupported signature.
-It passes a stamp lookup directly as an argument to the receipt validator.
+Wasm now accepts at least 30 of the 61 slices. The unchanged module
+first fails at `ResourcePool.inspect` with an unsupported signature.
+It transfers the owner and an observation into a callback.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,13 +462,26 @@ It passes a stamp lookup directly as an argument to the receipt validator.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
-| Receipt decisions | `validate`, `checkout`, `release` |
+| Receipt decisions | `validate`, `checkout`, `release`, `probe` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
 
 State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
+
+## Probing a receipt without consuming its slot
+
+[ProbeTrace](../../tests/resources/portable/probe.rs.wvl) exercises
+the original `probe`. A live slot retains its held count and positive
+generation. A returned slot keeps its negative stamp. Stale and
+wrong-pool receipts leave the receiver's history unchanged. The report
+itself has a blank ticket.
+
+The compiler binds the arguments of a checked scalar reader in order.
+One direct argument may look up the current slot from the opened record.
+A second nested lookup changes the observed outcome on JS. The scalar
+profiles reject the mutant at compilation.
 
 ## Checking out and returning leases
 

@@ -1,0 +1,78 @@
+module ProbeTrace
+
+import ResourcePool (
+    State,
+    Key,
+    Access,
+    Owner,
+    Lease,
+    Report,
+    seal,
+    openPool,
+    checkout,
+    release,
+    probe,
+    stamp,
+    issue,
+    finish,
+    generation
+)
+
+export
+    main,
+    other
+
+fn main() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    let granted = checkout(owner, 0);
+    let first = invoke(granted, Resume());
+    let t = Report_ticket(State_last(first));
+    let active = seal(first);
+    let observed = probe(active, t);
+    let live = invoke(observed, Resume());
+    let next = seal(live);
+    let again = release(next, t);
+    let repeated = probe(again, t);
+    let consumed = invoke(repeated, Resume());
+    let positive = stamp(live, 0);
+    let negative = stamp(consumed, 0);
+    if positive == 1 && negative == -1 && Report_held(State_last(live)) == 1
+        && Report_status(State_last(live)) == "live"
+        && Report_status(State_last(consumed)) == "returnedAlready"
+        && Report_held(State_last(consumed)) == 0
+        && generation(Report_ticket(State_last(live))) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn other() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    let granted = checkout(owner, 0);
+    let held = invoke(granted, Resume());
+    let id = State_id(held);
+    let fabricated = issue(id, 0, 2);
+    let slot = seal(held);
+    let outdated = probe(slot, fabricated);
+    let answer = invoke(outdated, Resume());
+    let version = stamp(answer, 0);
+    let different = openPool(7, 1);
+    let mismatch = probe(different, fabricated);
+    let failed = finish(mismatch);
+    if version == 1 && Report_held(State_last(answer)) == 1
+        && Report_status(State_last(answer)) == "stale"
+        && Report_status(failed) == "wrongPool"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

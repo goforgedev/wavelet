@@ -1990,7 +1990,48 @@ fn bindExpanded(env: Plan, item: Node, call: Node, s: State) -> State
     }
 }
 
+// A checked scalar reader can accept the slot result as one direct
+// argument. Preserve argument evaluation order around that lookup.
 fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
+    State
+{
+    if Plan_opening(env) && readsArgument(env, call, 0)
+    {
+        applyColumns(env, item, call, s, maker)
+    }
+    else
+    {
+        applyOrdinary(env, item, call, s, maker)
+    }
+}
+
+fn applyColumns(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
+    State
+{
+    let step = writeInputs(env, call, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        bindExpanded(
+            env,
+            item,
+            call,
+            preparedCall(
+                Step_state(step),
+                maker,
+                Step_inputs(step),
+                Node_value(item)
+            )
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn applyOrdinary(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
     State
 {
     let step = operands(env, call, 0, Step(s, Regs_empty(), Tests_empty()));
@@ -3974,8 +4015,7 @@ fn lookupValue(s: State, walked: State, fallback: Text) -> State
     stampIf(both, size(walked))
 }
 
-fn deferLookup(env: Plan, item: Node, wanted: State, base: Text, fallback: Text)
-    -> State
+fn markedLookup(wanted: State, base: Text, fallback: Text) -> State
 {
     let suffix = localNumber(size(wanted));
     let marker = text_concat("lr_", suffix);
@@ -3988,8 +4028,22 @@ fn deferLookup(env: Plan, item: Node, wanted: State, base: Text, fallback: Text)
         fallback,
         "Int"
     );
-    let result = stampVar(stampRoot(value, marker), marker);
-    singleRoot(env, advance(result, 1), item)
+    advance(stampRoot(value, marker), 1)
+}
+
+fn markedBinding(env: Plan, item: Node, result: State) -> State
+{
+    singleRoot(env, stampVar(result, stampCursor(result)), item)
+}
+
+fn lookupColumn(env: Plan, n: Node, s: State) -> State
+{
+    let k = NamesByOp_get(Plan_links(env), Node_value(n));
+    let info = Lookups_get(Records_lookups(Plan_records(env)), k);
+    let base = lane(Node_value(operand_at(n, 0)), Lookup_slot(info));
+    let key = text_concat("mq_", localNumber(size(s)));
+    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
+    markedLookup(stampRoot(value, key), base, Lookup_fallback(info))
 }
 
 fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
@@ -4000,7 +4054,11 @@ fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
     let wanted = stampRoot(value, key);
     if Plan_opening(env)
     {
-        deferLookup(env, item, wanted, base, Lookup_fallback(info))
+        markedBinding(
+            env,
+            item,
+            markedLookup(wanted, base, Lookup_fallback(info))
+        )
     }
     else
     {
@@ -4709,6 +4767,49 @@ fn lookupCall(env: Plan, call: Node) -> Bool
     )
 }
 
+fn readsArgument(env: Plan, v: Node, i: Int) -> Bool
+{
+    i < arity(v)
+        && (lookupCall(env, operand_at(v, i)) || readsArgument(env, v, i + 1))
+}
+
+fn oneRead(env: Plan, state: Node, v: Node, i: Int, seen: Bool) -> Bool
+{
+    if i == arity(v)
+    {
+        seen
+    }
+    else
+    {
+        checkArgument(env, state, v, i, seen, operand_at(v, i))
+    }
+}
+
+fn checkArgument(env: Plan, state: Node, v: Node, i: Int, seen: Bool, arg: Node)
+    -> Bool
+{
+    if lookupCall(env, arg)
+    {
+        !seen && sameLocal(operand_at(arg, 0), state)
+            && safeWritePart(env, operand_at(arg, 1))
+            && oneRead(env, state, v, i + 1, true)
+    }
+    else
+    {
+        safeWritePart(env, arg) && oneRead(env, state, v, i + 1, seen)
+    }
+}
+
+fn readsDecision(env: Plan, n: Node, state: Node, v: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    registeredArm(env, n, v) && arity(v) > 1
+        && sameLocal(operand_at(v, 0), state) && globalArmCalls(n, v, 0)
+        && Globals_has(g, Node_value(v))
+        && scalarOutput(result_type(Globals_get(g, Node_value(v))))
+        && oneRead(env, state, v, 1, false)
+}
+
 fn renewalParts(env: Plan, n: Node, state: Node, i: Int, seen: Bool) -> Bool
 {
     let item = operand_at(n, i);
@@ -4721,6 +4822,7 @@ fn renewalParts(env: Plan, n: Node, state: Node, i: Int, seen: Bool) -> Bool
                 Node_tag(v) == "call" && arity(v) == 1
                     && canRenew(env, state, operand_at(v, 0))
             ) || ownerChoice(env, n, state, v)
+                || (globalArmCalls(n, v, 0) && directOwner(env, n, state, v))
         )
     }
     else
@@ -4734,8 +4836,17 @@ fn renewalParts(env: Plan, n: Node, state: Node, i: Int, seen: Bool) -> Bool
         }
         else
         {
-            Node_tag(item) == "let" && safeWritePart(env, v)
-                && renewalParts(env, n, state, i + 1, seen)
+            if readsArgument(env, v, 0)
+            {
+                !seen && Node_tag(item) == "let"
+                    && readsDecision(env, n, state, v)
+                    && renewalParts(env, n, state, i + 1, true)
+            }
+            else
+            {
+                Node_tag(item) == "let" && safeWritePart(env, v)
+                    && renewalParts(env, n, state, i + 1, seen)
+            }
         }
     }
 }
@@ -4934,7 +5045,14 @@ fn writeColumn(env: Plan, x: Node, s: State) -> State
     }
     else
     {
-        ordinaryColumn(env, x, s)
+        if lookupCall(env, x)
+        {
+            lookupColumn(env, x, s)
+        }
+        else
+        {
+            ordinaryColumn(env, x, s)
+        }
     }
 }
 
