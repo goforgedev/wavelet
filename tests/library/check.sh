@@ -686,6 +686,7 @@ verify encoding json_marshal JsonMarshal 's/n > Output_room(w)/n > Output_room(w
     stdlib/encoding/{byte_view,json_stream,json_write}.rs.wvl
 verify database scan SqlScan 's/if marker == "1"/if raw == ""/' \
     'An empty string and a SQL null remain distinct' stdlib/text/strconv.rs.wvl
+bash "$d/database/pages/check.sh" "$wvl"
 verify net problem HttpProblem 's/JInt(code)/JInt(500)/' \
     'Status in the document matches the transport' \
     stdlib/text/{search,replace,parts,list,order}.rs.wvl \

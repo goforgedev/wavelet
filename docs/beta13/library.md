@@ -812,6 +812,64 @@ Marker checks and the size bound are Wavelet-specific. This projection
 cannot recover omitted SQL values, infer a schema, detect every reordered
 pair or restore a database value's original storage type.
 
+### Bounded SQLite pages
+
+[SqlPage](../../stdlib/database/page.rs.wvl) maps a borrowed
+`SqlRows.RowView` to a bounded JSON result using the
+[nullable pair contract](#nullable-sql-scans).
+Call `project(rows, columns, mode, maxBytes)` inside
+[SqlRows.withRows](../node.md#scoped-sql-results).
+Use fixed SQL and construct the ordered column list to match it.
+For example, the query above with `LIMIT 17` can be read as follows.
+
+```text
+let name = Column("name", StringColumn());
+let flag = Column("flag", BoolColumn());
+let cs = Columns_push(Columns_push(Columns_empty(), name), flag);
+let result = project(rows, cs, AllRows(16), 4096);
+```
+
+`FirstRow()` returns one JSON object, ignoring subsequent rows like
+[Go QueryRow](https://github.com/golang/go/blob/go1.26.5/src/database/sql/sql.go#L1834-L1857).
+`UniqueRow()` also rejects a second row. Both return `NoRows()` if
+the query is empty. `AllRows(n)` requires 0 through 256 as a limit
+and returns a JSON array, including `[]` for zero rows. A row beyond the
+limit fails the whole page. Use SQL `ORDER BY` and `LIMIT` as well,
+allowing one extra row when checking cardinality. These bounds limit
+output after the host has materialized the result. They do not bound
+SQLite execution time or memory during the query.
+
+Check `Result_outcome` before reading `Result_count` and `Result_body`.
+Only `Ready()` carries data. `NoRows()`, `TooManyRows()`,
+`InvalidProjection()`, `InvalidValue()` and `OutputLimit()` each clear
+the count and body. The schema requires 1 through 32 distinct nonempty
+keys of at most 128 UTF-8 bytes. A missing marker on any visited row
+fails that projection. Extra trailing SQL columns are ignored. An empty
+result cannot establish the actual SQL projection. Output budgets may
+range from 0 to 1,048,576 UTF-8 bytes, including brackets and commas.
+
+The [catalog service](../../tests/library/database/pages/catalog.rs.wvl)
+uses fixed SQL with a bound group identifier and a four-row page.
+It sends [HTTP problem replies](#http-problem-replies) for missing rows,
+excess results, invalid fields and an unavailable database. It commits
+the response only after `withRows` releases its result. The
+[Go check](../../tests/library/database/pages/check.go) compares sixteen
+service responses to Go nullable scans and marshaled JSON. Both signed
+64-bit limits retain their decimal spelling on the wire. Consumers
+that use binary64 for JSON numbers may lose integer precision.
+
+The [lifecycle check](../../tests/library/database/pages/pressure.rs.wvl)
+runs 320 queries and an exact 256-row page in a single request, including
+zero rows, early return, malformed marker pairs, repeated column names
+and one-byte-short output. Removing the release from a test copy of
+SqlRows makes the same request fail. The default gate uses local Node 26
+SQLite, Go and the one-shot host. To compare statuses on real loopback
+requests, run the same test with the HTTP option.
+
+```sh
+WVL_LIBRARY_HTTP=1 bash tests/library/database/pages/check.sh /absolute/path/to/wvl
+```
+
 ### HTTP problem replies
 
 Include [HttpProblem](../../stdlib/net/problem.rs.wvl) and the

@@ -1,0 +1,152 @@
+module CatalogService
+
+import SqlRows (
+    RowView,
+    withRows
+)
+import SqlScan (
+    Kind
+)
+import SqlPage (
+    Column,
+    Columns,
+    Mode,
+    Outcome,
+    Result,
+    project
+)
+import HttpProblem (
+    Problem,
+    Reply,
+    prepare
+)
+import HttpHost (
+    queryValue,
+    replyStatus
+)
+
+export
+    serve
+
+fn selection() -> Text
+{
+    "SELECT name,name IS NULL,amount,amount IS NULL,featured,featured IS NULL\
+| FROM catalog.items WHERE group_id=?1 ORDER BY position LIMIT 5"
+}
+
+fn columns() -> Columns
+{
+    let a = Columns_push(Columns_empty(), Column("name", StringColumn()));
+    let b = Columns_push(a, Column("amount", IntColumn()));
+    Columns_push(b, Column("featured", BoolColumn()))
+}
+
+// withRows carries text across the release boundary. A successful
+// object or array can never collide with these private status tokens.
+fn pack(r: Result) -> Text
+{
+    cases(
+        Result_outcome(r),
+        Ready(), Result_body(r),
+        NoRows(), "absent",
+        TooManyRows(), "many",
+        InvalidProjection(), "failed",
+        InvalidValue(), "failed",
+        OutputLimit(), "failed"
+    )
+}
+
+fn first(rows: RowView) -> Text
+{
+    pack(project(rows, columns(), FirstRow(), 4096))
+}
+
+fn one(rows: RowView) -> Text
+{
+    pack(project(rows, columns(), UniqueRow(), 4096))
+}
+
+fn page(rows: RowView) -> Text
+{
+    pack(project(rows, columns(), AllRows(4), 4096))
+}
+
+fn problem(code: Int) -> Text
+{
+    let r = prepare(Problem(code, ""), 256);
+    if Reply_error(r) == "" && replyStatus(Reply_status(r))
+    {
+        Reply_body(r)
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn publish(out: Text) -> Text
+{
+    if out == ""
+    {
+        problem(503)
+    }
+    else
+    {
+        if out == "failed"
+        {
+            problem(500)
+        }
+        else
+        {
+            if out == "absent"
+            {
+                problem(404)
+            }
+            else
+            {
+                if out == "many"
+                {
+                    problem(409)
+                }
+                else
+                {
+                    out
+                }
+            }
+        }
+    }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    let group = queryValue(query, "group");
+    if method != "GET" && method != "HEAD"
+    {
+        problem(400)
+    }
+    else
+    {
+        if path == "/items"
+        {
+            publish(withRows(selection(), group, "", page, ""))
+        }
+        else
+        {
+            if path == "/first"
+            {
+                publish(withRows(selection(), group, "", first, ""))
+            }
+            else
+            {
+                if path == "/one"
+                {
+                    publish(withRows(selection(), group, "", one, ""))
+                }
+                else
+                {
+                    problem(404)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,324 @@
+module SqlPage
+
+import SqlRows (
+    RowView,
+    size,
+    value
+)
+import SqlScan (
+    Kind,
+    Scalar,
+    scan,
+    isValid
+)
+import JsonMarshal (
+    Fields,
+    Value,
+    Marshaled,
+    put,
+    marshal
+)
+import TextList (
+    Pieces,
+    join
+)
+
+export
+    Column,
+    Columns,
+    Mode,
+    Outcome,
+    Result,
+    project
+
+struct Column
+{
+    name: Text,
+    kind: Kind
+}
+
+type Columns = Vec<Column>
+
+// FirstRow follows QueryRow semantics. UniqueRow enforces a stronger
+// contract. AllRows refuses excess rows instead of silently truncating.
+enum Mode
+{
+    FirstRow,
+    UniqueRow,
+    AllRows(limit: Int)
+}
+
+enum Outcome
+{
+    Ready,
+    NoRows,
+    TooManyRows,
+    InvalidProjection,
+    InvalidValue,
+    OutputLimit
+}
+
+struct Result
+{
+    outcome: Outcome,
+    count: Int,
+    body: Text
+}
+
+type Names = Set<Text>
+
+struct Row
+{
+    fields: Fields,
+    ok: Bool
+}
+
+struct Page
+{
+    chunks: Pieces,
+    remaining: Int,
+    outcome: Outcome
+}
+
+fn rejected(reason: Outcome) -> Result
+{
+    Result(reason, 0, "")
+}
+
+fn names(cs: Columns, i: Int, seen: Names) -> Bool
+{
+    let name = Column_name(Columns_get(cs, i));
+    name != "" && text_len(name) <= 128 && byte_len(utf8(name)) <= 128
+        && !Names_has(seen, name)
+        && (
+        i + 1 == Columns_len(cs) || names(cs, i + 1, Names_insert(seen, name))
+    )
+}
+
+fn describe(cs: Columns) -> Bool
+{
+    Columns_len(cs) > 0 && Columns_len(cs) <= 32 && names(cs, 0, Names_empty())
+}
+
+fn scalar(s: Scalar) -> Value
+    requires
+    {
+        isValid(s)
+    }
+{
+    cases(
+        s,
+        Missing(), JNull(),
+        StringCell(t), JText(t),
+        IntegerCell(i), JInt(i),
+        FlagCell(b), JBool(b),
+        ScanError(), JNull()
+    )
+}
+
+// Each projected value must be followed immediately by its IS NULL
+// marker. An absent marker is never a valid flag.
+fn fields(v: RowView, cs: Columns, row: Int, i: Int, out: Fields) -> Row
+{
+    let col = Columns_get(cs, i);
+    let s = scan(
+        Column_kind(col),
+        value(v, row, 2 * i),
+        value(v, row, 2 * i + 1)
+    );
+    if !isValid(s)
+    {
+        Row(Fields_empty(), false)
+    }
+    else
+    {
+        record(v, cs, row, i + 1, put(out, Column_name(col), scalar(s)))
+    }
+}
+
+fn record(v: RowView, cs: Columns, row: Int, i: Int, out: Fields) -> Row
+{
+    if i == Columns_len(cs)
+    {
+        Row(out, true)
+    }
+    else
+    {
+        fields(v, cs, row, i, out)
+    }
+}
+
+fn halt(reason: Outcome) -> Page
+{
+    Page(Pieces_empty(), -1, reason)
+}
+
+fn accepted(p: Page, free: Int, m: Marshaled) -> Page
+{
+    let text = Marshaled_text(m);
+    if Marshaled_error(m) != ""
+    {
+        halt(OutputLimit())
+    }
+    else
+    {
+        Page(
+            Pieces_push(Page_chunks(p), text),
+            free - byte_len(utf8(text)),
+            Ready()
+        )
+    }
+}
+
+fn add(p: Page, row: Row) -> Page
+{
+    let separator = if Pieces_len(Page_chunks(p)) == 0
+    {
+        0
+    }
+    else
+    {
+        1
+    };
+    let free = Page_remaining(p) - separator;
+    if !Row_ok(row)
+    {
+        halt(InvalidValue())
+    }
+    else
+    {
+        accepted(p, free, marshal(JObject(Row_fields(row)), free))
+    }
+}
+
+fn gather(v: RowView, cs: Columns, p: Page, i: Int, n: Int) -> Page
+{
+    let half = n / 2;
+    if Page_remaining(p) < 0 || n == 0
+    {
+        p
+    }
+    else
+    {
+        if n == 1
+        {
+            add(p, record(v, cs, i, 0, Fields_empty()))
+        }
+        else
+        {
+            gather(v, cs, gather(v, cs, p, i, half), i + half, n - half)
+        }
+    }
+}
+
+fn finish(p: Page, many: Bool) -> Result
+{
+    let chunks = Page_chunks(p);
+    let body = join(chunks, ",");
+    if Page_remaining(p) < 0
+    {
+        rejected(Page_outcome(p))
+    }
+    else
+    {
+        Result(
+            Ready(),
+            Pieces_len(chunks),
+            if many
+            {
+                text_concat("[", text_concat(body, "]"))
+            }
+            else
+            {
+                body
+            }
+        )
+    }
+}
+
+fn consumeRows(v: RowView, cs: Columns, n: Int, budget: Int, many: Bool) ->
+    Result
+{
+    let reserve = if many
+    {
+        2
+    }
+    else
+    {
+        0
+    };
+    let initial = Page(Pieces_empty(), budget - reserve, Ready());
+    if budget < reserve
+    {
+        rejected(OutputLimit())
+    }
+    else
+    {
+        finish(gather(v, cs, initial, 0, n), many)
+    }
+}
+
+fn single(v: RowView, cs: Columns, n: Int, maxBytes: Int, exact: Bool) -> Result
+{
+    if n == 0
+    {
+        rejected(NoRows())
+    }
+    else
+    {
+        if exact && n > 1
+        {
+            rejected(TooManyRows())
+        }
+        else
+        {
+            consumeRows(v, cs, 1, maxBytes, false)
+        }
+    }
+}
+
+fn all(v: RowView, cs: Columns, n: Int, maxBytes: Int, limit: Int) -> Result
+{
+    if limit < 0 || limit > 256
+    {
+        rejected(InvalidProjection())
+    }
+    else
+    {
+        if n > limit
+        {
+            rejected(TooManyRows())
+        }
+        else
+        {
+            consumeRows(v, cs, n, maxBytes, true)
+        }
+    }
+}
+
+// No ownership transfer. SqlRows.withRows releases its result after
+// the caller returns, including when this projection stops early.
+fn project(v: RowView, cs: Columns, mode: Mode, maxBytes: Int) -> Result
+{
+    let n = size(v);
+    if n < 0 || !describe(cs)
+    {
+        rejected(InvalidProjection())
+    }
+    else
+    {
+        if maxBytes < 0 || maxBytes > 1048576
+        {
+            rejected(OutputLimit())
+        }
+        else
+        {
+            cases(
+                mode,
+                FirstRow(), single(v, cs, n, maxBytes, false),
+                UniqueRow(), single(v, cs, n, maxBytes, true),
+                AllRows(limit), all(v, cs, n, maxBytes, limit)
+            )
+        }
+    }
+}

@@ -54,6 +54,8 @@ use ordered keys, escaped values and explicit output limits.
 a recognized error status with its JSON body on an opt-in service path.
 [Nullable SQL scans](beta13/library.md#nullable-sql-scans) distinguish
 SQL nulls from empty strings using an explicit projection.
+[SQLite row pages](beta13/library.md#bounded-sqlite-pages) apply
+that projection to borrowed query results with explicit row limits.
 [Structured logging](beta13/library.md#structured-logging) consumes
 these checked replies through Reader and Writer grants. Its tests cover
 attribute masking, level thresholds, cancellation and byte budgets.

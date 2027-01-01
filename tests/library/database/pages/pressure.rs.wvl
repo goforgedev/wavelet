@@ -1,0 +1,144 @@
+module PagePressure
+
+import SqlRows (
+    RowView,
+    withRows
+)
+import SqlScan (
+    Kind
+)
+import SqlPage (
+    Column,
+    Columns,
+    Mode,
+    Outcome,
+    Result,
+    project
+)
+
+export
+    serve
+
+fn columns() -> Columns
+{
+    Columns_push(Columns_empty(), Column("v", StringColumn()))
+}
+
+fn outcome(r: Result) -> Text
+{
+    cases(
+        Result_outcome(r),
+        Ready(), Result_body(r),
+        NoRows(), "missing",
+        TooManyRows(), "excess",
+        InvalidProjection(), "shape",
+        InvalidValue(), "value",
+        OutputLimit(), "limit"
+    )
+}
+
+fn error(r: Result, s: Text) -> Bool
+{
+    Result_count(r) == 0 && Result_body(r) == "" && outcome(r) == s
+}
+
+fn exercise(rows: RowView) -> Text
+{
+    let cs = columns();
+    let full = project(rows, cs, AllRows(2), 4096);
+    let size = byte_len(utf8(Result_body(full)));
+    let extra = Columns_push(cs, Column("v", IntColumn()));
+    if Result_count(full) == 2
+        && outcome(full) == "[{\"v\":\"🐢\"},{\"v\":\"\"}]"
+        && outcome(project(rows, cs, AllRows(2), size)) == outcome(full)
+        && error(project(rows, cs, AllRows(2), size - 1), "limit")
+        && error(project(rows, cs, AllRows(1), 4096), "excess")
+        && error(project(rows, cs, AllRows(257), 4096), "shape")
+        && error(project(rows, cs, AllRows(2), 1048577), "limit")
+        && error(project(rows, cs, UniqueRow(), 4096), "excess")
+        && error(project(rows, Columns_empty(), FirstRow(), 4096), "shape")
+        && error(project(rows, extra, FirstRow(), 4096), "shape")
+        && outcome(project(rows, cs, FirstRow(), 4096)) == "{\"v\":\"🐢\"}"
+    {
+        "ok"
+    }
+    else
+    {
+        "no"
+    }
+}
+
+fn invalid(rows: RowView) -> Text
+{
+    if error(project(rows, columns(), AllRows(4), 4096), "value")
+    {
+        "ok"
+    }
+    else
+    {
+        "no"
+    }
+}
+
+fn empty(rows: RowView) -> Text
+{
+    let cs = columns();
+    if outcome(project(rows, cs, AllRows(0), 2)) == "[]"
+        && error(project(rows, cs, AllRows(0), 1), "limit")
+        && error(project(rows, cs, UniqueRow(), 32), "missing")
+        && error(project(rows, cs, FirstRow(), 32), "missing")
+    {
+        "ok"
+    }
+    else
+    {
+        "no"
+    }
+}
+
+fn many(i: Int) -> Bool
+{
+    if i == 0
+    {
+        true
+    }
+    else
+    {
+        withRows("SELECT ?1,0 UNION ALL SELECT '',0", "🐢", "", exercise, "") ==
+            "ok" && withRows("SELECT 1", "", "", invalid, "") == "ok"
+            && withRows("SELECT 1,1", "", "", invalid, "") == "ok"
+            && withRows("SELECT 1,0 WHERE 0", "", "", empty, "") == "ok"
+            && many(i - 1)
+    }
+}
+
+fn boundary(rows: RowView) -> Text
+{
+    let v = columns();
+    let page = project(rows, v, AllRows(256), 3329);
+    if Result_count(page) == 256 && byte_len(utf8(Result_body(page))) == 3329
+        && error(project(rows, v, AllRows(256), 3328), "limit")
+        && error(project(rows, v, AllRows(255), 4096), "excess")
+    {
+        "ok"
+    }
+    else
+    {
+        "no"
+    }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    let sql =
+        "WITH RECURSIVE ids(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM ids WHERE\
+| i<256) SELECT ?1,0 FROM ids";
+    if many(80) && withRows(sql, "🐢", "", boundary, "") == "ok"
+    {
+        "true"
+    }
+    else
+    {
+        "false"
+    }
+}
