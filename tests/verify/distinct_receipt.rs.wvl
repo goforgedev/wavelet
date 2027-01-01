@@ -1,0 +1,50 @@
+module DistinctReceipt
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+
+export
+    main
+
+fn status(src: Bytes, name: Text) -> Int needs { State }
+{
+    let r = certify(src, "Distinct", name, "Items");
+    let checked = recheck(r, src, "Distinct", name, "Items", 500000);
+    if Receipt_trust(r) == "rejected" && !checked
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(r) == "kernel-checked" && checked
+            && !recheck(
+            with_Receipt_proof(r, Receipt_claim(r)),
+            src,
+            "Distinct",
+            name,
+            "Items",
+            500000
+        )
+        {
+            2
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn main() -> Int needs { State, Input }
+{
+    let src = read_source(buffer_new());
+    status(src, "before") * 10 + status(src, "after")
+}

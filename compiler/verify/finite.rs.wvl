@@ -44,7 +44,8 @@ struct Vector
     payload: Text,
     values: NamesByOp,
     origin: Text,
-    point: Text
+    point: Text,
+    other: Text
 }
 
 struct Interval
@@ -1016,14 +1017,47 @@ fn prefixProof(v: Vector, left: Node, right: Node) -> Verdict
     }
 }
 
-fn intervalGuard(v: Vector, a: Node, b: Node) -> Vector
+fn nonnegative(a: Node) -> Bool
 {
-    if Node_tag(a) == ">=" && size(a) == 2 && Node_tag(operand(a, 0)) == "var"
+    Node_tag(a) == ">=" && size(a) == 2 && Node_tag(operand(a, 0)) == "var"
         && Node_tag(operand(a, 1)) == "literal"
-        && Node_value(operand(a, 1)) == "0" && Node_tag(b) == "<"
-        && size(b) == 2 && variableIs(operand(b, 0), Node_value(operand(a, 0)))
+        && Node_value(operand(a, 1)) == "0"
+}
+
+fn strictLimit(v: Vector, b: Node, x: Text) -> Bool
+{
+    Node_tag(b) == "<" && size(b) == 2 && variableIs(operand(b, 0), x)
         && generatedOp(v, operand(b, 1), "_len", 1)
         && Node_tag(operand(operand(b, 1), 0)) == "var"
+}
+
+// The sole two-position premise is i >= 0 && i < j && j < len(xs).
+// The parameters must be different so a length-two input is a witness.
+fn ordered(v: Vector, a: Node, mid: Node, b: Node) -> Vector
+{
+    if nonnegative(a) && Node_tag(mid) == "<" && size(mid) == 2
+        && variableIs(operand(mid, 0), Node_value(operand(a, 0)))
+        && Node_tag(operand(mid, 1)) == "var"
+        && Node_value(operand(mid, 1)) != Node_value(operand(a, 0))
+        && strictLimit(v, b, Node_value(operand(mid, 1)))
+    {
+        with_Vector_other(
+            with_Vector_origin(
+                with_Vector_point(v, Node_value(operand(a, 0))),
+                Node_value(operand(operand(b, 1), 0))
+            ),
+            Node_value(operand(mid, 1))
+        )
+    }
+    else
+    {
+        v
+    }
+}
+
+fn intervalGuard(v: Vector, a: Node, b: Node) -> Vector
+{
+    if nonnegative(a) && strictLimit(v, b, Node_value(operand(a, 0)))
     {
         with_Vector_origin(
             with_Vector_point(v, Node_value(operand(a, 0))),
@@ -1032,7 +1066,14 @@ fn intervalGuard(v: Vector, a: Node, b: Node) -> Vector
     }
     else
     {
-        v
+        if Node_tag(a) == "and" && size(a) == 2
+        {
+            ordered(v, operand(a, 0), operand(a, 1), b)
+        }
+        else
+        {
+            v
+        }
     }
 }
 
@@ -1045,6 +1086,65 @@ fn guarded(v: Vector, g: Node) -> Vector
     else
     {
         v
+    }
+}
+
+fn otherRead(v: Vector, claim: Node, write: Node, target: Text, kept: Text) ->
+    Bool
+{
+    let observer = with_Vector_point(v, kept);
+    variableIs(operand(write, 1), target) && Node_tag(claim) == "=="
+        && size(claim) == 2
+        && guardedRead(observer, operand(claim, 0), "result")
+        && guardedRead(observer, operand(claim, 1), Vector_origin(v))
+}
+
+fn lengthOfName(v: Vector, n: Node, x: Text) -> Bool
+{
+    generatedOp(v, n, "_len", 1) && variableIs(operand(n, 0), x)
+}
+
+fn orderedWrite(v: Vector, length: Node, observer: Node, write: Node) -> Verdict
+{
+    let first = Vector_point(v);
+    let last = Vector_other(v);
+    if Node_tag(length) == "==" && size(length) == 2
+        && lengthOfName(v, operand(length, 0), "result")
+        && lengthOfName(v, operand(length, 1), Vector_origin(v))
+        && generatedOp(v, write, "_set", 3)
+        && variableIs(operand(write, 0), Vector_origin(v))
+        && atomValue(v, operand(write, 2), Vector_payload(v))
+        && (
+        otherRead(v, observer, write, first, last)
+            || otherRead(v, observer, write, last, first)
+    )
+    {
+        Verdict(true, "")
+    }
+    else
+    {
+        Verdict(false, "vector proof needs distinct guarded positions")
+    }
+}
+
+fn orderedBody(v: Vector, n: Node, i: Int, claim: Node) -> Verdict
+{
+    let other = Vector_other(v);
+    if NamesByOp_has(Vector_values(v), other)
+        && NamesByOp_get(Vector_values(v), other) == "@index"
+        && Node_tag(claim) == "and" && size(claim) == 2 && i + 1 == size(n)
+        && Node_tag(operand(n, i)) == "body" && size(operand(n, i)) == 1
+    {
+        orderedWrite(
+            v,
+            operand(claim, 0),
+            operand(claim, 1),
+            operand(operand(n, i), 0)
+        )
+    }
+    else
+    {
+        unsupportedIndex()
     }
 }
 
@@ -1061,7 +1161,14 @@ fn proofBody(v: Vector, n: Node, i: Int) -> Verdict
             && NamesByOp_get(Vector_values(v), point) == "@index"
             && Indices_has(Vector_lengths(v), Vector_origin(v))
         {
-            proveLength(v, n, i + 3, operand(operand(n, i + 2), 0))
+            if Vector_other(v) == ""
+            {
+                proveLength(v, n, i + 3, operand(operand(n, i + 2), 0))
+            }
+            else
+            {
+                orderedBody(v, n, i + 3, operand(operand(n, i + 2), 0))
+            }
         }
         else
         {
@@ -1286,7 +1393,7 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
     else
     {
         if k == "Bool" || k == Vector_payload(v)
-            || (x == Vector_point(v) && k == "Int")
+            || ((x == Vector_point(v) || x == Vector_other(v)) && k == "Int")
         {
             vectorParams(
                 with_Vector_values(
@@ -1294,7 +1401,8 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
                     NamesByOp_put(
                         Vector_values(v),
                         x,
-                        if x == Vector_point(v) && k == "Int"
+                        if (x == Vector_point(v) || x == Vector_other(v))
+                            && k == "Int"
                         {
                             "@index"
                         }
@@ -1353,7 +1461,7 @@ fn indexed(c: Context, n: Node, i: Int) -> Context
     {
         ""
     };
-    let base = Vector(k, Indices_empty(), t, NamesByOp_empty(), "", "");
+    let base = Vector(k, Indices_empty(), t, NamesByOp_empty(), "", "", "");
     let v = if guard
     {
         guarded(base, operand(operand(n, i - 1), 0))

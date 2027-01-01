@@ -1,0 +1,37 @@
+module Distinct
+
+export
+    before,
+    after
+
+type Items = Vec<Text>
+
+// A write at the later position leaves the earlier read unchanged.
+fn before(xs: Items, i: Int, j: Int, x: Text) -> Items
+    requires
+    {
+        i >= 0 && i < j && j < Items_len(xs)
+    }
+    proves
+    {
+        Items_len(result) == Items_len(xs)
+            && Items_get(result, i) == Items_get(xs, i)
+    }
+{
+    Items_set(xs, j, x)
+}
+
+// Swap the parameter order, too. The guard determines which is earlier.
+fn after(j: Int, x: Text, xs: Items, i: Int) -> Items
+    requires
+    {
+        i >= 0 && i < j && j < Items_len(xs)
+    }
+    proves
+    {
+        Items_len(result) == Items_len(xs)
+            && Items_get(result, j) == Items_get(xs, j)
+    }
+{
+    Items_set(xs, i, x)
+}

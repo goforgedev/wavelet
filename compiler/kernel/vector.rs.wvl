@@ -55,6 +55,7 @@ struct Scope
 {
     alias: Text,
     point: Text,
+    last: Text,
     payload: Text,
     locals: Slots,
     depth: Int
@@ -166,6 +167,7 @@ fn binding(s: Scope, x: Text, idx: Term, kind: Text) -> Scope
     Scope(
         Scope_alias(s),
         Scope_point(s),
+        Scope_last(s),
         Scope_payload(s),
         Slots_put(Scope_locals(s), x, slot),
         Scope_depth(s) + 1
@@ -669,10 +671,11 @@ fn guardedClaim(s: Scope, n: Node, ty: Term, from: Text, value: Term) ->
 }
 
 // A legal index splits the input into a prefix of length p, one
-// selected value and a suffix of length q. The function's two natural
-// binders now stand for p and q. Its vector binder is the prefix. Add
+// selected value and a suffix of length q. The source length binder
+// and write index binder stand for p and q. Its vector binder is the
+// prefix. A separate arbitrary read index may also be bound. Add
 // the selected value and suffix as the final two implicit arguments.
-// This treatment is specific to the direct set-and-read-back shape:
+// This treatment is specific to the direct update shape:
 // no other use of the original vector or index is allowed here.
 fn triple(a: Term, p: Term, q: Term, out: Term) -> Term
 {
@@ -690,15 +693,15 @@ fn applyTriple(f: Term, left: Term, focus: Term, right: Term) -> Term
     ap(ap(ap(f, left), focus), right)
 }
 
-// The observer selects the middle argument. Set passes the exact same
-// prefix and suffix to the observer with the replacement in between.
-fn update(a: Term, p: Term, q: Term, x: Term) -> Term
+// The observer selects a component by its de Bruijn index. Set passes the
+// original prefix and suffix with the replacement in between.
+fn update(a: Term, p: Term, q: Term, x: Term, pos: Int) -> Term
 {
     let observe = triple(
         raiseIndex(a, 3),
         raiseIndex(p, 3),
         raiseIndex(q, 3),
-        variable(1)
+        variable(pos)
     );
     let middle = applyTriple(
         observe,
@@ -709,24 +712,52 @@ fn update(a: Term, p: Term, q: Term, x: Term) -> Term
     triple(a, p, q, middle)
 }
 
-fn replacement(a: Term, prefix: Vector, q: Term, x: Term, want: Term) ->
-    Derivation
+// Position 1 observes the new middle value. Positions 2 and 0
+// establish the equality of the entire left and right pieces,
+// respectively, which implies preservation at every read in that piece.
+fn observation(a: Term, prefix: Vector, q: Term, x: Term, want: Term, pos: Int)
+    -> Derivation
 {
     let t = raiseIndex(a, 2);
-    let y = raiseIndex(want, 2);
-    let term = update(
-        t,
-        raiseIndex(Vector_index(prefix), 2),
-        raiseIndex(q, 2),
-        raiseIndex(x, 2)
-    );
-    let actual = applyTriple(
-        term,
-        raiseIndex(Vector_element(prefix), 2),
-        variable(1),
-        variable(0)
-    );
-    let equality = derived(two("refl", t, y), three("Eq", t, actual, y));
+    let p = raiseIndex(Vector_index(prefix), 2);
+    let right = raiseIndex(q, 2);
+    let left = raiseIndex(Vector_element(prefix), 2);
+    let term = update(t, p, right, raiseIndex(x, 2), pos);
+    let actual = applyTriple(term, left, variable(1), variable(0));
+    let ty = if pos == 1
+    {
+        t
+    }
+    else
+    {
+        family(
+            t,
+            if pos == 2
+            {
+                p
+            }
+            else
+            {
+                right
+            }
+        )
+    };
+    let y = if pos == 1
+    {
+        raiseIndex(want, 2)
+    }
+    else
+    {
+        if pos == 2
+        {
+            left
+        }
+        else
+        {
+            variable(0)
+        }
+    };
+    let equality = derived(two("refl", ty, y), three("Eq", ty, actual, y));
     quantify(a, quantify(family(raiseIndex(a, 1), raiseIndex(q, 1)), equality))
 }
 
@@ -754,12 +785,13 @@ fn updateGoal(
         && sameVar(arg(write, 0), receiver)
         && sameVar(arg(write, 1), Scope_point(s))
     {
-        replacement(
+        observation(
             element(s),
             bound(s, receiver, Scope_alias(s)),
             Vector_element(bound(s, Scope_point(s), "@index")),
             payload(s, arg(write, 2)),
-            payload(s, arg(readback, 1))
+            payload(s, arg(readback, 1)),
+            1
         )
     }
     else
@@ -788,21 +820,144 @@ fn guardedBody(s: Scope, claim: Node, from: Text, n: Node, i: Int) -> Derivation
     }
 }
 
+fn indexParameter(s: Scope, x: Text) -> Bool
+{
+    visible(s, x) && Slot_kind(Slots_get(Scope_locals(s), x)) == "@index"
+}
+
+fn nonnegative(s: Scope, lower: Node) -> Bool
+{
+    Node_tag(lower) == ">=" && count(lower) == 2
+        && sameVar(arg(lower, 0), Scope_point(s))
+        && Node_tag(arg(lower, 1)) == "literal"
+        && Node_value(arg(lower, 1)) == "0"
+}
+
+fn positioned(
+    s: Scope,
+    which: Text,
+    receiver: Text,
+    keep: Node,
+    write: Node,
+    pos: Int
+) -> Derivation
+{
+    let other = if pos == 2
+    {
+        Scope_point(s)
+    }
+    else
+    {
+        Scope_last(s)
+    };
+    let obs = with_Scope_point(s, other);
+    if sameVar(arg(write, 1), which) && reads(obs, arg(keep, 0), "result")
+        && reads(obs, arg(keep, 1), receiver)
+    {
+        observation(
+            element(s),
+            bound(s, receiver, Scope_alias(s)),
+            Vector_element(bound(s, which, "@index")),
+            payload(s, arg(write, 2)),
+            bad(),
+            pos
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn orderedWrite(s: Scope, receiver: Text, length: Node, keep: Node, write: Node)
+    -> Derivation
+{
+    if equals(length) && lengthIs(s, arg(length, 0), "result")
+        && lengthIs(s, arg(length, 1), receiver) && equals(keep)
+        && call(s, write, "_set", 3) && sameVar(arg(write, 0), receiver)
+    {
+        if sameVar(arg(write, 1), Scope_last(s))
+        {
+            positioned(s, Scope_last(s), receiver, keep, write, 2)
+        }
+        else
+        {
+            positioned(s, Scope_point(s), receiver, keep, write, 0)
+        }
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn orderedIndices(
+    s: Scope,
+    lower: Node,
+    mid: Node,
+    receiver: Text,
+    claim: Node,
+    part: Node
+) -> Derivation
+{
+    if nonnegative(s, lower) && Scope_point(s) != Scope_last(s)
+        && Node_tag(mid) == "<" && count(mid) == 2
+        && sameVar(arg(mid, 0), Scope_point(s))
+        && sameVar(arg(mid, 1), Scope_last(s)) && Node_tag(part) == "body"
+        && count(part) == 1
+    {
+        orderedWrite(s, receiver, arg(claim, 0), arg(claim, 1), arg(part, 0))
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn checkedGuard(
+    s: Scope,
+    lower: Node,
+    claim: Node,
+    receiver: Text,
+    n: Node,
+    i: Int
+) -> Derivation
+{
+    if nonnegative(s, lower) && Scope_point(s) == Scope_last(s)
+    {
+        guardedBody(s, claim, receiver, n, i)
+    }
+    else
+    {
+        if Node_tag(lower) == "and" && count(lower) == 2 && i + 1 == count(n)
+        {
+            orderedIndices(
+                s,
+                arg(lower, 0),
+                arg(lower, 1),
+                receiver,
+                claim,
+                arg(n, i)
+            )
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
 fn guardedGoal(s: Scope, lower: Node, upper: Node, claim: Node, n: Node, i: Int)
     -> Derivation
 {
-    let index = Scope_point(s);
-    if visible(s, index)
-        && Slot_kind(Slots_get(Scope_locals(s), index)) == "@index"
-        && Node_tag(lower) == ">=" && count(lower) == 2
-        && sameVar(arg(lower, 0), index) && Node_tag(arg(lower, 1)) == "literal"
-        && Node_value(arg(lower, 1)) == "0" && Node_tag(upper) == "<"
-        && count(upper) == 2 && sameVar(arg(upper, 0), index)
+    if indexParameter(s, Scope_point(s)) && indexParameter(s, Scope_last(s))
+        && Node_tag(upper) == "<" && count(upper) == 2
+        && sameVar(arg(upper, 0), Scope_last(s))
         && call(s, arg(upper, 1), "_len", 1)
         && Node_tag(arg(arg(upper, 1), 0)) == "var" && Node_tag(claim) == "and"
         && count(claim) == 2
     {
-        guardedBody(s, claim, Node_value(arg(arg(upper, 1), 0)), n, i)
+        checkedGuard(s, lower, claim, Node_value(arg(arg(upper, 1), 0)), n, i)
     }
     else
     {
@@ -843,7 +998,20 @@ fn indexCandidate(t: Node) -> Text
     }
 }
 
-fn point(n: Node, i: Int) -> Text
+fn upperCandidate(n: Node) -> Text
+{
+    if Node_tag(n) == "and" && count(n) == 2 && Node_tag(arg(n, 1)) == "<"
+        && count(arg(n, 1)) == 2 && Node_tag(arg(arg(n, 1), 0)) == "var"
+    {
+        Node_value(arg(arg(n, 1), 0))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn point(n: Node, i: Int, last: Bool) -> Text
 {
     if i >= count(n)
     {
@@ -853,11 +1021,18 @@ fn point(n: Node, i: Int) -> Text
     {
         if Node_tag(arg(n, i)) == "requires" && count(arg(n, i)) == 1
         {
-            indexCandidate(arg(arg(n, i), 0))
+            if last
+            {
+                upperCandidate(arg(arg(n, i), 0))
+            }
+            else
+            {
+                indexCandidate(arg(arg(n, i), 0))
+            }
         }
         else
         {
-            point(n, i + 1)
+            point(n, i + 1, last)
         }
     }
 }
@@ -906,7 +1081,8 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
     let x = Node_value(field);
     if k == "field" && count(field) == 1 && fresh(s, x) && i + 1 < count(n)
     {
-        if x == Scope_point(s) && Node_value(arg(field, 0)) == "Int"
+        if (x == Scope_point(s) || x == Scope_last(s))
+            && Node_value(arg(field, 0)) == "Int"
         {
             quantify(
                 atom("Nat"),
@@ -965,13 +1141,35 @@ fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
 {
     let d = if kind == "Bool"
     {
-        declaration(Scope(alias, point(n, 0), kind, Slots_empty(), 0), n, 0)
+        declaration(
+            Scope(
+                alias,
+                point(n, 0, false),
+                point(n, 0, true),
+                kind,
+                Slots_empty(),
+                0
+            ),
+            n,
+            0
+        )
     }
     else
     {
         quantify(
             universe(0),
-            declaration(Scope(alias, point(n, 0), kind, Slots_empty(), 1), n, 0)
+            declaration(
+                Scope(
+                    alias,
+                    point(n, 0, false),
+                    point(n, 0, true),
+                    kind,
+                    Slots_empty(),
+                    1
+                ),
+                n,
+                0
+            )
         )
     };
     with_Derivation_payload(d, kind)

@@ -111,6 +111,35 @@ Pushing other values leaves that information intact. Branches that
 disagree lose the value evidence. Even a write on only one branch
 prevents the checker from assuming that the original read is unchanged.
 
+## Preserving a different position
+
+The [two-index example](../../tests/verify/vector_distinct.rs.wvl)
+checks both directions of an update under an ordered guard.
+
+```rust
+fn before(xs: Items, i: Int, j: Int, x: Text) -> Items
+    requires { i >= 0 && i < j && j < Items_len(xs) }
+    proves {
+        Items_len(result) == Items_len(xs)
+            && Items_get(result, i) == Items_get(xs, i)
+    }
+{
+    Items_set(xs, j, x)
+}
+```
+
+The guard puts both positions in bounds and separates the read from
+the write. It has a witness for every element type supported here.
+Take a vector of length two, `i = 0` and `j = 1`. The reverse case
+writes at `i` and preserves the read at `j`. Parameter order is free.
+The guard must have exactly the displayed form. Both index variables
+must be distinct integer parameters. There is no inference from
+arbitrary equations, extra filters or rearranged inequalities.
+The independent pass also checks the guard, the exact source being
+updated, the two read operands and the single direct update.
+Both indices are reserved for their index roles, including for
+vectors of integers.
+
 ## Independent replay
 
 [VectorEvidence][evidence] separately reads a single rs source buffer,
@@ -202,9 +231,16 @@ an operation that passes the same prefix and suffix to a reader with the
 new middle value. The kernel checks the lengths through the argument
 types and the read-back equality by reduction. This trusts the source
 decomposition and the interpretation of the generated update. Replay
-only accepts a direct write at the guarded index, an unchanged-length
-clause and a read at exactly that index. The executable tests separately
-check host array behavior at the first, middle and final positions.
+accepts a direct write and unchanged length. For the single-index
+form it checks a read at that index.
+
+For two ordered indices, split the input at the write. The observer
+selects the prefix when the read is earlier, or the suffix when the
+read is later. The kernel checks that the whole selected vector is
+unchanged. This holds for all lengths, independently of the second
+index. The elaborator is trusted to infer from the guard that the
+read falls in the selected vector. The executable tests separately
+check array behavior at the first, middle and final positions.
 
 `certify` allows 500,000 kernel steps. `recheck` takes a fresh source
 buffer and a budget for structural comparison and kernel checking.
@@ -259,7 +295,8 @@ informed the design. The examples above are written in Wavelet.
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix or a guarded prefix read. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. The prefix is also checked for guarded reads, as in [Lean getElem_push_lt][leanlemmas]. |
-| Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. General proofs about reads at a different index remain open. |
+| Update and read back | [Idris 2 replaceAtSameIndex][idreplace], [Lean 4 getElem_set_self][leanset] | A direct update at one guarded index is checked. |
+| Lookup elsewhere after update | [Idris 2 replaceAtDiffIndexPreserves][iddistinct], [Lean 4 getElem_set_ne][leanset] | The two orders are covered separately. Arbitrary proof arguments for inequality and general source `Fin` types remain open. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
 | Termination | [Idris 2 totality checks][idproof], [Lean 4 recursion][leanrec] | Proof functions in this fragment cannot call arbitrary functions. Kernel checking is metered. General source recursion with a termination argument remains open. |
@@ -286,6 +323,7 @@ bash tests/verify/vector_audit.sh "$out/wvl"
 bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
 bash tests/verify/kernel_views.sh "$out/wvl"
+bash tests/verify/vector_distinct.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -304,10 +342,15 @@ shadowed operation names, a record getter called `Bits_len`, unrelated
 element types, higher-order or effectful calls, unsupported guards and
 multiple postconditions. It also checks that rejection emits no file.
 The next two scripts cover the existing [scalar and Boolean
-checks](../finite-proofs.md). The final gate replays the same receipts
+checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It rejects false declarations
-and checks that independently valid changes invalidate old receipts. Syntax coverage does not imply runtime
-vector support on every backend.
+and checks that independently valid changes invalidate old receipts.
+The last gate checks both orders on all five element types. It includes
+thirteen negative controls for bounds, empty guards, index identity,
+unrelated vectors, unsupported payloads and length changes. It compares
+the emitted JavaScript for all seven views and executes every ordered
+pair for a nine-element input and selected pairs at length 4,096.
+Syntax coverage does not imply runtime vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and
 configure `WVL_AMD64_IMAGE` for emulated Linux if needed. Use one of
@@ -338,3 +381,4 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [leantactics]: https://lean-lang.org/theorem_proving_in_lean4/Tactics/
 [idreplace]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L244-L251
 [leanset]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Lemmas.lean#L1183-L1195
+[iddistinct]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L248-L252
