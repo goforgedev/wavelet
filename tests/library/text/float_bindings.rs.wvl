@@ -7,10 +7,13 @@ import Strconv (
 import FloatParse (
     floatStatus,
     validFloat,
+    formatFloatBits,
     parseFloatBits
 )
 
 export
+    bind_canonical,
+    bind_restored,
     bind_bits,
     bind_decimal,
     bind_status,
@@ -34,4 +37,47 @@ fn bind_status(s: Text) -> Int
 fn bind_valid(s: Text) -> Bool
 {
     validFloat(s)
+}
+
+fn bind_canonical(text: Text) -> Text
+{
+    formatFloatBits(parseFloatBits(text, 47))
+}
+
+fn word(hi: Int, lo: Int) -> Int
+{
+    hi * 4294967296 + if lo < 0
+    {
+        lo + 4294967296
+    }
+    else
+    {
+        lo
+    }
+}
+
+fn bind_restored(hi: Int, lo: Int) -> Bool
+{
+    let x = word(hi, lo);
+    let nan = x > 9218868437227405312 || (x < 0 && x > -4503599627370496);
+    let expected = if nan
+    {
+        9221120237041090561
+    }
+    else
+    {
+        x
+    };
+    let text = formatFloatBits(x);
+    parseFloatBits(
+        text,
+        if x == 0
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    ) == expected
 }

@@ -1,5 +1,7 @@
 unit library.floatparse
 
+canonical of type Text -> Text
+restored of type Int32 -> Int32 -> Bool
 bits of type Text -> Text
 decimal of type Int32 -> Text
 status of type Text -> Int32
@@ -29,6 +31,32 @@ law "|A finite overflow is distinct from an infinity literal| is
       "7fefffffffffffff" and bits "1e99999" = "2f" and bits "+Inf" =
       "7ff0000000000000" and bits "-Infinity" = "fff0000000000000" and bits
       "nan" = "7ff8000000000001" and status "-NaN" = 1
+  end definition
+end law
+
+law "|Shortest decimals switch notation at the Go exponents| is
+  definition:
+    canonical "1e-4" = "0.0001" and canonical "1e-5" = "1e-05" and canonical
+      "1e5" = "100000" and canonical "1e6" = "1e+06" and canonical "1e23" =
+      "1e+23" and canonical "0x1p-1074" = "5e-324" and canonical
+      "0x1.fffffffffffffp+1023" = "1.7976931348623157e+308" and canonical
+      "-0.00" = "-0" and canonical "-Infinity" = "-Inf" and canonical "Inf" =
+      "+Inf" and canonical "nan" = "NaN"
+  end definition
+end law
+
+law "|Equidistant decimal candidates select an even last digit| is
+  definition:
+    canonical "108678236358137.625" = "1.0867823635813762e+14" and canonical
+      "108678236358137.375" = "1.0867823635813738e+14"
+  end definition
+end law
+
+law "|Formatting then parsing preserves all words except NaN payloads| is
+  definition:
+    for all (hi of type Int32) (lo of type Int32) =>
+      restored hi lo
+    end for all
   end definition
 end law
 

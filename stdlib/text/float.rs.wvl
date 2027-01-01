@@ -1,5 +1,8 @@
 module FloatParse
 
+import Strconv (
+    itoa
+)
 import TextSearch (
     index,
     indexAny,
@@ -11,7 +14,8 @@ import TextSearch (
 export
     floatStatus,
     validFloat,
-    parseFloatBits
+    parseFloatBits,
+    formatFloatBits
 
 // Internal results are unsigned binary64 magnitudes, or the negative
 // status. Attach the sign only after distinguishing all failure modes.
@@ -687,6 +691,250 @@ fn parseFloatBits(s: Text, fallback: Int) -> Int
         else
         {
             n
+        }
+    }
+}
+
+// A single exact power is shared by both midpoints and the center.
+// Split each multiplier at two base-10000 limbs so even 4*(2^53-1)+2
+// fits after multiplying by a limb and adding both products and carry.
+fn packedAt(s: Text, i: Int) -> Int
+{
+    if i < 0 || i >= text_len(s)
+    {
+        0
+    }
+    else
+    {
+        at(s, i) - 32
+    }
+}
+
+fn wide(s: Text, i: Int, lo: Int, hi: Int, carry: Int) -> Text
+{
+    let v = packedAt(s, i) * lo + packedAt(s, i + 2) * hi + carry;
+    if i < -2
+    {
+        carryDigits(carry)
+    }
+    else
+    {
+        text_concat(wide(s, i - 1, lo, hi, v / 10000), limb(v % 10000))
+    }
+}
+
+fn weighted(s: Text, n: Int) -> Text
+{
+    let xs = wide(s, text_len(s) - 1, n % 100000000, n / 100000000, 0);
+    trimLeft(xs, " ")
+}
+
+fn dot(d: Text, point: Int) -> Text
+{
+    let n = text_len(d);
+    if point <= 0
+    {
+        text_concat(text_slice("0.0000", 0, 2 - point), d)
+    }
+    else
+    {
+        if point >= n
+        {
+            text_concat(d, text_slice("000000", 0, point - n))
+        }
+        else
+        {
+            text_concat(
+                text_slice(d, 0, point),
+                text_concat(".", text_slice(d, point, n))
+            )
+        }
+    }
+}
+
+fn decimalForm(value: Int, k: Int, point: Int) -> Text
+{
+    let digits = itoa(value);
+    let trimmed = trimRight(digits, "0");
+    let place = point + text_len(digits) - k;
+    let power = place - 1;
+    let sign = if power < 0
+    {
+        "e-"
+    }
+    else
+    {
+        "e+"
+    };
+    let size = if power < 0
+    {
+        0 - power
+    }
+    else
+    {
+        power
+    };
+    let marker = if size < 10
+    {
+        text_concat(sign, "0")
+    }
+    else
+    {
+        sign
+    };
+    if power < -4 || power >= 6
+    {
+        text_concat(dot(trimmed, 1), text_concat(marker, itoa(size)))
+    }
+    else
+    {
+        dot(trimmed, place)
+    }
+}
+
+fn nearerUp(center: Text, cut: Int, floor: Int) -> Bool
+{
+    let next = whole(center, 0, cut + 1, 0) % 10;
+    next > 5 || (next == 5 && (floor % 2 == 1 || fraction(center, cut + 1)))
+}
+
+// Try consecutive decimal precisions. At each precision the nearest
+// candidates on the two sides are floor and floor+1, scaled by 10^drop.
+// Keep a binary midpoint only if the requested significand is even.
+fn shortest(
+    lower: Text,
+    center: Text,
+    upper: Text,
+    even: Bool,
+    point: Int,
+    width: Int,
+    k: Int
+) -> Text
+    requires
+    {
+        k >= 1 && k <= 17 && k <= width
+    }
+{
+    let drop = width - k;
+    let start = 4 * text_len(lower) - drop;
+    let cut = 4 * text_len(center) - drop;
+    let stop = 4 * text_len(upper) - drop;
+    let floor = whole(center, 0, cut, 0);
+    let left = whole(lower, 0, start, 0);
+    let right = whole(upper, 0, stop, 0);
+    let down = floor > left
+        || (floor == left && even && !fraction(lower, start));
+    let up = floor + 1 < right
+        || (floor + 1 == right && (even || fraction(upper, stop)));
+    if up && (!down || nearerUp(center, cut, floor))
+    {
+        decimalForm(floor + 1, k, point)
+    }
+    else
+    {
+        if down
+        {
+            decimalForm(floor, k, point)
+        }
+        else
+        {
+            shortest(lower, center, upper, even, point, width, k + 1)
+        }
+    }
+}
+
+fn finite(magnitude: Int) -> Text
+{
+    let field = magnitude / 4503599627370496;
+    let tail = magnitude % 4503599627370496;
+    let m = if field == 0
+    {
+        tail
+    }
+    else
+    {
+        4503599627370496 + tail
+    };
+    let shift = if field == 0
+    {
+        -1076
+    }
+    else
+    {
+        field - 1077
+    };
+    let power = scale(limb(1), shift);
+    let center = weighted(power, 4 * m);
+    let width = text_len(itoa(at(center, 0) - 32)) + 4 * (text_len(center) - 1);
+    let point = if shift < 0
+    {
+        width + shift
+    }
+    else
+    {
+        width
+    };
+    let gap = if field > 1 && tail == 0
+    {
+        1
+    }
+    else
+    {
+        2
+    };
+    let lower = weighted(power, 4 * m - gap);
+    let upper = weighted(power, 4 * m + 2);
+    shortest(lower, center, upper, m % 2 == 0, point, width, 1)
+}
+
+fn formatFloatBits(raw: Int) -> Text
+{
+    let value = if raw < 0
+    {
+        raw - (-9223372036854775807 - 1)
+    }
+    else
+    {
+        raw
+    };
+    let sign = if raw < 0
+    {
+        "-"
+    }
+    else
+    {
+        ""
+    };
+    if value > infinity()
+    {
+        "NaN"
+    }
+    else
+    {
+        if value == infinity()
+        {
+            if raw < 0
+            {
+                "-Inf"
+            }
+            else
+            {
+                "+Inf"
+            }
+        }
+        else
+        {
+            text_concat(
+                sign,
+                if value == 0
+                {
+                    "0"
+                }
+                else
+                {
+                    finite(value)
+                }
+            )
         }
     }
 }

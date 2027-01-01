@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"math/big"
 	"strconv"
 )
@@ -41,5 +42,24 @@ func rounding() {
 			}
 			check("parseFloatBits", integer(int64(bits)), text, 47)
 		}
+	}
+
+	// Every normal power of two and every nonzero finite rounded power
+	// of ten. Probe both neighbors because the nearest shortest spelling
+	// can change on either side of an exponent transition.
+	adjacent := func(bits uint64) {
+		floatOutput(bits - 1)
+		floatOutput(bits)
+		floatOutput(bits + 1)
+	}
+	for field := uint64(1); field < 2047; field++ {
+		adjacent(field << 52)
+	}
+	for e := -323; e <= 308; e++ {
+		value, err := strconv.ParseFloat("1e"+strconv.Itoa(e), 64)
+		if err != nil {
+			panic(err)
+		}
+		adjacent(math.Float64bits(value))
 	}
 }

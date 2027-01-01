@@ -1,6 +1,7 @@
 module FloatChecks
 
 import FloatParse (
+    formatFloatBits,
     parseFloatBits,
     floatStatus,
     validFloat
@@ -50,10 +51,22 @@ fn bounds() -> Bool
         && floatStatus(tooLong) == 3 && bits(tooLong) == 47
 }
 
+fn shortest() -> Bool
+{
+    formatFloatBits(1) == "5e-324" && formatFloatBits(-1) == "NaN"
+        && formatFloatBits(-9223372036854775807 - 1) == "-0"
+        && formatFloatBits(-4503599627370496) == "-Inf"
+        && formatFloatBits(9218868437227405312) == "+Inf"
+        && formatFloatBits(9218868437227405311) == "1.7976931348623157e+308"
+        && formatFloatBits(4503599627370496) == "2.2250738585072014e-308"
+        && formatFloatBits(bits("108678236358137.625")) ==
+        "1.0867823635813762e+14" && formatFloatBits(bits("1000000")) == "1e+06"
+}
+
 fn main() -> Int
 {
     let sign = -9223372036854775807 - 1;
-    if bits("-0") == sign && bits("-0x1p-1075") == sign
+    if shortest() && bits("-0") == sign && bits("-0x1p-1075") == sign
         && bits("0x1.1p-1075") == 1 && bits("0.1") == 4591870180066957722
         && bits("0x1.fffffffffffff7p1023") == 9218868437227405311
         && floatStatus("0x1.fffffffffffff8p1023") == 2

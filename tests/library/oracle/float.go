@@ -44,7 +44,12 @@ func midpoint(k int64, shift int64) {
 	}
 }
 
+func floatOutput(x uint64) {
+	check("formatFloatBits", strconv.FormatFloat(math.Float64frombits(x), 'g', -1, 64), integer(int64(x)))
+}
+
 func roundTripBits(x uint64) {
+	floatOutput(x)
 	// Demand the original exact bits from both shortest spellings, with
 	// no detour through a JS Number or through strconv.ParseFloat.
 	value := math.Float64frombits(x)
@@ -53,7 +58,28 @@ func roundTripBits(x uint64) {
 		check("parseFloatBits", integer(int64(x)), s, 47)
 	}
 }
+
 func floats() {
+	for _, bits := range []uint64{0, 1, 1<<52 - 1, 1 << 52, 0x7fefffffffffffff, 0x7ff0000000000000, 0x7ff0000000000001, 0x7fffffffffffffff} {
+		floatOutput(bits)
+		floatOutput(bits | 1<<63)
+	}
+	// Crossing a decimal power can change both the exponent and notation.
+	for _, e := range []int{-323, -308, -101, -99, -20, -10, -6, -5, -4, -3, -1, 0, 1, 4, 5, 6, 7, 10, 23, 100, 301, 308} {
+		value, err := strconv.ParseFloat("1e"+strconv.Itoa(e), 64)
+		if err != nil {
+			panic(err)
+		}
+		x := math.Float64bits(value)
+		floatOutput(x - 1)
+		floatOutput(x)
+		floatOutput(x + 1)
+	}
+	// At exact powers of two above the smallest normal the lower
+	// rounding boundary is closer than the upper one.
+	for exponent := uint64(2); exponent < 2047; exponent += 31 {
+		floatOutput(exponent << 52)
+	}
 	// All finite biased exponents with a changing sign and significand,
 	// plus every isolated subnormal bit.
 	for exponent := uint64(0); exponent < 2047; exponent++ {

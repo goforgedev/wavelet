@@ -45,6 +45,15 @@ verify() {
     fi
     sed "$mutation" "$src" >"$mutant"
     reject_mutation js "$reason" "${law[@]}" --bindings "$mutant"
+    if [[ "$module" == FloatParse ]]; then
+        local bad="$work/decimal.rs.wvl"
+        sed 's/power >= 6/power >= 7/' "$src" >"$bad"
+        reject_mutation js 'Shortest decimals switch notation at the Go exponents' \
+            "${law[@]}" --bindings "$bad"
+        sed 's/floor % 2 == 1/floor % 2 == 0/' "$src" >"$bad"
+        reject_mutation js 'Equidistant decimal candidates select an even last digit' \
+            "${law[@]}" --bindings "$bad"
+    fi
     "$wvl" web "$module" "$@" "$src" -o "$web"
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}

@@ -50,7 +50,7 @@ in this suite only.
 | Reference declarations | Coverage |
 | --- | --- |
 | int.String, int64.String, uint64.String | Strconv tests decimal itoa, formatInt and formatUint. Signed Int uses width 64 on this host. |
-| float64.String | Open. FloatParse only converts source text to a word. |
+| float64.String | FloatParse formats an IEEE 754 word as the shortest general decimal spelling. |
 | os.File.XGo_Enum, lines, blines, open, create | Open. File operations need explicit host capabilities and lifetime tests. |
 | Slice Len and Cap, channel Len | Immutable text vectors and TextSlice cover the string case. Generic receiver capacity and channel behavior remain open. |
 | echo, print, println, printf, errorf, fprint, fprintln, fprintf, sprint, sprintln, sprintf, errorln, fatal | The target profile has integer Console output. Go formatting, error and termination semantics remain open. |
@@ -95,6 +95,7 @@ in this suite only.
 | [Base64](../../stdlib/encoding/base64.rs.wvl) encode, encodeHex, valid, validText, decodeHex, decodeText | [Go Base64 tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/base64/base64_test.go#L155-L265) and [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-4) | Standard and URL alphabets, padded and raw modes. Strict decoding checks unused trailing bits. Both modes ignore CR and LF. |
 | [SlashMatch](../../stdlib/path/match.rs.wvl) validPattern, matches, matchesScalars | [Go path.Match](https://github.com/golang/go/blob/go1.26.5/src/path/match.go#L14-L88) and [tests](https://github.com/golang/go/blob/go1.26.5/src/path/match_test.go#L19-L83) | Whole-path matching. Use validPattern to distinguish malformed syntax from a valid mismatch. Both return false from the matching functions. |
 | [FloatParse](../../stdlib/text/float.rs.wvl) floatStatus, validFloat, parseFloatBits | [XGo Float](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L893-L902), [Go ParseFloat](https://pkg.go.dev/strconv#ParseFloat), [Go tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/atof_test.go#L212-L322) | Decimal and hexadecimal binary64 conversion. Result is a signed Int carrying the IEEE 754 word. Inputs are limited to 1,024 scalar positions. |
+| formatFloatBits | [XGo float64.String](https://github.com/goplus/gogen/blob/v1.26.7/builtin.go#L865-L869), [Go FormatFloat](https://pkg.go.dev/strconv#FormatFloat) and [Go formatting tests](https://github.com/golang/go/blob/go1.26.5/src/internal/strconv/ftoa_test.go#L110-L132) | Shortest general format only, equivalent to `FormatFloat(value, 'g', -1, 64)`. Takes the signed Int word directly. |
 | [TextSlice](../../stdlib/text/slice.rs.wvl) fromVector, length, capacity, canSlice, fullSlice, reslice, clip, item, values | [Go slice expressions](https://go.dev/ref/spec#Slice_expressions), [length and capacity](https://go.dev/ref/spec#Length_and_capacity), [Clip tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L975-L997) | Immutable view over an explicit backing vector. JS vector profile. Two indices preserve spare capacity. Three indices constrain reslicing. |
 
 The balanced search avoids one call frame per character. Comparison and
@@ -243,7 +244,7 @@ overflow and 3 for an input longer than 1,024 scalars including signs,
 separators and exponent. All failures use the caller's fallback.
 The package accepts explicit infinities and unsigned NaN, and preserves
 the sign of an underflow to zero. It supplies no floating-point arithmetic,
-binary32 conversion, formatting or locale-dependent parsing.
+binary32 conversion, custom precision or locale-dependent parsing.
 
 Within that bound the decimal coefficient is retained in full as groups of
 four decimal digits. Multiplication by powers of two or five moves the
@@ -252,6 +253,17 @@ chooses the scale only. Actual leading bits set the final exponent.
 Hexadecimal input keeps up to 60 leading bits and records whether any
 discarded digit was nonzero. Both paths compare the discarded portion
 against exactly one half and resolve ties toward an even significand.
+
+`formatFloatBits(word)` uses XGo's shortest general decimal format.
+Pass `TextSearch` and `Strconv` when compiling `FloatParse`.
+The formatter constructs the exact binary value and both rounding
+midpoints on one decimal scale. At each precision up to 17 digits it
+checks the two neighboring decimals against those bounds. Even binary
+significands include both midpoints. When two candidate decimals are
+equally close the last digit must be even. For example, 108678236358137.625
+formats as `1.0867823635813762e+14`. Exponents −4 through 5 use fixed
+notation. Both zero signs survive. Infinities render as `+Inf` and `-Inf`.
+All NaN signs and payloads render as `NaN`.
 
 The oracle checks decimal and hexadecimal renderings for one pattern in
 each finite exponent field, plus all isolated subnormal significand bits.
@@ -289,20 +301,23 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 17 modules have 89 laws and 259,292 direct comparisons altogether.
+The 17 modules have 92 laws and 261,539 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
 ```
 
 The optional `WVL_LIBRARY_ROUNDING=1` setting adds
-[6,138 arithmetic cases](../../tests/library/oracle/rounding.go) outside
+[14,172 extra comparisons](../../tests/library/oracle/rounding.go) outside
 the table totals. For each of the 2,046 normal exponent fields, the
 generator selects two adjacent binary64 values and constructs their
 midpoint exactly in decimal using powers of five or integer shifts.
 The midpoint and one decimal quantum on either side must round to
 the expected neighbor. At the tie, the even significand must win.
-This check derives expected words directly from adjacent bit patterns.
+These 6,138 parser cases derive expected words directly from adjacent bit
+patterns. Another 8,034 formatting cases compare with Go on each normal
+power of two and each rounded power of ten from 10⁻³²³ to 10³⁰⁸, including
+the adjacent binary64 word on both sides.
 
 The [runner](../../tests/library/check.sh) checks the source format, runs
 LawSpec with 512 trials and seed 42, requires the named law to fail on a
@@ -336,8 +351,8 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 17 | 89 |
-| TS, Go, JVM, CLR and BEAM, each | 14 | 76 |
+| JS | 17 | 92 |
+| TS, Go, JVM, CLR and BEAM, each | 14 | 79 |
 | Wasm, arm64-macos and x86_64-linux, each | 2 | 10 |
 
 Go differential comparisons exercise the web export of each module.
@@ -361,7 +376,7 @@ Target counts include the two fixed-width word modules on every target.
 | WordArithmetic | [5 laws](../../tests/library/math/words.lawspec) | Drop the high carry during binary division | [10,176](../../tests/library/oracle/words.go) |
 | Base64 | [5 laws](../../tests/library/encoding/base64.lawspec) | Ignore unused bits in strict mode | [6,164](../../tests/library/oracle/base64.go) |
 | SlashMatch | [5 laws](../../tests/library/path/match.lawspec) | Permit a question mark to consume a slash | [7,995](../../tests/library/oracle/match.go) |
-| FloatParse | [5 laws](../../tests/library/text/float.lawspec) | Ignore discarded nonzero digits above a midpoint | [6,220](../../tests/library/oracle/float.go) |
+| FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
 Of the [56 method references](xgo-methods.tsv), Cap remains open for
