@@ -1,0 +1,36 @@
+module NegotiatedCatalog
+
+import HttpHost (
+    acceptHeader
+)
+import MediaType (
+    jsonQuality
+)
+import CatalogService (
+    readCatalog,
+    problem
+)
+
+export
+    serve
+
+// This handler offers one representation and opts in before querying SQL.
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    let q = jsonQuality(acceptHeader("*/*"));
+    if q < 0
+    {
+        problem(400)
+    }
+    else
+    {
+        if q == 0
+        {
+            problem(406)
+        }
+        else
+        {
+            readCatalog(method, path, query)
+        }
+    }
+}

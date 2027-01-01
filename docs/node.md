@@ -62,6 +62,7 @@ Export `serve(method: Text, path: Text, query: Text) -> Text` from the module se
 | --- | --- |
 | [HttpHost](../stdlib/node/http_host.rs.wvl) `queryValue(query, key)` | First URL-decoded value or empty text. A plus denotes a space. Use `%2B` for a literal plus. |
 | `hasQuery(query, key)` | Distinguishes an absent parameter from an empty one. |
+| `acceptHeader(fallback)` | The current [Node Accept value](https://nodejs.org/api/http.html#messageheaders), including explicit empty text. Missing fields, one-shot calls and calls outside synchronous dispatch return the fallback. During dispatch this also marks the response to send `Vary: Accept`. |
 | `rawPath()` | Returns the original request target before the first `?`, including escaped separators and dot segments. Outside dispatch this returns empty text. The ordinary path argument remains decoded. |
 | `replyAllow(methods)` | Sets the HTTP Allow header for this request. Accepts distinct uppercase ASCII methods separated by comma and space. Each must begin with a letter and contain up to 32 letters, digits or hyphens. Limit 512 bytes in total. Failure returns false and leaves the previous value intact. |
 | `replyStatus(code)` | Sets a status from 200 through 599 for this request and returns success. |
@@ -88,3 +89,28 @@ raw spelling of encoded separators and dot segments, an actual 405 with
 `Allow`, a bodyless HEAD and header isolation after errors. The one-shot
 CLI still writes only the JSON body. Services must validate the raw path
 before using it to choose a route or interpret a parameter.
+
+## Offer JSON on request
+
+[NegotiatedCatalog](../examples/service/negotiated.rs.wvl) opts into
+`acceptHeader("*/*")` before reading its SQLite catalog. An absent header
+accepts the default representation. The
+[media policy](beta13/library.md#mime-media-types) rejects malformed or
+oversized lists with 400. Empty preferences, exclusions and incompatible
+formats return 406. These errors use the same JSON problem shape.
+[CatalogService](../examples/service/catalog.rs.wvl) retains its original
+behavior and does not inspect Accept.
+
+Only the Accept field is exposed. Repeated values arrive joined with
+a comma and space. Access ends when the synchronous service returns
+or throws. A handler that reads the field adds `Vary: Accept` to its
+response, including HEAD and errors. Reading a field grants no access
+to cookies, authorization or an arbitrary header map. Treat its content
+as untrusted text.
+
+From the checkout root, run the [loopback checks](../tests/library/database/pages/check.sh)
+with Node 26, the SQLite module and a local Go toolchain.
+
+```sh
+WVL_LIBRARY_HTTP=1 bash tests/library/database/pages/check.sh /absolute/path/to/wvl
+```

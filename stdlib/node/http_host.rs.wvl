@@ -1,5 +1,6 @@
 foreign HttpHost "wavelet-node/host.mjs"
 {
+    fn acceptHeader(Text) -> Text
     fn rawPath() -> Text
     fn replyAllow(Text) -> Bool
     fn replyStatus(Int) -> Bool

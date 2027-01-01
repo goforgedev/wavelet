@@ -26,7 +26,9 @@ import HttpHost (
 )
 
 export
-    serve
+    serve,
+    readCatalog,
+    problem
 
 fn selection() -> Text
 {
@@ -117,7 +119,7 @@ fn publish(out: Text) -> Text
     }
 }
 
-fn serve(method: Text, path: Text, query: Text) -> Text
+fn readCatalog(method: Text, path: Text, query: Text) -> Text
 {
     let group = queryValue(query, "group");
     if method != "GET" && method != "HEAD"
@@ -149,4 +151,9 @@ fn serve(method: Text, path: Text, query: Text) -> Text
             }
         }
     }
+}
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    readCatalog(method, path, query)
 }

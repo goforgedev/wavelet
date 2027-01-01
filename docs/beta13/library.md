@@ -868,7 +868,7 @@ fails that projection. Extra trailing SQL columns are ignored. An empty
 result cannot establish the actual SQL projection. Output budgets may
 range from 0 to 1,048,576 UTF-8 bytes, including brackets and commas.
 
-The [catalog service](../../tests/library/database/pages/catalog.rs.wvl)
+The [catalog service](../../examples/service/catalog.rs.wvl)
 uses fixed SQL with a bound group identifier and a four-row page.
 It sends [HTTP problem replies](#http-problem-replies) for missing rows,
 excess results, invalid fields and an unavailable database. It commits
@@ -922,6 +922,17 @@ parameters against Go, enumerates ASCII punctuation and tests formatted
 thousandths. The size boundaries and Accept policy are Wavelet checks.
 The eight [laws](../../tests/library/net/media.lawspec) include a
 specific JSON exclusion and quoted separators across ranges.
+
+[NegotiatedCatalog](../../examples/service/negotiated.rs.wvl) uses
+[HttpHost.acceptHeader](../node.md#offer-json-on-request) before running
+a query. Run the HTTP option above to include the
+[Go client](../../tests/library/database/pages/accept/check.go).
+It sends 32 requests using the original endpoint, the opt-in catalog
+and a [host lifetime probe](../../tests/library/database/pages/accept/late.mjs).
+The client checks JSON media parameters with Go, status and body,
+combined, absent and empty Accept, Vary on errors and HEAD, and isolation
+between requests. Two host mutations remove Vary and retain access
+past synchronous dispatch. Both must fail the loopback checks.
 
 ### HTTP problem replies
 

@@ -73,7 +73,14 @@ fn requestsSource() -> Text
 
 fn allowSource() -> Text
 {
-    let a = "export function rawPath() { return active?.raw ?? '' }\n";
+    let begin = "export function acceptHeader(fallback) {\n";
+    let context = text_concat(begin, "  if (!active) return fallback\n");
+    let vary = text_concat(context, "  active.varyAccept = true\n");
+    let accept = text_concat(vary, "  return active.accept ?? fallback\n}\n");
+    let a = text_concat(
+        accept,
+        "export function rawPath() { return active?.raw ?? '' }\n"
+    );
     let b = text_concat(a, "export function replyAllow(value) {\n");
     let c = text_concat(
         b,
@@ -479,7 +486,7 @@ fn policySource() -> Text
 
 fn serviceSource() -> Text
 {
-    let line0 = "function dispatch(serve, method, url) {\n";
+    let line0 = "function dispatch(serve, method, url, accept) {\n";
     let line1 = text_concat(line0, "  let route\n");
     let line2 = text_concat(
         line1,
@@ -497,7 +504,7 @@ fn serviceSource() -> Text
     );
     let line6 = text_concat(
         line5,
-        "  active = {status:200,tables:new Map(),used:0,raw:i<0 ? url :\
+        "  active = {status:200,accept,tables:new Map(),used:0,raw:i<0 ? url :\
 | url.slice(0,i)}\n"
     );
     let line7 = text_concat(line6, "  try {\n");
@@ -516,12 +523,13 @@ fn serviceSource() -> Text
     );
     let line11 = text_concat(
         line10,
-        "    return [active.status, body, active.allow]\n"
+        "    return [active.status, body, active.allow, active.varyAccept]\n"
     );
     let line12 = text_concat(line11, "  } catch {\n");
     let line13 = text_concat(
         line12,
-        "    return [500,'{\"error\":\"invalid service response\"}']\n"
+        "    return [500,'{\"error\":\"invalid service response\"}',undefined,a\
+|ctive.varyAccept]\n"
     );
     let line14 = text_concat(line13, "  } finally {\n");
     let line15 = text_concat(line14, "    active = undefined\n");
@@ -541,13 +549,15 @@ fn listenerSource() -> Text
     let line2 = text_concat(line1, "    req.resume()\n");
     let line3 = text_concat(
         line2,
-        "    const [status,body,allow] = dispatch(serve, req.method, req.url)\n"
+        "    const [status,body,allow,vary] = dispatch(serve, req.method,\
+| req.url, req.headers.accept)\n"
     );
     let line4 = text_concat(
         line3,
-        "    if (allow) res.setHeader('Allow',allow)\n    res.writeHead(status,\
-| {'content-type':'application/json; charset=utf-8','cache-control':'no-store',\
-|'x-content-type-options':'nosniff'})\n"
+        "    if (vary) res.setHeader('Vary','Accept')\n    if (allow)\
+| res.setHeader('Allow',allow)\n    res.writeHead(status, {'content-type':'appl\
+|ication/json; charset=utf-8','cache-control':'no-store','x-content-type-option\
+|s':'nosniff'})\n"
     );
     let line5 = text_concat(
         line4,
