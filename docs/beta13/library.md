@@ -261,6 +261,8 @@ path normalization or directory traversal occurs.
 
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
+The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
+The 17 modules have 88 laws and 188,892 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -287,10 +289,33 @@ To include both native runners on Apple Silicon with the local
 export WVL_AMD64_IMAGE=localhost/lawspec-native-toolchain:ghc-9.14.1-amd64
 ```
 
-The Linux x86-64 check uses emulation on this host. Set `WVL_LIBRARY_TARGETS=js` for a
-shorter local iteration. Set `WVL_LIBRARY_HEGEL=1` to execute the same
-laws with Hegel as well. This uses the local npm cache for the pinned
-@hegeldev/hegel 0.6.11 package.
+The Linux x86-64 check uses emulation on this host. Set
+`WVL_LIBRARY_TARGETS=js` for a shorter local iteration.
+Set `WVL_LIBRARY_HEGEL=1` to execute the same laws through the JS Hegel
+runner. This uses the local npm cache for @hegeldev/hegel 0.6.11.
+
+For generated standalone law execution on every applicable target, use
+`WVL_LIBRARY_PROFILE_LAWS=1`. JS already runs the law suite by default.
+This option adds the generated laws after every non-JS smoke program.
+It also repeats the lost-sign-bit mutation on every word target and
+the broken UTF-8 boundary mutation on every text target. A nonzero exit
+only counts as rejection when the message names both the intended target
+and the expected failing law.
+
+```sh
+export WVL_AMD64_IMAGE=localhost/lawspec-native-toolchain:ghc-9.14.1-amd64
+WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
+```
+
+| Standalone target | Modules | Laws |
+| --- | ---: | ---: |
+| JS | 17 | 88 |
+| TS, Go, JVM, CLR and BEAM, each | 14 | 75 |
+| Wasm, arm64-macos and x86_64-linux, each | 2 | 10 |
+
+Go differential comparisons exercise the web export of each module.
+The standalone matrix exercises the listed laws directly on each runner.
+Target counts include the two fixed-width word modules on every target.
 
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |

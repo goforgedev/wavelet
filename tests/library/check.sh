@@ -13,6 +13,19 @@ if [[ ${WVL_LIBRARY_HEGEL:-0} == 1 ]]; then
         --prefix "$work" '@hegeldev/hegel@0.6.11'
 fi
 go build -o "$work/oracle" "$d"/oracle/*.go
+reject_mutation() {
+    local target=$1 reason=$2
+    shift 2
+    if "$@" --target "$target" >"$work/failed" 2>&1; then
+        echo "Surviving mutation on $target for $reason" >&2
+        exit 1
+    fi
+    grep -F "$target " "$work/failed" | grep -F "failed law $reason" || {
+        cat "$work/failed" >&2
+        exit 1
+    }
+}
+
 verify() {
     local area=$1 name=$2 module=$3 mutation=$4 reason=$5
     shift 5
@@ -31,11 +44,7 @@ verify() {
         node "$work/$name/test.mjs"
     fi
     sed "$mutation" "$src" >"$mutant"
-    if "${law[@]}" --bindings "$mutant" >"$work/failed" 2>&1; then
-        echo "Surviving mutation in $name" >&2
-        exit 1
-    fi
-    grep -F "failed law $reason" "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+    reject_mutation js "$reason" "${law[@]}" --bindings "$mutant"
     "$wvl" web "$module" "$@" "$src" -o "$web"
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
@@ -57,6 +66,13 @@ verify() {
             exit 1
         fi
         echo "$module $target passed"
+        if [[ ${WVL_LIBRARY_PROFILE_LAWS:-0} == 1 && "$target" != js ]]; then
+            echo "Checking $module laws on $target"
+            "${law[@]}" --bindings "$src" --target "$target"
+            if [[ "$module" == PortableBits || "$module" == TextSearch ]]; then
+                reject_mutation "$target" "$reason" "${law[@]}" --bindings "$mutant"
+            fi
+        fi
     done
 }
 verify text search TextSearch 's/code < 65536/code < 200000/' \
