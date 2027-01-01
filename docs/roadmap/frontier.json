@@ -2356,7 +2356,7 @@
     ],
     "done": false,
     "note": "Test descriptor construction, identity preservation and safe rejection of values at the wrong type across modules and host boundaries.",
-    "evidence": "Int, Bool and Char cross Wasm and OTP. Checked JavaScript exports also support public records and variants in a linked module graph. Cross-process structured identity and general reflection remain open."
+    "evidence": "Int, Bool and Char traverse Wasm and OTP. Linked public JavaScript APIs preserve nominal records, variants, vectors, sets and maps within one module instance. Cross-process structured identity and general reflection remain open."
   },
   {
     "group": "Wavelet",
@@ -3166,5 +3166,28 @@
     "done": true,
     "note": "Bound expansion in independent frames and retain strict call order and traps.",
     "evidence": "tests/resources/pool/incarnation.rs.wvl returns 42 on all nine targets and 0 when token comparison is removed. Four sites exceed the supported budget."
+  },
+  {
+    "group": "Wavelet",
+    "key": "checkedCollections",
+    "title": "Preserve typed collection handles across linked web modules",
+    "needs": [
+      "checkedWeb"
+    ],
+    "done": true,
+    "note": "Export immutable vector, set and map operations only for reachable public types. Preserve handle identity for elements and reject raw containers, cross-instance inputs and hidden payload types.",
+    "evidence": "tests/browser/checked/check.sh builds all seven views with the Catalog and Cart modules. tests/browser/checked/values.mjs checks the old snapshot, immutable update, invalid index, wrong module and wrong value type."
+  },
+  {
+    "group": "Wavelet",
+    "key": "problemRead",
+    "title": "Read and audit typed problem replies under the same grant",
+    "needs": [
+      "objectMembers",
+      "problemReplies"
+    ],
+    "done": true,
+    "note": "Check the shipped problem response shape, transport status and integer tokens. Reject both decimal and exponential forms for signed integer fields.",
+    "evidence": "tests/library/oracle/problem_read.go compares 2107 cases. The grant fixture carried all 42 HTTP replies and checked 36 audit cases. More route schemas remain open."
   }
 ]

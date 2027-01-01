@@ -11,6 +11,8 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Go, Rattle, Lean 4, Unison | [Catalog and cart](../../tests/browser/checked/values.mjs) exchange typed vectors, sets and maps and preserve element identity through updates. | Opaque handles stay inside one linked artifact instance. |
+| Go, Go+/XGo, Erlang/OTP | [Typed problem replies](../../tests/library/oracle/problem_read.go) travel through the granted JSON reader and audit logger. Duplicate fields and decimal or exponent spellings for integer fields are rejected. | Shipped response shapes only. |
 | Idris 2, Lean 4, Rattle | [Page offsets](../../examples/lawspec/views/py/window.py.lawspec) draw a focus inside two previously drawn endpoints. A false claim replays at `[81234,81238,81237]`. | Whole two-sided Int32 intervals. |
 | BloodLang, Idris 2, Rattle, Erlang/OTP | [Independent pool owners](../../tests/resources/pool/incarnation.rs.wvl) remain distinct across calls. Removing a token comparison changes 42 to 0 on nine targets. | At most three qualifying sites per declaration. |
 | Erlang/OTP, Unison, BloodLang, Go+/XGo | [Partial pages](../beta13/live.md#working-with-part-of-a-result) request remote counts before Apply. The browser rejects stale replies. | One LiveView, six synthetic rows. |
@@ -212,7 +214,11 @@ The archive at `49ef459` passed all 20 groups after these corrections
 and the inventory update for 90 Go bindings and two HTTP effects. It also
 covers signed minimum literals, typed CLI arguments and nonblocking
 reply collection.
-Subsequent changes need their own evidence. Linux
+Archive `53a8cde` passed all 20 groups. A second package rehearsal from
+`59452f5` rebuilt both packages and installed from an empty offline cache.
+The installed tools identified themselves as beta.13, ran three LawSpec
+projects and passed the 64 conversion pairs. This rehearsal also used
+a disposable commit. Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication

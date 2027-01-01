@@ -1,5 +1,6 @@
 """Bind the combined feature review to repository evidence and DAG tasks."""
 import argparse
+from collections import Counter
 import csv
 import json
 from pathlib import Path
@@ -8,6 +9,33 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/roadmap/reference"
 LANGS = dict(blood="BloodLang", rattle="Rattle", idris="Idris 2", lean="Lean 4",
              unison="Unison", erlang="Erlang/OTP", go="Go", xgo="Go+/XGo")
+
+
+def source_table(rows, pins, families):
+    counts = Counter((language, kind) for language, kind, name in rows)
+    kinds = ("language", "library", "method")
+    if {key[1] for key in counts} != set(kinds):
+        raise ValueError("inventory source kinds changed")
+    table = [
+        "## Scope by reference",
+        "",
+        "Follow each link to the source revision. The first three counts",
+        "describe entries in the inventory. Different repositories organize",
+        "their documentation and libraries differently. The final count",
+        "shows how many shared feature families cite that reference. A",
+        "family can cite several languages. None of these counts measures",
+        "implementation completeness.",
+        "",
+        "| Pinned reference | Language entries | Library entries | Methods | Families |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for key, label in LANGS.items():
+        repo, sha = pins[key]
+        link = f"[{label}](https://github.com/{repo}/tree/{sha})"
+        entries = [f"{counts[key, kind]:,}" for kind in kinds]
+        n = sum(key in row["references"].split() for row in families)
+        table.append("| " + " | ".join([link, *entries, str(n)]) + " |")
+    return table + ["", "## Combined behavior and acceptance criteria", ""]
 
 
 def review():
@@ -42,6 +70,7 @@ def review():
         "no implementation credit. See [source scope](README.md) and",
         "[the full dependency graph](../frontier.json).",
         "",
+        *source_table(rows, pins, families),
         "Each row depends on the named tasks. A check mark means the",
         "prerequisite has evidence for its stated scope. A circle means the",
         "prerequisite remains open. Regenerate with",

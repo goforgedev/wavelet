@@ -12,6 +12,28 @@ broader than this list of shared behaviors. An unexamined entry gets
 no implementation credit. See [source scope](README.md) and
 [the full dependency graph](../frontier.json).
 
+## Scope by reference
+
+Follow each link to the source revision. The first three counts
+describe entries in the inventory. Different repositories organize
+their documentation and libraries differently. The final count
+shows how many shared feature families cite that reference. A
+family can cite several languages. None of these counts measures
+implementation completeness.
+
+| Pinned reference | Language entries | Library entries | Methods | Families |
+| --- | ---: | ---: | ---: | ---: |
+| [BloodLang](https://github.com/anomalyco/blood/tree/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b) | 18 | 392 | 0 | 31 |
+| [Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56) | 4 | 812 | 0 | 26 |
+| [Idris 2](https://github.com/idris-lang/Idris2/tree/8a3ddca5853fd8b7dadbb504eec6d277fef1dc31) | 42 | 273 | 0 | 26 |
+| [Lean 4](https://github.com/leanprover/lean4/tree/0360e8e4725ef0b44c469bdcc0ae0703706a0927) | 17 | 2,709 | 0 | 28 |
+| [Unison](https://github.com/unisonweb/unison/tree/eb79dddcaf5c3902c6ab872d43323fe4c5213876) | 145 | 1,267 | 0 | 29 |
+| [Erlang/OTP](https://github.com/erlang/otp/tree/550d7b7898706c7822362c42e7b93120c1d1f29a) | 20 | 1,268 | 0 | 27 |
+| [Go](https://github.com/golang/go/tree/c19862e5f8415b4f24b189d065ed739517c548ba) | 158 | 176 | 0 | 35 |
+| [Go+/XGo](https://github.com/goplus/xgo/tree/80e3d6a1446e7d7715b4aa66e08684463747df8b) | 110 | 82 | 56 | 18 |
+
+## Combined behavior and acceptance criteria
+
 Each row depends on the named tasks. A check mark means the
 prerequisite has evidence for its stated scope. A circle means the
 prerequisite remains open. Regenerate with
@@ -59,11 +81,11 @@ prerequisite remains open. Regenerate with
 | Supervision, failure and restart | Erlang/OTP, Go, Unison, BloodLang | ✓ supervisor, ✓ senderRestart | [Real producer and sender crashes](../../../tests/resources/outbox/check.sh) | Test whole-service loss, automatic resume and bounded restart policies. |
 | Synchronization, queues and contention | Rattle, Go, Erlang/OTP, Lean 4, Unison, BloodLang | ✓ workerPool, ✓ workerCancel, ✓ workerIsolation | [Cancellation, drain and restricted Wasm processes](../../../tests/resources/queue/check.sh) | Check fairness, deadlock and isolation across long-running processes. |
 | Pools, transactions and durable messaging | Go, Erlang/OTP, BloodLang | ✓ txn, ✓ producerReplay, ✓ checkpointFloor, ✓ receiptBusy, ✓ queueEvent, ✓ slotSearch, ✓ poolAdmission, ✓ poolShutdown, ✓ receiptCompletion, ✓ poolWorker, ✓ queueCompaction, ✓ queuedPair, ✓ queueObserver, ✓ queueSchedule, ✓ poolObserver, ✓ liveQueueOriginal, ✓ realTask, ✓ poolExhaustion, ✓ incarnation, ✓ nullableScan, ✓ sqlitePage, ○ fullpool | [Journal replay and durable fair rotation](../../../tests/resources/outbox/resume.mjs) | Recover a failed host and stale journal backups under authenticated ownership. |
-| Networking and service protocols | Go, Erlang/OTP, Lean 4, Idris 2, BloodLang, Unison, Rattle | ○ ioCoverage, ✓ urlRoutes, ✓ problemReplies, ✓ acceptValue | [HTTP route selection, escaped paths and SQLite profiles](../../../docs/node.md) | Check cancellation, stream ownership, bounded latency and typed service errors. |
+| Networking and service protocols | Go, Erlang/OTP, Lean 4, Idris 2, BloodLang, Unison, Rattle | ○ ioCoverage, ✓ urlRoutes, ✓ problemReplies, ✓ problemRead, ✓ acceptValue | [HTTP route selection, escaped paths and SQLite profiles](../../../docs/node.md) | Check cancellation, stream ownership, bounded latency and typed service errors. |
 | Web UI, partial updates and calculation location | Unison, Erlang/OTP, BloodLang, Go+/XGo | ✓ live, ✓ catalog, ✓ liveBundle, ✓ partialPreview, ✓ remotePreview, ✓ liveRestart, ✓ liveReplace | [Phoenix LiveView with Wavelet on both sides](../../../tests/live/phoenix/browser.cjs) | Check mixed-version clusters, protocol upgrades, durable writes and stateful job migration. |
 | Command-line tools, process execution and environment | Go, Go+/XGo, Erlang/OTP, Rattle, BloodLang, Idris 2, Unison | ○ host, ✓ sourceReview, ✓ explicitReference, ✓ typedArguments | [Typed CLI arguments, explicit delegation, effects and source conversion checks](../../../tests/convert/check.sh) | Enforce explicit process grants, environment access and exit semantics on each host. |
 | Logging, metrics and operations | Erlang/OTP, BloodLang, Go | ○ sdk, ✓ grantLog | [Redacted logging and cancellation over a writer grant](../../../tests/library/log/grant/check.sh) | Exercise concurrent sinks, metrics, overload and durable bounded delivery. |
 | Compression, images and archives | Go, BloodLang, Erlang/OTP | ○ sdk, ✓ zlibWindow, ✓ pngSamples | [Bounded zlib streams and PNG pixel comparisons](../../../tests/library/image/png/check.go) | Check wider PNG color models, interlacing, metadata and streaming behavior. |
 | Transport security and credential providers | Go, Erlang/OTP, Unison, BloodLang | ○ ioCoverage | Open | Verify established library integrations with test credentials, certificate validation and capability-scoped access. |
-| Reflection, dynamic values and runtime type identity | Go, Lean 4, Unison, Rattle | ○ dynamicTypes, ✓ digestJobs, ✓ typedWire, ✓ checkedWeb | [Scalar descriptors and nominal JavaScript exports](../../../tests/targets/live/check.sh) | Reject mismatched descriptors at typed dynamic boundaries without unsafe casts. |
+| Reflection, dynamic values and runtime type identity | Go, Lean 4, Unison, Rattle | ○ dynamicTypes, ✓ digestJobs, ✓ typedWire, ✓ checkedWeb, ✓ checkedCollections | [Scalar descriptors and nominal JavaScript exports](../../../tests/targets/live/check.sh) | Reject mismatched descriptors at typed dynamic boundaries without unsafe casts. |
 | Editors, language servers and documentation | Lean 4, Idris 2, Erlang/OTP, Go, Go+/XGo, Unison | ○ views | Open | Check navigation, completions and actionable errors against source views and package metadata. |

@@ -46,4 +46,13 @@ WVL
 "$wvl" web Unsupported bad.rs.wvl -o regular.mjs
 reject 'unsupported checked web signature' Unsupported --checked bad.rs.wvl
 reject 'unsupported checked web signature' bundle --checked bad.rs.wvl source/*.wvl
+cat > hidden.rs.wvl <<'WVL'
+module Hidden
+export Rows
+struct Private { id: Int }
+type Rows = Vec<Private>
+WVL
+reject 'unsupported checked web signature' Hidden --checked hidden.rs.wvl
+sed 's/Vec<Private>/Map<Int,Private>/' hidden.rs.wvl > private.rs.wvl
+reject 'unsupported checked web signature' Hidden --checked private.rs.wvl
 echo 'Qualified types, checked arguments and unchanged raw API passed'

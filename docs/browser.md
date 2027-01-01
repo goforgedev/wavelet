@@ -204,6 +204,26 @@ artifact URL shares those handles. A separate instance or worker has its
 own table. A copied signature, object or array cannot recreate a handle.
 Use a separate wire format for messages that cross workers.
 
+A public `Vec`, `Map` or `Set` declaration also exposes its checked
+operations. Use the constructors to create an empty collection and
+retain the new handle returned by each update.
+
+```js
+const part = Catalog.Part(21n, true)
+const parts = Catalog.Parts_push(Catalog.Parts_empty(), part)
+const index = Catalog.ByCode_put(Catalog.ByCode_empty(), 21n, part)
+const saved = Catalog.Saved_insert(Catalog.Saved_empty(), 21n)
+Cart.quote(Cart.fromParts(parts, 2n)) // 42n
+Cart.pinned(index, saved, 21n)        // true
+Catalog.ByCode_get(index, 21n) === part // true
+```
+
+A JavaScript array, Map or Set cannot stand in for the handle. The
+boundary checks the key, value and collection types before dispatch.
+Two separately declared vectors remain distinct even if their elements
+have the same layout. Export the collection name and all element types
+needed by its operations. A hidden element type fails generation.
+
 This profile checks values at a JavaScript API boundary. It assumes
 trusted generated code and host dependencies in the same realm. It
 provides no isolation from code that can modify the JavaScript runtime.

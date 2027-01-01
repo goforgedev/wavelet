@@ -2,6 +2,10 @@ module Catalog
 
 export
     Part,
+    Parts,
+    ByCode,
+    Saved,
+    Selections,
     Selection,
     selected,
     read,
@@ -21,6 +25,12 @@ enum Selection
     Empty,
     Chosen(item: Part)
 }
+
+type Parts = Vec<Part>
+type ByCode = Map<Int,
+    Part>
+type Saved = Set<Int>
+type Selections = Vec<Selection>
 
 fn selected(s: Selection) -> Bool
 {

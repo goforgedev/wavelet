@@ -43,9 +43,13 @@ struct Context
 
 // Keep the nominal identity and representation inside one linked artifact.
 // A descriptor is for inspection. Copying it does not produce a value.
-fn runtime() -> Text
+fn runtime(fs: Files) -> Text
 {
-    let a = "const $wvChecked = (()=>{\n";
+    let a = join(
+        "const $wvChecked = (()=>{\n  const containers = new Map([",
+        carriers(fs, 0, ""),
+        "]);\n"
+    );
     let b = cat(a, "  const handles=new WeakMap(), values=new WeakMap();\n");
     let c = cat(b, "  function cross(t,x,out) {\n");
     let d = cat(c, "    switch(t) {\n");
@@ -75,7 +79,11 @@ fn runtime() -> Text
         "      if(!out) { const v=handles.get(x); if(v?.type===t)return v.raw;\
 | break }\n"
     );
-    let l = cat(k, "      if(!Array.isArray(x))break;\n");
+    let l = cat(
+        k,
+        "      const ctor=containers.get(t);\n      if(ctor ? !(x instanceof\
+| ctor) : !Array.isArray(x))break;\n"
+    );
     let m = cat(l, "      const prior=values.get(x);\n");
     let n = cat(
         m,
@@ -130,13 +138,85 @@ fn append(a: Text, b: Text) -> Text
     }
 }
 
+fn collection(n: Node) -> Text
+{
+    if Node_tag(n) == "type" && shape(n) >= 2
+        && Node_tag(child(n, 0)) == "collection"
+    {
+        supportedCollection(Node_value(child(n, 0)), shape(n))
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn supportedCollection(kind: Text, count: Int) -> Text
+{
+    if (kind == "Vec" || kind == "Set") && count == 2 || kind == "Map"
+        && count == 3
+    {
+        kind
+    }
+    else
+    {
+        ""
+    }
+}
+
+// Check returned values against the declared representation before
+// branding a handle. Include the home module of imported containers.
+fn carriers(fs: Files, i: Int, out: Text) -> Text
+{
+    if i == Files_len(fs)
+    {
+        out
+    }
+    else
+    {
+        carriers(fs, i + 1, table(Files_get(fs, i), 0, out))
+    }
+}
+
+fn table(s: Source, i: Int, out: Text) -> Text
+{
+    if i == declarations(s)
+    {
+        out
+    }
+    else
+    {
+        table(s, i + 1, carrier(s, at(s, i), out))
+    }
+}
+
+fn carrier(s: Source, n: Node, out: Text) -> Text
+{
+    let kind = collection(n);
+    if (kind == "Map" || kind == "Set") && public(s, Node_value(n), 0)
+    {
+        join(
+            out,
+            join("[", quote(qualify(unit_name(s), Node_value(n))), ","),
+            cat(kind, "],")
+        )
+    }
+    else
+    {
+        out
+    }
+}
+
 fn named(s: Source, t: Text, i: Int) -> Bool
 {
     i < declarations(s) && public(s, t, 0)
-        && (Node_tag(at(s, i)) == "struct" || Node_tag(at(s, i)) == "enum")
+        && (
+        Node_tag(at(s, i)) == "struct" || Node_tag(at(s, i)) == "enum"
+            || collection(at(s, i)) != ""
+    )
 }
 
-fn recordIn(s: Source, t: Text) -> Bool
+fn publicValue(s: Source, t: Text) -> Bool
 {
     named(s, t, lookup_decl(s, t, 0))
 }
@@ -155,7 +235,7 @@ fn resolve(files: Files, owner: Text, t: Text, i: Int) -> Text
     else
     {
         if unit_name(Files_get(files, i)) == owner
-            && recordIn(Files_get(files, i), t)
+            && publicValue(Files_get(files, i), t)
         {
             quote(qualify(owner, t))
         }
@@ -198,7 +278,7 @@ fn descriptor(c: Context, t: Text) -> Text
     }
     else
     {
-        if recordIn(Context_src(c), t)
+        if publicValue(Context_src(c), t)
         {
             quote(qualify(Context_owner(c), t))
         }
@@ -315,6 +395,72 @@ fn accessor(c: Context, name: Text, f: Text, t: Text, r: Result) -> Result
     write(c, cat("with_", name), append(t, f), t, get)
 }
 
+// A public vector exports typed operations. Its backing array never
+// crosses the boundary, even when elements are themselves handles.
+fn vectorAPI(c: Context, n: Node, r: Result) -> Result
+{
+    let k = Node_value(n);
+    let t = descriptor(c, k);
+    let item = descriptor(c, Node_value(child(n, 1)));
+    let index = quote("Int");
+    let empty = write(c, cat(k, "_empty"), "", t, r);
+    let size = write(c, cat(k, "_len"), t, index, empty);
+    let push = write(c, cat(k, "_push"), append(t, item), t, size);
+    let get = write(c, cat(k, "_get"), append(t, index), item, push);
+    let set = write(c, cat(k, "_set"), append(append(t, index), item), t, get);
+    write(c, cat(k, "_concat"), append(t, t), t, set)
+}
+
+fn containerAPI(c: Context, n: Node, r: Result) -> Result
+{
+    let k = Node_value(n);
+    let t = descriptor(c, k);
+    let key = descriptor(c, Node_value(child(n, 1)));
+    let args = append(t, key);
+    let empty = write(c, cat(k, "_empty"), "", t, r);
+    let size = write(c, cat(k, "_len"), t, quote("Int"), empty);
+    let has = write(c, cat(k, "_has"), args, quote("Bool"), size);
+    let remove = write(c, cat(k, "_remove"), args, t, has);
+    if collection(n) == "Set"
+    {
+        write(c, cat(k, "_insert"), args, t, remove)
+    }
+    else
+    {
+        mapAPI(c, k, t, args, descriptor(c, Node_value(child(n, 2))), remove)
+    }
+}
+
+fn mapAPI(c: Context, k: Text, t: Text, args: Text, value: Text, r: Result) ->
+    Result
+{
+    let get = write(c, cat(k, "_get"), args, value, r);
+    write(c, cat(k, "_put"), append(args, value), t, get)
+}
+
+fn checkedCollection(c: Context, n: Node, r: Result) -> Result
+{
+    if collection(n) == "Vec"
+    {
+        vectorAPI(c, n, r)
+    }
+    else
+    {
+        if collection(n) != ""
+        {
+            containerAPI(c, n, r)
+        }
+        else
+        {
+            Result(
+                1,
+                cat("unsupported checked web declaration ", Node_value(n)),
+                ""
+            )
+        }
+    }
+}
+
 fn decl(c: Context, n: Node, r: Result) -> Result
 {
     let k = Node_value(n);
@@ -342,7 +488,7 @@ fn decl(c: Context, n: Node, r: Result) -> Result
             }
             else
             {
-                Result(1, cat("unsupported checked web declaration ", k), "")
+                checkedCollection(c, n, r)
             }
         }
     }
@@ -414,7 +560,7 @@ fn units(fs: Files, name: Text, i: Int, out: Text) -> Result
         }
         else
         {
-            Result(0, "", cat(runtime(), out))
+            Result(0, "", cat(runtime(fs), out))
         }
     }
     else

@@ -2,11 +2,17 @@ module Cart
 
 import Catalog (
     Part,
+    Parts,
+    Saved,
+    ByCode,
     read
 )
 
 export
     Line,
+    Lines,
+    fromParts,
+    pinned,
     quote
 
 struct Line
@@ -15,7 +21,23 @@ struct Line
     count: Int
 }
 
+type Lines = Vec<Line>
+
+fn fromParts(parts: Parts, quantity: Int) -> Line
+    requires
+    {
+        Parts_len(parts) > 0 && quantity > 0
+    }
+{
+    Line(Parts_get(parts, 0), quantity)
+}
+
 fn quote(line: Line) -> Int
 {
     read(Line_part(line)) * Line_count(line)
+}
+
+fn pinned(index: ByCode, saved: Saved, code: Int) -> Bool
+{
+    ByCode_has(index, code) && Saved_has(saved, code)
 }
