@@ -1,0 +1,31 @@
+program comparison.phrases
+
+  to flipValue (value of type Bool) -> Bool
+    value
+  end
+
+  to "|flip value| (value of type Bool) -> Bool
+    not value
+  end
+
+  to "|反転| (value of type Bool) -> Bool
+    "|flip value| value
+  end
+
+  law identity
+    check
+      forall (value of type Bool)
+        flipValue value = value
+      end
+    end
+  end
+
+  law "反転"
+    check
+      forall (value of type Bool)
+        "|反転| value = (not value)
+      end
+    end
+  end
+
+end

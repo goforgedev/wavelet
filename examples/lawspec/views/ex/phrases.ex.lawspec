@@ -1,0 +1,31 @@
+defmodule comparison.phrases do
+
+  def flipValue(value: Bool) -> Bool do
+    value
+  end
+
+  def "|flip value|(value: Bool) -> Bool do
+    not value
+  end
+
+  def "|反転|(value: Bool) -> Bool do
+    "|flip value| value
+  end
+
+  property identity do
+    check do
+      forall (value: Bool) do
+        flipValue value == value
+      end
+    end
+  end
+
+  property "反転" do
+    check do
+      forall (value: Bool) do
+        "|反転| value == (not value)
+      end
+    end
+  end
+
+end

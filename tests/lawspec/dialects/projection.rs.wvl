@@ -79,13 +79,28 @@ fn sequences() -> Bool
     exact(src, "logo") && exact(src, "lisp")
 }
 
+// Conversion is structural. Execution of external adapters requires a
+// separate implementation. A broken declaration cannot become a unit.
+fn declarations() -> Bool
+{
+    let source =
+        "unit example.shop import shop.tax as tax (Band) export Band wrapper\
+| Quantity is Int32 where value >= 1 && value <= 1000 end wrapper async reserve\
+| of type Quantity -> Bool end unit";
+    exact(source, "py") && exact(source, "rs") && exact(source, "ex")
+        && exact(source, "ml") && exact(source, "logo") && exact(source, "lisp")
+        && exact(source, "law") && rejects("spec x:\n  async reserve\n", "py")
+        && rejects("spec x:\n  export Band,\n", "py")
+        && rejects("spec x:\n  wrapper Amount:\n", "py")
+}
+
 fn main() -> Int
 {
     let src = fixture();
     let py =
         "spec check:\n\n  def equal(x: Bool, y: Bool) -> Bool:\n    x == y and\
 | x === True\n";
-    if sequences() && malformed() && comments()
+    if declarations() && sequences() && malformed() && comments()
         && projectSpec(src, "canonical", "py") == py && exact(src, "py")
         && exact(src, "rs") && exact(src, "lisp") && exact(src, "ex")
         && exact(src, "ml") && exact(src, "logo") && exact(src, "law")

@@ -29,6 +29,18 @@ and [a checked proof](../../examples/lawspec/views/py/volume.py.lawspec).
 The [CLI matrix](../../tests/lawspec/dialects/check.py) checks canonical
 bytes, repeated formatting, imports, execution, false laws and proofs.
 
+The [phrase example](../../examples/lawspec/views/py/phrases.py.lawspec)
+passes on the standalone engine, Hegel and in Chrome. All eight views
+reject the substituted call. An additional compatibility probe used the
+standalone reference checkout at `7f8df819`. For each tracked
+`.lawspec` file, run `wvl spec convert "$file" --to py --check`
+in an isolated archive. Before and after adding phrase names, short
+law names, exports, wrappers and async declarations, the pass counts
+were 161 and 211 out of 424 paths. Of 253 distinct byte sequences,
+103 and 127 passed. No passing file regressed. The archive contains
+negative cases and repeated fixtures. This measures structural conversion
+only. Execution requires separate checks.
+
 ## How to verify a checkout
 
 Start with [bootstrap instructions](../format.md) and the

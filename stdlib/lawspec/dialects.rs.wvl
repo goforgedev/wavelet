@@ -343,6 +343,7 @@ fn suffix(key: Text, d: Text) -> Text
                     {
                         if key == "function" || key == "law" || key == "unit"
                             || key == "type" || key == "refinement"
+                            || key == "wrapper"
                         {
                             " is"
                         }
@@ -389,7 +390,7 @@ fn canonical(key: Text) -> Header
         else
         {
             if key == "function" || key == "law" || key == "refinement"
-                || key == "type"
+                || key == "type" || key == "wrapper"
             {
                 " is"
             }
@@ -498,7 +499,7 @@ fn findIs(x: Text, i: Int) -> Int
 
 fn splitType(x: Text) -> Int
 {
-    if starts(x, "type ") || starts(x, "refinement ")
+    if starts(x, "type ") || starts(x, "refinement ") || starts(x, "wrapper ")
     {
         findIs(x, 0)
     }
@@ -549,7 +550,14 @@ fn declaration(x: Text, d: Text) -> Text
                 }
                 else
                 {
-                    ""
+                    if isHeader(x, "wrapper", d)
+                    {
+                        "wrapper"
+                    }
+                    else
+                    {
+                        ""
+                    }
                 }
             }
         }
@@ -741,6 +749,7 @@ fn annotate(r: Rewrite) -> Bool
 {
     Rewrite_signature(r) || Rewrite_context(r) == "type"
         || Rewrite_context(r) == "unit" || Rewrite_context(r) == "refinement"
+        || Rewrite_context(r) == "wrapper"
 }
 
 fn expression(r: Rewrite) -> Bool
@@ -750,7 +759,7 @@ fn expression(r: Rewrite) -> Bool
         !Rewrite_signature(r)
             && (
             k == "definition" || k == "function" || k == "for all"
-                || k == "refinement" || k == "type"
+                || k == "refinement" || k == "type" || k == "wrapper"
         )
     ) || starts(Rewrite_line(r), "expect ")
 }

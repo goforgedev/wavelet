@@ -52,6 +52,14 @@ def matrix(src):
     def unit(name):
         return base / (name + ext)
     call('check', unit('data'))
+    call('test', unit('phrases'), '--count', '128', '--engine', 'standalone')
+    # Separate a phrase from a similarly spelled ordinary function. Both
+    # compile, but replacing the call must break the non-ASCII law.
+    source = unit('phrases').read_text()
+    false = tmp / (src + '-false' + ext)
+    false.write_text(source.replace('"|flip value| value', 'flipValue value'))
+    assert 'failed law 反転' in call(
+        'test', false, '--engine', 'standalone', bad=True)
     call('test', unit('headers'), '--count', '128', '--engine', 'standalone')
     call('test', unit('atlas'), '--count', '128', '--engine', 'standalone')
     call('test', unit('counter'), '--bindings', tmp / 'counter.rs.wvl',

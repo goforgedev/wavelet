@@ -1,0 +1,20 @@
+spec comparison.phrases:
+
+  def flipValue(value: Bool) -> Bool:
+    value
+
+  def "|flip value|(value: Bool) -> Bool:
+    not value
+
+  def "|反転|(value: Bool) -> Bool:
+    "|flip value| value
+
+  property identity:
+    check:
+      forall (value: Bool):
+        flipValue value == value
+
+  property "反転":
+    check:
+      forall (value: Bool):
+        "|反転| value == (not value)

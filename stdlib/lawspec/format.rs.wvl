@@ -696,6 +696,7 @@ fn bracket(d: Draft, t: Tokens, i: Int) -> Draft
 fn mainBlock(key: Text) -> Bool
 {
     key == "function" || key == "type" || key == "law" || key == "refinement"
+        || key == "wrapper"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -720,7 +721,7 @@ fn complete(d: Draft) -> Bool
     else
     {
         if k == "unit" || k == "type" || k == "refinement" || k == "let"
-            || k == "for" || k == "case"
+            || k == "wrapper" || k == "for" || k == "case"
         {
             s > 0
         }
@@ -793,11 +794,11 @@ fn startDecl(d: Draft, t: Tokens, i: Int) -> Draft
     let after = following(t, i);
     let valid = if x == "law"
     {
-        namedTitle(after)
+        namedTitle(after) || (startsWord(after) && after != "is")
     }
     else
     {
-        startsWord(after)
+        startsWord(after) || (x == "function" && namedTitle(after))
             || (
             after == "::" && !mainBlock(x) && x != "handle" && x != "import"
                 && startsWord(x)
@@ -834,9 +835,9 @@ fn topLevel(d: Draft, t: Tokens, i: Int) -> Draft
     let x = raw(t, i);
     let p = Draft_previous(d);
     let a = following(t, i);
-    let modifier = !Draft_wrap(d) && x == "async" && startsWord(a) && a != "of";
+    let modifier = x == "async" && startsWord(a) && a != "of";
     let decl = modifier || mainBlock(x) || x == "handle" || x == "import"
-        || a == "of" || a == "::";
+        || x == "export" || a == "of" || a == "::";
     let index = Level_opened(Draft_active(d));
     if x == "unit"
     {
@@ -845,8 +846,7 @@ fn topLevel(d: Draft, t: Tokens, i: Int) -> Draft
     else
     {
         if i == ahead(t, index + 1) || p == "." || p == "of" || p == "as"
-            || p == "handle" || p == "import"
-            || (!Draft_wrap(d) && p == "async")
+            || p == "handle" || p == "import" || p == "async" || p == "export"
         {
             written(d, x, 0)
         }
@@ -933,7 +933,7 @@ fn heading(d: Draft, t: Tokens, i: Int) -> Draft
         }
         else
         {
-            if key == "type" || key == "refinement"
+            if key == "type" || key == "refinement" || key == "wrapper"
             {
                 state(written(d, x, n), 1)
             }
@@ -1062,7 +1062,7 @@ fn inside(d: Draft, t: Tokens, i: Int) -> Draft
     let x = raw(t, i);
     let k = kind(d);
     let header = (k == "function" && phase(d) < 2)
-        || ((k == "law" || k == "type" || k == "refinement") && phase(d) == 0);
+        || (mainBlock(k) && k != "function" && phase(d) == 0);
     if k == ""
     {
         firstUnit(d, t, i)

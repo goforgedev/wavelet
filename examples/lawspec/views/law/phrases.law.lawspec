@@ -1,0 +1,31 @@
+specification comparison.phrases is
+
+  function flipValue (value of type Bool) -> Bool is
+    value
+  end function
+
+  function "|flip value| (value of type Bool) -> Bool is
+    not value
+  end function
+
+  function "|反転| (value of type Bool) -> Bool is
+    "|flip value| value
+  end function
+
+  law identity is
+    definition:
+      forall (value of type Bool):
+        flipValue value = value
+      end for all
+    end definition
+  end law
+
+  law "反転" is
+    definition:
+      forall (value of type Bool):
+        "|反転| value = (not value)
+      end for all
+    end definition
+  end law
+
+end unit

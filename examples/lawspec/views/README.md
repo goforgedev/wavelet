@@ -14,6 +14,19 @@ These are specification files. They share LawSpec expressions, refinements,
 case analysis, generator semantics and application syntax. The dialects
 choose the spelling of blocks, parameters, operators and comments.
 
+[Phrase names](py/phrases.py.lawspec) distinguish an ordinary identifier
+from a multiword name. The function `flipValue` preserves a Boolean.
+The phrase `"|flip value|` negates it. A second phrase, `"|反転|`, calls the
+first. The vertical bars belong to the name syntax. Quoted text literals
+keep their usual meaning. Generated Wavelet wrappers for these functions
+start with `specPhrase` and encode the UTF-8 bytes as decimal components.
+The [test](../../../tests/lawspec/dialects/check.py) replaces the inner
+call with `flipValue` and checks that the law fails in every view.
+
+The formatter can preserve wrapper declarations, exports and asynchronous
+adapters in a converted specification. Those declarations still need
+support in the execution engine.
+
 ## Run the examples
 
 Run from the repository root using the matching package pair.

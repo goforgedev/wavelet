@@ -61,6 +61,7 @@ import LawUnit (
     dataAt,
     binary,
     checkedName,
+    phraseName,
     signature,
     qualified,
     qualifiedFunction,
@@ -1152,6 +1153,30 @@ fn primitive(env: Context, c: Cursor, hint: Text, n: Text) -> Term
 }
 
 fn applicationTerm(env: Context, c: Cursor, hint: Text, n: Text) -> Term
+{
+    if phraseName(c)
+    {
+        phraseCall(env, c, n, Signature_target(signature(Context_unit(env), n)))
+    }
+    else
+    {
+        regularCall(env, c, hint, n)
+    }
+}
+
+fn phraseCall(env: Context, c: Cursor, n: Text, target: Text) -> Term
+{
+    if prefix(target, "lawTemplate") || prefix(target, "lawForall")
+    {
+        bad(c, "use apply law to call a law template")
+    }
+    else
+    {
+        identifier(env, c, n, "")
+    }
+}
+
+fn regularCall(env: Context, c: Cursor, hint: Text, n: Text) -> Term
 {
     if n == "apply" && at(c, 1) == "law"
     {

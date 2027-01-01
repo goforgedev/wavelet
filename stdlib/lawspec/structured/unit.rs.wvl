@@ -87,6 +87,8 @@ export
     lookup,
     member,
     checkedName,
+    phraseName,
+    checkedModel,
     dataAt,
     signature,
     emptyUnit,
@@ -400,6 +402,27 @@ fn checkedName(c: Cursor) -> Cursor
     else
     {
         fail(c, "expected an identifier")
+    }
+}
+
+// A phrase names a model only in a function position. Record fields,
+// type constructors and binders still require ordinary identifiers.
+fn phraseName(c: Cursor) -> Bool
+{
+    let x = next(c);
+    let n = text_len(x);
+    quoted(c) && n > 3 && prefix(x, "\"|") && text_slice(x, n - 1, n) == "|"
+}
+
+fn checkedModel(c: Cursor) -> Cursor
+{
+    if phraseName(c)
+    {
+        take(c, 1)
+    }
+    else
+    {
+        checkedName(c)
     }
 }
 

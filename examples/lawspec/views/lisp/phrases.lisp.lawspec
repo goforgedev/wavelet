@@ -1,0 +1,31 @@
+(unit comparison.phrases
+
+  (defun flipValue (value of type Bool) -> Bool
+    value
+  )
+
+  (defun "|flip value| (value of type Bool) -> Bool
+    not value
+  )
+
+  (defun "|反転| (value of type Bool) -> Bool
+    "|flip value| value
+  )
+
+  (deflaw identity
+    (check
+      (forall (value of type Bool)
+        flipValue value = value
+      )
+    )
+  )
+
+  (deflaw "反転"
+    (check
+      (forall (value of type Bool)
+        "|反転| value = (not value)
+      )
+    )
+  )
+
+)

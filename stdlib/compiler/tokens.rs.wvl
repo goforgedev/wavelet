@@ -407,7 +407,10 @@ fn item(s: Scan, b: Bytes, d: Text, i: Int, a: Int, n: Int) -> Scan
             }
             else
             {
-                if a == 34 && n == 124 && alpha(at(b, i + 2))
+                if a == 34 && n == 124
+                    && (
+                    alpha(at(b, i + 2)) || (d == "law" && at(b, i + 2) >= 128)
+                )
                 {
                     phrase(s, b, i)
                 }

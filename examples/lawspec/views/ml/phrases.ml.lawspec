@@ -1,0 +1,31 @@
+module comparison.phrases = struct
+
+  let flipValue (value of type Bool) -> Bool = begin
+    value
+  end
+
+  let "|flip value| (value of type Bool) -> Bool = begin
+    not value
+  end
+
+  let "|反転| (value of type Bool) -> Bool = begin
+    "|flip value| value
+  end
+
+  law identity = begin
+    check = begin
+      forall (value of type Bool) = begin
+        flipValue value = value
+      end
+    end
+  end
+
+  law "反転" = begin
+    check = begin
+      forall (value of type Bool) = begin
+        "|反転| value = (not value)
+      end
+    end
+  end
+
+end

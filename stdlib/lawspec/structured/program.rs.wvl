@@ -64,6 +64,7 @@ import LawUnit (
     includeType,
     readType,
     checkedName,
+    checkedModel,
     member,
     native,
     addFunction,
@@ -395,7 +396,7 @@ fn declaration(c: Cursor, s: State) -> Progress
                             at(c, 1),
                             parameters(
                                 genericScope(State_scope(s)),
-                                checkedName(take(c, 1)),
+                                checkedModel(take(c, 1)),
                                 Fields_empty()
                             )
                         )
@@ -1129,7 +1130,7 @@ fn checkedLaw(c: Cursor, s: State) -> Progress
     }
     else
     {
-        parseLaw(rest, s, at(c, 1))
+        lawHeader(rest, s, at(c, 1))
     }
 }
 
@@ -1165,8 +1166,49 @@ fn scanModels(start: Cursor, u: Scope, i: Int, validate: Bool) -> Scope
             u,
             i,
             validate,
-            parameters(u, checkedName(take(c, 1)), Fields_empty())
+            parameters(u, checkedModel(take(c, 1)), Fields_empty())
         )
+    }
+}
+
+// Keep the user spelling for lookup. Generated Wavelet identifiers
+// occupy a separate namespace from both ordinary functions and wrappers.
+// Decimal UTF-8 bytes with separators distinguish punctuation and case.
+fn phraseBytes(b: Bytes, i: Int, end: Int) -> Text
+{
+    let mid = i + (end - i) / 2;
+    if i >= end
+    {
+        ""
+    }
+    else
+    {
+        if i + 1 == end
+        {
+            cat("_", decimal(byte_at(b, i)))
+        }
+        else
+        {
+            cat(phraseBytes(b, i, mid), phraseBytes(b, mid, end))
+        }
+    }
+}
+
+fn phraseId(n: Text) -> Text
+{
+    let b = utf8(n);
+    phraseBytes(b, 2, byte_len(b) - 1)
+}
+
+fn modelTarget(i: Int, n: Text) -> Text
+{
+    if prefix(n, "\"|")
+    {
+        join("model_phrase", decimal(i), phraseId(n))
+    }
+    else
+    {
+        join("model_", decimal(i), cat("_", n))
     }
 }
 
@@ -1178,7 +1220,7 @@ fn indexModel(c: Cursor, u: Scope, i: Int, validate: Bool, p: Parameters) ->
     let args = Parameters_args(p);
     let result = ReadType_ty(t);
     let start = want(ReadType_rest(t), "is");
-    let fnName = join("model_", decimal(i), cat("_", name));
+    let fnName = modelTarget(i, name);
     let sig = Signature(name, args, result, fnName);
     let valid = ok(start)
         && (!validate || checkedLater(context(u, args), start, result));
@@ -1241,7 +1283,7 @@ fn definition(s: State, n: Text, fs: Fields, t: ReadType) -> Progress
     let ty = ReadType_ty(t);
     let start = want(ReadType_rest(t), "is");
     let i = Units_len(State_previous(s));
-    let f = Signature(n, fs, ty, join("model_", decimal(i), cat("_", n)));
+    let f = Signature(n, fs, ty, modelTarget(i, n));
     let x = modelBody(u, f, start, i);
     let c = want(want(Term_rest(x), "end"), "function");
     if variable(ty) || variableArgs(fs, 0)
@@ -1295,6 +1337,24 @@ fn concreteModel(s: State, f: Signature, x: Term, c: Cursor, u: Scope) ->
         touchFields(touchType(c, ty), fs, 0),
         with_State_generated(more, cat(State_generated(s), code))
     )
+}
+
+// The short spelling names ordinary laws. Applied law templates
+// retain their bar-delimited names in the signature table.
+fn lawHeader(c: Cursor, s: State, title: Text) -> Progress
+{
+    if name(title) && title != "is" && at(c, 2) == "is"
+    {
+        namedLaw(
+            want(want(description(take(c, 3)), "definition"), ":"),
+            s,
+            title
+        )
+    }
+    else
+    {
+        parseLaw(c, s, title)
+    }
 }
 
 fn parseLaw(c: Cursor, s: State, title: Text) -> Progress
@@ -4213,13 +4273,21 @@ fn publicAPI(fs: Functions, i: Int, out: Exports) -> Exports
 fn expose(f: Signature, out: Exports) -> Exports
 {
     let target = Signature_target(f);
+    let n = Signature_name(f);
     if !prefix(target, "model_") && !prefix(target, "bind_")
     {
         out
     }
     else
     {
-        wrapper(f, out, cat("spec_", Signature_name(f)))
+        if prefix(n, "\"|")
+        {
+            wrapper(f, out, cat("specPhrase", phraseId(n)))
+        }
+        else
+        {
+            wrapper(f, out, cat("spec_", n))
+        }
     }
 }
 

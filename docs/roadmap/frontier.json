@@ -1349,15 +1349,28 @@
   },
   {
     "group": "Wavelet",
+    "key": "phraseCalls",
+    "title": "Phrase-named functions and short law names",
+    "needs": [
+      "functionNotes"
+    ],
+    "note": "Preserve distinct names, generate valid wrappers and reject a change to the called function in each of eight views.",
+    "done": true,
+    "evidence": "examples/lawspec/views/py/phrases.py.lawspec and tests/lawspec/dialects/check.py cover non-ASCII names, execution and negative controls. An isolated Hegel 0.6.11 run and browser run passed.",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
     "key": "legacyViews",
     "title": "Remaining standalone grammar",
     "needs": [
       "specPairs",
-      "functionNotes"
+      "functionNotes",
+      "phraseCalls"
     ],
     "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
     "done": false,
-    "evidence": "",
+    "evidence": "The formatter and views retain wrapper, async and export declarations. Their execution remains open, as do harnesses and other standalone forms.",
     "stage": 0
   },
   {
