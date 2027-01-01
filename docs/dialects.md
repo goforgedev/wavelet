@@ -65,3 +65,48 @@ illustrates the shared LawSpec expressions inside these blocks.
 Both files require the Wavelet toolchain. Neither is Java source for
 `javac`. Choosing the [JVM target](targets.md) is a separate decision.
 Source conversion cannot expand the target's supported types or effects.
+
+## Sequential bindings
+
+Use one indented row per binding, with the result indented under `in`.
+The right side of a row can use the earlier bindings. All rows share one
+`end let`. The formatter groups a nested chain when each inner binding is
+the entire remaining expression. In `let b = a in b end let + a`, moving
+the addition inside would change the scope, so that ending stays.
+
+The following excerpt is from the [connection pool](../examples/lawspec/views/canonical/pool.lawspec).
+The same ticket is handed back twice. After replacement, returning the old
+ticket must leave the current holder alone.
+
+```text
+let
+  a = takeSlot (beginPool (Int32 key) 1) 0
+  old = (runPlan a).ticket
+  b = takeSlot (giveBack a old) 0
+  guarded = giveBack b old
+in
+  generation (runPlan b).ticket = generation old + 1
+  and (runPlan guarded).status = "stale"
+  and (runPlan guarded).held = 1
+  and (runPlan (giveBack guarded (runPlan b).ticket)).held = 0
+end let
+```
+
+All nine LawSpec views use this grouping. Compare the
+[Python](../examples/lawspec/views/py/pool.py.lawspec),
+[Java](../examples/lawspec/views/java/pool.java.lawspec) and
+[Lisp](../examples/lawspec/views/lisp/pool.lisp.lawspec) operators.
+An assignment always starts with `name =`. A Java-style binding such as
+`ok = a == 5` puts a comparison on the right.
+
+Plain and [LawSpec-style Wavelet](../tests/convert/examples/law/seats.law.wvl)
+also use the block. [The plain program](../tests/convert/examples/canonical/seats.wvl)
+reads a stream, closes it, then transfers a linear value. The other program
+dialects keep their usual local definitions. Their scoping rules still
+apply. LawSpec permits [local shadowing](../tests/lawspec/lets/grouped.lawspec).
+Wavelet programs reject a second local with the same name.
+
+Run `lawspec fmt` for specifications and `wvl format` for programs.
+To review a proposed migration without writing, pass `--check` to either
+command. Use a development build for these files. Beta.14 predates grouped
+bindings and can erase binding line breaks.

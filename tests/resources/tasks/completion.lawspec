@@ -53,11 +53,13 @@ end law
 law "|An observed expiration survives a later early timestamp| is
   definition:
     for all (key of type UInt16) =>
-      let limit = Int32 key + 1 in
-        let expired = observe limit 0 limit in
-          expired = limit and observe limit expired 0 = limit and retire true
-            limit expired 0
-        end let
+      let
+        limit = Int32 key + 1
+        expired = observe limit 0 limit
+      in
+        expired = limit
+        and observe limit expired 0 = limit
+        and retire true limit expired 0
       end let
     end for all
   end definition
@@ -66,11 +68,13 @@ end law
 law "|A backward clock invalidates an otherwise timely return| is
   definition:
     for all (key of type UInt16) =>
-      let limit = Int32 key + 2 in
-        let first = observe limit 0 (limit - 1) in
-          first = limit - 1 and retire true limit first (first - 1) and not (
-            retire true limit first first)
-        end let
+      let
+        limit = Int32 key + 2
+        first = observe limit 0 (limit - 1)
+      in
+        first = limit - 1
+        and retire true limit first (first - 1)
+        and not (retire true limit first first)
       end let
     end for all
   end definition

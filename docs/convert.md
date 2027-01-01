@@ -27,6 +27,9 @@ use the [target commands](targets.md).
 
 ## LawSpec-like Wavelet
 
+See [sequential bindings](dialects.md#sequential-bindings) for the indented
+form of `let` and the rules for converting nested declarations.
+
 Use the `law` form for Wavelet functions written with LawSpec-style type
 annotations and named block endings. Save this as `answer.law.wvl`.
 

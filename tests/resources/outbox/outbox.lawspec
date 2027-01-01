@@ -50,11 +50,15 @@ end law
 law "|No cross stream or stale acknowledgement| is
   definition:
     for all (n of type UInt16) =>
-      let t = prelude.Int64 n + 1 in
-        let u = t + 1 in
-          ack t t t t t t t t and not (ack t u t t t t t t) and not (ack t t t t
-            t u t t) and not (ack t t t t t t u t) and not (ack t t t t t t t u)
-        end let
+      let
+        t = prelude.Int64 n + 1
+        u = t + 1
+      in
+        ack t t t t t t t t
+        and not (ack t u t t t t t t)
+        and not (ack t t t t t u t t)
+        and not (ack t t t t t t u t)
+        and not (ack t t t t t t t u)
       end let
     end for all
   end definition

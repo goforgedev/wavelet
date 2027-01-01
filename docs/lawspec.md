@@ -31,6 +31,9 @@ The dedicated solver checks below use separate process grants. The project does 
 
 ## Write laws in any Wavelet view
 
+See [sequential bindings](dialects.md#sequential-bindings) for the indented
+form of `let` and the rules for converting nested declarations.
+
 The [development views](dialects.md) are `canonical`, `rs`, `py`, `ml`,
 `logo`, `ex`, `lisp`, `law` and `java`.
 A [common reader](../compiler/driver/lawspec.rs.wvl) lowers the parsed

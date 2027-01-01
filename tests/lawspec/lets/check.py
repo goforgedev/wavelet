@@ -79,6 +79,21 @@ def check(wvl, tmp):
         path.write_text(expected.replace(old, new))
         return path
 
+    # A comparison in a binding's value uses the target expression
+    # operator. Keep the assignment and both comments unchanged.
+    conditions = tmp / 'conditions.lawspec'
+    scope = tmp / 'scope.lawspec'
+    for fixture in [conditions, scope]:
+        shutil.copyfile(here / fixture.name, fixture)
+        before = fixture.read_bytes()
+        run('test', fixture, *flags, contains='count=24 passed')
+        assert before == fixture.read_bytes()
+    run('convert', conditions, '--to', 'java', '-o', tmp / 'java-binding')
+    java = tmp / 'java-binding/conditions.java.lawspec'
+    assert 'ok = a == 5' in java.read_text()
+    run('convert', java, '--to', 'canonical', '-o', tmp / 'conditions-back')
+    equal_text(tmp / 'conditions-back/conditions.lawspec', conditions.read_text())
+
     # Check the scope and type diagnostics, in addition to syntax failures.
     for name, old, new, reason in [
         ('forward', 'a = n + 1', 'a = old + 1', 'unknown name'),

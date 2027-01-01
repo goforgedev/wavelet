@@ -12,6 +12,11 @@ unset WVL_COUNT WVL_CASE WVL_REPLAY WVL_SEED WVL_LAW
 export WVL_REFERENCE="$work/disabled"
 "$compiler" spec hegel identity.lawspec --target java --bindings MyImpl.java \
     -o suite --seed 73 --count 64
+# The .java.lawspec projection must produce the same executable JVM suite.
+"$compiler" spec convert identity.lawspec --to java
+"$compiler" spec hegel lawspec-java/identity.java.lawspec --target java \
+    --bindings MyImpl.java -o java-view --seed 73 --count 64
+diff -r suite java-view
 test -s suite/laws.json
 test -x suite/test.sh
 test ! -e suite/model.mjs
@@ -20,13 +25,13 @@ cmp MyImpl.java suite/MyImpl.java
 grep -q 'MyImpl.copy(' suite/WaveletMain.java
 grep -q 'MyImpl.echo(' suite/WaveletMain.java
 if grep -Eq 'hegelLink|ProcessBuilder' suite/*.java; then exit 1; fi
-bash suite/test.sh > passed
+bash java-view/test.sh > passed
 test "$(grep -c 'passed=' passed)" = 4
 grep 'lawCase1 passed=64 .*seed=73' passed
 grep 'lawCase3 passed=1' passed
 # Keep the generated law unchanged. Change only the actual Java implementation.
-sed 's/return x;/return x >= 7 ? 0 : x;/' MyImpl.java >suite/MyImpl.java
-cd suite
+sed 's/return x;/return x >= 7 ? 0 : x;/' MyImpl.java >java-view/MyImpl.java
+cd java-view
 mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
     -Dmdep.outputFile=classpath
 classpath=".:$(cat classpath)"

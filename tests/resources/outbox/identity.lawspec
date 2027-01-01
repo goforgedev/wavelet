@@ -28,13 +28,16 @@ end law
 law "|A saved token cannot move to a different payload or stream| is
   definition:
     for all (n of type UInt16) (p of type UInt16) =>
-      let i = prelude.Int64 n + 1 in
-        let amount = prelude.Int64 p + 1 in
-          resolve 1 2 amount (i + 5) 2 amount i = i and resolve 1 2 amount i 1
-            amount i = 0 and resolve 1 2 amount i 2 (amount + 1) i = 0 and
-            resolve 1 2 amount (i - 1) 2 amount i = 0 and resolve 1 2 amount i 2
-            amount 0 = 0 and resolve 1 2 amount i 0 0 i = 0
-        end let
+      let
+        i = prelude.Int64 n + 1
+        amount = prelude.Int64 p + 1
+      in
+        resolve 1 2 amount (i + 5) 2 amount i = i
+        and resolve 1 2 amount i 1 amount i = 0
+        and resolve 1 2 amount i 2 (amount + 1) i = 0
+        and resolve 1 2 amount (i - 1) 2 amount i = 0
+        and resolve 1 2 amount i 2 amount 0 = 0
+        and resolve 1 2 amount i 0 0 i = 0
       end let
     end for all
   end definition
@@ -59,14 +62,17 @@ end law
 law "|Only the exact next admission advances recovery| is
   definition:
     for all (n :: UInt16) (a :: UInt16) =>
-      let i = prelude.Int64 n + 1 in
-        let p = prelude.Int64 a + 1 in
-          checkpoint (i - 1) i i p p "admitted" and checkpoint (i - 1) (i + 1) i
-            p p "existing" and not (checkpoint (i - 1) i i p p "busy") and not (
-            checkpoint (i - 1) i i p p "refused") and not (checkpoint (i - 1) i
-            i p (p + 1) "existing") and not (checkpoint (i - 1) (i + 1) (i + 1)
-            p p "admitted") and not (checkpoint i (i + 1) i p p "admitted")
-        end let
+      let
+        i = prelude.Int64 n + 1
+        p = prelude.Int64 a + 1
+      in
+        checkpoint (i - 1) i i p p "admitted"
+        and checkpoint (i - 1) (i + 1) i p p "existing"
+        and not (checkpoint (i - 1) i i p p "busy")
+        and not (checkpoint (i - 1) i i p p "refused")
+        and not (checkpoint (i - 1) i i p (p + 1) "existing")
+        and not (checkpoint (i - 1) (i + 1) (i + 1) p p "admitted")
+        and not (checkpoint i (i + 1) i p p "admitted")
       end let
     end for all
   end definition

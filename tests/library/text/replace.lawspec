@@ -48,10 +48,11 @@ end law
 law "|Repeating a nonempty pattern makes a known number of matches| is
   definition:
     for all (s of type Text) (amount of type UInt8) =>
-      let n = Int32 amount in
-        let pattern = s ++ "!" in
-          occurs (copies pattern n) pattern = n
-        end let
+      let
+        n = Int32 amount
+        pattern = s ++ "!"
+      in
+        occurs (copies pattern n) pattern = n
       end let
     end for all
   end definition

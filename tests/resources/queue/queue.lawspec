@@ -25,21 +25,22 @@ slot of type Receipt -> Int32
 law "|A full queue never lets a newcomer bypass either waiter| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 1 2) n in
-          let b = request (request a (n + 1)) (n + 2) in
-            let c = request b (n + 3) in
-              let d = giveBack c (runPlan a).ticket in
-                let e = giveBack d (runPlan d).ticket in
-                  (runPlan c).status = "full" and (runPlan c).waiting = 2 and (
-                    runPlan d).status = "granted" and (runPlan d).id = n + 1 and
-                    (runPlan d).waiting = 1 and (runPlan e).id = n + 2 and (
-                    runPlan e).waiting = 0 and (runPlan e).held = 1
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 1 2) n
+        b = request (request a (n + 1)) (n + 2)
+        c = request b (n + 3)
+        d = giveBack c (runPlan a).ticket
+        e = giveBack d (runPlan d).ticket
+      in
+        (runPlan c).status = "full"
+        and (runPlan c).waiting = 2
+        and (runPlan d).status = "granted"
+        and (runPlan d).id = n + 1
+        and (runPlan d).waiting = 1
+        and (runPlan e).id = n + 2
+        and (runPlan e).waiting = 0
+        and (runPlan e).held = 1
       end let
     end for all
   end definition
@@ -48,21 +49,20 @@ end law
 law "|Withdrawing the first waiter frees one place and preserves order| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 1 2) n in
-          let b = request (request a (n + 1)) (n + 2) in
-            let c = withdraw b (n + 1) in
-              let d = request c (n + 3) in
-                let e = giveBack d (runPlan a).ticket in
-                  (runPlan c).status = "cancelled" and (runPlan c).waiting = 1
-                    and (runPlan (withdraw c (n + 1))).status = "absent" and (
-                    runPlan d).status = "queued" and (runPlan e).id = n + 2 and
-                    (runPlan e).waiting = 1
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 1 2) n
+        b = request (request a (n + 1)) (n + 2)
+        c = withdraw b (n + 1)
+        d = request c (n + 3)
+        e = giveBack d (runPlan a).ticket
+      in
+        (runPlan c).status = "cancelled"
+        and (runPlan c).waiting = 1
+        and (runPlan (withdraw c (n + 1))).status = "absent"
+        and (runPlan d).status = "queued"
+        and (runPlan e).id = n + 2
+        and (runPlan e).waiting = 1
       end let
     end for all
   end definition
@@ -71,21 +71,20 @@ end law
 law "|Late cancellation and stale retirement cannot free the new lease| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 1 1) n in
-          let old = (runPlan a).ticket in
-            let b = giveBack (request a (n + 1)) old in
-              let c = withdraw b (n + 1) in
-                let d = discard c old in
-                  generation (runPlan b).ticket = generation old + 1 and (
-                    runPlan c).status = "absent" and (runPlan c).held = 1 and (
-                    runPlan d).status = "stale" and (runPlan d).held = 1 and (
-                    runPlan (giveBack d (runPlan b).ticket)).held = 0
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 1 1) n
+        old = (runPlan a).ticket
+        b = giveBack (request a (n + 1)) old
+        c = withdraw b (n + 1)
+        d = discard c old
+      in
+        generation (runPlan b).ticket = generation old + 1
+        and (runPlan c).status = "absent"
+        and (runPlan c).held = 1
+        and (runPlan d).status = "stale"
+        and (runPlan d).held = 1
+        and (runPlan (giveBack d (runPlan b).ticket)).held = 0
       end let
     end for all
   end definition
@@ -93,54 +92,55 @@ end law
 
 law "|A retired connection cannot take its neighbour out of service| is
   definition:
-    let a = request (beginQueue 2 2) 1 in
-      let b = request a 2 in
-        let c = discard (request b 3) (runPlan a).ticket in
-          let d = giveBack c (runPlan b).ticket in
-            let e = discard (request d 4) (runPlan d).ticket in
-              (runPlan c).status = "retired" and (runPlan c).held = 1 and (
-                runPlan c).waiting = 1 and (runPlan d).id = 3 and (runPlan\
-| d).status
-                = "granted" and (runPlan e).stopped and (runPlan e).held = 0 and
-                (runPlan e).waiting = 0 and (runPlan (request e 5)).status =
-                "closed"
-            end let
-          end let
-        end let
-      end let
+    let
+      a = request (beginQueue 2 2) 1
+      b = request a 2
+      c = discard (request b 3) (runPlan a).ticket
+      d = giveBack c (runPlan b).ticket
+      e = discard (request d 4) (runPlan d).ticket
+    in
+      (runPlan c).status = "retired"
+      and (runPlan c).held = 1
+      and (runPlan c).waiting = 1
+      and (runPlan d).id = 3
+      and (runPlan d).status = "granted"
+      and (runPlan e).stopped
+      and (runPlan e).held = 0
+      and (runPlan e).waiting = 0
+      and (runPlan (request e 5)).status = "closed"
     end let
   end definition
 end law
 
 law "|Shutdown wins before handoff and drains after handoff| is
   definition:
-    let a = request (beginQueue 1 1) 1 in
-      let b = request a 2 in
-        let c = giveBack (shut b) (runPlan a).ticket in
-          let d = giveBack b (runPlan a).ticket in
-            let e = shut d in
-              (runPlan c).held = 0 and (runPlan c).waiting = 0 and (runPlan\
-| c).stopped
-                and (runPlan e).status = "draining" and (runPlan e).held = 1 and
-                (runPlan e).waiting = 0 and (runPlan (giveBack e (runPlan\
-| d).ticket
-                )).held = 0
-            end let
-          end let
-        end let
-      end let
+    let
+      a = request (beginQueue 1 1) 1
+      b = request a 2
+      c = giveBack (shut b) (runPlan a).ticket
+      d = giveBack b (runPlan a).ticket
+      e = shut d
+    in
+      (runPlan c).held = 0
+      and (runPlan c).waiting = 0
+      and (runPlan c).stopped
+      and (runPlan e).status = "draining"
+      and (runPlan e).held = 1
+      and (runPlan e).waiting = 0
+      and (runPlan (giveBack e (runPlan d).ticket)).held = 0
     end let
   end definition
 end law
 
 law "|A cancelled request number cannot be recycled| is
   definition:
-    let a = request (beginQueue 1 1) 1 in
-      let b = withdraw (request a 2) 2 in
-        (runPlan (request b 2)).status = "invalid" and (runPlan (request b\
-| 1)).status
-          = "invalid" and (runPlan (request b 3)).status = "queued"
-      end let
+    let
+      a = request (beginQueue 1 1) 1
+      b = withdraw (request a 2) 2
+    in
+      (runPlan (request b 2)).status = "invalid"
+      and (runPlan (request b 1)).status = "invalid"
+      and (runPlan (request b 3)).status = "queued"
     end let
   end definition
 end law
@@ -148,16 +148,15 @@ end law
 law "|A full refusal consumes the request number even after room opens| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 1 0) n in
-          let b = request a (n + 1) in
-            let c = giveBack b (runPlan a).ticket in
-              (runPlan b).status = "full" and (runPlan (request c (n +\
-| 1))).status
-                = "invalid" and (runPlan (request c (n + 2))).status = "granted"
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 1 0) n
+        b = request a (n + 1)
+        c = giveBack b (runPlan a).ticket
+      in
+        (runPlan b).status = "full"
+        and (runPlan (request c (n + 1))).status = "invalid"
+        and (runPlan (request c (n + 2))).status = "granted"
       end let
     end for all
   end definition
@@ -166,22 +165,21 @@ end law
 law "|Retirement and middle cancellation preserve the next two grants| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 2 3) n in
-          let b = request a (n + 1) in
-            let c = request (request (request b (n + 2)) (n + 3)) (n + 4) in
-              let d = discard (withdraw c (n + 3)) (runPlan a).ticket in
-                let e = giveBack (request d (n + 5)) (runPlan b).ticket in
-                  let f = giveBack e (runPlan e).ticket in
-                    (runPlan d).waiting = 2 and (runPlan d).held = 1 and (
-                      runPlan e).id = n + 2 and (runPlan e).waiting = 2 and (
-                      runPlan f).id = n + 4 and (runPlan f).waiting = 1
-                  end let
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 2 3) n
+        b = request a (n + 1)
+        c = request (request (request b (n + 2)) (n + 3)) (n + 4)
+        d = discard (withdraw c (n + 3)) (runPlan a).ticket
+        e = giveBack (request d (n + 5)) (runPlan b).ticket
+        f = giveBack e (runPlan e).ticket
+      in
+        (runPlan d).waiting = 2
+        and (runPlan d).held = 1
+        and (runPlan e).id = n + 2
+        and (runPlan e).waiting = 2
+        and (runPlan f).id = n + 4
+        and (runPlan f).waiting = 1
       end let
     end for all
   end definition
@@ -190,24 +188,20 @@ end law
 law "|The lowest reusable slot wins regardless of return order| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 3 0) n in
-          let b = request a (n + 1) in
-            let c = request b (n + 2) in
-              let d = giveBack (giveBack c (runPlan c).ticket) (runPlan\
-| a).ticket
-                in
-                let e = request d (n + 3) in
-                  let f = request e (n + 4) in
-                    (runPlan e).status = "granted" and slot (runPlan e).ticket =
-                      0 and generation (runPlan e).ticket = 2 and slot (runPlan
-                      f).ticket = 2 and (runPlan f).held = 3
-                  end let
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 3 0) n
+        b = request a (n + 1)
+        c = request b (n + 2)
+        d = giveBack (giveBack c (runPlan c).ticket) (runPlan a).ticket
+        e = request d (n + 3)
+        f = request e (n + 4)
+      in
+        (runPlan e).status = "granted"
+        and slot (runPlan e).ticket = 0
+        and generation (runPlan e).ticket = 2
+        and slot (runPlan f).ticket = 2
+        and (runPlan f).held = 3
       end let
     end for all
   end definition
@@ -216,20 +210,19 @@ end law
 law "|Search skips retired and occupied slots to reach the last opening| is
   definition:
     for all (key of type UInt16) =>
-      let n = Int32 key + 1 in
-        let a = request (beginQueue 3 1) n in
-          let b = request a (n + 1) in
-            let c = discard b (runPlan a).ticket in
-              let d = request c (n + 2) in
-                let e = request d (n + 3) in
-                  (runPlan d).status = "granted" and slot (runPlan d).ticket = 2
-                    and generation (runPlan d).ticket = 1 and (runPlan e).held =
-                    2 and (runPlan e).waiting = 1
-                end let
-              end let
-            end let
-          end let
-        end let
+      let
+        n = Int32 key + 1
+        a = request (beginQueue 3 1) n
+        b = request a (n + 1)
+        c = discard b (runPlan a).ticket
+        d = request c (n + 2)
+        e = request d (n + 3)
+      in
+        (runPlan d).status = "granted"
+        and slot (runPlan d).ticket = 2
+        and generation (runPlan d).ticket = 1
+        and (runPlan e).held = 2
+        and (runPlan e).waiting = 1
       end let
     end for all
   end definition

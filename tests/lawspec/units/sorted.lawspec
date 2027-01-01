@@ -16,16 +16,18 @@ end law
 
 law "|Set operations distinguish membership from iteration order| is
   definition:
-    let left = prelude.sortedSetOf [3, 1, 1, 2] in
-      let right = prelude.sortedSetInsert 4 (prelude.sortedSetOf [2, 3]) in
-        prelude.toList (prelude.sortedSetUnion left right) = [1, 2, 3, 4] and
-          prelude.toList (prelude.sortedSetDifference left right) = [1] and
-          prelude.toList (prelude.sortedSetIntersection left right) = [2, 3] and
-          prelude.sortedSetRemove 1 left = prelude.sortedSetRemove 4 right and
-          prelude.sortedSetMember 1 left and not (prelude.member 1 right) and
-          prelude.size left = 3 and prelude.isEmpty (prelude.sortedSetDifference
-          right right)
-      end let
+    let
+      left = prelude.sortedSetOf [3, 1, 1, 2]
+      right = prelude.sortedSetInsert 4 (prelude.sortedSetOf [2, 3])
+    in
+      prelude.toList (prelude.sortedSetUnion left right) = [1, 2, 3, 4]
+      and prelude.toList (prelude.sortedSetDifference left right) = [1]
+      and prelude.toList (prelude.sortedSetIntersection left right) = [2, 3]
+      and prelude.sortedSetRemove 1 left = prelude.sortedSetRemove 4 right
+      and prelude.sortedSetMember 1 left
+      and not (prelude.member 1 right)
+      and prelude.size left = 3
+      and prelude.isEmpty (prelude.sortedSetDifference right right)
     end let
   end definition
 end law

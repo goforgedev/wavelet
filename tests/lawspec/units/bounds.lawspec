@@ -1,12 +1,12 @@
 unit sample.bounds
 
 function endpoints (values of type List UInt32) -> List UInt64 is
-  let maximum = 18446744073709551615 in
-    let size = prelude.length values in
-      let after = prelude.saturating (size + 1) in
-        [size, after, maximum]
-      end let
-    end let
+  let
+    maximum = 18446744073709551615
+    size = prelude.length values
+    after = prelude.saturating (size + 1)
+  in
+    [size, after, maximum]
   end let
 end function
 

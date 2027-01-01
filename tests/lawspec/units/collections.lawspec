@@ -41,15 +41,18 @@ end law
 
 law "|Maps preserve other entries when replacing and deleting keys| is
   definition:
-    let original = prelude.put (Key 1) "first" (table ()) in
-      let changed = prelude.put (Key 1) "last" (prelude.put (Key 2) "other"
-          original) in
-        prelude.lookup (Key 1) original = Present "first" and prelude.lookup (
-          Key 1) changed = Present "last" and changed = prelude.keyValOf [Entry
-          (Key 2) "other", Entry (Key 1) "last"] and prelude.delete (Key 2)
-          changed = prelude.put (Key 1) "last" (table ()) and prelude.lookup (
-          Key 3) changed = Absent and prelude.delete (Key 3) changed = changed
-      end let
+    let
+      original = prelude.put (Key 1) "first" (table ())
+      changed = prelude.put (Key 1) "last" (prelude.put (Key 2) "other" original
+        )
+    in
+      prelude.lookup (Key 1) original = Present "first"
+      and prelude.lookup (Key 1) changed = Present "last"
+      and changed = prelude.keyValOf [Entry (Key 2) "other", Entry (Key 1)
+        "last"]
+      and prelude.delete (Key 2) changed = prelude.put (Key 1) "last" (table ())
+      and prelude.lookup (Key 3) changed = Absent
+      and prelude.delete (Key 3) changed = changed
     end let
   end definition
 end law

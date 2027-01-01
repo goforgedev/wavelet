@@ -52,11 +52,14 @@ end law
 law "|A duplicate never needs funds or a second debit| is
   definition:
     for all (n of type UInt16) (p of type UInt16) =>
-      let i = prelude.Int64 n + 1 in
-        let a = prelude.Int64 p + 1 in
-          admit i i i i a 0 (i - 1) 0 a and resume i i i i a 0 i a and not (
-            admit i i i i a 0 i a a) and not (resume i i i i a 0 i (a + 1))
-        end let
+      let
+        i = prelude.Int64 n + 1
+        a = prelude.Int64 p + 1
+      in
+        admit i i i i a 0 (i - 1) 0 a
+        and resume i i i i a 0 i a
+        and not (admit i i i i a 0 i a a)
+        and not (resume i i i i a 0 i (a + 1))
       end let
     end for all
   end definition
@@ -65,13 +68,15 @@ end law
 law "|Cleanup seals older keys but permits the next admission| is
   definition:
     for all (n of type UInt16) (p of type UInt16) =>
-      let head = prelude.Int64 n + 1 in
-        let amount = prelude.Int64 p + 1 in
-          not (admit 2 2 1 head amount head head 0 amount) and not (resume 2 2 1
-            head amount head head amount) and admit 2 2 1 (head + 1) amount head
-            head 0 amount and not (admit 1 2 1 (head + 1) amount head head 0
-            amount) and not (admit 2 2 1 (head + 2) amount head head 0 amount)
-        end let
+      let
+        head = prelude.Int64 n + 1
+        amount = prelude.Int64 p + 1
+      in
+        not (admit 2 2 1 head amount head head 0 amount)
+        and not (resume 2 2 1 head amount head head amount)
+        and admit 2 2 1 (head + 1) amount head head 0 amount
+        and not (admit 1 2 1 (head + 1) amount head head 0 amount)
+        and not (admit 2 2 1 (head + 2) amount head head 0 amount)
       end let
     end for all
   end definition

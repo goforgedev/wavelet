@@ -1,0 +1,25 @@
+unit check.comments
+
+function foo (x of type Int32) -> Int32 is
+  let
+    -- Save x = 1 in let end let.
+    a = x + 1
+    -- Only one test should run.
+    ok = a = 5
+    b = if ok then
+      a + 1
+    else
+      a
+    end if
+  in
+    b + 1
+  end let
+end function
+
+law "|Scoped| is
+  definition:
+    foo 4 = 7
+  end definition
+end law
+
+end unit

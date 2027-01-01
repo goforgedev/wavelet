@@ -46,7 +46,8 @@ struct Page
     out: Text,
     valid: Bool,
     implicitAt: Int,
-    method: Int
+    method: Int,
+    bindings: Scope
 }
 
 struct Lines
@@ -1196,8 +1197,8 @@ fn expression(r: Rewrite) -> Bool
         !Rewrite_signature(r)
             && (
             k == "definition" || k == "function" || k == "for all"
-                || k == "refinement" || k == "type" || k == "wrapper"
-                || k == "exists" || k == "none"
+                || k == "bindingRow" || k == "refinement" || k == "type"
+                || k == "wrapper" || k == "exists" || k == "none"
         )
     ) || starts(Rewrite_line(r), "expect ")
 }
@@ -1298,6 +1299,7 @@ fn comparison(r: Rewrite, i: Int, a: Edits) -> Edits
     else
     {
         if x == "=" && !reading && !assignment(t, i)
+            && !(Rewrite_context(r) == "bindingRow" && i == 1)
         {
             tokenEdit(r, i, a, i, "==")
         }
@@ -2406,7 +2408,7 @@ fn line(p: Page, f: Flow, n: Int, x: Text) -> Page
 
 fn trackLine(p: Page, f: Flow, n: Int, x: Text, key: Text, d: Text) -> Page
 {
-    let next = standardLine(p, f, n, x);
+    let next = bindingLine(p, f, n, x);
     if (d == "logo" || d == "lisp")
         && (key == "unit" || key == "laws" || key == "lawTitle")
         && top(Page_scope(next)) == "law" && ends(Page_out(next), " is\n")
@@ -2422,6 +2424,48 @@ fn trackLine(p: Page, f: Flow, n: Int, x: Text, key: Text, d: Text) -> Page
         else
         {
             with_Page_implicitAt(next, -1)
+        }
+    }
+}
+
+// Keep the first equals sign of each indented binding as assignment.
+// Nested expressions, including comparisons on the right, still use
+// the chosen dialect. The canonical reader handles scope and shadowing.
+fn bindingLine(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    let rows = Page_bindings(p);
+    if Flow_read(f) || starts(x, mark(source(f)))
+    {
+        standardLine(p, f, n, x)
+    }
+    else
+    {
+        if x == "let"
+        {
+            with_Page_bindings(standardLine(p, f, n, x), Inside("let", n, rows))
+        }
+        else
+        {
+            if top(rows) == "let" && n == margin(rows) && x == "in"
+            {
+                with_Page_bindings(standardLine(p, f, n, x), parent(rows))
+            }
+            else
+            {
+                if top(rows) == "let" && n == margin(rows) + 2
+                    && raw(tokens(x, "law"), 1) == "="
+                {
+                    add(
+                        p,
+                        indent(p, f, n),
+                        translate(f, "bindingRow", x, false)
+                    )
+                }
+                else
+                {
+                    standardLine(p, f, n, x)
+                }
+            }
         }
     }
 }
@@ -2710,7 +2754,7 @@ fn project(input: Text, f: Flow) -> Text
 {
     let b = utf8(logicalText(input));
     let n = byte_len(b);
-    let start = Lines(Page(Root(), "", true, -1, -1), 0, false, false);
+    let start = Lines(Page(Root(), "", true, -1, -1, Root()), 0, false, false);
     let c = scan(f, b, start, 0, n);
     let p = Lines_page(
         if Lines_start(c) < n

@@ -1,0 +1,17 @@
+unit check.guarded
+
+function foo (x of type Int32) -> Int32 is
+  let a = x in
+    let b = a in
+      b
+    end let + a
+  end let
+end function
+
+law "|Extra expression| is
+  definition:
+    foo 4 = 8
+  end definition
+end law
+
+end unit

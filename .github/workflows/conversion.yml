@@ -30,6 +30,9 @@ jobs:
             bash "tests/dialects/$suite.sh" "$RUNNER_TEMP/wvl"
           done
           bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
+          bash tests/views/grouped.sh "$RUNNER_TEMP/wvl"
+          bash tests/lawspec/lets/pool.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/lawspec/lets/check.py "$RUNNER_TEMP/wvl"
           bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
           python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"
       - name: Check dependent proofs, replay and LawSpec workflows

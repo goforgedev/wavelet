@@ -9,10 +9,11 @@ function label (slot of type UInt8) -> Text is
 end function
 
 function surround (word of type Text) -> Text is
-  let word = "[" ++ word in
-    let word = word ++ "]" in
-      word
-    end let
+  let
+    word = "[" ++ word
+    word = word ++ "]"
+  in
+    word
   end let
 end function
 

@@ -22,14 +22,15 @@ defmodule resources.pool do
   property "The last slot is available once and the limit is exclusive" do
     check do
       forall (extra: UInt8) do
-        let size = Int32 extra + 1 in
-          let p = beginPool 13 size in
-            let q = takeSlot p (size - 1) in
-              (runPlan q).status == "granted" and (runPlan (takeSlot q (size -\
-| 1))).status == "busy" and (runPlan (takeSlot q size)).status == "invalid" and\
-| (runPlan (takeSlot q -1)).held == 1
-            end let
-          end let
+        let
+          size = Int32 extra + 1
+          p = beginPool 13 size
+          q = takeSlot p (size - 1)
+        in
+          (runPlan q).status == "granted"
+          and (runPlan (takeSlot q (size - 1))).status == "busy"
+          and (runPlan (takeSlot q size)).status == "invalid"
+          and (runPlan (takeSlot q -1)).held == 1
         end let
       end
     end
@@ -38,17 +39,17 @@ defmodule resources.pool do
   property "Returning a lease invalidates all its aliases" do
     check do
       forall (slot: UInt8) do
-        let a = takeSlot (beginPool 8 256) (Int32 slot) in
-          let ticket = (runPlan a).ticket in
-            let alias = ticket in
-              let b = giveBack a ticket in
-                (runPlan (probe a alias)).status == "live" and (runPlan\
-| b).status == "returned" and (runPlan b).held == 0 and (runPlan (giveBack b\
-| alias)).status == "returnedAlready" and (runPlan (probe b alias)).status ==\
-| "returnedAlready"
-              end let
-            end let
-          end let
+        let
+          a = takeSlot (beginPool 8 256) (Int32 slot)
+          ticket = (runPlan a).ticket
+          alias = ticket
+          b = giveBack a ticket
+        in
+          (runPlan (probe a alias)).status == "live"
+          and (runPlan b).status == "returned"
+          and (runPlan b).held == 0
+          and (runPlan (giveBack b alias)).status == "returnedAlready"
+          and (runPlan (probe b alias)).status == "returnedAlready"
         end let
       end
     end
@@ -57,16 +58,16 @@ defmodule resources.pool do
   property "An old generation cannot release the replacement holder" do
     check do
       forall (key: UInt16) do
-        let a = takeSlot (beginPool (Int32 key) 1) 0 in
-          let old = (runPlan a).ticket in
-            let b = takeSlot (giveBack a old) 0 in
-              let guarded = giveBack b old in
-                generation (runPlan b).ticket == generation old + 1 and\
-| (runPlan guarded).status == "stale" and (runPlan guarded).held == 1 and\
-| (runPlan (giveBack guarded (runPlan b).ticket)).held == 0
-              end let
-            end let
-          end let
+        let
+          a = takeSlot (beginPool (Int32 key) 1) 0
+          old = (runPlan a).ticket
+          b = takeSlot (giveBack a old) 0
+          guarded = giveBack b old
+        in
+          generation (runPlan b).ticket == generation old + 1
+          and (runPlan guarded).status == "stale"
+          and (runPlan guarded).held == 1
+          and (runPlan (giveBack guarded (runPlan b).ticket)).held == 0
         end let
       end
     end
@@ -76,13 +77,14 @@ defmodule resources.pool do
 | return" do
     check do
       forall (key: UInt16) do
-        let a = takeSlot (beginPool (Int32 key) 1) 0 in
-          let b = takeSlot (beginPool (Int32 key + 1) 1) 0 in
-            let c = giveBack a (runPlan b).ticket in
-              (runPlan c).status == "wrongPool" and (runPlan c).held == 1 and\
-| (runPlan (probe c (runPlan a).ticket)).status == "live"
-            end let
-          end let
+        let
+          a = takeSlot (beginPool (Int32 key) 1) 0
+          b = takeSlot (beginPool (Int32 key + 1) 1) 0
+          c = giveBack a (runPlan b).ticket
+        in
+          (runPlan c).status == "wrongPool"
+          and (runPlan c).held == 1
+          and (runPlan (probe c (runPlan a).ticket)).status == "live"
         end let
       end
     end
@@ -90,19 +92,20 @@ defmodule resources.pool do
 
   property "Shutdown drains all holders without reopening the pool" do
     check do
-      let a = takeSlot (beginPool 18 2) 0 in
-        let b = takeSlot a 1 in
-          let c = shut b in
-            let d = giveBack c (runPlan a).ticket in
-              let e = giveBack d (runPlan b).ticket in
-                (runPlan b).held == 2 and (runPlan c).status == "draining" and\
-| (runPlan (takeSlot d 0)).status == "closed" and (runPlan e).held == 0 and\
-| (runPlan e).stopped and (runPlan (shut e)).status == "closed" and (runPlan\
-| (takeSlot e 1)).status == "closed"
-              end let
-            end let
-          end let
-        end let
+      let
+        a = takeSlot (beginPool 18 2) 0
+        b = takeSlot a 1
+        c = shut b
+        d = giveBack c (runPlan a).ticket
+        e = giveBack d (runPlan b).ticket
+      in
+        (runPlan b).held == 2
+        and (runPlan c).status == "draining"
+        and (runPlan (takeSlot d 0)).status == "closed"
+        and (runPlan e).held == 0
+        and (runPlan e).stopped
+        and (runPlan (shut e)).status == "closed"
+        and (runPlan (takeSlot e 1)).status == "closed"
       end let
     end
   end

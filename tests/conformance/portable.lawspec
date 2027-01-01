@@ -30,14 +30,17 @@ end law
 law "|Euclidean and signed residues differ only below zero| is
   definition:
     for all (x of type Int32) =>
-      let r = residue x -7 in
-        let e = euclidean x -7 in
-          e >= 0 and e < 7 and e = if r < 0 then
-            r + 7
-          else
-            r
-          end if
-        end let
+      let
+        r = residue x -7
+        e = euclidean x -7
+      in
+        e >= 0
+        and e < 7
+        and e = if r < 0 then
+          r + 7
+        else
+          r
+        end if
       end let
     end for all
   end definition

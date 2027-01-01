@@ -32,6 +32,7 @@ import FormatTokens (
     Tokens,
     Token,
     tokens,
+    expandedLets,
     logicalText,
     physicalText,
     raw,
@@ -850,7 +851,14 @@ fn closeBlock(d: Draft, t: Tokens, i: Int) -> Draft
     }
     else
     {
-        with_Draft_through(written(prepared, "end", margin(out)), last)
+        if key == "let" && kind(out) == "let" && phase(out) == 5
+        {
+            with_Draft_groupedThrough(out, last)
+        }
+        else
+        {
+            with_Draft_through(written(prepared, "end", margin(out)), last)
+        }
     }
 }
 
@@ -1187,6 +1195,105 @@ fn branchName(x: Text) -> Text
     }
 }
 
+// Only combine a binding with its entire body. In particular, an inner
+// end let followed by a comparison or a call still ends a distinct scope.
+fn letBoundary(t: Tokens, i: Int, depth: Int, header: Bool) -> Int
+{
+    let x = raw(t, i);
+    if i >= Tokens_size(t) || (depth == 0 && x == "in" && header)
+    {
+        i
+    }
+    else
+    {
+        if x == "end" && raw(t, i + 1) == "let"
+        {
+            if depth == 0
+            {
+                i
+            }
+            else
+            {
+                letBoundary(t, i + 2, depth - 1, header)
+            }
+        }
+        else
+        {
+            letBoundary(
+                t,
+                i + 1,
+                if x == "let"
+                {
+                    depth + 1
+                }
+                else
+                {
+                    depth
+                },
+                header
+            )
+        }
+    }
+}
+
+fn endsTogether(t: Tokens, end: Int) -> Bool
+{
+    raw(t, end + 2) == "end" && raw(t, end + 3) == "let"
+}
+
+fn tailBinding(t: Tokens, i: Int) -> Bool
+{
+    if raw(t, i) == "in" && raw(t, i + 1) == "let" && identifier(raw(t, i + 2))
+        && raw(t, i + 3) == "="
+    {
+        endsTogether(t, letBoundary(t, i + 4, 0, false))
+    }
+    else
+    {
+        false
+    }
+}
+
+// Phase 3 collects binding rows. Phase 4 prints the body. Each phase 5
+// ancestor represents a closing pair that can share the last end let.
+fn groupedLet(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let x = raw(t, i);
+    if x == "in"
+    {
+        if tailBinding(t, i)
+        {
+            with_Draft_groupedThrough(
+                breakBefore(
+                    state(enter(state(d, 5), "let", i + 1, margin(d)), 3),
+                    1
+                ),
+                i + 1
+            )
+        }
+        else
+        {
+            transition(d, x, 4, true)
+        }
+    }
+    else
+    {
+        ordinaryBranch(d, t, i)
+    }
+}
+
+fn startGroup(opened: Draft, t: Tokens, i: Int) -> Draft
+{
+    if raw(t, i) == "let" && tailBinding(t, letBoundary(t, i + 3, 0, true))
+    {
+        breakBefore(state(opened, 3), 1)
+    }
+    else
+    {
+        opened
+    }
+}
+
 fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let x = raw(t, i);
@@ -1217,7 +1324,7 @@ fn bodyStart(d: Draft, t: Tokens, i: Int) -> Draft
     };
     if valid
     {
-        enter(written(d, x, margin(d)), k, i, margin(d) + 2)
+        startGroup(enter(written(d, x, margin(d)), k, i, margin(d) + 2), t, i)
     }
     else
     {
@@ -1310,6 +1417,23 @@ fn ordinaryBranch(d: Draft, t: Tokens, i: Int) -> Draft
     {
         n
     };
+    if k == "let" && s == 4 && (x == "and" || x == "or")
+    {
+        written(breakBefore(d, 1), x, n)
+    }
+    else
+    {
+        branchWord(d, t, i, header)
+    }
+}
+
+fn branchWord(d: Draft, t: Tokens, i: Int, header: Int) -> Draft
+{
+    let x = raw(t, i);
+    let a = following(t, i);
+    let k = kind(d);
+    let n = margin(d);
+    let s = phase(d);
     if x == "if" || x == "let" || (x == "first" && a == "matching")
         || (x == "for" && a == "all")
         || (x == "there" && (a == "exists" || a == "must" || a == "does"))
@@ -2062,6 +2186,19 @@ fn groupWord(t: Tokens, i: Int, end: Int) -> Text
 fn single(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let x = raw(t, i);
+    if kind(d) == "let" && phase(d) == 3 && x == "in"
+    {
+        groupedLet(d, t, i)
+    }
+    else
+    {
+        ordinarySingle(d, t, i)
+    }
+}
+
+fn ordinarySingle(d: Draft, t: Tokens, i: Int) -> Draft
+{
+    let x = raw(t, i);
     if i <= Draft_through(d)
     {
         written(d, x, margin(d))
@@ -2222,7 +2359,7 @@ fn verifyLayout(a: Tokens, output: Text) -> FormatResult
 {
     let printed = physicalText(output);
     let unfolded = logicalText(printed);
-    let b = tokens(unfolded, "law");
+    let b = expandedLets(tokens(unfolded, "law"));
     if unfolded == output && Tokens_size(a) == Tokens_size(b)
         && equalTokens(a, b, 0, Tokens_size(a))
     {
@@ -2236,7 +2373,7 @@ fn verifyLayout(a: Tokens, output: Text) -> FormatResult
 
 fn formatWith(input: Text, wrap: Bool) -> FormatResult
 {
-    let t = tokens(logicalText(input), "law");
+    let t = expandedLets(tokens(logicalText(input), "law"));
     let d = walk(initialDraft(wrap), t, 0, Tokens_size(t));
     if Draft_error(d) != ""
     {

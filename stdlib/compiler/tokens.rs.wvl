@@ -16,6 +16,7 @@ export
     Tokens,
     pieceAt,
     appendToken,
+    expandedLets,
     logicalText,
     physicalText,
     lawCode,
@@ -61,6 +62,21 @@ struct Tokens
     blocks: Blocks,
     tail: Items,
     size: Int
+}
+
+// Indented LawSpec bindings are sequential. Expand them before either
+// formatting or checking so scope, shadowing and evaluation match nested
+// lets. Keep the source coordinates of every original token.
+enum LetStack
+{
+    OutsideLet,
+    InLet(first: Int, extra: Int, outer: LetStack)
+}
+
+struct LetScan
+{
+    stack: LetStack,
+    out: Tokens
 }
 
 struct Scan
@@ -771,5 +787,160 @@ fn codeItem(b: Bytes, c: LawText, i: Int) -> LawText
     else
     {
         LawText(s, f)
+    }
+}
+
+fn letCode(t: Tokens, i: Int) -> Int
+{
+    if comment(t, i)
+    {
+        letCode(t, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn indentedLet(t: Tokens, i: Int) -> Int
+{
+    let j = letCode(t, i + 1);
+    if row(t, j) > row(t, i) && col(t, j) > col(t, i) && raw(t, j + 1) == "="
+    {
+        j
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn inserted(out: Tokens, t: Tokens, i: Int, word: Text) -> Tokens
+{
+    appendToken(out, Token(word, row(t, i), col(t, i), false, false))
+}
+
+fn closeLets(out: Tokens, t: Tokens, i: Int, n: Int) -> Tokens
+{
+    if n <= 0
+    {
+        out
+    }
+    else
+    {
+        closeLets(
+            inserted(inserted(out, t, i, "end"), t, i, "let"),
+            t,
+            i,
+            n - 1
+        )
+    }
+}
+
+fn letStep(t: Tokens, i: Int, s: LetScan) -> LetScan
+{
+    let x = raw(t, i);
+    let out = LetScan_out(s);
+    let stack = LetScan_stack(s);
+    let header = cases(stack, InLet(a, _, _), a, _, -1);
+    let more = cases(stack, InLet(_, n, _), n, _, 0);
+    let outer = cases(stack, InLet(_, _, parent), parent, _, OutsideLet());
+    let next = appendToken(out, pieceAt(t, i));
+    if x == "let" && raw(t, i - 1) != "end"
+        && raw(t, letCode(t, i + 1) + 1) == "="
+    {
+        LetScan(InLet(indentedLet(t, i), 0, stack), next)
+    }
+    else
+    {
+        if x == "end" && raw(t, i + 1) == "let"
+        {
+            LetScan(
+                outer,
+                appendToken(closeLets(out, t, i, more), pieceAt(t, i))
+            )
+        }
+        else
+        {
+            if x == "in" && header >= 0
+            {
+                LetScan(InLet(-1, more, outer), next)
+            }
+            else
+            {
+                if header >= 0 && i > header + 2 && col(t, i) == col(t, header)
+                    && row(t, i) > row(t, i - 1) && raw(t, i + 1) == "="
+                    && x != "" && alpha(char_code(text_at(x, 0)))
+                {
+                    LetScan(
+                        InLet(i, more + 1, outer),
+                        appendToken(
+                            inserted(inserted(out, t, i, "in"), t, i, "let"),
+                            pieceAt(t, i)
+                        )
+                    )
+                }
+                else
+                {
+                    LetScan(stack, next)
+                }
+            }
+        }
+    }
+}
+
+fn letRange(t: Tokens, i: Int, end: Int, s: LetScan) -> LetScan
+{
+    let mid = (i + end) / 2;
+    if i >= end
+    {
+        s
+    }
+    else
+    {
+        if end - i > 48
+        {
+            letRange(t, mid, end, letRange(t, i, mid, s))
+        }
+        else
+        {
+            letRange(t, i + 1, end, letStep(t, i, s))
+        }
+    }
+}
+
+fn hasGroup(t: Tokens, i: Int, end: Int) -> Bool
+{
+    let mid = (i + end) / 2;
+    if end - i > 48
+    {
+        hasGroup(t, i, mid) || hasGroup(t, mid, end)
+    }
+    else
+    {
+        i < end
+            && (
+            (raw(t, i) == "let" && indentedLet(t, i) >= 0)
+                || hasGroup(t, i + 1, end)
+        )
+    }
+}
+
+fn expandedLets(t: Tokens) -> Tokens
+{
+    if hasGroup(t, 0, Tokens_size(t))
+    {
+        LetScan_out(
+            letRange(
+                t,
+                0,
+                Tokens_size(t),
+                LetScan(OutsideLet(), tokens("", "law"))
+            )
+        )
+    }
+    else
+    {
+        t
     }
 }

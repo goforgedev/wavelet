@@ -41,15 +41,17 @@ end law
 law "|Pruning checks the previous prefix and every completed row| is
   definition:
     for all (base of type UInt16) (width of type UInt16) =>
-      let n = prelude.Int64 base in
-        let count = prelude.Int64 width + 1 in
-          let last = n + count in
-            advance n n count last count and not (advance (n + 1) n count last
-              count) and not (advance n n count last (count - 1)) and not (
-              advance n n count last (count + 1)) and not (advance n n (count -
-              1) last count) and not (advance n n count n 0)
-          end let
-        end let
+      let
+        n = prelude.Int64 base
+        count = prelude.Int64 width + 1
+        last = n + count
+      in
+        advance n n count last count
+        and not (advance (n + 1) n count last count)
+        and not (advance n n count last (count - 1))
+        and not (advance n n count last (count + 1))
+        and not (advance n n (count - 1) last count)
+        and not (advance n n count n 0)
       end let
     end for all
   end definition
