@@ -16,6 +16,7 @@ import JsonStream (
     integer,
     start,
     isString,
+    isEnd,
     isObject,
     textValue
 )
@@ -34,6 +35,9 @@ import GrantLog (
     Delivery,
     startDelivery,
     send
+)
+import Rfc3339 (
+    normalize
 )
 import JsonWrite (
     decimal
@@ -89,8 +93,26 @@ fn validReply(s: Stream) -> Bool
     )
 }
 
-fn writeEvent(w: Writer, d: Delivery, p: Policy, row: Row, stop: Int) ->
-    Delivery needs { Streams }
+fn observed(e: Event, stamp: Text) -> Event
+{
+    if stamp == ""
+    {
+        e
+    }
+    else
+    {
+        textAttr(e, "observed", stamp)
+    }
+}
+
+fn writeEvent(
+    w: Writer,
+    d: Delivery,
+    p: Policy,
+    row: Row,
+    stop: Int,
+    stamp: Text
+) -> Delivery needs { Streams }
 {
     let s = start(utf8(Row_text(row)));
     let i = Row_number(row) - 1;
@@ -100,12 +122,19 @@ fn writeEvent(w: Writer, d: Delivery, p: Policy, row: Row, stop: Int) ->
     }
     else
     {
-        send(w, d, p, request(s, i), stop > 0 && i >= stop)
+        send(w, d, p, observed(request(s, i), stamp), stop > 0 && i >= stop)
     }
 }
 
-fn step(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
-    Delivery needs { Streams, State }
+fn step(
+    r: Reader,
+    w: Writer,
+    row: Row,
+    p: Policy,
+    d: Delivery,
+    stop: Int,
+    stamp: Text
+) -> Delivery needs { Streams, State }
 {
     if Delivery_error(d) != "" || done(row)
     {
@@ -119,13 +148,28 @@ fn step(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
         }
         else
         {
-            later(r, w, row, p, writeEvent(w, d, p, row, stop), stop)
+            later(
+                r,
+                w,
+                row,
+                p,
+                writeEvent(w, d, p, row, stop, stamp),
+                stop,
+                stamp
+            )
         }
     }
 }
 
-fn later(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
-    Delivery needs { Streams, State }
+fn later(
+    r: Reader,
+    w: Writer,
+    row: Row,
+    p: Policy,
+    d: Delivery,
+    stop: Int,
+    stamp: Text
+) -> Delivery needs { Streams, State }
 {
     if Delivery_error(d) != ""
     {
@@ -133,7 +177,7 @@ fn later(r: Reader, w: Writer, row: Row, p: Policy, d: Delivery, stop: Int) ->
     }
     else
     {
-        step(r, w, advance(r, row), p, d, stop)
+        step(r, w, advance(r, row), p, d, stop, stamp)
     }
 }
 
@@ -141,7 +185,7 @@ fn settings(minimum: Int, limit: Int) -> Policy
 {
     let p = allow(policy(minimum, limit), "index");
     let q = allow(p, "layers");
-    allow(q, "empty")
+    allow(allow(q, "empty"), "observed")
 }
 
 // The runner supplies the first line. All following lines are complete
@@ -153,18 +197,35 @@ fn audit(r: Reader, w: Writer, header: Row) -> Delivery needs { Streams, State }
     let limit = integer(field(config, "line"));
     let size = integer(field(config, "total"));
     let stop = integer(field(config, "cancel"));
+    let when = field(config, "observed");
+    let stamp = if isString(when)
+    {
+        normalize(textValue(when))
+    }
+    else
+    {
+        ""
+    };
     let p = settings(Integer_value(minimum), Integer_value(limit));
     let budget = Integer_value(size);
     if !ready(header) || Integer_error(minimum) != ""
         || Integer_error(limit) != "" || Integer_error(size) != ""
         || Integer_error(stop) != "" || Integer_value(stop) < 0 || budget < 0
-        || budget > 33554432
+        || budget > 33554432 || (!isEnd(when) && stamp == "")
     {
         with_Delivery_error(startDelivery(0), "invalid settings")
     }
     else
     {
-        later(r, w, header, p, startDelivery(budget), Integer_value(stop))
+        later(
+            r,
+            w,
+            header,
+            p,
+            startDelivery(budget),
+            Integer_value(stop),
+            stamp
+        )
     }
 }
 

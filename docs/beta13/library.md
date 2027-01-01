@@ -433,11 +433,27 @@ Run `bash tests/library/log/grant/check.sh /absolute/path/to/wvl` with
 the matching compiler and Node 26. Set `WVL_LIBRARY_HTTP=1` for loopback.
 The [grant test](../../tests/library/log/grant/check.go) uses 21 actual
 QueryHost responses, checks all expected redactions and byte counts,
-and forces one-byte transfers. Thirteen cases cover exact and short
+and forces one-byte transfers. The first 13 cases cover exact and short
 budgets, filtering, malformed input, cancellation and the 64-reply cap
 of the example. The script also rejects inactive and missing grants,
 checks preservation of occupied output and catches a removed total
 budget check.
+
+Eight more cases exercise the audit header's optional `observed`
+string. This is a caller-supplied batch timestamp. The [audit](../../tests/library/log/grant/audit.rs.wvl)
+checks it with [Rfc3339](#fixed-offset-timestamps) before writing any
+records. Omit the field for the original output. A valid timestamp
+is normalized and appears as `props.observed` on every delivered
+record. It counts against the line and delivery budgets. The header
+is trusted configuration with distinct field names. As with the other
+settings, `JsonStream.field` takes the first matching key.
+
+The comparison uses [Go slog.Time](https://pkg.go.dev/log/slog#Time)
+with JSONHandler on the same records, covering pre-epoch nanoseconds,
+fixed offsets and UTC. An invalid date, null, an empty string and an
+unknown offset all produce zero writes. This does not add a clock
+provider, assert an observation time is truthful or change deadline
+handling.
 
 ### Typed JSON replies
 

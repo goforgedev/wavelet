@@ -29,14 +29,14 @@ type reply struct {
 
 // Read actual Wavelet response bodies. Only approved request metadata
 // may cross the handler. The message and field names are constants.
-func logged(raw []byte, index, minimum int) []byte {
+func logged(raw []byte, index, minimum int, observed *time.Time) []byte {
 	var r reply
 	must(json.Unmarshal(raw, &r))
 	var out bytes.Buffer
 	handler := slog.NewJSONHandler(&out, &slog.HandlerOptions{
 		Level: slog.Level(minimum),
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if len(groups) == 0 || a.Key == "index" || a.Key == "empty" || a.Key == "layers" {
+			if len(groups) == 0 || a.Key == "index" || a.Key == "empty" || a.Key == "layers" || a.Key == "observed" {
 				return a
 			}
 			return slog.String(a.Key, "[REDACTED]")
@@ -48,6 +48,9 @@ func logged(raw []byte, index, minimum int) []byte {
 		message, level = "rejected", slog.LevelWarn
 	} else {
 		attrs = append(attrs, slog.String("key", r.Key), slog.String("next", r.Next), slog.Int("layers", r.Layers), slog.Bool("empty", r.Empty))
+	}
+	if observed != nil {
+		attrs = append(attrs, slog.Time("observed", *observed))
 	}
 	ctx := context.Background()
 	if !handler.Enabled(ctx, level) {
@@ -65,7 +68,7 @@ func logged(raw []byte, index, minimum int) []byte {
 
 type settings struct{ minimum, total, line, cancel int }
 
-func reference(rows [][]byte, s settings, invalid bool) ([]byte, string) {
+func reference(rows [][]byte, s settings, invalid bool, observed *time.Time) ([]byte, string) {
 	var out bytes.Buffer
 	sent, filtered := 0, 0
 	done := func(reason string) ([]byte, string) {
@@ -81,7 +84,7 @@ func reference(rows [][]byte, s settings, invalid bool) ([]byte, string) {
 		if s.cancel > 0 && i+1 >= s.cancel {
 			return done("cancelled")
 		}
-		line := logged(raw, i+1, s.minimum)
+		line := logged(raw, i+1, s.minimum, observed)
 		if line == nil {
 			filtered++
 			continue
@@ -99,15 +102,34 @@ func reference(rows [][]byte, s settings, invalid bool) ([]byte, string) {
 }
 
 func trial(name string, rows [][]byte, s settings, transfer int, invalid bool) {
+	trialAt(name, rows, s, transfer, invalid, "", true)
+}
+
+func trialAt(name string, rows [][]byte, s settings, transfer int, invalid bool, stamp string, acceptable bool) {
 	dir := filepath.Join(filepath.Dir(os.Args[1]), name)
 	must(os.Mkdir(dir, 0700))
 	policy := fmt.Sprintf("{\"version\":1,\"maxTransfer\":%d,\"readers\":{\"replies\":\"raw\"},\"writers\":{\"log\":\"events\"}}", transfer)
 	must(os.WriteFile(filepath.Join(dir, "policy"), []byte(policy), 0600))
 	header := fmt.Sprintf("{\"minimum\":%d,\"total\":%d,\"line\":%d,\"cancel\":%d}\n", s.minimum, s.total, s.line, s.cancel)
+	var observed *time.Time
+	if stamp != "" {
+		header = strings.TrimSuffix(header, "}\n") + ",\"observed\":" + stamp + "}\n"
+		if acceptable {
+			var spelling string
+			must(json.Unmarshal([]byte(stamp), &spelling))
+			v, err := time.Parse(time.RFC3339Nano, spelling)
+			must(err)
+			observed = &v
+		}
+	}
 	raw := append([]byte(header), bytes.Join(rows, []byte("\n"))...)
 	must(os.WriteFile(filepath.Join(dir, "raw"), raw, 0600))
 
-	expected, summary := reference(rows, s, invalid)
+	expected, summary := reference(rows, s, invalid, observed)
+	if !acceptable {
+		expected = nil
+		summary = "0/0/0/0/invalid settings"
+	}
 	cmd := exec.Command("node", os.Args[1], "--grants", "policy", "--audit-grants")
 	cmd.Dir = dir
 	var stderr bytes.Buffer
@@ -136,7 +158,7 @@ func main() {
 	if len(rows) != 21 || !bytes.Contains(raw, []byte("John 3:16")) || !bytes.Contains(raw, []byte("script")) {
 		panic("missing real query replies")
 	}
-	first := len(logged(rows[0], 1, 0))
+	first := len(logged(rows[0], 1, 0, nil))
 	full := settings{0, 65536, 1024, 0}
 	trial("normal", rows, full, 4096, false)
 	trial("shortTransfers", rows, full, 1, false)
@@ -155,5 +177,13 @@ func main() {
 		repeated[i] = rows[i%len(rows)]
 	}
 	trial("bounded", repeated, full, 32, false)
-	fmt.Println("21 checked HTTP replies, 13 bounded delivery cases and Go slog output passed")
+	trialAt("timestamp", rows, full, 4096, false, `"1969-12-31T23:59:59.000000001Z"`, true)
+	trialAt("localTime", rows, full, 1, false, `"2026-12-31T19:00:00.123400000-05:00"`, true)
+	trialAt("plusZero", rows, full, 3, false, `"2027-01-01T00:00:00+00:00"`, true)
+	trialAt("withTimeShort", rows[:1], settings{0, first, first, 0}, 3, false, `"2027-01-01T00:00:00Z"`, true)
+	trialAt("stampEmpty", rows, full, 1, false, `""`, false)
+	trialAt("stampNull", rows, full, 1, false, `null`, false)
+	trialAt("unknownTime", rows, full, 1, false, `"2026-12-31T19:00:00-00:00"`, false)
+	trialAt("stampRange", rows, full, 1, false, `"2026-02-29T00:00:00Z"`, false)
+	fmt.Println("21 checked HTTP replies, 21 bounded delivery cases and Go slog.Time output passed")
 }
