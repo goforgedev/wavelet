@@ -1,6 +1,10 @@
 module LawFormat
 
 import LegacySyntax (
+    mappingRow,
+    signatureHead,
+    propertyHeader,
+    reference,
     handled,
     initializer,
     handlersEnd,
@@ -729,8 +733,9 @@ fn mainBlock(key: Text) -> Bool
 {
     key == "function" || key == "type" || key == "law" || key == "refinement"
         || key == "wrapper" || key == "ability" || key == "handler"
-        || key == "procedure" || key == "model" || key == "laws"
-        || key == "handlers" || key == "harness" || key == "resource"
+        || key == "procedure" || key == "mapping" || key == "property"
+        || key == "model" || key == "laws" || key == "handlers"
+        || key == "harness" || key == "resource"
 }
 
 fn needsOperand(x: Text) -> Bool
@@ -765,6 +770,7 @@ fn complete(d: Draft) -> Bool
         {
             k == "definition" || k == "example" || documentary(k)
                 || (k == "resource" && s >= 3) || (lifecycleKey(k) && s == 2)
+                || ((k == "mapping" || k == "property") && s >= 2)
                 || (k == "model" && s >= 5) || (k == "table" && s == 1)
         }
     };
@@ -854,7 +860,7 @@ fn startDecl(d: Draft, t: Tokens, i: Int) -> Draft
     // "model" can still name an ordinary typed adapter.
     let block = mainBlock(x)
         && !(x == "model" && (after == "::" || after == "of"));
-    let valid = if x == "law"
+    let valid = if x == "law" || x == "property"
     {
         namedTitle(after) || (startsWord(after) && after != "is")
     }
@@ -2089,7 +2095,11 @@ fn processToken(d: Draft, t: Tokens, i: Int) -> Draft
         {
             // Model members own all their tokens. Generic expression grouping
             // must not admit a stray tuple or operator after a command.
-            if strictMember(kind(d)) && i > Draft_through(d) && word != "end"
+            if (
+                strictMember(kind(d))
+                    || (kind(d) == "references" && phase(d) > 0)
+                    || kind(d) == "mapping" || kind(d) == "property"
+            ) && i > Draft_through(d) && word != "end"
             {
                 checkedMember(d, t, i)
             }
@@ -2499,13 +2509,20 @@ fn strictMember(k: Text) -> Bool
 fn checkedMember(d: Draft, t: Tokens, i: Int) -> Draft
 {
     let k = kind(d);
-    if k == "laws" || k == "handlers"
+    if k == "mapping" || k == "property" || k == "references"
     {
-        lawMember(d, t, i, k)
+        extraDeclaration(d, t, i, k)
     }
     else
     {
-        otherCheckedMember(d, t, i, k)
+        if k == "laws" || k == "handlers"
+        {
+            lawMember(d, t, i, k)
+        }
+        else
+        {
+            otherCheckedMember(d, t, i, k)
+        }
     }
 }
 
@@ -2695,5 +2712,94 @@ fn handleExpr(d: Draft, t: Tokens, i: Int) -> Draft
     else
     {
         with_Draft_through(written(d, "handle", margin(d)), n - 1)
+    }
+}
+
+fn extraDeclaration(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
+{
+    let n = margin(d);
+    let s = phase(d);
+    let x = raw(t, i);
+    let stop = if k == "references"
+    {
+        reference(t, i)
+    }
+    else
+    {
+        if k == "mapping"
+        {
+            if s == 0
+            {
+                signatureHead(t, i)
+            }
+            else
+            {
+                if s < 3
+                {
+                    mappingRow(t, i)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+        else
+        {
+            if s == 0
+            {
+                propertyHeader(t, i)
+            }
+            else
+            {
+                if s == 1
+                {
+                    expressionEnd(t, i, "end")
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    };
+    let next = if s == 0
+    {
+        1
+    }
+    else
+    {
+        if k == "mapping" && x == "otherwise"
+        {
+            3
+        }
+        else
+        {
+            2
+        }
+    };
+    let out = if s == 0
+    {
+        written(d, x, n - 2)
+    }
+    else
+    {
+        written(breakBefore(d, 1), x, n)
+    };
+    let prefix = if k == "references" && x == "#"
+    {
+        with_Draft_groupedThrough(written(breakBefore(d, 1), "#S", n), i + 1)
+    }
+    else
+    {
+        out
+    };
+    if stop <= i
+    {
+        rejected(d, t, i, cat("invalid ", k))
+    }
+    else
+    {
+        with_Draft_through(state(prefix, next), stop - 1)
     }
 }

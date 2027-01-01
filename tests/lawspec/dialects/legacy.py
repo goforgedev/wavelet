@@ -144,3 +144,60 @@ end unit
                              ('start if true then', 'start if then'),
                              ('end laws', 'end law')])
     print('Guarded patterns, nested laws and handler boundaries passed')
+
+    feature = '''unit sample.convert
+mapping encode of type Bool -> Text is
+  row true, "yes"
+  otherwise "no"
+end mapping
+property responds (p) with (q) is
+  whenever p, eventually q
+end property
+law "|Review| is
+  definition: true end definition
+  references:
+    #S{ref law "|Review| definition, ref function eligible}
+    ref function policy.refund
+    ref law "|Review| references."|Policy|
+    "|Policy|: "Approval"
+  end references
+end law
+end unit
+'''
+    roundtrip('mappings', feature)
+    malformed(feature, [('row true,', 'row true'), ('Bool -> Text', 'Bool ->'),
+                        ('otherwise "no"', 'otherwise'), ('(q) is', '() is'),
+                        ('whenever p, eventually q', 'whenever p,'),
+                        ('ref function policy.refund', 'ref function policy.'),
+                        ('ref function eligible}', 'ref function eligible,}'),
+                        ('"|Policy|: "Approval"', '"|Policy|:')])
+    quoted = '''unit sample.message
+function body (ignored :: Bool) -> Text is
+  """Opening "quoted" words
+-- still text
+end unit
+"""
+end function
+law sample is definition: """""" must be "" end definition end law
+end unit
+'''
+    roundtrip('quotes', quoted)
+    malformed(quoted, [('"""\nend function', '"\nend function'),
+                       ('"""""" must be', '""" must be')])
+    print('Typed mappings, temporal clauses, references and triple strings passed')
+    single = '''unit sample.triple
+law "|Actual value| is
+  definition:
+    """an "example"
+-- literal""" must be "an \\"example\\"\\n-- literal"
+  end definition
+end law
+end unit
+'''
+    live = tmp / 'triple-value.lawspec'
+    live.write_text(single)
+    call('test', live, '--engine', 'standalone')
+    live.write_text(single.replace('an "example"', 'changed'))
+    call('test', live, '--engine', 'standalone', bad=True)
+    live.write_text(single.replace('an "example"', 'an\\titem'))
+    assert 'unsupported escape' in call('check', live, bad=True)

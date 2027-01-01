@@ -15,7 +15,9 @@ import FormatTokens (
     Tokens,
     tokens,
     raw,
-    col
+    col,
+    Token,
+    pieceAt
 )
 
 export
@@ -49,7 +51,8 @@ struct Lines
 {
     page: Page,
     start: Int,
-    literal: Bool
+    literal: Bool,
+    triple: Bool
 }
 
 struct Flow
@@ -108,6 +111,18 @@ fn mark(d: Text) -> Text
 }
 
 fn name(key: Text, d: Text) -> Text
+{
+    if key == "property"
+    {
+        "temporal"
+    }
+    else
+    {
+        headerName(key, d)
+    }
+}
+
+fn headerName(key: Text, d: Text) -> Text
 {
     if key == "for laws"
     {
@@ -741,11 +756,30 @@ fn lawPart(x: Text, d: Text) -> Text
 
 fn legacyBlock(k: Text) -> Bool
 {
-    k == "handlers" || k == "resource" || k == "acquire" || k == "release"
-        || k == "reset" || k == "benchmark"
+    k == "mapping" || k == "property" || k == "handlers" || k == "resource"
+        || k == "acquire" || k == "release" || k == "reset" || k == "benchmark"
 }
 
 fn opening(x: Text, context: Text, d: Text) -> Text
+{
+    if context == "unit" && isHeader(x, "mapping", d)
+    {
+        "mapping"
+    }
+    else
+    {
+        if context == "unit" && isHeader(x, "property", d)
+        {
+            "property"
+        }
+        else
+        {
+            claimOpening(x, context, d)
+        }
+    }
+}
+
+fn claimOpening(x: Text, context: Text, d: Text) -> Text
 {
     if context == "ability" && isHeader(x, "laws", d)
     {
@@ -1410,7 +1444,8 @@ fn rewritten(r: Rewrite) -> Text
 fn translate(f: Flow, key: Text, x: Text, signature: Bool) -> Text
 {
     let d = Flow_dialect(f);
-    if x == "" || documentary(key) || (d != "py" && d != "rs" && d != "ex")
+    if x == "" || (documentary(key) && key != "references")
+        || (d != "py" && d != "rs" && d != "ex")
     {
         x
     }
@@ -1957,6 +1992,45 @@ fn quoted(b: Bytes, i: Int, end: Int, open: Bool) -> Bool
     }
 }
 
+fn tripleOpening(x: Text) -> Bool
+{
+    let t = tokens(x, "law");
+    let last = Tokens_size(t) - 1;
+    last >= 0 && Token_invalid(pieceAt(t, last))
+        && starts(raw(t, last), "\"\"\"")
+}
+
+fn tripleEnds(b: Bytes, i: Int, end: Int) -> Bool
+{
+    if i + 2 >= end
+    {
+        false
+    }
+    else
+    {
+        if byte_at(b, i) == 34 && byte_at(b, i + 1) == 34
+            && byte_at(b, i + 2) == 34
+        {
+            true
+        }
+        else
+        {
+            tripleEnds(
+                b,
+                if byte_at(b, i) == 92
+                {
+                    i + 2
+                }
+                else
+                {
+                    i + 1
+                },
+                end
+            )
+        }
+    }
+}
+
 fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
 {
     let start = Lines_start(c);
@@ -1972,15 +2046,33 @@ fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
     let p = Lines_page(c);
     let x = decode_utf8(byte_slice(b, j, end));
     let n = j - start;
-    let literal = Lines_literal(c);
-    let continuation = if literal
-        || (documentary(top(Page_scope(p))) && starts(x, "\""))
+    let triple = if Lines_triple(c)
     {
-        quoted(b, j, end, literal)
+        !tripleEnds(b, start, end)
     }
     else
     {
+        !Lines_literal(c) && tripleOpening(x)
+    };
+    let literal = Lines_literal(c) || Lines_triple(c);
+    let continuation = if Lines_triple(c) || triple
+    {
         false
+    }
+    else
+    {
+        if literal
+            || (
+            documentary(top(Page_scope(p))) && starts(x, "\"")
+                && !starts(x, "\"|")
+        )
+        {
+            quoted(b, j, end, literal)
+        }
+        else
+        {
+            false
+        }
     };
     let a = if x != "" && source(f) == "py" && !literal
     {
@@ -2005,7 +2097,7 @@ fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
             sourceLine(a, f, n, x)
         }
     };
-    Lines(next, i + 1, continuation)
+    Lines(next, i + 1, continuation, triple)
 }
 
 fn scan(f: Flow, b: Bytes, c: Lines, i: Int, end: Int) -> Lines
@@ -2059,7 +2151,7 @@ fn project(input: Text, f: Flow) -> Text
 {
     let b = utf8(logicalText(input));
     let n = byte_len(b);
-    let start = Lines(Page(Root(), "", true), 0, false);
+    let start = Lines(Page(Root(), "", true), 0, false, false);
     let c = scan(f, b, start, 0, n);
     let p = Lines_page(
         if Lines_start(c) < n

@@ -316,7 +316,7 @@ def metadata():
             ('owner: Sales.Inventory', 'owner: first second'),
             ('rationale:', 'rationale: "x" end rationale rationale:'),
             ('references:', 'references: "x" end references references:'),
-            ('"Availability"', 'ref function eligible'),
+            ('"Availability"', 'ref function eligible description'),
             ('end definition', 'end definition id: tooLate')]:
         assert old in source
         path.write_text(source.replace(old, new, 1))

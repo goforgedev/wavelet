@@ -10,6 +10,10 @@ import FormatTokens (
 )
 
 export
+    mappingRow,
+    signatureHead,
+    propertyHeader,
+    reference,
     handled,
     initializer,
     handlersEnd,
@@ -993,5 +997,418 @@ fn nonComment(t: Tokens, i: Int) -> Int
     else
     {
         i
+    }
+}
+
+// Typed mappings consist of literal pairs and at most one final default.
+// The type-directed exhaustiveness audit belongs to execution.
+fn signatureHead(t: Tokens, i: Int) -> Int
+{
+    let start = if raw(t, i + 1) == "::"
+    {
+        i + 2
+    }
+    else
+    {
+        if raw(t, i + 1) == "of" && raw(t, i + 2) == "type"
+        {
+            i + 3
+        }
+        else
+        {
+            -1
+        }
+    };
+    let mid = if start > i
+    {
+        expressionEnd(t, start, "->")
+    }
+    else
+    {
+        -1
+    };
+    let end = if mid > i
+    {
+        expressionEnd(t, mid + 1, "is")
+    }
+    else
+    {
+        -1
+    };
+    if end > i && identifier(raw(t, i))
+    {
+        end + 1
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn literalEnd(t: Tokens, i: Int, depth: Int) -> Int
+{
+    let x = raw(t, i);
+    let y = raw(t, i + 1);
+    if depth > 64 || i < 0
+    {
+        -1
+    }
+    else
+    {
+        if x == "true" || x == "false" || wrapped(x, 34) || digits(x, 0, 0) >= 0
+        {
+            i + 1
+        }
+        else
+        {
+            if x == "-" && digits(y, 0, 0) >= 0
+            {
+                i + 2
+            }
+            else
+            {
+                compound(t, i, depth, x, y)
+            }
+        }
+    }
+}
+
+fn compound(t: Tokens, i: Int, depth: Int, x: Text, y: Text) -> Int
+{
+    if x == "record" && y == "{"
+    {
+        fields(t, i + 2, depth + 1, true)
+    }
+    else
+    {
+        if x == "#" && y == "S" && raw(t, i + 2) == "{"
+        {
+            sequenceEnd(t, i + 3, depth + 1, "}", true)
+        }
+        else
+        {
+            if x == "["
+            {
+                sequenceEnd(t, i + 1, depth + 1, "]", true)
+            }
+            else
+            {
+                if x == "("
+                {
+                    sequenceEnd(t, i + 1, depth + 1, ")", false)
+                }
+                else
+                {
+                    constructed(t, i, depth, x, y)
+                }
+            }
+        }
+    }
+}
+
+fn constructed(t: Tokens, i: Int, depth: Int, x: Text, y: Text) -> Int
+{
+    if (x == "float32Bits" || x == "float64Bits") && y == "("
+        && wrapped(raw(t, i + 2), 34) && raw(t, i + 3) == ")"
+    {
+        i + 4
+    }
+    else
+    {
+        if initial(x) >= 65 && initial(x) <= 90
+        {
+            if y == "," || y == "}" || y == "]" || y == ")" || y == "row"
+                || y == "end" || y == "otherwise" || comment(t, i + 1)
+            {
+                i + 1
+            }
+            else
+            {
+                literalEnd(t, i + 1, depth + 1)
+            }
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn sequenceEnd(t: Tokens, i: Int, depth: Int, last: Text, empty: Bool) -> Int
+{
+    let n = if raw(t, i) == last
+    {
+        -1
+    }
+    else
+    {
+        literalEnd(t, i, depth)
+    };
+    if empty && raw(t, i) == last
+    {
+        i + 1
+    }
+    else
+    {
+        if n < 0
+        {
+            -1
+        }
+        else
+        {
+            if raw(t, n) == last
+            {
+                n + 1
+            }
+            else
+            {
+                if raw(t, n) == ","
+                {
+                    sequenceEnd(t, n + 1, depth, last, false)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn fields(t: Tokens, i: Int, depth: Int, empty: Bool) -> Int
+{
+    let n = if identifier(raw(t, i)) && raw(t, i + 1) == "="
+    {
+        literalEnd(t, i + 2, depth)
+    }
+    else
+    {
+        -1
+    };
+    if empty && raw(t, i) == "}"
+    {
+        i + 1
+    }
+    else
+    {
+        if n < 0
+        {
+            -1
+        }
+        else
+        {
+            if raw(t, n) == "}"
+            {
+                n + 1
+            }
+            else
+            {
+                if raw(t, n) == ","
+                {
+                    fields(t, n + 1, depth, false)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn mappingRow(t: Tokens, i: Int) -> Int
+{
+    let n = literalEnd(t, i + 1, 0);
+    if raw(t, i) == "row" && n > 0 && raw(t, n) == ","
+    {
+        literalEnd(t, n + 1, 0)
+    }
+    else
+    {
+        if raw(t, i) == "otherwise"
+        {
+            n
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn propertyHeader(t: Tokens, i: Int) -> Int
+{
+    if title(raw(t, i))
+    {
+        propertyArgs(t, i + 1)
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn propertyArgs(t: Tokens, i: Int) -> Int
+{
+    if raw(t, i) == "is"
+    {
+        i + 1
+    }
+    else
+    {
+        if raw(t, i) == "(" && identifier(raw(t, i + 1)) && raw(t, i + 2) == ")"
+        {
+            if raw(t, i + 3) == "is"
+            {
+                i + 4
+            }
+            else
+            {
+                if identifier(raw(t, i + 3)) && raw(t, i + 4) == "("
+                {
+                    propertyArgs(t, i + 4)
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+// Documentary references and groups are distinct from value-level sets.
+fn reference(t: Tokens, i: Int) -> Int
+{
+    let x = raw(t, i);
+    let a = raw(t, i + 1);
+    if x == "#" && a == "S" && raw(t, i + 2) == "{"
+    {
+        references(t, i + 3, 1)
+    }
+    else
+    {
+        singleReference(t, i, x, a)
+    }
+}
+
+fn references(t: Tokens, i: Int, depth: Int) -> Int
+{
+    let x = raw(t, i);
+    let n = if depth > 48
+    {
+        -1
+    }
+    else
+    {
+        if x == "#" && raw(t, i + 1) == "S" && raw(t, i + 2) == "{"
+        {
+            references(t, i + 3, depth + 1)
+        }
+        else
+        {
+            singleReference(t, i, x, raw(t, i + 1))
+        }
+    };
+    if n < 0
+    {
+        -1
+    }
+    else
+    {
+        if raw(t, n) == "}"
+        {
+            n + 1
+        }
+        else
+        {
+            if raw(t, n) == ","
+            {
+                references(t, n + 1, depth)
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn singleReference(t: Tokens, i: Int, x: Text, a: Text) -> Int
+{
+    if x == "ref" && a == "function"
+    {
+        pathEnd(t, i + 2)
+    }
+    else
+    {
+        if x == "ref" && a == "law" && title(raw(t, i + 2))
+        {
+            selector(t, i + 3)
+        }
+        else
+        {
+            if title(x) && a == ":" && wrapped(raw(t, i + 2), 34)
+            {
+                i + 3
+            }
+            else
+            {
+                if wrapped(x, 34)
+                {
+                    i + 1
+                }
+                else
+                {
+                    -1
+                }
+            }
+        }
+    }
+}
+
+fn selector(t: Tokens, i: Int) -> Int
+{
+    let n = if raw(t, i) == "."
+    {
+        i + 1
+    }
+    else
+    {
+        i
+    };
+    let key = raw(t, n);
+    if key == "definition" || key == "description" || key == "rationale"
+    {
+        n + 1
+    }
+    else
+    {
+        if key == "references"
+        {
+            if raw(t, n + 1) == "."
+            {
+                if title(raw(t, n + 2))
+                {
+                    n + 3
+                }
+                else
+                {
+                    -1
+                }
+            }
+            else
+            {
+                n + 1
+            }
+        }
+        else
+        {
+            i
+        }
     }
 }

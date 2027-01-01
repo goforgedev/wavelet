@@ -328,14 +328,72 @@ fn quotedToken(s: Scan, b: Bytes, d: Text, i: Int, a: Int) -> Scan
 {
     let ts = Scan_tokens(s);
     let n = Tokens_size(ts);
-    if d == "law" && a == 34 && raw(ts, n - 1) == ":"
-        && (raw(ts, n - 2) == "description" || raw(ts, n - 2) == "rationale")
+    if d == "law" && a == 34 && tripleAt(b, i)
     {
-        proseLine(s, b, i + 1, Scan_line(s), i)
+        tripleString(s, b, i + 3, Scan_line(s), i)
     }
     else
     {
-        quote(s, b, i)
+        if d == "law" && a == 34 && raw(ts, n - 1) == ":"
+            && (
+            raw(ts, n - 2) == "description" || raw(ts, n - 2) == "rationale"
+        )
+        {
+            proseLine(s, b, i + 1, Scan_line(s), i)
+        }
+        else
+        {
+            quote(s, b, i)
+        }
+    }
+}
+
+fn tripleAt(b: Bytes, i: Int) -> Bool
+{
+    i + 2 < byte_len(b) && byte_at(b, i) == 34 && byte_at(b, i + 1) == 34
+        && byte_at(b, i + 2) == 34
+}
+
+fn tripleString(s: Scan, b: Bytes, i: Int, line: Int, first: Int) -> Scan
+{
+    let g = if i < byte_len(b)
+    {
+        gap(b, i)
+    }
+    else
+    {
+        0
+    };
+    let step = if i + 1 < byte_len(b) && byte_at(b, i) == 92
+        && gap(b, i + 1) == 0
+    {
+        2
+    }
+    else
+    {
+        1
+    };
+    if i >= byte_len(b)
+    {
+        finishProse(s, b, byte_len(b), line, first, true)
+    }
+    else
+    {
+        if tripleAt(b, i)
+        {
+            finishProse(s, b, i + 3, line, first, false)
+        }
+        else
+        {
+            if g > 0
+            {
+                tripleString(s, b, i + g, line + 1, i + g)
+            }
+            else
+            {
+                tripleString(s, b, i + step, line, first)
+            }
+        }
     }
 }
 

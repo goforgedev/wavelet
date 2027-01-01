@@ -369,8 +369,7 @@ fn adjacent(c: Cursor) -> Bool
 
 fn triple(c: Cursor) -> Bool
 {
-    next(c) == "\"\"" && at(c, 2) == "\"\"" && quoted(take(c, 1)) && adjacent(c)
-        && adjacent(take(c, 1))
+    text_len(next(c)) >= 6 && prefix(next(c), "\"\"\"")
 }
 
 fn name(s: Text) -> Bool

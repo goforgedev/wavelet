@@ -1452,7 +1452,7 @@ fn primitiveValue(env: Context, c: Cursor, hint: Text, n: Text) -> Term
             {
                 if triple(c)
                 {
-                    tripleText(c, at(c, 1), 1)
+                    tripleText(c, n, 3, "\"")
                 }
                 else
                 {
@@ -4689,22 +4689,59 @@ fn sized(c: Cursor, n: Text, x: Term, t: Text, innerList: Text) -> Term
     }
 }
 
-fn tripleText(c: Cursor, raw: Text, i: Int) -> Term
+// A standalone triple string is one token, including any embedded line
+// breaks or quote characters. Re-quote its contents for Wavelet source.
+fn tripleText(c: Cursor, raw: Text, i: Int, out: Text) -> Term
 {
-    if i >= text_len(raw) - 1
+    if i >= text_len(raw) - 3
     {
-        Term(take(c, 3), "Text", raw)
+        Term(take(c, 1), "Text", cat(out, "\""))
     }
     else
     {
-        if text_slice(raw, i, i + 1) == "\\"
+        tripleCharacter(c, raw, i, out, text_slice(raw, i, i + 1))
+    }
+}
+
+fn tripleCharacter(c: Cursor, raw: Text, i: Int, out: Text, x: Text) -> Term
+{
+    let code = char_code(text_at(x, 0));
+    let escaped = if code == 34
+    {
+        "\\\""
+    }
+    else
+    {
+        if code == 10
         {
-            bad(c, "unsupported escape in triple-quoted text")
+            "\\n"
         }
         else
         {
-            tripleText(c, raw, i + 1)
+            if code == 13
+            {
+                "\\r"
+            }
+            else
+            {
+                if code == 9
+                {
+                    "\\t"
+                }
+                else
+                {
+                    x
+                }
+            }
         }
+    };
+    if code == 92 || (code < 32 && escaped == x)
+    {
+        bad(c, "unsupported escape in triple-quoted text")
+    }
+    else
+    {
+        tripleText(c, raw, i + 1, cat(out, escaped))
     }
 }
 
