@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export WVL_REFERENCE="$work/disabled" WVL_STDLIB="$PWD/stdlib"
+cp tests/targets/stamp_frame.rs.wvl "$work/"
 cd "$work"
 python3 - <<'PY'
 from pathlib import Path
@@ -34,13 +35,37 @@ fn main() -> Int needs { Console } {
 Path("wide.rs.wvl").write_text(src)
 Path("too.rs.wvl").write_text(program([65])+
   f'\nfn main() -> Int {{ f65({nums(65)}) }}\n')
+# Use every outgoing argument slot from a frame near the AArch64
+# scaled-offset limit. Pairwise addition keeps the expression tree shallow.
+for n in (10, 32, 61, 62):
+    terms = ['firstLast('+','.join(str(i+j) for j in range(64))+')'
+             for i in range(n)]
+    while len(terms) > 1:
+        terms = ['('+terms[i]+' + '+terms[i+1]+')' if i+1 < len(terms)
+                 else terms[i] for i in range(0,len(terms),2)]
+    definition = 'fn firstLast('+args(64)+')->Int{x1*100+x64}'
+    body = 'fn main()->Int{'+terms[0]+'}'
+    Path(f'frame{n}.rs.wvl').write_text(
+        'module Frames\nexport main\n'+definition+'\n'+body+'\n')
 PY
 "$wvl" format wide.rs.wvl too.rs.wvl
 for target in js arm64-macos x86_64-linux; do
     result=$("$wvl" run --target "$target" wide.rs.wvl)
     echo "$target $result"
     test "$result" = $'1\n7\n7\n42'
+    trace=$("$wvl" run --target "$target" stamp_frame.rs.wvl)
+    test "$trace" = $'3\n20\n4\n33\n3\n22\n30\n3\n3\n42'
+    for n in 10 32 61; do
+        result=$("$wvl" run --target "$target" "frame$n.rs.wvl")
+        test "$result" = "$((101 * n * (n-1) / 2 + 63 * n))"
+    done
+    echo "$target large frames and checked map history passed"
     if [[ "$target" != js ]]; then
+        if "$wvl" build --target "$target" frame62.rs.wvl -o overflow >log 2>&1; then
+            exit 1
+        fi
+        grep -F '4040 frame slots' log
+        test ! -e overflow
         if "$wvl" build --target "$target" too.rs.wvl -o too >log 2>&1; then
             exit 1
         fi

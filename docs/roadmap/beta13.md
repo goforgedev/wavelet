@@ -1,0 +1,48 @@
+# Wavelet and LawSpec beta.13 development record
+
+This record compares work since [beta.12](beta12.md) with the
+[combined feature review](reference/features.md). The comparisons identify
+related ideas in the eight reference projects. They do not imply identical
+implementations or complete coverage. The [pinned inventory](reference/README.md)
+also includes unexamined modules. The [DAG](frontier.json) retains open
+dependencies for production qualification.
+
+## What changed
+
+| Reference projects | Working behavior and evidence | Boundary |
+| --- | --- | --- |
+| BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
+| BloodLang, Go, Erlang/OTP | [Recovery tests](../../tests/resources/outbox/README.md) exercise durable request identity, admission, restart, fairness, acknowledgement and safe pruning. | Checked local SQLite stores and a trusted route. |
+| Idris 2, Lean 4 | [Independent replay](../beta13/proof.md) covers bounded vector reads, disjoint writes, Boolean-indexed return lengths and two recursive copy patterns from real sources. | Specific source forms with checked assumptions. General family elaboration and arbitrary recursion remain open. |
+| Lean 4, Rattle, Go | [Property testing](../hegel.md) exercises structured draws, filter health, reduced failures and replay. Rust and Python call implementation code directly for flat records and lists of signed 32-bit values. | One structured input and one law in those two native profiles. Nested domains are broader in the JS runner. |
+| Erlang/OTP, Unison, BloodLang | [Named BEAM modules](../targets.md#calling-wavelet-from-erlang-or-elixir) expose checked pure functions to an existing VM. The [LiveView test](../beta13/live.md) executes the same public computation locally and remotely. | First-order scalar functions, deployed ahead of time. The service owns private inputs. |
+| Unison, Erlang/OTP, Idris 2 | [Worker transfers](../../tests/live/worker/check.sh) move a reply address twice while a one-use type prevents local reuse. [OTP checks](../../tests/live/actor/check.sh) cover owner monitors, cancellation and restart. | Independent single-runtime tests. Cross-runtime revocation and identity remain open. |
+| Go, Go+/XGo | [Library comparisons](../beta13/library.md) cover text, parsing, Unicode, paths, bit operations, bounded slices and ranges. [Exact binary64 tests](../../tests/library/text/float.lawspec) cover parsing and shortest decimal output. | Operations have different target profiles. Compare at the operation level before relying on a package. |
+| Go, Rattle, Lean 4, Idris 2 | [Immutable map histories](../../tests/resources/portable/stamps.rs.wvl) distinguish overwritten values from older snapshots and test missing reads. | Local integer maps on the portable profiles. Arbitrary collection signatures remain open. |
+
+LawSpec itself is implemented in the Wavelet tree. In addition to the
+language comparisons, the conversion suite checks eight input views
+against eight outputs. Browse [the Python-style examples](../../examples/lawspec/views/py/),
+including [a split signature](../../examples/lawspec/views/py/headers.py.lawspec)
+and [a checked proof](../../examples/lawspec/views/py/volume.py.lawspec).
+The [CLI matrix](../../tests/lawspec/dialects/check.py) checks canonical
+bytes, repeated formatting, imports, execution, false laws and proofs.
+
+## How to verify a checkout
+
+Start with [bootstrap instructions](../format.md) and the
+[acceptance script](../../tests/conformance/accept.sh). Use a clean copy
+of the same source revision throughout qualification. Point WVL_STDLIB
+at its standard library. Run `python3 tools/frontier.py` to check graph
+integrity and print the next eligible tasks.
+
+The integration archive at `0f5e962` passed the 20 test groups used in
+the first rehearsal. Subsequent changes need their own evidence. Linux
+x86-64 runs here use Podman emulation. A hardware run remains outstanding.
+
+## Publication
+
+No beta.13 registry or release verification is recorded here yet. Check
+the [release procedure](../release.md) and the
+[public registry verifier](../../tools/npm/verify-public.sh) before
+recommending a version to another project.

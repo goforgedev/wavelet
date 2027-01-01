@@ -189,7 +189,9 @@ fn limits(fs: Procedures, i: Int) -> Bool
 fn fits(p: Procedure) -> Bool
 {
     let count = Names_len(Procedure_signature(p));
-    count <= 64 && count + Ops_len(Block_code(Procedure_block(p))) <= 510
+    // AArch64 addresses 4096 eight-byte words relative to SP.
+    // A call with 64 arguments shifts the locals up by at most 56.
+    count <= 64 && count + Ops_len(Block_code(Procedure_block(p))) <= 4040
 }
 
 fn start(fs: Procedures, table: FlagsByName, arm: Bool, i: Int) -> Artifact
@@ -221,7 +223,7 @@ fn compile_native(fs: Procedures, arm: Bool, entry: Text) -> Artifact needs {
     {
         if !limits(fs, 0)
         {
-            reject("native limit exceeded (64 parameters, 510 frame slots)")
+            reject("native limit exceeded (64 parameters, 4040 frame slots)")
         }
         else
         {

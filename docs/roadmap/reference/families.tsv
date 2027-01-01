@@ -1,5 +1,5 @@
 family	references	needs	evidence	path	acceptance
-Value semantics, expression order and traps	blood rattle go erlang lean idris unison	pair nativeArgs	Strict call order and stack arguments	tests/targets/stack.sh	Compare errors and source locations on every runtime for all supported operators.
+Value semantics, expression order and traps	blood rattle go erlang lean idris unison	pair nativeArgs framePages	Strict call order and multi-page native stack frames	tests/targets/stack.sh	Compare errors and source locations on every runtime for all supported operators.
 Closures, effects and capture	blood rattle idris unison go	dynamic	Computed grants and invalidation	tests/resources/callbacks/check.sh	Exercise recursive factories, escaping closures and suspended calls across hosts.
 Algebraic types, options and pattern matching	lean idris unison erlang rattle	record	Restricted records and case analysis	tests/resources/portable/check.sh	Require exhaustiveness diagnostics and nested destructuring on all targets.
 Generic functions, type classes and interfaces	idris lean go xgo rattle	types	Open	-	Check inferred constraints, ambiguity, separate compilation and specialization.

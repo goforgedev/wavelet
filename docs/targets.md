@@ -33,7 +33,7 @@ See [distribution and release checks](distribution.md) for platform commands, ru
 
 ## Supported programs
 
-All nine targets support signed 64-bit Int, Bool, Unit, Unicode Char values, checked arithmetic, bindings, direct calls, recursion, short-circuiting, conditionals, contracts and integer Console output. Supply a public entry with no arguments or a flat main. Use explicit files to constrain sibling discovery. Every selected function must fit the target profile. The native emitter allows 64 parameters and 510 total frame slots per function. Stack limits vary by runtime.
+All nine targets support signed 64-bit Int, Bool, Unit, Unicode Char values, checked arithmetic, bindings, direct calls, recursion, short-circuiting, conditionals, contracts and integer Console output. Supply a public entry with no arguments or a flat main. Use explicit files to constrain sibling discovery. Every selected function must fit the target profile. The native emitter allows 64 parameters and 4,040 total frame slots per function. Stack limits vary by runtime.
 
 The development compiler after beta.11 supports [opaque ResourceId
 values](resources.md#fresh-identities) on all nine application targets.
@@ -145,4 +145,9 @@ the export surface. Use `beam` to build a command-line program.
 
 Native calls on Apple Silicon and Linux x86-64 use the platform's integer
 argument registers followed by aligned stack arguments. The wrapper still
-expects a zero-argument entry. See [argument tests](../tests/targets/stack.sh).
+expects a zero-argument entry. On AArch64 the scaled stack offset can
+address 4,096 eight-byte words. The largest outgoing argument area
+needs 56 words. Both native backends reserve at most 4,040 slots for
+arguments and intermediate values, touching each 4 KiB of the frame
+as the stack grows. The [map trace](../tests/targets/stamp_frame.rs.wvl)
+crosses the earlier one-page boundary. See [argument tests](../tests/targets/stack.sh).

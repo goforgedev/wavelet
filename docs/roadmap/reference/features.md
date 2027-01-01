@@ -19,7 +19,7 @@ prerequisite remains open. Regenerate with
 
 | Feature | Reference languages | Dependencies | Wavelet evidence | Remaining acceptance test |
 | --- | --- | --- | --- | --- |
-| Value semantics, expression order and traps | BloodLang, Rattle, Go, Erlang/OTP, Lean 4, Idris 2, Unison | ✓ pair, ✓ nativeArgs | [Strict call order and stack arguments](../../../tests/targets/stack.sh) | Compare errors and source locations on every runtime for all supported operators. |
+| Value semantics, expression order and traps | BloodLang, Rattle, Go, Erlang/OTP, Lean 4, Idris 2, Unison | ✓ pair, ✓ nativeArgs, ✓ framePages | [Strict call order and multi-page native stack frames](../../../tests/targets/stack.sh) | Compare errors and source locations on every runtime for all supported operators. |
 | Closures, effects and capture | BloodLang, Rattle, Idris 2, Unison, Go | ✓ dynamic | [Computed grants and invalidation](../../../tests/resources/callbacks/check.sh) | Exercise recursive factories, escaping closures and suspended calls across hosts. |
 | Algebraic types, options and pattern matching | Lean 4, Idris 2, Unison, Erlang/OTP, Rattle | ✓ record | [Restricted records and case analysis](../../../tests/resources/portable/check.sh) | Require exhaustiveness diagnostics and nested destructuring on all targets. |
 | Generic functions, type classes and interfaces | Idris 2, Lean 4, Go, Go+/XGo, Rattle | ○ types | Open | Check inferred constraints, ambiguity, separate compilation and specialization. |

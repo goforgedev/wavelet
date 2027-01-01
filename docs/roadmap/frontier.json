@@ -481,7 +481,8 @@
       "slots",
       "scope",
       "portableProducts",
-      "localStamps"
+      "localStamps",
+      "framePages"
     ],
     "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
     "done": false
@@ -1788,5 +1789,17 @@
     "note": "Exercise computed keys, conditional snapshots, divergent histories, overwrites and traps on missing keys.",
     "done": true,
     "evidence": "tests/resources/portable/stamps.rs.wvl passed on all nine profiles. Local integer maps only. Passing maps across arbitrary function boundaries remains open."
+  },
+  {
+    "group": "Wavelet",
+    "key": "framePages",
+    "title": "Multi-page native stack frames",
+    "needs": [
+      "nativeArgs",
+      "localStamps"
+    ],
+    "note": "Extend checked stack memory for large map histories and 64-argument calls. Retain the scaled offset bound and probe each page.",
+    "done": true,
+    "evidence": "tests/targets/stack.sh runs the same map trace and wide-call results on JS, arm64-macos and emulated x86_64-linux. Both native compilers refuse cases above 4040 slots or 64 parameters without output."
   }
 ]

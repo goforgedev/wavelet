@@ -33,16 +33,50 @@ fn begin_frame(arm: Bool, slots: Int) -> Image needs { State }
 {
     let out = empty_image(arm);
     let space = (slots + 1) / 2 * 16;
-    if arm
+    let frame = if arm
     {
-        word32(
-            word32(word32(out, 2847898621), 2432697341),
-            3506439167 + space * 1024
-        )
+        word32(word32(out, 2847898621), 2432697341)
     }
     else
     {
-        word32(trio(trio(octet(out, 85), 72, 137, 229), 72, 129, 236), space)
+        trio(octet(out, 85), 72, 137, 229)
+    };
+    reserve(frame, space)
+}
+
+// Touch every 4 KiB before descending further. The stores do not
+// clobber incoming argument registers. The outgoing argument area is
+// bounded separately and uses the same aligned stack.
+fn reserve(out: Image, space: Int) -> Image needs { State }
+{
+    if space >= 4096
+    {
+        reserve(probePage(out), space - 4096)
+    }
+    else
+    {
+        if Image_arm(out)
+        {
+            word32(out, 3506439167 + space * 1024)
+        }
+        else
+        {
+            word32(trio(out, 72, 129, 236), space)
+        }
+    }
+}
+
+fn probePage(out: Image) -> Image needs { State }
+{
+    if Image_arm(out)
+    {
+        // sub sp, sp, #1, lsl #12 followed by str xzr, [sp]
+        word32(word32(out, 3510634495), 4177527807)
+    }
+    else
+    {
+        // sub rsp, 4096 followed by mov byte ptr [rsp], 0
+        octet(trio(word32(trio(out, 72, 129, 236), 4096), 198, 4, 36), 0)
     }
 }
 
