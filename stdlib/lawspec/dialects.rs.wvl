@@ -1093,7 +1093,34 @@ fn parameters(r: Rewrite, i: Int, a: Edits) -> Edits
     }
 }
 
+// In the two hash-comment dialects, use @S{...} for set literals.
+// Keep #S{...} in comments and quoted text untouched. This runs on tokens
+// so it also handles nested values and literals at the start of a line.
 fn update(r: Rewrite, i: Int, a: Edits) -> Edits
+{
+    let t = Rewrite_words(r);
+    let f = Rewrite_flow(r);
+    let sigil = if Flow_read(f)
+    {
+        "@"
+    }
+    else
+    {
+        "#"
+    };
+    if i > Edits_skip(a) && raw(t, i) == sigil && raw(t, i + 1) == "S"
+        && endOffset(t, i) == col(t, i + 1) - 1 && raw(t, i + 2) == "{"
+        && mark(Flow_dialect(f)) == "#"
+    {
+        tokenEdit(r, i, a, i, spell(sigil, "#", "@"))
+    }
+    else
+    {
+        operatorEdit(r, i, a)
+    }
+}
+
+fn operatorEdit(r: Rewrite, i: Int, a: Edits) -> Edits
 {
     let t = Rewrite_words(r);
     let x = raw(t, i);
@@ -1342,7 +1369,15 @@ fn member(t: Tokens) -> Bool
             }
             else
             {
-                adapter(t, 0) || (x == "async" && adapter(t, 1))
+                if x == "mailbox"
+                {
+                    identifier(raw(t, 1)) && raw(t, 2) == "of"
+                        && pathEnd(t, 3) == Tokens_size(t)
+                }
+                else
+                {
+                    adapter(t, 0) || (x == "async" && adapter(t, 1))
+                }
             }
         }
     }

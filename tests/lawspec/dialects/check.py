@@ -152,6 +152,53 @@ def documentation():
     print('Validated description inputs, expectations and fence boundaries')
 
 
+def legacy_members():
+    source = '''unit example.queue
+type Job is a record { label :: Text amount :: Int32 } end type
+mailbox jobs of Job
+mailbox alerts of events.Alert
+mailbox notices of Unit
+law "|Inside #S{title}| is
+  definition:
+    -- #S{comment} @S{comment}
+    "#S{quoted}" in #S{"@S{quoted}", "#S{quoted}"} and
+    #S{#S{}} = #S{#S{}}
+  end definition
+end law
+end unit
+'''
+    path = tmp / 'queue.lawspec'
+    path.write_text(source)
+    for d in views:
+        folder = tmp / ('queue-' + d)
+        call('convert', path, '--to', d, '-o', folder)
+        shown = folder / ('queue' + suffix(d))
+        code = shown.read_text()
+        for item in ('#S{title}', '#S{comment} @S{comment}', '"#S{quoted}"',
+                     '"@S{quoted}"', 'mailbox jobs of Job',
+                     'mailbox alerts of events.Alert', 'mailbox notices of Unit'):
+            assert item in code, (d, item, code)
+        sigil = '@' if d in ('py', 'ex') else '#'
+        assert (sigil + 'S{' + sigil + 'S{}}') in code, (d, code)
+        restored = tmp / ('restore-queue-' + d)
+        call('convert', shown, '--to', 'canonical', '-o', restored)
+        assert snapshot(restored) == snapshot(tmp / 'queue-canonical')
+    assert path.read_text() == source
+    for old, new in [
+            ('mailbox jobs of Job', 'mailbox jobs of'),
+            ('mailbox jobs of Job', 'mailbox 99 of Job'),
+            ('mailbox jobs of Job', 'mailbox jobs of Job trailing'),
+            ('mailbox jobs of Job', 'mailbox jobs of events.'),
+            ('#S{#S{}}', '#S{#S{}'),
+            ('#S{#S{}}', '# S{#S{}}'),
+            ('#S{#S{}}', '@S{#S{}}')]:
+        path.write_text(source.replace(old, new, 1))
+        out = tmp / 'bad-queue'
+        call('convert', path, '--to', 'py', '-o', out, bad=True)
+        assert not out.exists()
+    print('Set literal sigils, quoted text, comments and mailbox boundaries passed')
+
+
 def templates():
     source = (gold / 'canonical/short.lawspec').read_text()
     path = tmp / 'bad-template.lawspec'
@@ -286,6 +333,7 @@ with tempfile.TemporaryDirectory() as work:
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as jobs:
         list(jobs.map(matrix, views))
     tree()
+    legacy_members()
     documentation()
     templates()
     metadata()
