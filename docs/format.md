@@ -40,7 +40,9 @@ are `wvl project . format`, `wvl project . views` and `wvl project . lisp`.
 
 Use Node 26, npm and Bash at the repository root. The script updates
 the previous host to use Wavelet's typed Hegel domain check and the
-native list and record generator, source inspection and paired calculation builds. It compares
+native list and record generator, source inspection, proof replay and paired
+calculation builds. The bootstrap includes the kernel modules as explicit
+inputs to the first rebuild. It compares
 the complete executable with its self-rebuild. A plain beta.12 rebuild
 keeps the old host preference for standalone sampling of nested data.
 

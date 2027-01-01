@@ -14,7 +14,7 @@ dependencies for production qualification.
 | BloodLang, Idris 2, Unison, Rattle | [Source checks](../check.md) validate libraries and entry points. Effects reports distinguish declared rights from requirements observed by the checker. | Static traces can include both branches. Totality and workspace-store profiles remain open. |
 | BloodLang, Idris 2, Rattle | [Arena checks](../beta13/resource.md) follow owners and checkpoint generation through helpers, branches and projections. Wrong owners and stale aliases are rejected before output in covered cases. | Ambiguous ownership can require a live check. |
 | BloodLang, Go, Erlang/OTP | [Recovery tests](../../tests/resources/outbox/README.md) exercise durable request identity, admission, restart, fairness, acknowledgement and safe pruning. | Checked local SQLite stores and a trusted route. |
-| Idris 2, Lean 4 | [Independent replay](../beta13/proof.md) covers bounded vector reads, disjoint writes, Boolean-indexed return lengths and recursive copy patterns from real sources, generated list contracts, byte reads and signed classifiers. | Specific source forms with checked assumptions. General family elaboration and arbitrary recursion remain open. |
+| Idris 2, Lean 4 | [wvl verify](../check.md#check-a-proof-with-the-independent-kernel) replays proofs on a checked source or another view. [Independent replay](../beta13/proof.md) covers bounded vector reads, disjoint writes, Boolean-indexed return lengths and recursive copy patterns from real sources, generated list contracts, byte reads and signed classifiers. | Specific source forms with checked assumptions. General family elaboration and arbitrary recursion remain open. |
 | Lean 4, Rattle, Go | [Property testing](../hegel.md) exercises structured draws, filter health, reduced failures and replay. Java, Go, .NET, Rust and Python call implementation code directly for nested records and lists of signed 32-bit values. | One structured input and one law in those five native profiles. The JS model runner also draws nested shapes and exact UInt64 values. |
 | Erlang/OTP, Unison, BloodLang | [Named BEAM modules](../targets.md#calling-wavelet-from-erlang-or-elixir) expose checked pure functions to an existing VM. The [live build](../targets.md#build-a-calculation-for-the-browser-and-beam) produces paired Wasm and Erlang artifacts with a checked deployment manifest. The [LiveView test](../beta13/live.md) executes the same public computation locally and remotely. | First-order scalar functions, deployed ahead of time. The service owns private inputs. |
 | Unison, Erlang/OTP, Go | [Browser Wasm imports](../browser.md#use-a-wavelet-scalar-calculation-in-a-page) connect typed Wavelet page code to the same public filter as the service. [Offline tests](../../tests/browser/wasm/check.sh) check clicks, pixels, WebGL cleanup and repeatable inline maps. | Trusted scalar modules. The browser still hosts the page and graphics runtime in JavaScript. |
@@ -87,8 +87,9 @@ including direct Python and Rust Hegel on lists and flat products.
 Archive `0140a16` passed all 20 groups including Wasm scalar exports, 49 Wavelet and 64 LawSpec conversion pairs. Archive `1f35cd6` passed all
 20 groups including exact Hegel UInt64 draws and process isolation.
 Archive `53d41b6` passed all 20 groups including the project view
-resolver, host audit and typed browser imports. Subsequent changes
-need their own evidence. Linux
+resolver, host audit and typed browser imports. Archive `7a83a11` passed all 20 groups
+including LawSpec review metadata and the granted directory matcher.
+Subsequent changes need their own evidence. Linux
 x86-64 runs here use Podman emulation. A hardware run remains outstanding.
 
 ## Publication

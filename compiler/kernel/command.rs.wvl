@@ -1,0 +1,88 @@
+module KernelCommand
+
+import Formatter (
+    dialect
+)
+import KernelReplay (
+    Receipt
+)
+import BooleanProofViews (
+    certifyBoolean,
+    recheckBoolean
+)
+import VectorProofViews (
+    certifyVector,
+    recheckVector
+)
+
+export
+    verify
+
+struct Target
+{
+    owner: Text,
+    name: Text,
+    alias: Text
+}
+
+fn issue(file: Text, src: Bytes, t: Target) -> Receipt needs { State }
+{
+    let owner = Target_owner(t);
+    let name = Target_name(t);
+    let alias = Target_alias(t);
+    if alias == ""
+    {
+        certifyBoolean(src, dialect(file), owner, name)
+    }
+    else
+    {
+        certifyVector(src, dialect(file), owner, name, alias)
+    }
+}
+
+fn replay(r: Receipt, file: Text, src: Bytes, t: Target) -> Bool needs { State }
+{
+    let owner = Target_owner(t);
+    let name = Target_name(t);
+    let alias = Target_alias(t);
+    if alias == ""
+    {
+        recheckBoolean(r, src, dialect(file), owner, name, 500000)
+    }
+    else
+    {
+        recheckVector(r, src, dialect(file), owner, name, alias, 500000)
+    }
+}
+
+// Both snapshots have been checked by the ordinary source pipeline.
+// Reconstruct the witness on the second source even for a local replay.
+// A proof of another declaration is never a substitute.
+fn verify(
+    file: Text,
+    src: Bytes,
+    other: Text,
+    candidate: Bytes,
+    owner: Text,
+    name: Text,
+    alias: Text
+) -> Text needs { State }
+{
+    let t = Target(owner, name, alias);
+    let r = issue(file, src, t);
+    if Receipt_trust(r) != "kernel-checked"
+    {
+        "no supported kernel proof for this declaration and profile"
+    }
+    else
+    {
+        if replay(r, other, candidate, t)
+        {
+            ""
+        }
+        else
+        {
+            "kernel replay rejected the selected declaration"
+        }
+    }
+}

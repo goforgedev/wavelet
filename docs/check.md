@@ -76,3 +76,37 @@ This checks POSIX executable paths. Shell aliases, command caches,
 Windows command shims and package authenticity are outside its scope.
 Use the [registry check](../tools/npm/verify-public.sh) to compare
 downloaded archive bytes and execute the freshly installed pair.
+
+## Check a proof with the independent kernel
+
+```sh
+wvl verify --entry CheckedFlag.pick tests/verify/flag.rs.wvl
+wvl verify --entry ReadOther.after --vector Items tests/verify/other_index.rs.wvl
+```
+
+Select a declaration bearing a `proves` contract. A proof entry can take
+parameters. Verification never invokes the selected function. The default
+profile handles the [Boolean fragment](../compiler/kernel/boolean.rs.wvl)
+and supported octet classifiers. For [indexed proofs](beta13/proof.md)
+supply a local vector alias or `--vector Bytes` for the byte examples.
+
+A source check runs first, including normal import resolution and automatic
+formatting. The kernel receives that checked snapshot. It elaborates the
+selected declaration, checks its evidence, and independently reconstructs
+the obligation for replay. Missing declarations, missing proofs, unsupported
+fragments, mismatched evidence and exhausted budgets fail verification.
+A precondition alone provides no proof.
+
+To check a translation, give the second view to `--against`.
+
+```sh
+wvl convert tests/verify/flag.rs.wvl --to py -o translated
+wvl verify --entry CheckedFlag.pick tests/verify/flag.rs.wvl \
+    --against translated/flag.py.wvl
+```
+
+Both modules must pass ordinary checking. Replay compares the selected
+theorem and witness. Two different theorems can each be provable and
+still fail this comparison. This check covers the supported declaration
+and its proof dependencies. It cannot certify an entire project, host
+runtime or target compiler. The receipt exists only for this invocation.

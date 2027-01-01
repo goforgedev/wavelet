@@ -8,7 +8,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
-"$tmp/seed" rebuild -o "$tmp/base"
+"$tmp/seed" rebuild \
+    compiler/kernel/{term,reduce,infer,replay,boolean,vector}.rs.wvl \
+    compiler/kernel/{views,boolean_views,vector_views,command}.rs.wvl \
+    -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'
 const fs = require('node:fs')
@@ -54,6 +57,11 @@ const doctor=require('./tools/host/doctor.cjs')
 updated=updated.replace(dispatch,()=>`  if(args[0]==='doctor')return (${doctor})(args.slice(1));
 ${dispatch}`)
 updated=updated.replace(lint,'  wvl doctor [--check] [--json]\\n'+lint)
+updated=updated.replace(lint,'  wvl verify --entry Module.function [--vector Alias] [--against FILE] FILE\\n'+lint)
+updated=updated.replace('repl, studio, verify and additional', 'repl, studio and additional')
+updated=updated.replace('wvl spec graph|check|test|prove|emit|generate|build|suite|fmt FILE ...',
+  'wvl spec convert|fmt|check|test|hegel|prove|generate|emit|graph|build|suite ...')
+updated=updated.replace(lint, '  wvl build --target TARGET [--entry Module.main] FILE... | DIR -o FILE\\n'+lint)
 updated=updated.replace('All source reads and artifact writes use H8 grants.',
     'The Node transport has direct host filesystem access.')
 fs.writeFileSync(process.argv[3], updated,

@@ -498,6 +498,116 @@ fn selection() -> Text
     )
 }
 
+fn proofCommand() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "  if(args[0]==='verify'){\n");
+    let s2 = text_concat(
+        s1,
+        "    const usage='wvl verify --entry Module.function [--vector Alias]\
+| [--against FILE] FILE'\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "    if(args.length===2&&['--help','-h'].includes(args[1])){\n"
+    );
+    let s4 = text_concat(s3, "      console.log(usage)\n");
+    let s5 = text_concat(
+        s4,
+        "      console.log('Check a proves declaration and independently replay\
+| its kernel proof.')\n"
+    );
+    let s6 = text_concat(
+        s5,
+        "      console.log('Use --vector Bytes or the local vector alias for\
+| the indexed fragment.')\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "      console.log('Use --against to replay on another checked source\
+| view.')\n"
+    );
+    let s8 = text_concat(s7, "      return 0\n");
+    let s9 = text_concat(s8, "    }\n");
+    let s10 = text_concat(s9, "    const opts=args.slice(1)\n");
+    let s11 = text_concat(s10, "    function option(key){\n");
+    let s12 = text_concat(s11, "      const i=opts.indexOf(key)\n");
+    let s13 = text_concat(s12, "      if(i<0)return ''\n");
+    let s14 = text_concat(
+        s13,
+        "      if(!opts[i+1]||opts[i+1].startsWith('-'))throw Error(usage)\n"
+    );
+    let s15 = text_concat(s14, "      return opts.splice(i,2)[1]\n");
+    let s16 = text_concat(s15, "    }\n");
+    let s17 = text_concat(
+        s16,
+        "    const entry=option('--entry'),alias=option('--vector'),against=opt\
+|ion('--against')\n"
+    );
+    let s18 = text_concat(
+        s17,
+        "    const [owner,name,...extra]=entry.split('.')\n"
+    );
+    let s19 = text_concat(
+        s18,
+        "    const word=x=>typeof x==='string'&&/^[A-Za-z_][A-Za-z0-9_]*$/.test\
+|(x)\n"
+    );
+    let s20 = text_concat(s19, "    const file=opts[0], other=against||file\n");
+    let s21 = text_concat(
+        s20,
+        "    if(opts.length!==1||file.startsWith('-')||extra.length||!word(owne\
+|r)||!word(name)||\n"
+    );
+    let s22 = text_concat(
+        s21,
+        "       (alias&&!word(alias))||![file,other].every(f=>M['Formatter.wave\
+|let'](f)))throw Error(usage)\n"
+    );
+    let s23 = text_concat(
+        s22,
+        "    const rt=M['BuildDriver.Runtime'](sites(SEED.plain),sites(SEED.gra\
+|nts),primitiveInterface(SEED.plain),primitiveInterface(SEED.grants),SEED.heade\
+|r,SEED.footer,SEED.grantHeader,SEED.grantFooter)\n"
+    );
+    let s24 = text_concat(s23, "    const checked=f=>{\n");
+    let s25 = text_concat(
+        s24,
+        "      const [,status,msg]=M['WaveletKit.inspect'](rt,['check',f],selec\
+|ted,header,allViews)\n"
+    );
+    let s26 = text_concat(
+        s25,
+        "      if(status)throw Error(msg||'source verification failed')\n"
+    );
+    let s27 = text_concat(
+        s26,
+        "      if(!snapshot.has(f))throw Error('expected the checked source\
+| snapshot')\n"
+    );
+    let s28 = text_concat(s27, "      return snapshot.get(f)\n");
+    let s29 = text_concat(s28, "    }\n");
+    let s30 = text_concat(s29, "    const source=checked(file)\n");
+    let s31 = text_concat(
+        s30,
+        "    const candidate=file===other?source:checked(other)\n"
+    );
+    let s32 = text_concat(
+        s31,
+        "    const error=M['KernelCommand.verify'](file,source,other,candidate,\
+|owner,name,alias)\n"
+    );
+    let s33 = text_concat(s32, "    if(error)throw Error(entry+': '+error)\n");
+    let s34 = text_concat(
+        s33,
+        "    console.log(entry+' — kernel-checked'+(against?' and replayed on\
+| '+other:''))\n"
+    );
+    let s35 = text_concat(s34, "    return 0\n");
+    let s36 = text_concat(s35, "  }\n");
+    s36
+}
+
 fn review() -> Text
 {
     let s0 = "";
@@ -739,7 +849,10 @@ fn browserBundle() -> Text
 fn main() -> Text
 {
     let commands = text_concat(
-        text_concat(verify(), text_concat(selection(), review())),
+        text_concat(
+            verify(),
+            text_concat(selection(), text_concat(proofCommand(), review()))
+        ),
         help()
     );
     let build = text_concat(compileRequest(), platform());

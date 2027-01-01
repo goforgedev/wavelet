@@ -883,7 +883,8 @@
       "conditionalIndex",
       "appendInduction",
       "projectedAppend",
-      "parserProducts"
+      "parserProducts",
+      "kernelCommand"
     ],
     "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
     "done": false,
@@ -896,7 +897,8 @@
     "needs": [
       "beta",
       "sourceReview",
-      "seedGuard"
+      "seedGuard",
+      "kernelCommand"
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
@@ -2114,5 +2116,17 @@
     ],
     "done": true,
     "evidence": "tests/property/direct/domains.sh runs an ordered two-corner input and rejects an impossible order across Java, Go, .NET, Python and Rust without Node on PATH."
+  },
+  {
+    "group": "Wavelet",
+    "key": "kernelCommand",
+    "title": "Verify a checked source declaration from the CLI",
+    "needs": [
+      "proofViews",
+      "sourceReview"
+    ],
+    "note": "Include the independent proof kernel in the self-hosted compiler. Recheck source snapshots, including another spelling of the declaration. No program execution or silent reference handoff.",
+    "done": true,
+    "evidence": "tests/host/verify.sh checks Boolean and indexed proofs in all seven views. Each valid but different theorem fails cross-replay. Wrong declarations, missing proofs, wrong aliases and ordinary source errors are rejected."
   }
 ]
