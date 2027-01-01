@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 54 of the 61 slices. The unchanged module
+Wasm now accepts at least 55 of the 61 slices. The unchanged module
 first fails at `ResourcePool.delegate` with an invalid H19 block.
 
 | Group | Accepted functions |
@@ -463,7 +463,7 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
 | Claim readers | `claimed`, `timedOut`, `observeDeadline`, `checkDeadline` |
-| Returning a slot | `quarantine`, `give` |
+| Returning a slot | `quarantine`, `give`, `resolve` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
 | Queue admission | `admit`, `submit`, `handoff` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
@@ -482,7 +482,8 @@ one-use receipt and selected scalar, lease or vector arguments to
 another receipt. Arguments and local bindings run once in declaration
 order under the original lexical links. A choice has at most four leaves.
 One search, filter or projected write costs one unit. A call costs
-one plus the cost of its checked destination, capped at four total.
+one plus the cost of its checked destination. Branching costs at most
+four units with one additional enclosing decision allowed.
 When two branches both call another transition, both destinations
 must be distinct terminal stages of cost one. This rule rejects a
 duplicated continuation even on an inactive path. The backend keeps
@@ -569,8 +570,15 @@ claim at the exact deadline expires with the slot still held. The
 scalar profile requires a variable for the final time argument to the
 nested transition.
 
+[Resolution](../../tests/resources/portable/resolve.rs.wvl) reads a
+guarded claim inside a strict decision and only evaluates the timeout
+when the task branch needs it. The probes exercise manual return,
+an already assigned receipt, a stale ticket and exact expiry. Changing
+the timeout lookup key leaves an ordinary return valid and fails a
+timed return. The largest trace used 3,655 native slots.
+
 State parameters, arbitrary returned snapshots, general callbacks,
-settlement and the full ownership API still require more
+task completion and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
 ## Passing a report and an owner to a receiver

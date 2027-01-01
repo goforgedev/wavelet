@@ -5171,10 +5171,18 @@ fn transitionInputs(r: Records, n: Node, sig: Ty) -> Bool
 
 fn controlTransition(args: Args) -> Bool
 {
-    Args_len(args) == 3 && Ty_kind(Args_get(args, 2)) == "name"
-        && (
-        Ty_name(Args_get(args, 2)) == "Bool"
-            || Ty_name(Args_get(args, 2)) == "Int"
+    Args_len(args) >= 3 && Args_len(args) <= 5 && controlInputs(args, 2)
+}
+
+fn controlInputs(args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (
+        Ty_kind(Args_get(args, i)) == "name"
+            && (
+            Ty_name(Args_get(args, i)) == "Int"
+                || Ty_name(Args_get(args, i)) == "Bool"
+        ) && controlInputs(args, i + 1)
     )
 }
 
@@ -5236,7 +5244,7 @@ fn storeTransition(
     d: Int
 ) -> Records
 {
-    if d > 0 && d <= 4
+    if d > 0 && d <= 5
     {
         with_Records_transitions(
             r,
@@ -5409,7 +5417,10 @@ fn transitionVector(env: Plan, n: Node, x: Node) -> Bool
         Plan_records(env),
         Globals_get(World_globals(Plan_world(env)), Node_value(x))
     ) && Node_tag(operand_at(x, 0)) == "var"
-        && Node_tag(operand_at(x, 1)) == "var"
+        && (
+        Node_tag(operand_at(x, 1)) == "var"
+            || Node_tag(operand_at(x, 1)) == "literal"
+    )
         && (
         localVectorPath(env, operand_at(x, 2))
             || strictAppend(env, operand_at(x, 2))
@@ -5467,6 +5478,24 @@ fn directView(env: Plan, x: Node) -> Bool
         && Node_tag(operand_at(x, 1)) == "var"
 }
 
+// A strict scalar decision may read one guarded view. A selected
+// argument may also require a view only when its flag is set.
+fn viewDecision(env: Plan, x: Node) -> Bool
+{
+    arity(x) == 3 && transitionCall(env, x)
+        && Node_tag(operand_at(x, 0)) == "var"
+        && directView(env, operand_at(x, 1))
+        && Node_tag(operand_at(x, 2)) == "var"
+}
+
+fn viewSelection(env: Plan, x: Node) -> Bool
+{
+    Node_tag(x) == "if" && Node_tag(operand_at(x, 0)) == "var"
+        && viewTarget(env, operand_at(x, 1))
+        && transitionChildren(env, operand_at(x, 1), 0)
+        && Node_tag(operand_at(x, 2)) == "var"
+}
+
 fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
 {
     if left == 0
@@ -5479,6 +5508,7 @@ fn transitionDepth(env: Plan, n: Node, x: Node, left: Int) -> Int
             && (
             transitionValue(env, operand_at(x, 0))
                 || directView(env, operand_at(x, 0))
+                || viewDecision(env, operand_at(x, 0))
         )
         {
             choiceCost(
@@ -5552,7 +5582,7 @@ fn transitionTarget(env: Plan, x: Node) -> Bool
 {
     let k = Node_value(x);
     let links = Plan_links(env);
-    Node_tag(x) == "call" && (arity(x) == 2 || arity(x) == 3)
+    Node_tag(x) == "call" && arity(x) >= 2 && arity(x) <= 5
         && NamesByOp_has(links, k)
         && Transitions_has(
         Records_transitions(Plan_records(env)),
@@ -5572,7 +5602,16 @@ fn transitionLeaf(env: Plan, n: Node, x: Node) -> Int
 {
     if transitionTarget(env, x) && Node_tag(operand_at(x, 0)) == "var"
         && transitionValue(env, operand_at(x, 1))
-        && (arity(x) == 2 || Node_tag(operand_at(x, 2)) == "var")
+        && (
+        arity(x) == 2
+            || (
+            arity(x) == 3
+                && (
+                Node_tag(operand_at(x, 2)) == "var"
+                    || viewSelection(env, operand_at(x, 2))
+            )
+        )
+    )
     {
         1 + Transition_depth(transitionFor(env, x))
     }
@@ -5735,6 +5774,62 @@ fn transitionColumn(env: Plan, x: Node, s: State) -> State
 
 fn nestedColumn(env: Plan, x: Node, s: State) -> State
 {
+    if directView(env, x)
+    {
+        applyView(env, transitionItem(x, s), x, s)
+    }
+    else
+    {
+        if viewSelection(env, x)
+        {
+            selectedView(env, x, s)
+        }
+        else
+        {
+            plainColumn(env, x, s)
+        }
+    }
+}
+
+fn selectedView(env: Plan, x: Node, s: State) -> State
+{
+    let flag = scanName(s, "condition");
+    let start = stampRoot(lower_expr(env, operand_at(x, 0), s), flag);
+    let call = operand_at(x, 1);
+    let view = applyView(env, transitionItem(call, start), call, start);
+    let guarded = shieldRoots(
+        view,
+        Roots_len(State_roots(start)),
+        true,
+        start,
+        flag
+    );
+    let xs = State_roots(guarded);
+    let yes = readColumn(
+        flagValue(guarded, flag),
+        Roots_get(xs, Roots_len(xs) - 1)
+    );
+    let no = lower_expr(env, operand_at(x, 2), yes);
+    let value = stampNode(advance(no, 1), size(guarded), "if", "", "Bool");
+    stampRoot(value, scanName(s, "selection"))
+}
+
+fn strictInputs(env: Plan, x: Node, s: State) -> Step
+{
+    let step = transitionArgs(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    let base = Step_state(step);
+    let args = readColumns(base, Step_inputs(step), 0);
+    let regs = operandsSince(
+        State_code(args),
+        size(base),
+        size(args),
+        Regs_empty()
+    );
+    Step(args, regs, Tests_empty())
+}
+
+fn plainColumn(env: Plan, x: Node, s: State) -> State
+{
     let k = Node_value(x);
     let links = Plan_links(env);
     if Node_tag(x) == "call" && NamesByOp_has(links, k)
@@ -5875,7 +5970,14 @@ fn transitionCallSite(env: Plan, x: Node, s: State, label: Text) -> State
         Plan_records(env),
         Transition_links(t)
     );
-    let args = operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()));
+    let args = if arity(x) == 3 && viewSelection(env, operand_at(x, 2))
+    {
+        strictInputs(env, x, s)
+    }
+    else
+    {
+        operands(env, x, 0, Step(s, Regs_empty(), Tests_empty()))
+    };
     let fields = productFields(
         Plan_records(env),
         result_type(
@@ -5949,19 +6051,8 @@ fn executeTransition(
     let base = Step_state(args);
     let roots = argLets(ps, Step_inputs(args), "", 0, State_roots(base));
     let frame = State(State_code(base), 0, roots);
-    let s = transitionBindings(
-        env,
-        n,
-        if Node_tag(operand_at(n, 2)) == "field"
-        {
-            4
-        }
-        else
-        {
-            3
-        },
-        frame
-    );
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let s = transitionBindings(env, n, Args_len(Ty_args(sig)) + 1, frame);
     let x = operand_at(operand_at(n, arity(n) - 1), 0);
     let out = transitionBranch(env, x, s, label, fields);
     let code = copyOps(
@@ -6020,7 +6111,37 @@ fn decisionFlag(env: Plan, x: Node, s: State, flag: Text) -> State
     }
     else
     {
-        stampRoot(lower_expr(env, x, s), flag)
+        if viewDecision(env, x)
+        {
+            strictDecision(env, x, strictInputs(env, x, s), flag)
+        }
+        else
+        {
+            stampRoot(lower_expr(env, x, s), flag)
+        }
+    }
+}
+
+fn strictDecision(env: Plan, x: Node, step: Step, flag: Text) -> State
+{
+    let regs = Step_inputs(step);
+    let base = Step_state(step);
+    if Regs_len(regs) == 3
+    {
+        stampRoot(emit(env, x, Regs_get(regs, 0), step), flag)
+    }
+    else
+    {
+        stampRoot(
+            stampNode(
+                advance(base, 1),
+                size(base),
+                "reject.scan",
+                "unsupported checked decision",
+                "Bool"
+            ),
+            flag
+        )
     }
 }
 

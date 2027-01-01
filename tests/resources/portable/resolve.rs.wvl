@@ -1,0 +1,144 @@
+module ResolveTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Queue,
+    Dispatch,
+    Report,
+    Claim,
+    Claims,
+    modelQueue,
+    seal,
+    assign,
+    event,
+    pending,
+    generation,
+    dispatch,
+    stamp,
+    resolve
+)
+import PoolProtocol (
+    retirementStamp
+)
+
+export
+    main,
+    idle,
+    timed,
+    stale,
+    assigned
+
+fn idle() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let held = seal(active);
+    let returned = resolve(held, t, false, false, 0);
+    let done = invoke(returned, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    if Dispatch_status(d) == "returned" && Dispatch_held(d) == 0
+        && !Dispatch_stopped(d) && actual == 0 - 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn stale() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let prior = seal(s);
+    let refused = resolve(prior, t, false, false, 0);
+    let done = invoke(refused, Resume());
+    let d = dispatch(done);
+    if Dispatch_status(d) == "stale" && Dispatch_held(d) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn timed() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let q = State_queue(active);
+    let xs = Queue_claims(q);
+    let ids = Claims_put(xs, 0, Claim(generation(t), 41, 11));
+    let updated = with_Queue_claims(q, ids);
+    let before = with_State_queue(active, updated);
+    let held = seal(before);
+    let expired = resolve(held, t, false, true, 41);
+    let done = invoke(expired, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    if Dispatch_status(d) == "retired" && Dispatch_held(d) == 0
+        && Dispatch_stopped(d) && actual == retirementStamp()
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn assigned() -> Int
+{
+    let owner = modelQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let live = assign(s, 0);
+    let active = invoke(live, Resume());
+    let t = Report_ticket(State_last(active));
+    let q = State_queue(active);
+    let xs = Queue_claims(q);
+    let ids = Claims_put(xs, 0, Claim(generation(t), 41, 11));
+    let updated = with_Queue_claims(q, ids);
+    let before = with_State_queue(active, updated);
+    let held = seal(before);
+    let refused = resolve(held, t, false, false, 41);
+    let done = invoke(refused, Resume());
+    let d = dispatch(done);
+    let actual = stamp(done, 0);
+    if Dispatch_status(d) == "assigned" && Dispatch_held(d) == 1
+        && !Dispatch_stopped(d) && actual == 1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int
+{
+    if idle() == 42 && assigned() == 42 && stale() == 42 && timed() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
