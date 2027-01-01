@@ -124,7 +124,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const py = target === 'python'
   const api = py ? 'PythonHegel' : 'RustHegel'
   const fail = () => {
-    throw Error('expected one comparison law on Int32, List Int32 or a flat Int32 record')
+    throw Error('expected one comparison law on Int32, List Int32 or an Int32 record')
   }
   if (laws.length !== 1 || laws[0].types.length !== 1) fail()
   const type = laws[0].types[0]
@@ -132,7 +132,7 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   const result = scalar ? M['UnaryBridge.project'](code, py) :
     unit && M['UnaryBridge.structured'](unit, code, py)
   if (!result) fail()
-  const [header, expression] = result.split('\n')
+  const [header, expression, value = '', , classes = ''] = result.split('\n')
   const [name, kind, ...fields] = header.trim().split(' ')
   if (!expression || bindings.length !== Number(!!name)) fail()
   if (!scalar) {
@@ -143,11 +143,14 @@ function unaryHegel({unit, dir, code, laws, bindings, seed, count, put, emit, ta
   if (!py) fs.mkdirSync(require('node:path').join(dir, 'src'))
   if (name) {
     if (scalar && !M['UnaryBridge.signature'](unit, name)) fail()
-    for (const id of [name,type,...fields]) {
+    if (!scalar && kind !== 'List_Int32' && !value) fail()
+    const parts = fields.flatMap(key => key.split('.'))
+    const types = classes.trim().split(' ').filter(Boolean)
+    for (const id of [name,type,...parts,...types]) {
       if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id)) fail()
       if (!py && ['_', 'self', 'Self', 'super', 'crate'].includes(id)) fail()
     }
-    link = M['UnaryBridge.implementation'](name,type,fields,py)
+    link = M['UnaryBridge.implementation'](name,type,value,py)
     put(py ? 'bindings.py' : 'src/bindings.rs', fs.readFileSync(bindings[0]))
   }
   const runner = emit(target, api + (scalar ? '.direct' : '.structured'))
@@ -173,30 +176,33 @@ function dispatchHegel(job) {
   if(/^(Bool|Text|U?Int(8|16|32|64))$/.test(type))return nativeHegel(job)
   const projected=M['UnaryBridge.structuredFor'](unit,code,target)
   if(!projected||bindings.length!==1)
-    throw Error('expected one binding and one comparison on a List Int32 or flat Int32 record')
-  const [header,expression]=projected.split('\n')
+    throw Error('expected one binding and one comparison on a List Int32 or Int32 record')
+  const [header,expression,record,checks,classes]=projected.split('\n')
   const [name,kind,...fields]=header.trim().split(' ')
   const list=kind==='List_Int32'
   if(!expression||(list?type!==kind||fields.length:kind!=='Data_'+type||!fields.length))
     throw Error('invalid structured law projection')
-  for(const id of [name,type,...fields])
+  if(!list && (!record || !classes || (target!=='go' && !checks)))
+    throw Error('incomplete native record layout')
+  const parts=fields.flatMap(key=>key.split('.'))
+  const types=classes.trim().split(' ').filter(Boolean)
+  for(const id of [name,type,...parts,...types])
     if(!/^[A-Za-z_][A-Za-z_0-9]*$/.test(id))throw Error('invalid native name')
   const file=require('node:path').basename(bindings[0])
   const source=require('node:fs').readFileSync(bindings[0])
-  const args=fields.map((_,i)=>'x['+i+']').join(', ')
   put('laws.json',JSON.stringify({laws,fields,count:Number(count),seed:Number(seed)},null,2)+'\n')
   if(target==='clr'){
     if(!/^[A-Za-z_][A-Za-z_0-9]*\.cs$/.test(file))throw Error('invalid C# binding filename')
     if(count<=0||count>2147483647n)throw Error('invalid C# trial count')
-    const value=list?'(int[])x.Clone()':'new global::@'+type+'('+
-      fields.map((f,i)=>'@'+f+': x['+i+']').join(', ')+')'
+    const value=list?'(int[])x.Clone()':record
     put('Bindings.cs',source)
     put('NativeLaw.cs',emit('clr','ClrHegel.structured')
       .replace('@SEED@',seed).replace('@COUNT@',count)
       .replace('@DOMAIN@',list?kind:'Int32Fields/'+fields.length)
       .replace('@KIND@',list?'int[]':'global::@'+type)
       .replace('@CLASS@',file.slice(0,-3)).replace('@METHOD@',name)
-      .replace('@VALUE@',value).replaceAll('@WIDTH@',String(fields.length))
+      .replace('@VALUE@',value).replace('@VALIDATE@',checks)
+      .replaceAll('@WIDTH@',String(fields.length))
       .replace('@EXPRESSION@',expression))
     put('HegelTest.csproj',emit('clr','ClrHegel.manifest'))
     put('Program.cs',emit('clr','ClrHegel.direct'))
@@ -208,8 +214,7 @@ function dispatchHegel(job) {
   if(target==='go'){
     if(!/^[A-Za-z][A-Za-z_0-9]*\.go$/.test(file)||file.endsWith('_test.go'))
       throw Error('invalid Go binding filename')
-    const layout=fields.map(name=>name+' int32').join('; ')
-    const value=list?'append([]int32{}, x...)':type+'(struct { '+layout+' }{'+args+'})'
+    const value=list?'append([]int32{}, x...)':record
     put('bindings.go',source)
     put('wavelet_laws.go',emit('go','GoProperty.structured')
       .replace('@SEED@',seed).replace('@COUNT@',count)
@@ -226,18 +231,8 @@ function dispatchHegel(job) {
   }
   if(!/^[A-Za-z_][A-Za-z_0-9]*\.java$/.test(file))throw Error('invalid Java binding filename')
   const impl=file.slice(0,-5)
-  const value=list?'java.util.Arrays.stream(x).boxed().toList()':'new '+type+'('+args+')'
-  const validate=list?'':[
-    'static {',
-    '        var shape = '+type+'.class.getRecordComponents();',
-    '        String[] names = {'+fields.map(f=>JSON.stringify(f)).join(', ')+'};',
-    '        if (shape == null || names.length != shape.length)',
-    '            throw new IllegalArgumentException("record shape");',
-    '        for (int i=0; i<names.length; i++)',
-    '            if (!names[i].equals(shape[i].getName()) || shape[i].getType() != int.class)',
-    '                throw new IllegalArgumentException("record component "+names[i]);',
-    '    }'
-  ].join('\n')
+  const value=list?'java.util.Arrays.stream(x).boxed().toList()':record
+  const validate=list?'':checks
   put(file,source)
   put('NativeLaw.java',emit('java','JavaHegel.structured')
     .replace('@SEED@',seed).replace('@COUNT@',count)

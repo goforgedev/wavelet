@@ -1,0 +1,25 @@
+unit native.bounds
+
+type Point is a record {
+  x :: Int32
+  y :: Int32
+}
+end type
+
+type Box is a record {
+  first :: Point
+  last :: Point
+  depth :: Int32
+}
+end type
+left of type Box -> Int32
+
+law "|Read the first corner| is
+  definition:
+    for all (b :: Box) =>
+      left b = b.first.x
+    end for all
+  end definition
+end law
+
+end unit

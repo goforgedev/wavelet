@@ -6,7 +6,7 @@ case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
 d=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp "$d/../../direct/"{point,list}.lawspec "$tmp"
+cp "$d/../../direct/"{point,list,bounds}.lawspec "$tmp"
 cp "$d/Adapter.cs" "$tmp"
 export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 export WVL_REFERENCE=$tmp/disabled
@@ -21,7 +21,7 @@ expect() {
         exit 1
     fi
 }
-for unit in list point; do
+for unit in list point bounds; do
     "$wvl" spec hegel "$unit.lawspec" --target clr --bindings Adapter.cs \
         --count 128 --seed 42 -o "$unit"
     (
@@ -32,7 +32,11 @@ for unit in list point; do
         bash test.sh > build.log
         expect 0 'lawCase1 passed=128 seed=42'
         export WVL_LAW=lawCase1
-        WVL_CASE='[-2147483648,2147483647]' expect 0 'passed=1'
+        if [[ $unit == bounds ]]; then
+            WVL_CASE='[-2147483648,0,1,2,2147483647]' expect 0 'passed=1'
+        else
+            WVL_CASE='[-2147483648,2147483647]' expect 0 'passed=1'
+        fi
         for bad in null '[1.2,2]' '[-2147483649,0]' '["1",0]' '[[],0]'; do
             WVL_CASE=$bad expect 3 'infrastructure error'
         done
@@ -40,11 +44,15 @@ for unit in list point; do
             WVL_CASE='[1]' expect 3 'record width'
             WVL_CASE='[1,2,3]' expect 3 'record width'
             example='[0,1]'
+        elif [[ $unit == bounds ]]; then
+            WVL_CASE='[1,2,3,4]' expect 3 'record width'
+            example='[0,0,1,0,0]'
         else
             WVL_CASE='[]' expect 0 'passed=1'
             example='[0,0]'
         fi
-        sed -e 's/=> point.x;/=> point.y;/' \
+        sed -e 's/box.first.x/box.last.x/' \
+            -e 's/=> point.x;/=> point.y;/' \
             -e 's/return n;/return Math.Min(n,1);/' ../Adapter.cs >Bindings.cs
         dotnet build -c Release --no-restore > build.log
         message="lawCase1 falsified args=[$example]"
@@ -53,7 +61,7 @@ for unit in list point; do
         test -n "$blob"
         WVL_REPLAY="$blob" WVL_SEED=7331 expect 1 "$message"
         WVL_CASE=$example expect 1 "$message"
-        if [[ $unit == point ]]; then
+        if [[ $unit != list ]]; then
             sed 's/int y)/long y)/' ../Adapter.cs >Bindings.cs
             dotnet build -c Release --no-restore > build.log
             WVL_CASE=$example expect 3 'expected Int32 record fields'

@@ -45,12 +45,13 @@ Their generator inspects the parsed verdict tree, preserves discard and
 rejects wider adapters. A false copy that returns zero from seven onward
 shrinks to seven. Set `WVL_CASE=7` to replay that example.
 
-Java, Go, .NET, Python and Rust also support one list of Int32 or one flat record
-of up to 32 Int32 fields in a single comparison law with a matching
+Java, Go, .NET, Python and Rust also support one list of Int32 or a
+record with up to 32 signed Int32 leaves and 32 record levels in a
+single comparison law with a matching
 external function. The original declaration determines the widths.
 The checked LawModel determines which field or length is compared.
 Python and Rust draw lists up to 32 elements. The JVM, .NET and Go use
-their Hegel list generators. Each record has one draw per field.
+their Hegel list generators. Each record has one draw per Int32 leaf.
 Unsupported shapes fail during generation.
 
 * For [the length example](../tests/property/direct/list.lawspec), supply
@@ -95,8 +96,20 @@ respectively. Replay a failing project with `WVL_CASE='[0,1]'` followed
 by `python runner.py` or `cargo run` in its directory. Use compact signed
 decimal JSON arrays in field declaration order. Invalid inputs and
 passing replays return 3. A reproduced falsification returns 1.
-These direct adapters do not handle nested records, opaque handles or
-arbitrary LawSpec functions.
+The [box example](../tests/property/direct/bounds.lawspec) has two
+`Point` fields and a depth. The compiler reads the declarations before
+width erasure, enumerates leaves in declaration order and reconstructs
+each nested value using the native type. Both corners need independent
+draws. `laws.json` records `first.x`, `first.y`, `last.x`, `last.y` and
+`depth` in replay order. A projection of `last.x` in place of `first.x`
+shrinks to `[0,0,1,0,0]` with seed 42 in all five runtimes. Use
+`WVL_REPLAY='[[0,0,1,0,0]]'` for Go. The other four take
+`WVL_CASE='[0,0,1,0,0]'`. Java and .NET also replay their Hegel blob.
+The [layout gate](../tests/property/direct/layout.sh) rejects an unused
+Int64 leaf and 33 draws, and checks the metadata for 32.
+
+These direct adapters still exclude records containing lists, opaque
+handles and arbitrary LawSpec functions.
 
 For a regular structured test, `lawspec test FILE` prefers Hegel when
 the client is installed in the current project and the domain is

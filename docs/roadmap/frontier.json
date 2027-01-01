@@ -1414,11 +1414,12 @@
       "nativeUnary",
       "nativeProducts",
       "nativeCollections",
-      "clrCollections"
+      "clrCollections",
+      "nativeNested"
     ],
     "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
     "done": false,
-    "evidence": "Java, Go, .NET, Python and Rust execute a flat product or list law with an Int32 result. Native Hegel draws, shrinks and replays, including invalid typed inputs. Nested domains, opaque handles, additional engines and health controls remain.",
+    "evidence": "Java, Go, .NET, Python and Rust draw a nested record or list and call one adapter returning Int32. Mixed shapes, opaque handles, additional engines and health controls remain.",
     "stage": 0
   },
   {
@@ -2089,5 +2090,17 @@
     "done": true,
     "note": "Keep the browser preview available and recover the committed address after losing the VM. Refuse stale replies and recompute private availability.",
     "evidence": "tests/live/phoenix/check.sh replaces the BEAM process on the same origin. Chrome restores a live read in a fresh epoch. tests/targets/live/check.sh checks copied input, digest, export and signature. Same deployment only."
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeNested",
+    "title": "Nested Int32 record projection across five native runtimes",
+    "needs": [
+      "nativeCollections",
+      "clrCollections"
+    ],
+    "note": "Use the typed declaration order for draws and binding constructors. Reject unused wider leaves. Compare two independent corners and replay the wrong one.",
+    "done": true,
+    "evidence": "tests/property/direct/layout.sh checks 32 leaves and rejects 33. The four structured.sh suites run five implementations with Node off PATH, reducing the wrong corner to [0,0,1,0,0] and replaying it."
   }
 ]

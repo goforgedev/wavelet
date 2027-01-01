@@ -8,6 +8,7 @@ export WVL_STDLIB=$PWD/stdlib
 for suite in java/native go/native ts/native js/native clr/direct direct; do
     bash "tests/property/$suite/check.sh" "$wvl"
 done
+bash tests/property/direct/layout.sh "$wvl"
 for engine in java go; do
     bash "tests/property/$engine/native/structured.sh" "$wvl"
 done

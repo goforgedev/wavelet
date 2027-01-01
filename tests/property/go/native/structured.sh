@@ -8,10 +8,12 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 unset WVL_COUNT WVL_CASE WVL_REPLAY WVL_SEED WVL_LAW
 export WVL_REFERENCE="$tmp/missing" GOWORK=off
-cp "$d"/{list,point}.lawspec .
+cp "$d"/{list,point,bounds}.lawspec .
 cat >impl.go <<'GO'
 package main
 type Point struct {x, y int32}
+type Box struct {first, last Point; depth int32}
+func left(b Box) int32 { return b.first.x }
 func first(p Point) int32 { return p.x }
 func size(xs []int32) int32 {
 	if len(xs) > 0 { xs[0] = 633 }
@@ -28,7 +30,7 @@ run() {
         exit 1
     fi
 }
-for domain in list point; do
+for domain in list point bounds; do
     "$wvl" spec hegel "$domain.lawspec" --target go \
         --bindings impl.go --seed 42 --count 128 -o "$domain"
     test ! -e "$domain/model.mjs"
@@ -39,6 +41,9 @@ for domain in list point; do
     if [[ $domain == point ]]; then
         sed 's/return p.x/return p.y/' ../impl.go >bindings.go
         example='[[0,1]]'
+    elif [[ $domain == bounds ]]; then
+        sed 's/b.first.x/b.last.x/' ../impl.go >bindings.go
+        example='[[0,0,1,0,0]]'
     else
         sed 's/return int32(len(xs))/if len(xs) >= 2 { return 0 }; return int32(len(xs))/' \
             ../impl.go >bindings.go
@@ -50,7 +55,7 @@ for domain in list point; do
     for invalid in '[[1,true]]' '[[0,null]]' '[null]' '[[0, 1]]' '[[0,2147483648]]'; do
         WVL_REPLAY="$invalid" run 1 'invalid Int32 array'
     done
-    if [[ $domain == point ]]; then
+    if [[ $domain != list ]]; then
         WVL_REPLAY='[[0]]' run 1 'invalid Int32 array'
         sed 's/x, y int32/y, x int32/' ../impl.go >bindings.go
         if compile >report 2>&1; then exit 1; fi

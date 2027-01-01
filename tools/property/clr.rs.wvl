@@ -745,45 +745,61 @@ fn shapeCheck() -> Text
         "            throw new ArgumentException(\"wrong binding\
 | parameter\");\n"
     );
-    let part5 = text_concat(
-        part4,
-        "        if (typeof(T) == typeof(int[])) return;\n"
-    );
-    let part6 = text_concat(
-        part5,
-        "        var constructors = typeof(T).GetConstructors();\n"
-    );
-    let part7 = text_concat(part6, "        if (constructors.Length != 1)\n");
+    let part5 = text_concat(part4, "        @VALIDATE@\n");
+    let part6 = text_concat(part5, "    }\n");
+    let part7 = text_concat(part6, "\n");
     let part8 = text_concat(
         part7,
+        "    static void RequireFields<T>(params (string name, Type type)[]\
+| fields)\n"
+    );
+    let part9 = text_concat(part8, "    {\n");
+    let part10 = text_concat(
+        part9,
+        "        var constructors = typeof(T).GetConstructors();\n"
+    );
+    let part11 = text_concat(part10, "        if (constructors.Length != 1)\n");
+    let part12 = text_concat(
+        part11,
         "            throw new ArgumentException(\"expected a positional\
 | record\");\n"
     );
-    let part9 = text_concat(
-        part8,
-        "        var args = constructors[0].GetParameters();\n"
-    );
-    let part10 = text_concat(part9, "        if (args.Length != @WIDTH@)\n");
-    let part11 = text_concat(
-        part10,
-        "            throw new ArgumentException(\"constructor width\");\n"
-    );
-    let part12 = text_concat(part11, "        foreach (var arg in args)\n");
     let part13 = text_concat(
         part12,
-        "            if (arg.ParameterType != typeof(int) ||\n"
+        "        var args = constructors[0].GetParameters();\n"
     );
     let part14 = text_concat(
         part13,
-        "                typeof(T).GetProperty(arg.Name!)?.PropertyType !=\
-| typeof(int))\n"
+        "        if (args.Length != fields.Length)\n"
     );
     let part15 = text_concat(
         part14,
-        "                throw new ArgumentException(\"expected Int32 record\
-| fields\");\n"
+        "            throw new ArgumentException(\"constructor width\");\n"
     );
-    let part16 = text_concat(part15, "    }\n");
-    let part17 = text_concat(part16, "\n");
-    part17
+    let part16 = text_concat(
+        part15,
+        "        foreach (var (name, type) in fields)\n"
+    );
+    let part17 = text_concat(part16, "        {\n");
+    let part18 = text_concat(
+        part17,
+        "            var arg = Array.Find(args, p => p.Name == name);\n"
+    );
+    let part19 = text_concat(
+        part18,
+        "            if (arg?.ParameterType != type ||\n"
+    );
+    let part20 = text_concat(
+        part19,
+        "                typeof(T).GetProperty(name)?.PropertyType != type)\n"
+    );
+    let part21 = text_concat(
+        part20,
+        "                throw new ArgumentException(\"expected Int32 record\
+| fields or matching nested records\");\n"
+    );
+    let part22 = text_concat(part21, "        }\n");
+    let part23 = text_concat(part22, "    }\n");
+    let part24 = text_concat(part23, "\n");
+    part24
 }
