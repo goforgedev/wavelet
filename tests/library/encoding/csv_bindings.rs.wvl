@@ -5,6 +5,8 @@ import Csv (
     openCsv,
     next,
     inputOffset,
+    fieldLine,
+    fieldColumn,
     available,
     atEnd,
     issue,
@@ -28,6 +30,8 @@ import TextReplace (
 export
     bind_observed,
     bind_offset,
+    bind_line,
+    bind_column,
     bind_problem,
     bind_record,
     bind_second,
@@ -101,4 +105,14 @@ fn bind_observed(text: Text, n: Int) -> Text
             issue(c)
         }
     }
+}
+
+fn bind_line(text: Text, i: Int) -> Int
+{
+    fieldLine(openCsv(text, 44, 0), i)
+}
+
+fn bind_column(text: Text, i: Int) -> Int
+{
+    fieldColumn(openCsv(text, 44, 0), i)
 }

@@ -41,6 +41,11 @@ func csvRead(raw string, sep rune, width int) {
 			break
 		}
 		check("row", row, cursor)
+		for i := range row {
+			line, col := r.FieldPos(i)
+			check("fieldLine", line, cursor, i)
+			check("fieldColumn", col, cursor, i)
+		}
 		check("issue", "", cursor)
 		cursor = invoke("next", cursor)
 		rows = append(rows, row)

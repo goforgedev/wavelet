@@ -102,6 +102,7 @@ in this suite only.
 | [RangeCursor](../../stdlib/math/cursor.rs.wvl) newRange, more, current, remaining, advance | [XGo enumeration](https://github.com/qiniu/x/blob/v1.19.3/xgo/range.go#L33-L56) | Immutable positions over IntRange on JS. Advance is a no-op at the end. |
 | [Csv](../../stdlib/encoding/csv.rs.wvl) readAll, problem, badRecord, records, validSeparator | [Go CSV Reader](https://pkg.go.dev/encoding/csv#Reader), [Go reader tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/reader_test.go#L26-L140) | Strict whole-text records with configurable field count, Unicode separator and line ending normalization. |
 | openCsv, available, row, next, atEnd, issue, inputOffset | [Go Reader.Read](https://pkg.go.dev/encoding/csv#Reader.Read) and [InputOffset](https://pkg.go.dev/encoding/csv#Reader.InputOffset) | Immutable position over text. Read one record at a time and retain the original byte offset, including CRLF. |
+| fieldLine, fieldColumn | [Go FieldPos](https://pkg.go.dev/encoding/csv#Reader.FieldPos) | Locate the start of a zero-based field on a one-based physical line and UTF-8 byte column. |
 | writeRecord, writeAll | [Go CSV Writer](https://pkg.go.dev/encoding/csv#Writer), [Go writer tests](https://github.com/golang/go/blob/go1.26.5/src/encoding/csv/writer_test.go#L14-L76) | Write immutable vectors with configurable separator, doubled quotes and LF or CRLF. |
 | [TextOrder](../../stdlib/text/order.rs.wvl) sorted, sortedStableFunc, isSorted, isSortedFunc, compact, compactFunc | [Go stable sort](https://pkg.go.dev/slices#SortStableFunc), [Go compaction tests](https://github.com/golang/go/blob/go1.26.5/src/slices/slices_test.go#L785-L844) | Immutable TextList.Pieces on JS. Stable sorting and first-of-run compaction with either scalar order or caller-supplied functions. |
 | index, indexFunc, lowerBound, member | [Go binary search tests](https://github.com/golang/go/blob/go1.26.5/src/slices/sort_test.go#L284-L361), [custom comparator](https://pkg.go.dev/slices#BinarySearchFunc) | Check ordering once, then return either the first insertion position or whether the key is present. |
@@ -188,12 +189,21 @@ The oracle compares rows, offsets, errors and end states with Go on
 every read. The package generator uses this cursor to check references
 without building a table of every parsed row.
 
+On a successful record `fieldLine(c, i)` and `fieldColumn(c, i)` give
+one-based coordinates for field `i`, counting from zero. An opening
+quote belongs to its field. The scanner keeps the original start for
+each field in the current row. Position lookups scan the source prefix
+on demand, so repeated lookups can be expensive. Negative indices or
+indices past the record fail the contract. Every successful field is
+checked against Go's FieldPos, including multiline data and trailing
+empty values.
+
 `writeAll(rows, 44, false)` uses LF. With `true` the writer drops CR
 characters and writes CRLF for each LF, following Go. It quotes leading
 Unicode whitespace and the PostgreSQL end marker. An empty record and
 a single empty field both produce a blank line, which a reader skips.
 These conversions are lossy. The implementation omits chunked I/O, comments,
-lazy quotes, space trimming, mutable reuse, field positions and invalid
+lazy quotes, space trimming, mutable reuse and invalid
 UTF-8. It stores text and records in memory. Large field counts and row
 counts can incur quadratic copying with immutable vectors.
 
@@ -229,7 +239,11 @@ The [ledger generator](../../tests/library/generate/packages.rs.wvl) reads
 the output of `go list std` and the coverage table through two explicit
 reader grants. It filters vendor and internal subtrees, orders and
 compacts paths, and checks each reference by binary search before
-emitting the list. Run it offline with the following command.
+writing the list through a separate output grant. A missing package,
+module list or scope is reported at the physical line and byte column
+in the TSV. Structurally malformed input reports the byte offset after
+the physical line. No list is written when validation fails. Run it
+offline with the following command.
 
 ```sh
 bash tests/library/generate/packages.sh /absolute/path/to/wvl --check
@@ -431,7 +445,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 21 modules have 116 laws and 359,106 direct comparisons altogether.
+The 21 modules have 117 laws and 372,478 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -482,7 +496,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 21 | 116 |
+| JS | 21 | 117 |
 | TS, Go, JVM, CLR and BEAM, each | 15 | 85 |
 | Wasm, arm64-macos and x86_64-linux, each | 3 | 16 |
 
@@ -510,7 +524,7 @@ Target counts include IntRange and both word modules on every target.
 | FloatParse | [8 laws](../../tests/library/text/float.lawspec) | Ignore nonzero trailing digits, change the exponent threshold or reverse decimal ties | [8,467](../../tests/library/oracle/float.go) |
 | IntRange | [6 laws](../../tests/library/math/range.lawspec) | Accept the index immediately after the last element | [25,556](../../tests/library/oracle/range.go) |
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
-| Csv | [8 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars instead of bytes | [53,404](../../tests/library/oracle/csv.go) |
+| Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |
 | TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 

@@ -2,6 +2,8 @@ module CsvChecks
 
 import Csv (
     openCsv,
+    fieldLine,
+    fieldColumn,
     row,
     Rows,
     readAll,
@@ -18,12 +20,24 @@ export
     main,
     invalidWriter,
     atEof,
+    tooFar,
+    negative,
     malformed,
     incomplete
 
 fn invalidWriter() -> Text
 {
     writeAll(Rows_empty(), 10, false)
+}
+
+fn tooFar() -> Int
+{
+    fieldLine(openCsv("value", 44, 0), 1)
+}
+
+fn negative() -> Int
+{
+    fieldColumn(openCsv("value", 44, 0), -1)
 }
 
 fn atEof() -> Int

@@ -3,10 +3,12 @@ module Csv
 import TextSearch (
     containsAny,
     containsRune,
+    lastIndex,
     utf8Length,
     spaceSet
 )
 import TextReplace (
+    count,
     replaceAll
 )
 import TextList (
@@ -24,6 +26,8 @@ export
     atEnd,
     issue,
     inputOffset,
+    fieldLine,
+    fieldColumn,
     validSeparator,
     readAll,
     records,
@@ -52,9 +56,12 @@ enum Phase
     Closed
 }
 
+type Starts = Vec<Int>
+
 struct Scan
 {
     values: Pieces,
+    starts: Starts,
     start: Int,
     phase: Phase,
     stop: Int,
@@ -69,6 +76,7 @@ struct Cursor
     pos: Int,
     bytes: Int,
     values: Pieces,
+    starts: Starts,
     error: Text
 }
 
@@ -86,7 +94,7 @@ fn validSeparator(sep: Int) -> Bool
 
 fn state(s: Scan, p: Phase) -> Scan
 {
-    Scan(Scan_values(s), Scan_start(s), p, -1, "")
+    Scan(Scan_values(s), Scan_starts(s), Scan_start(s), p, -1, "")
 }
 
 // Read consumes a physical line before reporting a quote error. Include
@@ -135,6 +143,7 @@ fn failed(text: Text, i: Int, reason: Text) -> Scan
     let stop = lineEnd(text, i, text_len(text));
     Scan(
         Pieces_empty(),
+        Starts_empty(),
         0,
         Empty(),
         if stop < 0
@@ -188,12 +197,13 @@ fn boundary(s: Scan, text: Text, i: Int, line: Bool) -> Scan
     };
     if line && cases(p, Empty(), true, _, false) && Pieces_len(xs) == 0
     {
-        Scan(xs, after, Empty(), -1, "")
+        Scan(xs, Scan_starts(s), after, Empty(), -1, "")
     }
     else
     {
         Scan(
             Pieces_push(xs, piece(text, Scan_start(s), end, p)),
+            Starts_push(Scan_starts(s), Scan_start(s)),
             after,
             Empty(),
             if line
@@ -300,7 +310,7 @@ fn finish(s: Scan, text: Text) -> Scan
 
 fn readOne(text: Text, sep: Int, width: Int, start: Int, prior: Int) -> Cursor
 {
-    let initial = Scan(Pieces_empty(), start, Empty(), -1, "");
+    let initial = Scan(Pieces_empty(), Starts_empty(), start, Empty(), -1, "");
     let s = finish(scan(initial, text, start, text_len(text), sep), text);
     let end = if Scan_stop(s) < 0
     {
@@ -336,7 +346,7 @@ fn readOne(text: Text, sep: Int, width: Int, start: Int, prior: Int) -> Cursor
     {
         Pieces_empty()
     };
-    Cursor(text, sep, expected, end, bytes, values, error)
+    Cursor(text, sep, expected, end, bytes, values, Scan_starts(s), error)
 }
 
 // Width zero infers from the first record. Negative permits ragged rows.
@@ -348,7 +358,16 @@ fn openCsv(text: Text, sep: Int, width: Int) -> Cursor
     }
     else
     {
-        Cursor(text, sep, width, 0, 0, Pieces_empty(), "delimiter")
+        Cursor(
+            text,
+            sep,
+            width,
+            0,
+            0,
+            Pieces_empty(),
+            Starts_empty(),
+            "delimiter"
+        )
     }
 }
 
@@ -379,6 +398,30 @@ fn row(c: Cursor) -> Pieces
 fn inputOffset(c: Cursor) -> Int
 {
     Cursor_bytes(c)
+}
+
+// Retain each field's original scalar position during the scan. Only
+// derive physical coordinates when requested for diagnostics. Both line
+// and UTF-8 byte column are one-based, including the opening quote.
+fn prefix(c: Cursor, i: Int) -> Text
+    requires
+    {
+        available(c) && i >= 0 && i < Pieces_len(row(c))
+    }
+{
+    text_slice(Cursor_text(c), 0, Starts_get(Cursor_starts(c), i))
+}
+
+fn fieldLine(c: Cursor, i: Int) -> Int
+{
+    1 + count(prefix(c, i), "\n")
+}
+
+fn fieldColumn(c: Cursor, i: Int) -> Int
+{
+    let text = prefix(c, i);
+    let start = 1 + lastIndex(text, "\n");
+    1 + utf8Length(text_slice(text, start, text_len(text)))
 }
 
 fn next(c: Cursor) -> Cursor

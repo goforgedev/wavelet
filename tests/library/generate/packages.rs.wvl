@@ -16,6 +16,9 @@ import TextOrder (
 import TextSearch (
     contains
 )
+import Strconv (
+    itoa
+)
 import Csv (
     Cursor,
     openCsv,
@@ -23,6 +26,10 @@ import Csv (
     row,
     next,
     atEnd,
+    inputOffset,
+    fieldLine,
+    fieldColumn,
+    issue,
     writeRecord
 )
 
@@ -68,32 +75,129 @@ fn select(xs: Pieces, i: Int, j: Int, out: Pieces) -> Pieces
     }
 }
 
-fn exists(ix: Index, entry: Pieces) -> Bool
+fn locate(c: Cursor, i: Int, reason: Text) -> Text
 {
-    member(ix, Pieces_get(entry, 0)) && Pieces_get(entry, 1) != ""
-        && Pieces_get(entry, 2) != ""
+    let line = text_concat("go-references.tsv:", itoa(fieldLine(c, i)));
+    let column = text_concat(":", itoa(fieldColumn(c, i)));
+    text_concat(text_concat(line, column), text_concat(" ", reason))
 }
 
-fn listed(ix: Index, c: Cursor) -> Bool
+fn malformed(c: Cursor) -> Text
 {
-    atEnd(c) || (available(c) && exists(ix, row(c)) && listed(ix, next(c)))
+    let offset = text_concat(
+        "go-references.tsv after byte ",
+        itoa(inputOffset(c))
+    );
+    text_concat(offset, text_concat(" ", issue(c)))
 }
 
-fn checked(names: Pieces, header: Cursor) -> Text
-    requires
-    {
-        Pieces_len(names) > 0 && available(header) && available(next(header))
-    }
-    requires
-    {
-        writeRecord(row(header), 9, false) == "package\tmodules\tscope\n"
-    }
-    requires
-    {
-        listed(index(names), next(header))
-    }
+fn entryError(ix: Index, c: Cursor) -> Text
 {
-    join(names, "\n")
+    let xs = row(c);
+    if !member(ix, Pieces_get(xs, 0))
+    {
+        locate(c, 0, "unknown public package")
+    }
+    else
+    {
+        if Pieces_get(xs, 1) == ""
+        {
+            locate(c, 1, "missing modules")
+        }
+        else
+        {
+            if Pieces_get(xs, 2) == ""
+            {
+                locate(c, 2, "missing scope")
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn listed(ix: Index, c: Cursor) -> Text
+{
+    let problem = if available(c)
+    {
+        entryError(ix, c)
+    }
+    else
+    {
+        ""
+    };
+    if problem != "" || atEnd(c)
+    {
+        problem
+    }
+    else
+    {
+        if available(c)
+        {
+            listed(ix, next(c))
+        }
+        else
+        {
+            malformed(c)
+        }
+    }
+}
+
+fn validate(names: Pieces, header: Cursor) -> Text
+{
+    if atEnd(header) || atEnd(next(header))
+    {
+        "go-references.tsv missing header or entries"
+    }
+    else
+    {
+        if !available(header)
+        {
+            malformed(header)
+        }
+        else
+        {
+            if writeRecord(row(header), 9, false) == "package\tmodules\tscope\n"
+            {
+                listed(index(names), next(header))
+            }
+            else
+            {
+                locate(header, 0, "expected package, modules and scope header")
+            }
+        }
+    }
+}
+
+// The shell publishes only a complete ledger. A separate named writer
+// receives it after validation, leaving the return value for diagnostics.
+fn publish(names: Pieces, problem: Text) -> Text needs { Streams }
+{
+    if problem != ""
+    {
+        problem
+    }
+    else
+    {
+        save(text_concat(join(names, "\n"), "\n"))
+    }
+}
+
+fn save(content: Text) -> Text needs { Streams }
+{
+    let output = writer("ledger");
+    let count = write_all(output, utf8(content));
+    let done = close_writer(output);
+    if count == byte_len(utf8(content))
+    {
+        ""
+    }
+    else
+    {
+        "incomplete ledger write"
+    }
 }
 
 fn main() -> Text needs { Streams }
@@ -105,5 +209,6 @@ fn main() -> Text needs { Streams }
     let rows = openCsv(decode_utf8(read_all_bytes(registry)), 9, 3);
     let closed = close_reader(registry);
     let paths = select(names, 0, Pieces_len(names), Pieces_empty());
-    checked(compact(sorted(paths)), rows)
+    let namesOnly = compact(sorted(paths));
+    publish(namesOnly, validate(namesOnly, rows))
 }

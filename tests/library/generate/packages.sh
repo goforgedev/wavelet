@@ -11,37 +11,51 @@ export GOWORK=off GOPROXY=off GOTOOLCHAIN=local LC_ALL=C
 sourceFile=tests/library/generate/packages.rs.wvl
 "$wvl" format --check "$sourceFile"
 "$wvl" build --target js --entry StandardPackages.main \
-    stdlib/text/{search,replace,parts,list,order}.rs.wvl stdlib/encoding/csv.rs.wvl "$sourceFile" \
+    stdlib/text/{search,replace,parts,list,order,strconv}.rs.wvl stdlib/encoding/csv.rs.wvl "$sourceFile" \
     -o "$work/packages.cjs"
 go list std >"$work/raw"
 cp docs/beta13/go-references.tsv "$work/references"
 cd "$work"
 cat >grants.json <<'JSON'
-{"version":1,"readers":{"packages":"raw","references":"references"}}
+{"version":1,"readers":{"packages":"raw","references":"references"},"writers":{"ledger":"output"}}
 JSON
-node packages.cjs --grants grants.json >packages.txt
+generate_ledger() {
+    local issue
+    issue=$(node packages.cjs --grants grants.json) || return 1
+    if [[ -n $issue ]]; then
+        printf '%s\n' "$issue" >&2
+        return 1
+    fi
+    mv output "$1"
+}
+generate_ledger packages.txt
 if [[ ${2:-} == --check ]]; then
     grep -Ev '(^|/)(internal|vendor)(/|$)' raw | sort >expected
     cmp expected packages.txt
     # Exercise unsorted input, duplicate paths and non-public subtrees.
     printf '%s\n' strings archive/tar strings a/vendor x/internal/foo >>raw
-    node packages.cjs --grants grants.json >mixed
+    generate_ledger mixed
     cmp expected mixed
     # Include quoted tabs, embedded newlines and a quoted path.
     printf '"strings"\t"Name\there"\t"first\r\nsecond"\r\n' >>references
-    node packages.cjs --grants grants.json >quoted
+    generate_ledger quoted
     cmp expected quoted
     cp references valid
-    # Refuse a missing package, malformed width and unclosed quote.
-    for row in 'nonexistent/wavelet\tMissing\tMissing' 'strings\tshort' 'strings\tx\t"bad'; do
+    check_rejection() {
         cp valid references
-        printf '%b\n' "$row" >>references
-        if node packages.cjs --grants grants.json >rejected 2>error; then
+        printf '%b\n' "$1" >>references
+        if generate_ledger rejected 2>error; then
             echo 'Invalid package reference accepted' >&2
             exit 1
         fi
-        grep -q 'requires failed' error || { cat error >&2; exit 1; }
-        test ! -s rejected
-    done
+        grep -Fq "$2" error || { cat error >&2; exit 1; }
+        test ! -e output && test ! -e rejected
+    }
+    line=$(( $(wc -l <valid) + 1 ))
+    check_rejection 'nonexistent/wavelet\tMissing\tMissing' "tsv:$line:1 unknown public package"
+    check_rejection 'strings\tμ🐢\t' "tsv:$line:16 missing scope"
+    check_rejection 'strings\t\tScope' "tsv:$line:9 missing modules"
+    check_rejection 'strings\tshort' 'field count'
+    check_rejection 'strings\tx\t"bad' 'quote'
 fi
 cat packages.txt

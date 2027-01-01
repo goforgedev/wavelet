@@ -60,6 +60,9 @@ verify() {
         sed 's/prior + utf8Length/prior + text_len/' "$src" >"$offsets"
         reject_mutation js 'Input offsets count original bytes through physical lines' \
             "${law[@]}" --bindings "$offsets"
+        sed 's/1 + utf8Length(text_slice(text, start/1 + text_len(text_slice(text, start/' "$src" >"$offsets"
+        reject_mutation js 'Field positions use physical lines and one-based byte columns' \
+            "${law[@]}" --bindings "$offsets"
     fi
     if [[ "$module" == FloatParse ]]; then
         local bad="$work/decimal.rs.wvl"
@@ -195,7 +198,7 @@ verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
 verify encoding csv Csv 's/width > 0/width < 0/' \
     'A later short row is rejected without returning a prefix' stdlib/text/{search,replace,parts,list}.rs.wvl
-for entry in invalidWriter incomplete atEof malformed; do
+for entry in invalidWriter incomplete atEof malformed tooFar negative; do
     if "$wvl" run --target js --entry "CsvChecks.$entry" \
         stdlib/text/{search,replace,parts,list}.rs.wvl stdlib/encoding/csv.rs.wvl \
         "$d/encoding/csv.rs.wvl" >"$work/failed" 2>&1; then
