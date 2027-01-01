@@ -56,6 +56,7 @@ byte strings are outside the portable Text interface.
 | TextCase isPrint, isGraphic | [Go Unicode](https://github.com/golang/go/blob/go1.26.5/src/unicode/graphic.go) | Graphic scalars include Unicode space separators beyond ASCII space. |
 | [TextQuote](../../stdlib/text/quote.rs.wvl) quote, quoteToASCII, quoteToGraphic, canBackquote | [Go string quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L61-L93) | Produces Go literal syntax. A raw single-line spelling must exclude backticks, BOM, DEL and ASCII controls other than tab. |
 | quoteRune, quoteRuneToASCII, quoteRuneToGraphic | [Go rune quoting tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L146-L178) | Single-quoted output. Out-of-range integers and surrogate points map to U+FFFD. |
+| [TextUnquote](../../stdlib/text/unquote.rs.wvl) validLiteral, validQuotedText, unquote, unquoteHex | [Go Unquote tests](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote_test.go#L228-L326) and [Go literal syntax](https://go.dev/ref/spec#String_literals) | Interpreted strings, rune literals and raw strings. A single quote must enclose one token. Raw strings drop carriage returns. Byte escapes can span a scalar. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -97,6 +98,21 @@ The Go oracle checks every changed point and the surrounding points,
 plus representative identity mappings and multi-scalar strings.
 Locale-specific rules, normalization and multi-scalar expansion remain
 outside this interface.
+
+### Literal decoding
+
+Use `validLiteral` for the Go literal grammar and `validQuotedText` when
+the resulting bytes must also form UTF-8. For example, the literal
+`"\xff"` is syntactically valid. Its `unquoteHex` result is "ff".
+Its `unquote` result is the caller's fallback. In contrast, the bytes
+in `"\xc3\xa9"` form the UTF-8 text "é". Hex output is lowercase
+without separators and retains arbitrary byte values.
+
+One deliberate difference follows the [rune literal grammar](https://go.dev/ref/spec#Rune_literals).
+Go 1.26.5 [Unquote](https://github.com/golang/go/blob/go1.26.5/src/strconv/quote.go#L423-L436)
+accepts an empty pair of single quotes. The Go parser rejects the same
+source. The oracle uses go/parser.ParseExpr for this input and Wavelet
+requires one character. This decision affects all four decoding queries.
 
 ### Conversion results
 
@@ -152,14 +168,15 @@ laws with Hegel as well. This uses the local npm cache for the pinned
 | TextCase | [5 laws](../../tests/library/text/case.lawspec) | Use uppercase mapping for titlecase | [24,530](../../tests/library/oracle/case.go) |
 | TextListCase | [3 laws](../../tests/library/text/list_case.lawspec) | Uppercase every scalar instead of the initial one | [648](../../tests/library/oracle/list_case.go) |
 | TextQuote | [4 laws](../../tests/library/text/quote.lawspec) | Escape graphic spaces as nonprintable | [10,805](../../tests/library/oracle/quote.go) |
+| TextUnquote | [5 laws](../../tests/library/text/unquote.lawspec) | Reject the largest byte escape | [5,268](../../tests/library/oracle/unquote.go) |
 
 Of the [56 method references](xgo-methods.tsv), the current gaps are
-Float, Unquote and slice Cap. Integer conversion has the fallback
+Float and slice Cap. Integer conversion has the fallback
 semantics above. Index results count scalars unless named Byte.
 Collection-returning functions require the JS vector profile. The table
 records callable functions and their differences from the reference,
 without implying support for method syntax.
 
 Still open are locale-specific casing, other collection methods,
-floating-point conversions, quoting and wider package coverage.
+floating-point conversions and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

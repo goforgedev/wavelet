@@ -1,0 +1,64 @@
+module Bindings
+
+import TextQuote (
+    quote,
+    quoteToASCII,
+    quoteToGraphic,
+    quoteRune
+)
+import TextUnquote (
+    validLiteral,
+    validQuotedText,
+    unquoteHex,
+    unquote
+)
+
+export
+    bind_literal,
+    bind_asText,
+    bind_decoded,
+    bind_octets,
+    bind_normal,
+    bind_ascii,
+    bind_graphic,
+    bind_character
+
+fn bind_literal(s: Text) -> Bool
+{
+    validLiteral(s)
+}
+
+fn bind_asText(s: Text) -> Bool
+{
+    validQuotedText(s)
+}
+
+fn bind_decoded(s: Text) -> Text
+{
+    unquote(s, "fallback")
+}
+
+fn bind_octets(s: Text) -> Text
+{
+    unquoteHex(s, "fallback")
+}
+
+fn bind_normal(s: Text) -> Text
+{
+    quote(s)
+}
+
+fn bind_ascii(s: Text) -> Text
+{
+    quoteToASCII(s)
+}
+
+fn bind_graphic(s: Text) -> Text
+{
+    quoteToGraphic(s)
+}
+
+fn bind_character(c: Int) -> Text
+{
+    quoteRune(c)
+}

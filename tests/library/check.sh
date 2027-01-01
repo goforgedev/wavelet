@@ -93,3 +93,5 @@ verify text list_case TextListCase 's/mapped(xs, capitalize)/mapped(xs, toUpper)
     'Capitalize each preserves the remainder of each item' stdlib/text/{search,replace,parts,list,case_data,case}.rs.wvl
 verify text quote TextQuote 's/isGraphic(c)/isPrint(c)/' \
     'Graphic and printable have different space rules' stdlib/text/{search,case_data,case}.rs.wvl
+verify text unquote TextUnquote 's/c > 255/c > 254/' \
+    'UTF-8 is validated after combining byte escapes' stdlib/text/{search,case_data,case,quote}.rs.wvl stdlib/encoding/escaped.rs.wvl

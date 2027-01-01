@@ -1,0 +1,35 @@
+module UnquoteChecks
+
+import TextQuote (
+    quote,
+    quoteToASCII
+)
+import TextUnquote (
+    validLiteral,
+    validQuotedText,
+    unquoteHex,
+    unquote
+)
+
+export
+    main
+
+fn main() -> Int
+{
+    let s = "界🐢\t \u0000\u007f aa🔮🐢\n";
+    let b = "\"\\xff\"";
+    if validLiteral(b) && !validQuotedText(b) && unquote(b, "bad") == "bad"
+        && unquoteHex(b, "bad") == "ff" && !validLiteral("'ab'")
+        && !validLiteral("\"\\uDFFF\"") && !validLiteral("\"\\400\"")
+        && unquote(quote(s), "bad") == s && unquote(quoteToASCII(s), "bad") == s
+        && unquote("\"\\xf0\\237\\x90\\242\"", "bad") == "🐢"
+        && unquote("'\\''", "bad") == "'"
+        && unquote("'\\U0001f422'", "bad") == "🐢"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

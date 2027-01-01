@@ -1,0 +1,52 @@
+unit library.unquote
+
+literal of type Text -> Bool
+asText of type Text -> Bool
+decoded of type Text -> Text
+octets of type Text -> Text
+normal of type Text -> Text
+ascii of type Text -> Text
+graphic of type Text -> Text
+character of type Int32 -> Text
+
+law "|UTF-8 is validated after combining byte escapes| is
+  definition:
+    literal "\"\\xff\"" and not (asText "\"\\xff\"") and octets "\"\\xff\"" =
+      "ff" and decoded "\"\\xff\"" = "fallback" and decoded
+      "\"\\xf0\\237\\x90\\242\"" = "🐢"
+  end definition
+end law
+
+law "|Every quoting mode round trips Unicode| is
+  definition:
+    for all (s of type Text) =>
+      decoded (normal s) = s and decoded (ascii s) = s and decoded (graphic s) =
+        s
+    end for all
+  end definition
+end law
+
+law "|Extra characters after a string are invalid| is
+  definition:
+    for all (s of type Text) =>
+      not (literal (normal s ++ "x")) and octets (ascii s ++ "x") = "fallback"
+    end for all
+  end definition
+end law
+
+law "|Single quotes require exactly one character| is
+  definition:
+    for all (i of type Int32) =>
+      asText (character i) and not (literal "''") and not (literal "'ab'")
+    end for all
+  end definition
+end law
+
+law "|Incomplete hex and invalid code points are rejected| is
+  definition:
+    not (literal "\"\\x7\"") and not (literal "\"\\400\"") and not (literal
+      "\"\\ud800\"") and not (literal "\"\\U00110000\"")
+  end definition
+end law
+
+end unit

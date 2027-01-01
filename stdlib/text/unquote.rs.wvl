@@ -1,0 +1,357 @@
+module TextUnquote
+
+import TextSearch (
+    contains,
+    index,
+    utf8Width
+)
+import EscapedText (
+    hexEncode,
+    hexDecode,
+    validHex
+)
+
+export
+    validLiteral,
+    validQuotedText,
+    unquoteHex,
+    unquote
+
+// Keep byte escapes as octets until the final UTF-8 check. Exclamation
+// marks can never occur in hex output and signal a malformed literal.
+fn at(s: Text, i: Int) -> Int
+{
+    if i < 0 || i >= text_len(s)
+    {
+        -1
+    }
+    else
+    {
+        char_code(text_at(s, i))
+    }
+}
+
+fn digit(c: Int) -> Int
+{
+    if c >= 48 && c <= 57
+    {
+        c - 48
+    }
+    else
+    {
+        if c >= 65 && c <= 70
+        {
+            c - 55
+        }
+        else
+        {
+            if c >= 97 && c <= 102
+            {
+                c - 87
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn readNumber(s: Text, i: Int, base: Int, total: Int) -> Int
+{
+    let d = digit(at(s, i));
+    if i == text_len(s)
+    {
+        total
+    }
+    else
+    {
+        if d < 0 || d >= base
+        {
+            -1
+        }
+        else
+        {
+            readNumber(s, i + 1, base, total * base + d)
+        }
+    }
+}
+
+fn byteHex(c: Int) -> Text
+{
+    let table = "0123456789abcdef";
+    if c < 0 || c > 255
+    {
+        "!"
+    }
+    else
+    {
+        text_concat(
+            char_text(text_at(table, c / 16)),
+            char_text(text_at(table, c % 16))
+        )
+    }
+}
+
+fn pointHex(c: Int) -> Text
+{
+    if utf8Width(c) == 0
+    {
+        "!"
+    }
+    else
+    {
+        hexEncode(char_text(char_of(c)))
+    }
+}
+
+fn token(s: Text, q: Int) -> Text
+{
+    let a = at(s, 0);
+    let b = at(s, 1);
+    let short = if b < 0
+    {
+        -1
+    }
+    else
+    {
+        index("abtnvfr", char_text(char_of(b)))
+    };
+    if a != 92
+    {
+        if a == q || a == 10
+        {
+            "!"
+        }
+        else
+        {
+            hexEncode(s)
+        }
+    }
+    else
+    {
+        if b == q || b == 92
+        {
+            byteHex(b)
+        }
+        else
+        {
+            if short >= 0
+            {
+                byteHex(short + 7)
+            }
+            else
+            {
+                if b == 120
+                {
+                    byteHex(readNumber(s, 2, 16, 0))
+                }
+                else
+                {
+                    if b == 117 || b == 85
+                    {
+                        pointHex(readNumber(s, 2, 16, 0))
+                    }
+                    else
+                    {
+                        if b >= 48 && b <= 55
+                        {
+                            byteHex(readNumber(s, 1, 8, 0))
+                        }
+                        else
+                        {
+                            "!"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn width(s: Text, i: Int) -> Int
+{
+    let a = at(s, i);
+    let b = at(s, i + 1);
+    if a != 92
+    {
+        1
+    }
+    else
+    {
+        if b == 85
+        {
+            10
+        }
+        else
+        {
+            if b == 117
+            {
+                6
+            }
+            else
+            {
+                if b == 120 || (b >= 48 && b <= 55)
+                {
+                    4
+                }
+                else
+                {
+                    2
+                }
+            }
+        }
+    }
+}
+
+// Find the first token boundary at or beyond the requested position.
+// The longest token occupies ten cells. Splits use a ten-cell margin.
+fn advance(s: Text, i: Int, goal: Int) -> Int
+{
+    let mid = i + (goal - i) / 2;
+    if i >= goal
+    {
+        i
+    }
+    else
+    {
+        if i + 1 == goal
+        {
+            i + width(s, i)
+        }
+        else
+        {
+            advance(s, advance(s, i, mid), goal)
+        }
+    }
+}
+
+fn scan(s: Text, q: Int) -> Text
+{
+    let n = text_len(s);
+    let split = if n < 20
+    {
+        width(s, 0)
+    }
+    else
+    {
+        advance(s, 0, n / 2)
+    };
+    if n == 0
+    {
+        ""
+    }
+    else
+    {
+        if split > n
+        {
+            "!"
+        }
+        else
+        {
+            text_concat(
+                if n < 20
+                {
+                    token(text_slice(s, 0, split), q)
+                }
+                else
+                {
+                    scan(text_slice(s, 0, split), q)
+                },
+                scan(text_slice(s, split, n), q)
+            )
+        }
+    }
+}
+
+fn raw(s: Text) -> Text
+{
+    let n = text_len(s);
+    let h = n / 2;
+    if n < 2
+    {
+        if s == "\r"
+        {
+            ""
+        }
+        else
+        {
+            if at(s, 0) == 96
+            {
+                "!"
+            }
+            else
+            {
+                hexEncode(s)
+            }
+        }
+    }
+    else
+    {
+        text_concat(raw(text_slice(s, 0, h)), raw(text_slice(s, h, n)))
+    }
+}
+
+fn bytes(s: Text) -> Text
+{
+    let n = text_len(s);
+    let q = at(s, 0);
+    let inner = if n < 2
+    {
+        ""
+    }
+    else
+    {
+        text_slice(s, 1, n - 1)
+    };
+    if n < 2 || at(s, n - 1) != q
+    {
+        "!"
+    }
+    else
+    {
+        if q == 96
+        {
+            raw(inner)
+        }
+        else
+        {
+            if q == 34 || (q == 39 && width(inner, 0) == n - 2)
+            {
+                scan(inner, q)
+            }
+            else
+            {
+                "!"
+            }
+        }
+    }
+}
+
+fn validLiteral(s: Text) -> Bool
+{
+    !contains(bytes(s), "!")
+}
+
+fn validQuotedText(s: Text) -> Bool
+{
+    validHex(bytes(s))
+}
+
+fn unquoteHex(s: Text, fallback: Text) -> Text
+{
+    let decoded = bytes(s);
+    if contains(decoded, "!")
+    {
+        fallback
+    }
+    else
+    {
+        decoded
+    }
+}
+
+fn unquote(s: Text, fallback: Text) -> Text
+{
+    hexDecode(bytes(s), fallback)
+}
