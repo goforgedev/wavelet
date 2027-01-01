@@ -198,8 +198,16 @@ out-of-domain calls. All five runners complete 100 trials. Changing the
 guard to `first.x < first.x` must report filtering exhaustion with a
 nonzero exit. It cannot yield a passing test or a counterexample.
 
-These direct adapters still exclude records containing lists, opaque
-handles and arbitrary LawSpec functions.
+These direct adapters still exclude opaque handles and arbitrary
+LawSpec functions.
+
+The [JS model regression](../tests/property/guards.sh) also selects
+dependent offsets above 81,000 without relying on chance. Both Hegel
+and standalone sampling previously exhausted this input. Changing the
+claim to forbid a focus of 81,237 produces
+`[81234,81238,81237]` at seed 42, and the Hegel blob reproduces the
+same draw. These constructive dependencies apply to the Wavelet model
+runner. Direct native adapters still evaluate guards on drawn values.
 
 For a regular structured test, `lawspec test FILE` prefers Hegel when
 the client is installed in the current project and the domain is

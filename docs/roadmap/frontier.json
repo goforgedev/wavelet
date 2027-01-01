@@ -495,7 +495,8 @@
       "poolObserver",
       "liveQueueOriginal",
       "realTask",
-      "poolExhaustion"
+      "poolExhaustion",
+      "incarnation"
     ],
     "note": "Cover one-use tasks, maps and composite pool keys and receipts across helper boundaries on all nine backends.",
     "done": false,
@@ -3120,5 +3121,50 @@
     "done": true,
     "note": "Read bounded adjacent JSON values under a grant, even when UTF-8 spans two reads.",
     "evidence": "tests/library/encoding/json_decoder/check.sh uses 63 grant trials including 42 HTTP replies and revoked grants. These are separate from the in-memory Go comparison count."
+  },
+  {
+    "group": "LawSpec",
+    "key": "dependentDraw",
+    "title": "Recalculate Int32 endpoints from earlier arguments",
+    "needs": [
+      "harnessRanges",
+      "hegelDomain"
+    ],
+    "done": true,
+    "note": "Recognize a complete two-sided interval with signed or prior-binder bounds. Enforce the original predicate and reject a wholly empty campaign.",
+    "evidence": "tests/property/guards.sh exercises an otherwise starved three-binder page window on standalone JS, Chrome and JS Hegel, including the replay [81234,81238,81237]. Direct native projections are separate."
+  },
+  {
+    "group": "Wavelet",
+    "key": "listEquality",
+    "title": "Generate the checked necessary length condition",
+    "needs": [
+      "pairedReads"
+    ],
+    "done": true,
+    "note": "Attach the contract only to eligible comparison loops. Verify the emitted helpers in the complete generated module.",
+    "evidence": "tests/verify/paired.sh checks six helpers, seven views of the pair model, 2145 runtime comparisons and 25 altered programs. An equal length alone does not imply equal contents."
+  },
+  {
+    "group": "Wavelet",
+    "key": "objectMembers",
+    "title": "Detect duplicate fields in delivered audit objects",
+    "needs": [
+      "grantedJSON"
+    ],
+    "done": true,
+    "note": "Resolve escaped names in the correct object scope. Preserve the existing first-match stream API and expose last-match raw members for comparison with Go.",
+    "evidence": "tests/library/oracle/json_object.go compares Go map and token semantics. The audit path rejects duplicate error keys and the first reader is preserved."
+  },
+  {
+    "group": "Wavelet",
+    "key": "incarnation",
+    "title": "Isolate independent pool owners across repeated calls",
+    "needs": [
+      "poolExhaustion"
+    ],
+    "done": true,
+    "note": "Bound expansion in independent frames and retain strict call order and traps.",
+    "evidence": "tests/resources/pool/incarnation.rs.wvl returns 42 on all nine targets and 0 when token comparison is removed. Four sites exceed the supported budget."
   }
 ]

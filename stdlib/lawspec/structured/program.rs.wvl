@@ -49,6 +49,7 @@ import LawUnit (
     want,
     name,
     number,
+    integer,
     next,
     at,
     take,
@@ -1831,7 +1832,12 @@ fn namedLaw(c: Cursor, s: State, n: Text) -> Progress
         if next(c) == "for"
         {
             quantify(
-                if State_moduleName(s) == "" && at(c, 1) == "all"
+                if (
+                    State_moduleName(s) == ""
+                        || (
+                        State_hegel(s) && Harness_target(State_harness(s)) == ""
+                    )
+                ) && at(c, 1) == "all"
                 {
                     with_State_harness(
                         s,
@@ -3862,6 +3868,47 @@ fn samples(h: Harness, title: Text, fs: Fields, i: Int) -> Text
     }
 }
 
+// Previous binders have already been evaluated. Read their checked
+// local names, never arbitrary text from a predicate. Strict Int32
+// endpoints widen to Int for the +/- 1 adjustment.
+fn pointCode(fs: Fields, token: Text, step: Text) -> Text
+{
+    if prefix(token, "!")
+    {
+        join(
+            "(",
+            pointCode(fs, text_slice(token, 1, text_len(token)), step),
+            cat(step, ")")
+        )
+    }
+    else
+    {
+        if prefix(token, "$")
+        {
+            local(Field_name(Fields_get(fs, integer(token, 1, 0))))
+        }
+        else
+        {
+            token
+        }
+    }
+}
+
+fn relativeDraw(fs: Fields, s: Text, index: Text, seed: Text) -> Text
+{
+    let split = separator(s, 4);
+    let a = pointCode(fs, text_slice(s, 4, split), "+1");
+    let b = pointCode(fs, text_slice(s, split + 1, text_len(s)), "-1");
+    let args = comma(a, comma(b, comma(index, seed)));
+    // A prefix can leave no valid suffix. Let the original guard
+    // discard it without invoking drawRange with an empty interval.
+    join(
+        join("if ", a, join(" <= ", b, " { ")),
+        call("drawRange", args),
+        " } else { 0 }"
+    )
+}
+
 fn sample(h: Harness, title: Text, fs: Fields, i: Int, field: Field) -> Text
 {
     let seed = cat("seed", decimal(i));
@@ -3886,7 +3933,14 @@ fn sample(h: Harness, title: Text, fs: Fields, i: Int, field: Field) -> Text
     let before = cat(init, drawSetup(selection, seed, index));
     let value = join(
         join("let ", local(Field_name(field)), " = "),
-        harnessDraw(selection, Field_ty(field), seed, i % 2 == 1),
+        if prefix(selection, "dep:")
+        {
+            relativeDraw(fs, selection, index, seed)
+        }
+        else
+        {
+            harnessDraw(selection, Field_ty(field), seed, i % 2 == 1)
+        },
         ";\n"
     );
     join(before, value, samples(h, title, fs, i + 1))

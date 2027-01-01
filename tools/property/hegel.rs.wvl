@@ -68,10 +68,18 @@ fn strategies() -> Text
         "// Every candidate still passes through the original property and its\
 | guard.\n"
     );
-    let v2 = text_concat(v1, "function argumentsFor(types,eligible,path){\n");
+    let v2 = text_concat(
+        v1,
+        text_concat(
+            dependentPlans(),
+            "function argumentsFor(types,eligible,path){\n"
+        )
+    );
     let v3 = text_concat(
         v2,
-        "  const full=g.tuples(...types.map(t=>generator(t,path)));\n"
+        "  if(types.some(t=>t.startsWith(\"Int32:dep:\")))return\
+| dependent(types,path);\n  const full=g.tuples(...types.map(t=>generator(t,pat\
+|h)));\n"
     );
     let v4 = text_concat(
         v3,
@@ -301,7 +309,8 @@ fn runner(ts: Bool, direct: Bool) -> Text
         else
         {
             "  const eligible=model[key+\"Eligible\"];\n  const\
-| draws=eligible?argumentsFor(types,eligible,[]):types.map(t=>generator(t));\n"
+| together=eligible||types.some(t=>t.startsWith(\"Int32:dep:\"));\n  const\
+| draws=together?argumentsFor(types,eligible,[]):types.map(t=>generator(t));\n"
         }
     );
     let s28 = text_concat(s27, "  const title=key+\" \"+name;\n");
@@ -314,7 +323,7 @@ fn runner(ts: Bool, direct: Bool) -> Text
         }
         else
         {
-            "    const args=eligible?tc.draw(draws):draws.map(strategy=>tc.draw\
+            "    const args=together?tc.draw(draws):draws.map(strategy=>tc.draw\
 |(strategy));\n"
         }
     );
@@ -456,4 +465,69 @@ fn boundLists() -> Text
     let p9 = text_concat(p8, "    });\n");
     let p10 = text_concat(p9, "  }\n");
     p10
+}
+
+fn dependentPlans() -> Text
+{
+    let s0 = "";
+    let s1 = text_concat(s0, "function endpoint(code, values, step) {\n");
+    let s2 = text_concat(s1, "  const open = code.startsWith(\"!\");\n");
+    let s3 = text_concat(s2, "  const word = open ? code.slice(1) : code;\n");
+    let s4 = text_concat(
+        s3,
+        "  const n = word.startsWith(\"$\") ? values[Number(word.slice(1))] :\
+| BigInt(word);\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "  if (typeof n !== \"bigint\") throw Error(\"invalid bound\
+| reference\");\n"
+    );
+    let s6 = text_concat(s5, "  return open ? n + step : n;\n");
+    let s7 = text_concat(s6, "}\n");
+    let s8 = text_concat(s7, "function dependent(types, path) {\n");
+    let s9 = text_concat(s8, "  return g.composite(tc => {\n");
+    let s10 = text_concat(s9, "    const values = [];\n");
+    let s11 = text_concat(s10, "    for (const type of types) {\n");
+    let s12 = text_concat(
+        s11,
+        "      if (!type.startsWith(\"Int32:dep:\")) {\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "        values.push(tc.draw(generator(type,path)));\n"
+    );
+    let s14 = text_concat(s13, "        continue;\n");
+    let s15 = text_concat(s14, "      }\n");
+    let s16 = text_concat(
+        s15,
+        "      const [, , lo, hi] = type.split(\":\");\n"
+    );
+    let s17 = text_concat(
+        s16,
+        "      const minValue = endpoint(lo, values, 1n);\n"
+    );
+    let s18 = text_concat(
+        s17,
+        "      const maxValue = endpoint(hi, values, -1n);\n"
+    );
+    let s19 = text_concat(
+        s18,
+        "      // Empty suffixes must fail the original guard. Never ask the\n"
+    );
+    let s20 = text_concat(
+        s19,
+        "      // generator for an impossible range or report a passing\
+| sample.\n"
+    );
+    let s21 = text_concat(s20, "      values.push(minValue <= maxValue ?\n");
+    let s22 = text_concat(
+        s21,
+        "        tc.draw(g.bigIntegers({minValue,maxValue})) : 0n);\n"
+    );
+    let s23 = text_concat(s22, "    }\n");
+    let s24 = text_concat(s23, "    return values;\n");
+    let s25 = text_concat(s24, "  });\n");
+    let s26 = text_concat(s25, "}\n");
+    s26
 }

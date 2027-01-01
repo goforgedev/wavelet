@@ -907,6 +907,16 @@ fn canonical(o: Options, source: Text) -> Job needs { State }
     }
 }
 
+// Only the Wavelet model runner consumes dependent integer draw hints.
+// Direct JavaScript bindings follow the same projection as TypeScript.
+fn modelBindings(paths: Names, i: Int) -> Bool
+{
+    i == Names_len(paths)
+        || (
+        ending(Names_get(paths, i), ".rs.wvl") && modelBindings(paths, i + 1)
+    )
+}
+
 fn checked(o: Options, source: Text) -> Job needs { State }
 {
     if extended(source)
@@ -915,6 +925,7 @@ fn checked(o: Options, source: Text) -> Job needs { State }
         {
             outputLibrary(
                 if Options_view(o) == "hegel" && Options_target(o) == "js"
+                    && modelBindings(Options_bindings(o), 0)
                 {
                     hegelUnit(source, Options_moduleName(o))
                 }

@@ -1,0 +1,13 @@
+mod sample.page {
+
+  property "Dependent offsets stay inside the delivered page" {
+    check {
+      forall (start :: Int32 where start >= 81234 and start <= 81238, stop ::\
+| Int32 where stop > start and stop <= 81239, focus :: Int32 where focus >=\
+| start and focus < stop) {
+        start <= focus && focus < stop
+      }
+    }
+  }
+
+}

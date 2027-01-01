@@ -83,6 +83,31 @@ replay() {
     grep -F 'const draw_1 =' log >again
     cmp draw again
 }
+# Offsets are well away from default scalar edge samples. Later
+# declarations depend on values chosen earlier in the same draw.
+cp "$base/examples/lawspec/views/canonical/window.lawspec" .
+sed 's/start <= focus and focus < stop/focus != 81237/' window.lawspec \
+    >offset-false.lawspec
+sed 's/stop <= 81239/stop <= 81234/' window.lawspec >offset-empty.lawspec
+for name in window offset-false offset-empty; do
+    "$wvl" spec hegel "$name.lawspec" --count 128 --seed 42 -o "$name"
+done
+for seed in 42 7331; do
+    WVL_SEED=$seed node window/test.mjs >log
+    grep -F 'Hegel passed lawCase1' log
+done
+if node offset-empty/test.mjs >log 2>&1; then exit 1; fi
+grep -Eq 'FilterTooMuch|Unsatisfiable' log
+for name in offset-false offset-empty; do
+    if "$wvl" spec test "$name.lawspec" --engine standalone \
+        --count 512 >log 2>&1; then exit 1; fi
+    case $name in
+        offset-false) grep -F 'failed law Dependent offsets' log ;;
+        offset-empty) grep -F 'no eligible inputs' log ;;
+    esac
+done
+"$wvl" spec test window.lawspec --target browser --count 128
+replay offset-false lawCase1 '[81234n, 81238n, 81237n]'
 # Finite enum ordinals are constructed by the checked Wavelet model.
 # Only Brass makes the changed witness impossible. Require exact replay.
 cp "$base"/examples/lawspec/views/canonical/choice.lawspec .

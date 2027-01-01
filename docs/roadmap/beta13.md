@@ -11,6 +11,8 @@ dependencies for production qualification.
 
 | Reference projects | Working behavior and evidence | Boundary |
 | --- | --- | --- |
+| Idris 2, Lean 4, Rattle | [Page offsets](../../examples/lawspec/views/py/window.py.lawspec) draw a focus inside two previously drawn endpoints. A false claim replays at `[81234,81238,81237]`. | Whole two-sided Int32 intervals. |
+| BloodLang, Idris 2, Rattle, Erlang/OTP | [Independent pool owners](../../tests/resources/pool/incarnation.rs.wvl) remain distinct across calls. Removing a token comparison changes 42 to 0 on nine targets. | At most three qualifying sites per declaration. |
 | Erlang/OTP, Unison, BloodLang, Go+/XGo | [Partial pages](../beta13/live.md#working-with-part-of-a-result) request remote counts before Apply. The browser rejects stale replies. | One LiveView, six synthetic rows. |
 | Go, Go+/XGo, Erlang/OTP | [JSON iteration](../beta13/library.md) preserves byte offsets between adjacent values and rejects truncated input. | Bounded JS input. |
 | Erlang/OTP, BloodLang, Go, Go+/XGo, Unison | [Finite weighted inputs](../../examples/lawspec/views/py/harness/weighted.py.lawspec) preserve multiplicities. Seven Hegel projects reproduce a failure at 9. | Exact plans of up to 32 slots. |

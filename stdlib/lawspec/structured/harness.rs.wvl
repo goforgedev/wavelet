@@ -683,16 +683,21 @@ fn unbound(xs: Choices, laws: Names, i: Int) -> Text
     }
 }
 
-// The standalone sampler used to draw across all of Int32 and discard
-// almost every input of a narrow range. Recognize an entire inclusive
-// interval only. The expression checker still parses and enforces the
-// original guard. In particular never drop a disjunction or extra clause.
+// Unconstrained draws miss narrow intervals. Keep the complete typed
+// guard even when an interval supplies a constructive draw plan.
 fn guided(h: Harness, title: Text, c: Cursor) -> Harness
 {
+    guideFrom(h, title, c, Names_empty())
+}
+
+// Only consume a whole, ordered pair of bounds. Never project a prefix
+// of a disjunction, or resolve a name beyond its lexical position.
+fn guideFrom(h: Harness, title: Text, c: Cursor, prior: Names) -> Harness
+{
     if ok(c) && next(c) == "(" && name(at(c, 1)) && at(c, 2) == "::"
-        && at(c, 3) == "Int32"
+        && at(c, 3) == "Int32" && !contains(prior, at(c, 1), 0)
     {
-        guideField(h, title, c, at(c, 1))
+        guideField(h, title, c, at(c, 1), prior)
     }
     else
     {
@@ -700,17 +705,46 @@ fn guided(h: Harness, title: Text, c: Cursor) -> Harness
     }
 }
 
-fn guideField(h: Harness, title: Text, c: Cursor, k: Text) -> Harness
+fn endpoint(c: Cursor, prior: Names, strict: Bool) -> Bound
 {
-    if at(c, 4) == ")"
+    let index = slotOf(prior, next(c), 0);
+    let x = if index < Names_len(prior)
     {
-        guided(h, title, take(c, 5))
+        Bound(take(c, 1), 0, cat("$", decimal(index)))
     }
     else
     {
-        if at(c, 4) == "where" && at(c, 5) == k && at(c, 6) == ">="
+        bound(c)
+    };
+    if strict
+    {
+        with_Bound_spelling(x, cat("!", Bound_spelling(x)))
+    }
+    else
+    {
+        x
+    }
+}
+
+fn guideField(h: Harness, title: Text, c: Cursor, k: Text, prior: Names) ->
+    Harness
+{
+    if at(c, 4) == ")"
+    {
+        guideFrom(h, title, take(c, 5), Names_push(prior, k))
+    }
+    else
+    {
+        if at(c, 4) == "where" && at(c, 5) == k
+            && (at(c, 6) == ">=" || at(c, 6) == ">")
         {
-            guideUpper(h, title, k, bound(take(c, 7)))
+            guideUpper(
+                h,
+                title,
+                k,
+                prior,
+                endpoint(take(c, 7), prior, at(c, 6) == ">")
+            )
         }
         else
         {
@@ -719,13 +753,21 @@ fn guideField(h: Harness, title: Text, c: Cursor, k: Text) -> Harness
     }
 }
 
-fn guideUpper(h: Harness, title: Text, k: Text, low: Bound) -> Harness
+fn guideUpper(h: Harness, title: Text, k: Text, prior: Names, low: Bound) ->
+    Harness
 {
     let c = Bound_rest(low);
     if ok(c) && (next(c) == "and" || next(c) == "&&") && at(c, 1) == k
-        && at(c, 2) == "<="
+        && (at(c, 2) == "<=" || at(c, 2) == "<")
     {
-        guideInterval(h, title, k, low, bound(take(c, 3)))
+        guideInterval(
+            h,
+            title,
+            k,
+            prior,
+            low,
+            endpoint(take(c, 3), prior, at(c, 2) == "<")
+        )
     }
     else
     {
@@ -733,15 +775,36 @@ fn guideUpper(h: Harness, title: Text, k: Text, low: Bound) -> Harness
     }
 }
 
-fn guideInterval(h: Harness, title: Text, k: Text, lo: Bound, hi: Bound) ->
-    Harness
+fn relative(s: Text) -> Bool
+{
+    prefix(s, "$") || prefix(s, "!")
+}
+
+fn guideInterval(
+    h: Harness,
+    title: Text,
+    k: Text,
+    prior: Names,
+    lo: Bound,
+    hi: Bound
+) -> Harness
 {
     let c = Bound_rest(hi);
     let range = join(Bound_spelling(lo), ":", Bound_spelling(hi));
-    let selected = Selection(title, k, range);
-    if ok(c) && next(c) == ")" && Bound_value(lo) <= Bound_value(hi)
+    let dynamic = relative(Bound_spelling(lo)) || relative(Bound_spelling(hi));
+    let plan = if dynamic
     {
-        guided(
+        cat("dep:", range)
+    }
+    else
+    {
+        range
+    };
+    let selected = Selection(title, k, plan);
+    if ok(c) && next(c) == ")"
+        && (dynamic || Bound_value(lo) <= Bound_value(hi))
+    {
+        guideFrom(
             if selectedDomain(h, title, k) != ""
             {
                 h
@@ -754,7 +817,8 @@ fn guideInterval(h: Harness, title: Text, k: Text, lo: Bound, hi: Bound) ->
                 )
             },
             title,
-            take(c, 1)
+            take(c, 1),
+            Names_push(prior, k)
         )
     }
     else

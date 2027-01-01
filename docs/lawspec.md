@@ -163,10 +163,20 @@ The plan names the unit, law and quantified input. Check both files
 together. An Int32 strategy can use an inclusive literal interval, a
 list of 1 to 32 literal values or a weighted combination. The standalone engine visits the list in
 order before sampling. Hegel uses its integer or sampled-value generator.
-The original guard still applies. With no explicit strategy, the standalone
-engine recognizes a whole guard of the form
-`n >= low and n <= high` on an Int32 binder and samples the interval.
-It never treats one branch of a disjunction as the whole range.
+The original guard still applies. For a quantified Int32 input,
+the standalone engine recognizes the entire guard `n >= low and n <= high`.
+Either comparison can be strict. Each endpoint can be a signed literal
+or an earlier Int32 binder in the same sequence. The Wavelet model
+runner for JS Hegel uses the same hints in the absence of a harness.
+A partial conjunction or one branch of a disjunction cannot supply a
+range. Explicit strategy selections take precedence.
+
+In the [page offset law](../examples/lawspec/views/py/window.py.lawspec),
+`stop` depends on `start` and `focus` depends on both. The generator
+recomputes each interval when an earlier value shrinks. An impossible
+suffix is discarded by the original guard. If no trial is eligible,
+the command fails. This is a sampling rule for a specific predicate
+shape. It does not establish a theorem about all inputs.
 
 A campaign only checks the selected inputs. Widen the law to 12 workers
 and the three original boundaries still pass. Widen the range too and
