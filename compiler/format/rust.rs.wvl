@@ -11,6 +11,7 @@ import FormatTokens (
 )
 
 export
+    previous,
     render,
     prefix
 
@@ -525,14 +526,34 @@ fn fitsPredicate(t: Tokens, i: Int, remaining: Int, depth: Int) -> Bool
     )
 }
 
+fn previous(t: Tokens, i: Int) -> Int
+{
+    if comment(t, i)
+    {
+        previous(t, i - 1)
+    }
+    else
+    {
+        i
+    }
+}
+
 fn write(t: Tokens, g: Group, p: Page, i: Int, b: Text) -> Page
 {
     let a = raw(t, i - 1);
     let n = positioning(t, g, p, i, a, b);
+    let prior = if Group_mode(g) == "top" && !comment(t, i)
+    {
+        raw(t, previous(t, i - 1))
+    }
+    else
+    {
+        a
+    };
     let extra = if (
         b == "{" && (a == "requires" || (a == "ensures" || a == "proves"))
     ) || b == "requires" || (b == "ensures" || b == "proves")
-        || Group_mode(g) == "top" && (a == "," || a == "export")
+        || Group_mode(g) == "top" && (prior == "," || prior == "export")
     {
         4
     }

@@ -18,6 +18,7 @@ import FlatRun (
     normalize
 )
 import ViewRender (
+    definition,
     emit
 )
 import FormatTokens (
@@ -60,6 +61,15 @@ struct File
     notes: Text,
     nodes: Children,
     issue: Text
+}
+
+struct Context
+{
+    input: Tokens,
+    skip: Int,
+    mark: Text,
+    dialect: Int,
+    start: Int
 }
 
 fn usage() -> Text
@@ -474,7 +484,12 @@ fn extended(src: Bytes, v: Int, names: Arities, basic: Output) -> Output needs {
 
 fn readUnit(input: Text, d: Text, names: Arities) -> File needs { State }
 {
-    let t = tokens(input, d);
+    readTokens(input, d, names, tokens(input, d))
+}
+
+fn readTokens(input: Text, d: Text, names: Arities, t: Tokens) -> File needs {
+    State }
+{
     let end = Tokens_size(t);
     let i = body(t, 0, 0);
     let h = format(preamble(t, 0, i), "rs");
@@ -552,44 +567,164 @@ fn verify(source: File, result: Formatted, d: Text, names: Arities) -> Formatted
     }
 }
 
-fn convert(input: Text, d: Text, to: Text, names: Arities) -> Formatted needs {
-    State }
+// Leading documentation belongs to the following declaration. Keep an
+// end-of-line note with the declaration on that line.
+fn documentation(t: Tokens, i: Int) -> Int
 {
-    let source = readUnit(logical(input), d, names);
-    let note = File_notes(source);
-    let comments = if note == ""
+    if comment(t, i - 1) && row(t, i - 1) != row(t, i - 2)
+    {
+        documentation(t, i - 1)
+    }
+    else
+    {
+        i
+    }
+}
+
+fn lowerBound(t: Tokens, i: Int, end: Int, line: Int) -> Int
+{
+    let m = (i + end) / 2;
+    if i >= end
+    {
+        i
+    }
+    else
+    {
+        if row(t, m) < line
+        {
+            lowerBound(t, m + 1, end, line)
+        }
+        else
+        {
+            lowerBound(t, i, m, line)
+        }
+    }
+}
+
+// Headers share their syntax across views. Retain the location of each
+// note between header tokens, including documentation on individual fields.
+fn headerRange(c: Context, i: Int, end: Int) -> Text
+{
+    let t = Context_input(c);
+    let m = (i + end) / 2;
+    if i >= end
     {
         ""
     }
     else
     {
-        notes(
-            tokens(note, "rs"),
-            0,
-            Tokens_size(tokens(note, "rs")),
-            2,
-            marker(to)
+        if end - i == 1
+        {
+            cat(
+                if row(t, i) == row(t, i - 1)
+                {
+                    " "
+                }
+                else
+                {
+                    "\n"
+                },
+                if comment(t, i)
+                {
+                    cat(
+                        Context_mark(c),
+                        text_slice(
+                            raw(t, i),
+                            Context_skip(c),
+                            text_len(raw(t, i))
+                        )
+                    )
+                }
+                else
+                {
+                    raw(t, i)
+                }
+            )
+        }
+        else
+        {
+            cat(headerRange(c, i, m), headerRange(c, m, end))
+        }
+    }
+}
+
+fn boundary(c: Context, ns: Children, k: Int) -> Int
+{
+    let t = Context_input(c);
+    let end = Tokens_size(t);
+    if k == Children_len(ns)
+    {
+        documentation(t, end)
+    }
+    else
+    {
+        documentation(
+            t,
+            lowerBound(
+                t,
+                0,
+                end,
+                Context_start(c) + Node_line(Children_get(ns, k)) - 1
+            )
         )
-    };
-    let h = File_header(source);
+    }
+}
+
+fn annotated(c: Context, ns: Children, k: Int, i: Int) -> Text
+{
+    let t = Context_input(c);
+    if k == Children_len(ns)
+    {
+        notes(t, i, Tokens_size(t), Context_skip(c), Context_mark(c))
+    }
+    else
+    {
+        annotatedPart(c, ns, k, i, boundary(c, ns, k + 1))
+    }
+}
+
+// Expressions can have different shapes across views. Collect inner
+// comments immediately before their declaration in original source order.
+fn annotatedPart(c: Context, ns: Children, k: Int, i: Int, end: Int) -> Text
+{
+    let doc = notes(Context_input(c), i, end, Context_skip(c), Context_mark(c));
+    let decl = definition(Children_get(ns, k), Context_dialect(c));
+    join(doc, decl, cat("\n\n", annotated(c, ns, k + 1, end)))
+}
+
+fn decorated(t: Tokens, i: Int, ns: Children, d: Text, to: Text, v: Int) -> Text
+{
+    let c = Context(t, text_len(marker(d)), marker(to), v, row(t, i));
+    let first = documentation(t, i);
+    join(headerRange(c, 0, first), "\n", annotated(c, ns, 0, first))
+}
+
+fn printFile(t: Tokens, source: File, d: Text, to: Text) -> Text
+{
+    let ns = File_nodes(source);
+    let v = style(suffix(to));
+    if File_notes(source) == ""
+    {
+        cat(File_header(source), emit(ns, 0, v))
+    }
+    else
+    {
+        decorated(t, body(t, 0, 0), ns, d, to, v)
+    }
+}
+
+fn convert(input: Text, d: Text, to: Text, names: Arities) -> Formatted needs {
+    State }
+{
+    let src = logical(input);
+    let t = tokens(src, d);
+    let source = readTokens(src, d, names, t);
     if File_issue(source) != ""
     {
         Formatted("", File_issue(source))
     }
     else
     {
-        verify(
-            source,
-            format(
-                join(
-                    comments,
-                    h,
-                    emit(File_nodes(source), 0, style(suffix(to)))
-                ),
-                to
-            ),
-            to,
-            names
-        )
+        verify(source, format(printFile(t, source, d, to), to), to, names)
     }
 }

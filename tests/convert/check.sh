@@ -80,3 +80,5 @@ WVL
 "$wvl" convert "$work/shadow" --to logo -o "$work/paint"
 "$wvl" convert "$work/paint" --to rs -o "$work/painted"
 grep -Fq 'minus(make("42"), 1)' "$work/painted/paint.rs.wvl"
+
+node "$base/tests/convert/comments.mjs" "$wvl" "$work/comments"

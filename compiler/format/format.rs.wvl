@@ -16,6 +16,7 @@ import FormatTokens (
     decimal
 )
 import FormatRust (
+    previous,
     render,
     prefix
 )
@@ -306,12 +307,32 @@ fn header(s: Text) -> Bool
     s == "module" || s == "import" || s == "export" || s == "grants"
         || s == "struct" || s == "type" || s == "enum" || s == "foreign"
 }
+
+fn leading(t: Tokens, i: Int) -> Int
+{
+    if comment(t, i)
+    {
+        leading(t, i + 1)
+    }
+    else
+    {
+        i
+    }
+}
+
 // The module header is shared by all views. The body switches to the
 // selected language only after the last complete declaration.
 fn body(t: Tokens, i: Int, depth: Int) -> Int
 {
     let s = raw(t, i);
-    let a = raw(t, i - 1);
+    let a = if comment(t, i)
+    {
+        ""
+    }
+    else
+    {
+        raw(t, previous(t, i - 1))
+    };
     let start = row(t, i) > row(t, i - 1) && depth == 0 && a != ","
         && a != "export";
     let open = expected(s) != "";
@@ -423,7 +444,14 @@ fn shared(t: Tokens, d: Text, input: Text, i: Int) -> Text
     {
         join(
             prefix(t, i),
-            "\n",
+            if comment(t, i - 1)
+            {
+                ""
+            }
+            else
+            {
+                "\n"
+            },
             view(decode_utf8(byte_slice(b, cut(b, 0, n, row(t, i)), n)), d)
         )
     }
@@ -437,7 +465,7 @@ fn printSource(t: Tokens, d: Text, input: Text) -> Text
     }
     else
     {
-        if header(raw(t, 0))
+        if header(raw(t, leading(t, 0)))
         {
             shared(t, d, input, body(t, 0, 0))
         }

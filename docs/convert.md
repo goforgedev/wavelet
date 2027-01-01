@@ -103,9 +103,12 @@ The Wavelet implementation uses the seven front ends to read the
 source, emits the requested view and applies the Wavelet formatter. It
 parses the output again and compares the normalized declaration and
 expression trees, common module header and comment text. A failed parse
-or mismatch stops the batch. Comments are collected in source order at
-the top of the output with the appropriate comment marker. Source locations,
-layout and spelling of equivalent operators may change.
+or mismatch stops the batch. The comment marker changes with the view.
+Notes on module headers, imports, exports and fields stay among those
+tokens. Declaration documentation and notes from inside a function appear
+together before that declaration, in source order. Standalone end notes
+stay after the last declaration. Source locations, layout and spelling of
+equivalent operators may change.
 
 The converter handles flat programs, scripts, module headers, declarations,
 contracts, effects, bindings and the extended examples with generic

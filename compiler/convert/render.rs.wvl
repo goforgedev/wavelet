@@ -16,6 +16,7 @@ import FormatTokens (
 )
 
 export
+    definition,
     emit
 
 fn wrap(s: Text) -> Text
