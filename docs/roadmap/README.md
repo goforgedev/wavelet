@@ -59,7 +59,7 @@ These checks extend the development evidence. The historical release count does 
 | W1 | H24 | Rebuild the Node compiler twice offline from Wavelet and compare all bytes on Arm64 and emulated Linux x86-64 | Development check |
 | W2 | W1 | Recreate or audit the external host frame and bring the remaining 0.23 commands into the Wavelet CLI | Open |
 | G1 | W1 | Run direct, indirect and nullable left recursion, actions, failures and a user grammar | Development check |
-| G2 | G1 | Define and regenerate all seven syntax views and printers from the language library, preserving identity | Open |
+| G2 | G1 | Define and regenerate all seven syntax views and printers from the language library, preserving identity | [Rebuilt and checked all 49 paths](../../tests/views/regenerate.sh) |
 | L1 | G1 | Read, check, test and prove a Wavelet-authored specification through the standard library | Seven syntax views and unary model proofs |
 | L2 | L1 | Run the same generated property program with every target and retain negative cases | Positive and negative checks across nine targets |
 | L3 | L2, G2 | Migrate standalone LawSpec syntax, prelude, effects, integrations, adapters, reporting and regressions before retiring its compiler | Open |

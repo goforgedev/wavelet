@@ -959,12 +959,11 @@
       "signedMinimum"
     ],
     "note": "Regenerate parsers and printers and test direct execution plus identity-preserving round trips.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/views/check.sh",
-      "tests/convert/check.sh"
+      "tests/views/regenerate.sh"
     ],
-    "evidence": "49 executable conversions passed, including SQLite, vector witnesses and isolated failures in each view. Generated parser and printer identity still needs independent verification."
+    "evidence": "tests/views/regenerate.sh regenerated all 21 parser, printer, format and conversion sources via each of the seven views. All canonical source trees matched. The compiler rebuilt twice byte for byte and passed direct mixed execution, all 49 conversions, SQLite and vector witnesses, parse isolation and negative controls."
   },
   {
     "group": "Wavelet",
