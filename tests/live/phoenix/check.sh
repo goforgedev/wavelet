@@ -25,6 +25,12 @@ cp "$bundle/manifest.json" "$work/paired.json"
 sed 's/axis < 3/axis < 1/' examples/live/alternative.rs.wvl >"$work/wrong.rs.wvl"
 "$wvl" build --target wasm-lib --entry Alternative.eligible \
     examples/live/fit.rs.wvl "$work/wrong.rs.wvl" -o "$work/wrong.wasm"
+# Stage an independently compiled revision with equivalent facet bounds.
+mkdir "$work/next"
+sed 's/axis < 3/axis <= 2/' examples/live/alternative.rs.wvl >"$work/revised.rs.wvl"
+"$wvl" build --target live --entry Alternative.eligible \
+    examples/live/fit.rs.wvl "$work/revised.rs.wvl" -o "$work/next/alternative"
+node tools/targets/verify-live.mjs "$work/next/alternative" "$work/next/alternative/manifest.json"
 cp "$bundle/alternative.erl" "$work/"
 cp "$bundle"/public/* "$work/public/"
 "$wvl" build --target beam-lib --entry Inventory.available \
@@ -42,6 +48,7 @@ mix deps.compile
 mix format --check-formatted server.exs mix.exs
 cp deps/phoenix/priv/static/phoenix.mjs public/phoenix.js
 cp deps/phoenix_live_view/priv/static/phoenix_live_view.esm.js public/live.js
+erlc -Werror -o next next/alternative/alternative.erl
 erlc -Werror fit.erl alternative.erl inventory.erl
 erl -noshell -pa . -eval '
   0 = inventory:call(0, 1),
@@ -66,15 +73,26 @@ function shape(bytes) {
 if (bytes.equals(wrong) || !shape(bytes).equals(shape(wrong))) {
   throw Error("expected a distinct module with the same scalar ABI")
 }
-fs.writeFileSync("expected",wasm.sha256)
-const files = fs.readdirSync("public").sort();
-if (files.some(name => name.startsWith("inventory."))) throw Error("private entry was published");
-const manifest = files.map(f => [f, crypto.createHash("sha256")
-  .update(fs.readFileSync("public/" + f)).digest("hex")]);
-const id = crypto.createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+function deploy(dir, prefix, expected) {
+  const files = fs.readdirSync(dir).sort();
+  if (files.some(name => name.startsWith("inventory."))) throw Error("private entry was published");
+  const manifest = files.map(f => [f, crypto.createHash("sha256")
+    .update(fs.readFileSync(dir + "/" + f)).digest("hex")]);
+  if (new Map(manifest).get("alternative.wasm") !== expected) throw Error("staged digest");
+  const id = crypto.createHash("sha256").update(JSON.stringify(manifest)).digest("hex");
+  fs.renameSync(dir, "public/" + id);
+  fs.writeFileSync(prefix + "version", id);
+  fs.writeFileSync(prefix + "expected", expected);
+  return id;
+}
 fs.renameSync("public", "assets");
 fs.mkdirSync("public");
-fs.renameSync("assets", "public/" + id);
-fs.writeFileSync("version", id);
+fs.cpSync("assets","updated",{recursive:true});
+fs.cpSync("next/alternative/public","updated",{recursive:true});
+const second = JSON.parse(fs.readFileSync("next/alternative/manifest.json")).files
+  .find(f => f.file === wasm.file);
+if (second.sha256 === wasm.sha256) throw Error("revised code did not change");
+deploy("assets","",wasm.sha256);
+deploy("updated","next/",second.sha256);
 JS
 node browser.cjs

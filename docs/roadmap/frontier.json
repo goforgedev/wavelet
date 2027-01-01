@@ -2141,5 +2141,17 @@
     ],
     "done": true,
     "evidence": "tests/host/reference.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "liveReplace",
+    "title": "Revoke stale previews after a service upgrade",
+    "needs": [
+      "liveRestart",
+      "liveBundle"
+    ],
+    "done": true,
+    "note": "A new public digest invalidates the prior calculation. Restore the last committed selection on deliberate reload.",
+    "evidence": "tests/live/phoenix/check.sh swaps two independently compiled BEAM/Wasm pairs. The old tab stops reads, reloads the new hash and sees fresh stock. Same protocol, single server."
   }
 ]

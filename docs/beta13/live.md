@@ -135,6 +135,15 @@ stale versions. The digest identifies a public build. It conveys no
 authority and will change even for an edit that preserves behavior.
 This fixture makes no claim to Unison's semantic definition identity.
 
+The [deployment test](../../tests/live/phoenix/browser.cjs) compiles two
+equivalent implementations of the facet bound and requires distinct
+Wasm digests. It replaces a running VM and both calculation artifacts on
+the same origin. The original document drops draft counts and disables
+stock lookup. A plain reload link retains the committed filters and part.
+Chrome must fetch the new Wasm path before the tab can show local counts
+and a fresh stock value. This covers a sequential deployment with the same
+page protocol. Mixed-version clusters and protocol migration remain open.
+
 ## Passing a return address
 
 In [Milner, Parrow and Walker's π-calculus](https://www.pure.ed.ac.uk/ws/files/16426053/A_Calculus_of_Mobile_Processes_I.pdf),

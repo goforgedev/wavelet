@@ -217,7 +217,7 @@ async function test(browser, origin) {
     window.view.el.dataset.revision = "stale";
     window.view.preview();
   });
-  await page.click("#stock");
+  await page.locator("#stock").evaluate(el => el.click());
   await wait("#local", "Catalog updated. Reload to preview.");
   assert.equal(events(), start);
   await page.evaluate(() => window.dispatchEvent(
@@ -281,6 +281,47 @@ async function restart(browser, origin, service) {
   await page.waitForFunction(() =>
     document.querySelector("#stock-result").textContent === "2 units · 1");
   assert.deepEqual(errors, []);
+  // Roll the public and service calculations together, without navigating
+  // the connected tab. The old JS must not authorize a new stock read.
+  await service.stop("SIGKILL");
+  await page.waitForSelector("#local[data-online=no]");
+  const fs = require("node:fs");
+  for (const file of ["alternative.beam", "expected", "version"]) {
+    fs.copyFileSync("next/" + file, file);
+  }
+  const next = fs.readFileSync("version", "utf8");
+  assert.notEqual(next, old.revision);
+  assert.equal(await service.start(6), origin);
+  await page.waitForSelector("#local[data-online=yes]");
+  assert.equal(await page.evaluate(() => window.sameDocument), true);
+  assert.equal(await page.getAttribute("#catalog", "data-revision"), next);
+  assert.equal(await page.innerText("#local"), "Catalog updated. Reload to preview.");
+  assert.equal(await page.innerText("#stock-result"), "");
+  assert.equal(await page.isDisabled("#stock"), true);
+  await page.locator("#stock").evaluate(el => el.click());
+  assert.equal(sent.length, 2);
+  assert.equal(await page.locator("option[data-label]").first().innerText(),
+    await page.locator("option[data-label]").first().getAttribute("data-label"));
+  assert.equal(await page.getAttribute("#reload", "href"), url);
+  const loaded = page.waitForResponse(origin + "/" + next + "/alternative.wasm");
+  await page.click("#reload");
+  assert.equal((await loaded).status(), 200);
+  await page.waitForSelector("#local[data-online=yes]");
+  assert.equal(await page.evaluate(() => window.sameDocument), undefined);
+  assert.equal(await page.isVisible("#reload"), false);
+  assert.equal(page.url(), url);
+  assert.equal(await page.getAttribute("#catalog", "data-selection"), "1");
+  assert.match(await page.innerText("#local"), /^\d+ locally$/);
+  await page.click("#stock");
+  await page.waitForFunction(() =>
+    document.querySelector("#stock-result").textContent === "Checking…");
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].revision, next);
+  await page.click("#release");
+  await page.waitForFunction(() =>
+    document.querySelector("#stock-result").textContent === "4 units · 1");
+  assert.deepEqual(errors, []);
+  console.log("Deployment replacement revoked the old page and restored the committed URL");
   await page.close();
   console.log("Lost BEAM VM, offline preview, remount and fresh stock passed");
 }

@@ -172,6 +172,7 @@ defmodule Parts do
         <.link patch="/" id="clear">Clear</.link>
       </form>
       <p id="local" phx-update="ignore" aria-live="polite"></p>
+      <a id="reload" hidden>Reload the updated catalog</a>
       <p id="matched" role="status">{length(@ids)} matches</p>
       <p :if={@ids == []}>No matching sizes. Clear a filter.</p>
       <.link :if={@limit > 0} patch={url(@q,0,0)} id="show-all">

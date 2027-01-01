@@ -28,6 +28,11 @@ const Catalog = {
     this.cursor = S.openChannel(1n, 1n);
     this.preview = () => {
       const current = this.el.dataset.revision === revision;
+      const reload = get("reload");
+      reload.hidden = current;
+      if (current) reload.removeAttribute("href");
+      else reload.href = location.href;
+      get("stock").disabled = !current || this.el.dataset.selection === "0";
       const online = S.connected(this.cursor);
       const rows = Array.from(this.el.querySelectorAll("li"));
       const unique = new Set(rows.map(r => r.id)).size === rows.length;
