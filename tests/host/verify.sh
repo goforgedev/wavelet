@@ -8,6 +8,10 @@ export WVL_STDLIB=$PWD/stdlib
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp tests/verify/{flag,other_index}.rs.wvl "$tmp/"
+for pair in ByteView.continuation:byte_view JsonStream.digit:json_stream Archive.safe:archive; do
+    "$wvl" verify --entry "${pair%:*}" "stdlib/encoding/${pair#*:}.rs.wvl" |
+        grep -F "${pair%:*} — kernel-checked"
+done
 cd "$tmp"
 export WVL_REFERENCE=$PWD/legacy
 printf '#!/bin/sh\ntouch delegated\nexit 0\n' > legacy
