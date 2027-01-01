@@ -62,7 +62,8 @@ defmodule Parts do
     end)
   end
 
-  defp url(q, id) do
+  defp url(q, id, limit) do
+    q = Map.put(q, "limit", limit)
     params = Map.put(q, "id", id) |> Enum.reject(fn {_, n} -> n == 0 end)
     if params == [], do: "/", else: "/?" <> URI.encode_query(Enum.sort(params))
   end
@@ -80,19 +81,34 @@ defmodule Parts do
   def handle_params(params, _uri, socket) do
     q = query(params)
     rows = Enum.filter(@parts, &filter(q, &1))
+    limit = if params["limit"] == "2", do: 2, else: 0
+    parts = if limit > 0, do: Enum.take(rows, limit), else: @parts
     ids = Enum.map(rows, &elem(&1, 0))
-    id = Enum.find(ids, 0, &(Integer.to_string(&1) == params["id"]))
+    visible = Enum.map(parts, &elem(&1, 0))
+
+    id =
+      Enum.find(Enum.filter(ids, &(&1 in visible)), 0, &(Integer.to_string(&1) == params["id"]))
 
     counts =
       for {{_, _, choices}, axis} <- socket.assigns.fields, {n, _} <- choices, into: %{} do
         {{axis, n}, Enum.count(@parts, &candidate(q, axis, n, &1))}
       end
 
-    {:noreply, assign(socket, q: q, ids: ids, id: id, counts: counts, ticket: nil)}
+    {:noreply,
+     assign(socket,
+       q: q,
+       parts: parts,
+       limit: limit,
+       size: length(@parts),
+       ids: ids,
+       id: id,
+       counts: counts,
+       ticket: nil
+     )}
   end
 
   def handle_event("apply", params, socket) when is_map(params) do
-    {:noreply, push_patch(socket, to: url(query(params), 0))}
+    {:noreply, push_patch(socket, to: url(query(params), 0, socket.assigns.limit))}
   end
 
   # Reject unknown keys and never use a client-supplied quantity or price.
@@ -128,12 +144,12 @@ defmodule Parts do
   def render(assigns) do
     ~H"""
     <main id="catalog" phx-hook="Catalog" data-mount={@mount_id}
-          data-selection={@id} data-revision={CatalogBuild.revision()}>
+          data-size={@size} data-selection={@id} data-revision={CatalogBuild.revision()}>
       <h1>Socket screws</h1>
       <form id="filters" phx-submit="apply">
         <label :for={{{k, title, choices}, axis} <- @fields}>
           {title}
-          <select name={k} id={k}>
+          <select name={k} id={k} data-applied={@q[k]}>
             <option value="0" selected={@q[k] == 0}>Any</option>
             <option :for={{n, label} <- choices} value={n}
                     data-label={label} data-count={@counts[{axis, n}]} selected={@q[k] == n}>
@@ -147,10 +163,13 @@ defmodule Parts do
       <p id="local" phx-update="ignore" aria-live="polite"></p>
       <p id="matched" role="status">{length(@ids)} matches</p>
       <p :if={@ids == []}>No matching sizes. Clear a filter.</p>
+      <.link :if={@limit > 0} patch={url(@q,0,0)} id="show-all">
+        Showing {length(@parts)} of {length(@ids)}. Load all rows
+      </.link>
       <ul>
         <li :for={{i, d, m, l} <- @parts} id={"row-#{i}"} hidden={i not in @ids}
             data-d={d} data-m={m} data-l={l}>
-          <.link patch={url(@q,i)} aria-current={if @id == i, do: "true"}>
+          <.link patch={url(@q,i,@limit)} aria-current={if @id == i, do: "true"}>
             M{d} × {l} mm • {if m == 1, do: "Steel", else: "Stainless"}
           </.link>
         </li>

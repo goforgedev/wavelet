@@ -150,7 +150,66 @@ async function test(browser, origin) {
   }
   console.log("All 27 facet combinations passed on the browser and BEAM");
   console.log("162 alternate counts matched the independent oracle at both sites");
+  await open("/?limit=2");
+  await wait("#matched", "6 matches");
+  assert.equal(await page.locator("li").count(), 2);
+  assert.deepEqual(await rows(), ["row-1", "row-2"]);
+  const submit = "Apply to calculate on the server.";
+  await wait("#local", submit);
+  const limited = events();
+  await page.selectOption("#d", "8");
+  assert.equal(events(), limited);
+  assert.equal(await text('#m option[value="2"]'), "Stainless");
+  await page.click("button:has-text('Apply')");
+  await wait("#matched", "3 matches");
+  assert.deepEqual(await rows(), ["row-4", "row-5"]);
+  assert.equal(await text('#m option[value="2"]'), "Stainless (2)");
+  assert.equal(page.url(), origin + "/?d=8&limit=2");
+  await page.evaluate(() => window.socket.disconnect());
+  await page.waitForSelector("#local[data-online=no]");
+  const partialOffline = events();
+  await page.selectOption("#d", "6");
+  await wait("#local", "Connect to calculate on the server.");
+  assert.equal(events(), partialOffline);
+  await page.evaluate(() => window.socket.connect());
+  await online();
+  await wait("#local", submit);
+  await page.click("#show-all");
+  await wait("#local", "3 locally");
+  assert.equal(await page.locator("li").count(), 6);
+  assert.deepEqual(await rows(), ["row-4", "row-5", "row-6"]);
+  // A duplicate identity is not a complete six-row catalog.
+  await page.evaluate(() => {
+    document.querySelector("#row-6").id = "row-4";
+    window.view.preview();
+  });
+  await wait("#local", submit);
+  console.log("Partial data, duplicate rows, reconnect and full refresh passed");
+
+  for (const failure of ["missing", "malformed"]) {
+    const fallback = await browser.newPage();
+    fallback.setDefaultTimeout(7000);
+    fallback.on("pageerror", e => problems.push(e.message));
+    await fallback.route("**/alternative.wasm", route => failure === "missing"
+      ? route.abort() : route.fulfill({contentType:"application/wasm",body:"bad"}));
+    await fallback.goto(origin + "/");
+    await fallback.waitForSelector("#local[data-online=yes]");
+    await fallback.selectOption("#m", "2");
+    assert.equal(await fallback.innerText("#local"), submit);
+    await fallback.click("button:has-text('Apply')");
+    await fallback.locator("#matched").filter({hasText:"3 matches"}).waitFor();
+    assert.equal(await fallback.innerText('#d option[value="8"]'), "M8 (2)");
+    await fallback.click("#row-5 a");
+    await fallback.waitForSelector('#row-5 [aria-current="true"]');
+    await fallback.click("#stock");
+    await fallback.click("#release");
+    await fallback.locator("#stock-result").filter({hasText:"30 units"}).waitFor();
+    await fallback.close();
+  }
+  console.log("Missing and malformed Wasm retain filtering and private stock");
   await open("/?id=1");
+  await page.click("#stock");
+  await wait("#stock-result", "Checking…");
   const start = events();
   await page.evaluate(() => {
     window.view.el.dataset.revision = "stale";
@@ -159,6 +218,11 @@ async function test(browser, origin) {
   await page.click("#stock");
   await wait("#local", "Catalog updated. Reload to preview.");
   assert.equal(events(), start);
+  await page.evaluate(() => window.dispatchEvent(
+    new CustomEvent("phx:availability", {detail: {
+      id: 1, epoch: 1, serial: 1, units: 700
+    }})));
+  assert.equal(await text("#stock-result"), "");
   assert.deepEqual(problems, []);
   console.log("Mobile, empty set, history, clear, deep link and invalid selection passed");
 }

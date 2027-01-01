@@ -3,13 +3,15 @@ module Bindings
 import LiveChannel (
     advance,
     accepts,
-    route
+    route,
+    previewSite
 )
 
 export
     bind_ticket,
     bind_deliver,
-    bind_place
+    bind_place,
+    bind_preview
 
 fn bind_ticket(n: Int) -> Int
 {
@@ -24,4 +26,10 @@ fn bind_deliver(p: Bool, id: Int, e: Int, s: Int, b: Int, r: Int) -> Bool
 fn bind_place(p: Bool, l: Bool, c: Bool, a: Bool) -> Int
 {
     route(p, l, c, a)
+}
+
+fn bind_preview(current: Bool, ready: Bool, total: Int, rows: Int, online: Bool)
+    -> Int
+{
+    previewSite(current, ready, total, rows, online)
 }

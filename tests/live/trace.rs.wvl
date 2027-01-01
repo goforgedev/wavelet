@@ -3,7 +3,8 @@ module ChannelTrace
 import LiveChannel (
     advance,
     accepts,
-    route
+    route,
+    previewSite
 )
 
 export
@@ -24,6 +25,13 @@ fn main() -> Int
         && route(true, false, true, true) == 2
         && route(false, true, false, true) == 0
         && route(true, true, false, false) == 1
+        && previewSite(true, true, 6, 2, true) == 2
+        && previewSite(true, false, 6, 6, true) == 2
+        && previewSite(false, true, 6, 6, true) == 0
+        && previewSite(true, true, 6, 6, false) == 1
+        && previewSite(true, true, 0, 0, false) == 1
+        && previewSite(true, true, 2147483648, 2147483648, false) == 0
+        && previewSite(true, true, 1, 2, false) == 0
     {
         42
     }

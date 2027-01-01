@@ -2001,5 +2001,18 @@
     ],
     "done": true,
     "evidence": "tests/library/check.sh checks Go-generated archives, deterministic ZIP32 bytes and three named CRC polynomials. tests/library/encoding/gzip/check.sh compares package bytes including optional npm fixtures and refuses partial output."
+  },
+  {
+    "group": "Wavelet",
+    "key": "partialPreview",
+    "title": "Placement for incomplete catalogs",
+    "needs": [
+      "catalog",
+      "liveBundle",
+      "liveVersion"
+    ],
+    "note": "Count locally only with the complete view. Recheck public counts at their service and revoke stale availability.",
+    "done": true,
+    "evidence": "tests/live/check.sh checks placement on nine targets with a partial-count mutation. tests/live/phoenix/browser.cjs verifies a two-row window, duplicate IDs, lost connection and absent or invalid Wasm. The service still owns the catalog."
   }
 ]

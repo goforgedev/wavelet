@@ -2,14 +2,23 @@ import {Socket} from "./phoenix.js";
 import {LiveSocket} from "./live.js";
 import {calculation} from "./scalar.mjs";
 import {fits} from "./fit.js";
-import {route} from "./channel.js";
+import {route, previewSite} from "./channel.js";
 import * as S from "./session.js";
 
-const source = await fetch(new URL("./alternative.wasm", import.meta.url));
-if (!source.ok) throw Error("Missing catalog calculation");
-const wasm = await WebAssembly.compile(await source.arrayBuffer());
-const eligible = calculation(wasm, "Alternative.eligible",
-  "Bool Int Int Int Int Int Int Int Int");
+// A missing optional preview must leave the LiveView socket usable.
+async function loadPreview() {
+  try {
+    const source = await fetch(new URL("./alternative.wasm", import.meta.url),
+      {signal: AbortSignal.timeout(3000)});
+    if (!source.ok) return null;
+    const wasm = await WebAssembly.compile(await source.arrayBuffer());
+    return calculation(wasm, "Alternative.eligible",
+      "Bool Int Int Int Int Int Int Int Int");
+  } catch {
+    return null;
+  }
+}
+const eligible = await loadPreview();
 
 const revision = new URL(".", import.meta.url).pathname.split("/").at(-2);
 const get = id => document.getElementById(id);
@@ -17,15 +26,34 @@ const Catalog = {
   mounted() {
     this.cursor = S.openChannel(1n, 1n);
     this.preview = () => {
-      if (this.el.dataset.revision !== revision) {
-        get("local").textContent = "Catalog updated. Reload to preview.";
+      const current = this.el.dataset.revision === revision;
+      const online = S.connected(this.cursor);
+      const rows = Array.from(this.el.querySelectorAll("li"));
+      const unique = new Set(rows.map(r => r.id)).size === rows.length;
+      const total = this.el.dataset.size;
+      const size = /^(0|[1-9][0-9]{0,9})$/.test(total) ? BigInt(total) : -1n;
+      const site = previewSite(current, unique && eligible !== null,
+        size, BigInt(rows.length), online);
+      const keys = ["d", "m", "l"];
+      if (site !== 1n) {
+        // Counts for the committed query remain valid until an input changes.
+        const unchanged = current && keys.every(key => get(key).value ===
+          get(key).dataset.applied);
+        for (const opt of this.el.querySelectorAll("option[data-label]")) {
+          opt.textContent = opt.dataset.label +
+            (unchanged ? " (" + opt.dataset.count + ")" : "");
+        }
+        if (!current) {
+          this.cursor = S.cancel(this.cursor);
+          get("stock-result").textContent = "";
+        }
+        get("local").textContent = !current ? "Catalog updated. Reload to preview."
+          : site === 2n ? "Apply to calculate on the server."
+          : "Connect to calculate on the server.";
         return;
       }
-      const online = S.connected(this.cursor);
-      if (route(true, true, online, online) !== 1n) return;
-      const fields = ["d", "m", "l"].map(key => BigInt(get(key).value));
-      const rows = Array.from(this.el.querySelectorAll("li"));
-      for (const [axis, key] of ["d", "m", "l"].entries()) {
+      const fields = keys.map(key => BigInt(get(key).value));
+      for (const [axis, key] of keys.entries()) {
         for (const option of get(key).querySelectorAll("option[data-label]")) {
           const n = BigInt(option.value);
           const matches = rows.filter(({dataset: {d, m, l}}) =>
@@ -58,6 +86,7 @@ const Catalog = {
       this.pushEvent("stock", {revision, id: Number(this.selection), epoch, serial});
     };
     this.handleEvent("availability", reply => {
+      if (this.el.dataset.revision !== revision) return;
       const {id, serial, epoch, units} = reply;
       if (![id, serial, epoch, units].every(Number.isSafeInteger) ||
           id !== Number(this.selection) || units < 0) return;
@@ -81,6 +110,7 @@ const Catalog = {
     this.cursor = S.disconnect(this.cursor);
     get("stock-result").textContent = "";
     get("local").dataset.online = "no";
+    this.preview();
   },
   reconnected() {
     this.cursor = S.reconnect(this.cursor);

@@ -3,6 +3,7 @@ unit live.channel
 ticket of type Int32 -> Int32
 deliver of type Bool -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Bool
 place of type Bool -> Bool -> Bool -> Bool -> Int32
+preview of type Bool -> Bool -> Int32 -> Int32 -> Bool -> Int32
 
 law "|A pending snapshot or matching delta advances| is
   definition:
@@ -41,6 +42,25 @@ law "|Remote authority cannot move into an offline browser| is
       (place false local online allowed = 2) = (online and allowed) and place
         false local online allowed != 1 and place true true online allowed = 1
         and place true local false allowed = 1
+    end for all
+  end definition
+end law
+
+law "|A partial preview never counts unseen rows| is
+  definition:
+    for all (n :: Int32) (online :: Bool) =>
+      (preview true true 6 n online = 1) = (n = 6) and (preview true true 6 n
+        online = 2) = (online and n != 6)
+    end for all
+  end definition
+end law
+
+law "|A missing calculation or stale view cannot supply a preview| is
+  definition:
+    for all (n :: Int32) (ready :: Bool) (online :: Bool) =>
+      preview false ready n n online = 0 and (preview true false n n online = 2)
+        = online and preview true false n n false = 0 and (preview true true n n
+        false = 1) = (n >= 0)
     end for all
   end definition
 end law

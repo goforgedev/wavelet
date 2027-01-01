@@ -43,7 +43,7 @@ This suggests three different kinds of state.
 
 | Operation | Run it where | What crosses the connection | On interruption |
 | --- | --- | --- | --- |
-| Filter a loaded public subset | Browser | Nothing during editing | Keep preview usable |
+| Filter a complete public snapshot | Browser | Nothing during editing | Keep preview usable |
 | Commit query, select part | Service | Typed facet values or identity, then render differences | Restore URL and clear invalid selection |
 | Recount a large or private set | Service beside its data | Filter and aggregate counts | Discard stale totals |
 | Read current availability | Authorized service | Selected ID and return ticket, then an answer | Cancel pending display and ask again |
@@ -57,6 +57,29 @@ A production catalog should cap page size, maintain indexed counts near
 the data, send a revision with each snapshot and reject deltas whose base
 is absent. A browser may compute a result from the loaded page but cannot
 infer counts over an unloaded population.
+
+## Working with part of a result
+
+Open `/?limit=2` in the [Phoenix example](../../tests/live/phoenix).
+The service sends the first two matching rows and the counts for
+the whole catalog. Select M8. While the query is changing the old
+option counts disappear. Apply sends the filters to the service,
+which finds three matches. Load all rows restores local previews.
+
+[LiveChannel.previewSite](../../stdlib/live/channel.rs.wvl) selects
+a local calculation only for a current deployment, a usable module
+and a complete snapshot. The host checks distinct row identities and
+supplies the expected total. A missing or malformed Wasm module
+falls back to server calculations. A disconnected partial view prompts
+the user to reconnect. A stale deployment discards stock replies.
+This example trusts the rendered snapshot. Row counts alone do not
+establish freshness or authenticity.
+
+The [browser checks](../../tests/live/phoenix/browser.cjs) also
+remove the connection, repeat a row ID and interrupt the Wasm request.
+The [seven laws](../../tests/live/channel.lawspec) and
+[nine-target trace](../../tests/live/trace.rs.wvl) include the
+boundary between a complete empty catalog and missing data.
 
 ## One rule, two executions
 

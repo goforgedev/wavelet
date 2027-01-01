@@ -19,6 +19,12 @@ if "${law[@]}" --bindings "$work/channel.rs.wvl" >"$work/log" 2>&1; then
     exit 1
 fi
 grep -F "failed law A reply belongs" "$work/log"
+sed 's/rows == total/rows <= total/' "$src" >"$work/channel.rs.wvl"
+if "${law[@]}" --bindings "$work/channel.rs.wvl" >"$work/log" 2>&1; then
+    echo "A partial page was counted as a full snapshot" >&2
+    exit 1
+fi
+grep -F "failed law A partial preview" "$work/log"
 test "$("$wvl" run --entry SessionChecks.main "$src" \
     stdlib/live/session.rs.wvl "$d/session.rs.wvl")" = 42
 "$wvl" build --target beam-lib --entry LiveChannel.accepts "$src" \

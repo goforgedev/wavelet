@@ -3,7 +3,8 @@ module LiveChannel
 export
     advance,
     accepts,
-    route
+    route,
+    previewSite
 
 // Keep wire counters within the exact range of every client. Zero is
 // reserved for no ticket, no model or a full replacement. Never wrap.
@@ -73,4 +74,14 @@ fn route(portable: Bool, preferLocal: Bool, connected: Bool, available: Bool) ->
             }
         }
     }
+}
+
+// Count locally only when the host has the full, distinct snapshot for
+// the current deployment. An empty complete input is a valid snapshot.
+// A stale deployment must reload before requesting service decisions.
+fn previewSite(current: Bool, ready: Bool, total: Int, rows: Int, online: Bool)
+    -> Int
+{
+    let complete = total >= 0 && total <= 2147483647 && rows == total;
+    route(current && ready && complete, true, online, current)
 }
