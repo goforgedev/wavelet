@@ -46,6 +46,10 @@ verify() {
     sed "$mutation" "$src" >"$mutant"
     reject_mutation js "$reason" "${law[@]}" --bindings "$mutant"
     if [[ "$module" == TextOrder ]]; then
+        local reverse="$work/ties.rs.wvl"
+        sed 's/before(b, a, cmp) < 0/before(b, a, cmp) <= 0/' "$src" >"$reverse"
+        reject_mutation js 'A tie across otherwise reversed runs preserves the left element' \
+            "${law[@]}" --bindings "$reverse"
         local changed="$work/bounds.rs.wvl"
         sed 's/target) < 0/target) <= 0/' "$src" >"$changed"
         reject_mutation js 'Binary search returns the first equal position' \
@@ -261,6 +265,8 @@ verify() {
     if [[ "$module" == TextOrder ]]; then
         callbacks="$work/compare.mjs"
         "$wvl" web OrderChecks "$@" "$src" "$test.rs.wvl" -o "$callbacks"
+        go run "$test/scale.go" "${WVL_LIBRARY_TEXT_SIZE:-8192}" | \
+            node --stack-size=256 "$test/scale.mjs" "$web" "$callbacks"
     fi
     local hex=
     if [[ "$module" == BinaryVarint ]]; then hex="$work/binary_hex.mjs"; fi

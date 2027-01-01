@@ -15,6 +15,12 @@ law "|Stable sorting preserves input order within equal lengths| is
   end definition
 end law
 
+law "|A tie across otherwise reversed runs preserves the left element| is
+  definition:
+    stable "ab,abc,x,cd" = "x,ab,cd,abc"
+  end definition
+end law
+
 law "|Binary search returns the first equal position| is
   definition:
     rank "b,a,b,d,b" "b" = 1 and rank "b,a,b,d,b" "c" = 4 and rank "b,a,b,d,b"

@@ -57,17 +57,65 @@ fn take(a: Pieces, b: Pieces, cmp: Order, r: Run) -> Run
     }
 }
 
-// Both merging and traversing the source keep logarithmic stack depth.
-fn merge(a: Pieces, b: Pieces, cmp: Order, n: Int, r: Run) -> Run
+// Copy only small prefixes on append. Join larger chunks in order,
+// resuming each chunk with the positions left by its predecessor.
+fn block(a: Pieces, b: Pieces, cmp: Order, n: Int, r: Run) -> Run
 {
-    let h = n / 2;
-    if n == 1
+    if n == 0
     {
-        take(a, b, cmp, r)
+        r
     }
     else
     {
-        merge(a, b, cmp, n - h, merge(a, b, cmp, h, r))
+        block(a, b, cmp, n - 1, take(a, b, cmp, r))
+    }
+}
+
+fn joinRuns(a: Run, b: Run) -> Run
+{
+    Run(Run_left(b), Run_right(b), Pieces_concat(Run_out(a), Run_out(b)))
+}
+
+fn merge(a: Pieces, b: Pieces, cmp: Order, n: Int, i: Int, j: Int) -> Run
+{
+    let h = n / 2;
+    if n <= 16
+    {
+        block(a, b, cmp, n, Run(i, j, Pieces_empty()))
+    }
+    else
+    {
+        joinNext(a, b, cmp, n - h, merge(a, b, cmp, h, i, j))
+    }
+}
+
+fn joinNext(a: Pieces, b: Pieces, cmp: Order, n: Int, r: Run) -> Run
+{
+    joinRuns(r, merge(a, b, cmp, n, Run_left(r), Run_right(r)))
+}
+
+fn before(a: Pieces, b: Pieces, cmp: Order) -> Int
+{
+    cmp(Pieces_get(a, Pieces_len(a) - 1), Pieces_get(b, 0))
+}
+
+// Only reverse a pair of separated runs when no ties cross the seam.
+fn combine(a: Pieces, b: Pieces, cmp: Order) -> Pieces
+{
+    if before(a, b, cmp) <= 0
+    {
+        Pieces_concat(a, b)
+    }
+    else
+    {
+        if before(b, a, cmp) < 0
+        {
+            Pieces_concat(b, a)
+        }
+        else
+        {
+            Run_out(merge(a, b, cmp, Pieces_len(a) + Pieces_len(b), 0, 0))
+        }
     }
 }
 
@@ -80,15 +128,7 @@ fn halves(xs: Pieces, cmp: Order, i: Int, j: Int) -> Pieces
     }
     else
     {
-        Run_out(
-            merge(
-                halves(xs, cmp, i, mid),
-                halves(xs, cmp, mid, j),
-                cmp,
-                j - i,
-                Run(0, 0, Pieces_empty())
-            )
-        )
+        combine(halves(xs, cmp, i, mid), halves(xs, cmp, mid, j), cmp)
     }
 }
 
@@ -139,36 +179,40 @@ fn sorted(xs: Pieces) -> Pieces
     sortedStableFunc(xs, compare)
 }
 
-fn different(xs: Pieces, same: Same, i: Int, j: Int, out: Pieces) -> Pieces
+// Compare against the original predecessor even at a split boundary.
+fn different(xs: Pieces, same: Same, i: Int, j: Int) -> Pieces
 {
     let mid = i + (j - i) / 2;
     if i == j
     {
-        out
+        Pieces_empty()
     }
     else
     {
         if i + 1 == j
         {
-            keep(xs, same, i, out)
+            keep(xs, same, i)
         }
         else
         {
-            different(xs, same, mid, j, different(xs, same, i, mid, out))
+            Pieces_concat(
+                different(xs, same, i, mid),
+                different(xs, same, mid, j)
+            )
         }
     }
 }
 
-fn keep(xs: Pieces, same: Same, i: Int, out: Pieces) -> Pieces
+fn keep(xs: Pieces, same: Same, i: Int) -> Pieces
 {
     let value = Pieces_get(xs, i);
     if i > 0 && same(value, Pieces_get(xs, i - 1))
     {
-        out
+        Pieces_empty()
     }
     else
     {
-        Pieces_push(out, value)
+        Pieces_push(Pieces_empty(), value)
     }
 }
 
@@ -179,7 +223,7 @@ fn equal(a: Text, b: Text) -> Bool
 
 fn compactFunc(xs: Pieces, same: Same) -> Pieces
 {
-    different(xs, same, 0, Pieces_len(xs), Pieces_empty())
+    different(xs, same, 0, Pieces_len(xs))
 }
 
 fn compact(xs: Pieces) -> Pieces

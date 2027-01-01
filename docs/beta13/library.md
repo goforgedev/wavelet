@@ -1379,8 +1379,23 @@ position or the insertion position, including the length for keys after
 the last item. `member(ix, key)` uses comparator equality. The constructor
 makes a linear pass. Each lookup uses logarithmically many comparisons.
 The stable merge sort uses logarithmic stack depth and O(n log n)
-comparisons. JS vector appends currently copy the previous array, so
-total element copies can be quadratic.
+comparisons. It joins balanced chunks, limiting individual push operations
+to chunks of at most sixteen values. As for IntOrder, copying costs
+O(n log² n) in the worst case. A reversed pair of runs can be joined
+directly only when the second run ends strictly before the first begins.
+An equal boundary requires the left run's tie to appear first.
+Compaction compares every element after the first to its original
+predecessor, then joins the retained spans in a balanced tree with
+O(n log n) worst-case copying.
+
+The [scale test](../../tests/library/text/order/scale.mjs) compares
+ordinary and custom sorting, adjacent compaction and binary searches
+with [Go slices](../../tests/library/text/order/scale.go). The [Go
+stable sort](https://github.com/golang/go/blob/go1.26.5/src/slices/sort.go#L33-L40)
+uses scalar-count order in this test. Ties include distinct Unicode
+strings with equal scalar lengths. The routine suite uses 8,192 values
+per case. Set `WVL_LIBRARY_TEXT_SIZE=131072` for the larger run.
+Both use a 256 KiB Node stack.
 
 The [ledger generator](../../tests/library/generate/packages.rs.wvl) reads
 the output of `go list std` and the coverage table through two explicit
@@ -1790,7 +1805,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 51 modules have 325 laws and 612,173 direct comparisons altogether.
+The 51 modules have 326 laws and 612,173 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -1867,7 +1882,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 51 | 325 |
+| JS | 51 | 326 |
 | TS, Go, JVM, CLR and BEAM, each | 21 | 126 |
 | Wasm, arm64-macos and x86_64-linux, each | 7 | 41 |
 
@@ -1926,7 +1941,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and three word modules o
 | RangeCursor | [4 laws](../../tests/library/math/cursor.lawspec) | Leave the cursor in place after advancing | [2,922](../../tests/library/oracle/cursor.go) |
 | Csv | [9 laws](../../tests/library/encoding/csv.lawspec) | Disable width checks, remove leading whitespace protection or count scalars in offsets or columns | [66,776](../../tests/library/oracle/csv.go) |
 | IntOrder | [8 laws](../../tests/library/math/int_order.lawspec) | Skip equal elements or swap merged chunks | [11,393](../../tests/library/oracle/int_order.go) |
-| TextOrder | [6 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
+| TextOrder | [7 laws](../../tests/library/text/order.lawspec) | Reverse merge ties or skip equal elements in binary search | [15,685](../../tests/library/oracle/order.go) |
 | TextSlice | [5 laws](../../tests/library/text/slice.lawspec) | Report length in place of view capacity | [1,939](../../tests/library/oracle/slice.go) |
 
 Of the [56 method references](xgo-methods.tsv), Cap remains open for
