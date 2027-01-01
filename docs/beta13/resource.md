@@ -66,9 +66,33 @@ of a fresh identity is introduced.
 This path accepts up to 16 scalar fields per nested product, including
 single-field wrappers and the optional identity encoding. Leaves must
 lower to Int or ResourceId. Unsupported enum shapes, recursive products,
-entry signatures with product inputs or outputs, and helpers returning
-multiple fields stay outside the scalar ABI. It does not make the live
-queue, task closures, maps or directory and network services portable.
+and entry signatures with product inputs or outputs stay outside the
+scalar ABI. The live queue, task closures, maps and directory and network
+services are still separate work.
+
+## Returning a checked product
+
+A helper returning a product can initialize a complete `let`. The compiler
+checks its body first, then expands its checked instructions at the binding.
+Each argument is evaluated once, in source order, before any helper work.
+Private calls keep their original module and locals have separate names at
+each call. Its final ordered fields become ordinary typed local bindings.
+A synthetic zero body is used only to validate the internal block partition.
+That body never enters the runnable program.
+
+[ProductResult](../../tests/resources/portable/returns.rs.wvl) calls
+[imported helpers](../../tests/resources/portable/makers.rs.wvl) for a
+fresh Key, concrete Proof, linear wrapping and consuming the receipt.
+The expected output is `11 11 21 23 20 22 42`, one value per line.
+The two identities must differ even when both printed labels match.
+The portable suite also covers forward references, duplicated or abandoned
+linear results, missing State permission, and refusal to drop a precondition.
+
+This pass requires a straight-line producer with at most 4096 instructions
+including its validation root. Producers with contracts or conditional
+product results stay unsupported. Calls inside conditions and unbound nested
+calls are outside the expansion rule. The compiler does not hoist effects
+out of conditional branches or add a global return buffer.
 
 ## Repeat the checks
 

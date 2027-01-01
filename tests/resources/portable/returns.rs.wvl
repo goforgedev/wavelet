@@ -1,0 +1,44 @@
+module ProductResult
+
+import PoolScope (
+    Proof,
+    Key,
+    Scope,
+    samePool
+)
+import ProductMaker (
+    Work,
+    create,
+    mint,
+    wrap,
+    reveal
+)
+
+export
+    main
+
+// The private function used in the defining module must keep its target.
+fn mark(n: Int) -> Int needs { Console }
+{
+    let x = print(n + 1);
+    n
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let label = 11;
+    let a = create(label);
+    let b = create(label);
+    let sample = mint(a, mark(20), mark(22));
+    let owner = wrap(sample);
+    let receipt = reveal(owner);
+    if samePool(a, Proof_pool(receipt)) && !samePool(b, Proof_pool(receipt))
+        && Key_label(a) == 11
+    {
+        Proof_slot(receipt) + Proof_generation(receipt)
+    }
+    else
+    {
+        0
+    }
+}

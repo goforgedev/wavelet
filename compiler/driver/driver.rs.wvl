@@ -77,7 +77,10 @@ import IRLower (
     Records,
     noRecords,
     recordValue,
-    productFields
+    productFields,
+    Maker,
+    Makers,
+    producer
 )
 import IRValidate (
     validate
@@ -540,7 +543,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             ),
             Records_scopes(r),
             Records_products(r),
-            Records_offsets(r)
+            Records_offsets(r),
+            Records_makers(r)
         )
     }
     else
@@ -564,7 +568,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_getters(r),
             NameSet_insert(Records_scopes(r), path),
             Records_products(r),
-            Records_offsets(r)
+            Records_offsets(r),
+            Records_makers(r)
         )
     }
     else
@@ -954,6 +959,22 @@ fn generatedUpdate(w: World, r: Records, s: Updates, key: Text, sig: Ty) ->
 
 fn updateAt(w: World, r: Records, s: Updates, op: Op) -> Updates
 {
+    let k = Op_value(op);
+    if text_len(k) > 5 && text_slice(k, 0, 5) == "@via."
+    {
+        with_Updates_links(
+            s,
+            NamesByOp_put(Updates_links(s), k, text_slice(k, 5, text_len(k)))
+        )
+    }
+    else
+    {
+        regularUpdate(w, r, s, op)
+    }
+}
+
+fn regularUpdate(w: World, r: Records, s: Updates, op: Op) -> Updates
+{
     let key = Op_value(op);
     let globals = World_globals(w);
     if Op_code(op) == "call2" && !NamesByOp_has(Updates_links(s), key)
@@ -969,7 +990,11 @@ fn updateAt(w: World, r: Records, s: Updates, op: Op) -> Updates
 
 fn updateLinks(w: World, r: Records, s: Updates, ops: Ops, i: Int) -> Updates
 {
-    if i == Ops_len(ops) || NamesByOp_len(Records_carriers(r)) == 0
+    if i == Ops_len(ops)
+        || (
+        NamesByOp_len(Records_carriers(r)) == 0
+            && Makers_len(Records_makers(r)) == 0
+    )
     {
         s
     }
@@ -981,6 +1006,25 @@ fn updateLinks(w: World, r: Records, s: Updates, ops: Ops, i: Int) -> Updates
 
 fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
     -> Output
+{
+    let key = join(unit_name(ModuleInput_src(m)), ".", Node_value(n));
+    if Makers_has(Records_makers(Output_records(out)), key)
+    {
+        with_Output_found(out, found)
+    }
+    else
+    {
+        appendProcedure(m, n, block, out, found)
+    }
+}
+
+fn appendProcedure(
+    m: ModuleInput,
+    n: Node,
+    block: Block,
+    out: Output,
+    found: Bool
+) -> Output
 {
     let src = ModuleInput_src(m);
     let iface = ModuleInput_symbols(m);
@@ -1045,6 +1089,165 @@ fn addSymbol(src: Source, i: Int, links: NamesByOp) -> NamesByOp
     symbols(src, i + 1, next)
 }
 
+// Index producer bodies before lowering callers, so import and source
+// order do not affect whether the checked return can be expanded.
+// Admit only complete expansions. An earlier definition may contain
+// an unresolved product call to a later one. A productive pass adds
+// at least one body. Recursive groups cannot satisfy this test.
+fn closedMaker(r: Records, code: Ops, i: Int) -> Bool
+{
+    i == Ops_len(code)
+        || (
+        !Layouts_has(Records_products(r), Ty_name(Op_ty(Ops_get(code, i))))
+            && closedMaker(r, code, i + 1)
+    )
+}
+
+fn storeMaker(r: Records, m: ModuleInput, path: Text, fields: Names, b: Block)
+    -> Records
+{
+    let maker = Maker(b, ModuleInput_links(m), Names_len(fields));
+    if Block_name(b) != "" && Ops_len(Block_code(b)) <= 4096 && validate(b)
+        && closedMaker(r, Block_code(b), 0)
+    {
+        with_Records_makers(r, Makers_put(Records_makers(r), path, maker))
+    }
+    else
+    {
+        r
+    }
+}
+
+fn checkedMaker(r: Records, m: ModuleInput, path: Text, n: Node, fields: Names)
+    -> Records
+{
+    let w = Interface_world(ModuleInput_symbols(m));
+    let links = ModuleInput_links(m);
+    let c = check_function(w, n, Calls(links, ModuleInput_endings(m), false));
+    let env = Environment(w, Trace_types(Context_trace(c)), true);
+    if Context_error(c) != ""
+    {
+        r
+    }
+    else
+    {
+        storeMaker(r, m, path, fields, producer(env, n, r, links, fields))
+    }
+}
+
+fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
+{
+    let k = Node_value(n);
+    let path = join(unit_name(ModuleInput_src(m)), ".", k);
+    let sig = Globals_get(
+        World_globals(Interface_world(ModuleInput_symbols(m))),
+        k
+    );
+    let fields = productFields(r, result_type(sig));
+    if path != entry && Names_len(fields) > 0
+        && !Makers_has(Records_makers(r), path)
+    {
+        checkedMaker(r, m, path, n, fields)
+    }
+    else
+    {
+        r
+    }
+}
+
+fn makerAt(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
+{
+    if Node_tag(n) == "fn"
+    {
+        registerMaker(r, m, n, entry)
+    }
+    else
+    {
+        r
+    }
+}
+
+fn localMakers(m: ModuleInput, i: Int, r: Records, entry: Text) -> Records
+{
+    let src = ModuleInput_src(m);
+    if i == declarations(src)
+    {
+        r
+    }
+    else
+    {
+        localMakers(m, i + 1, makerAt(r, m, item(src, i), entry), entry)
+    }
+}
+
+fn makers(
+    files: Files,
+    units: Units,
+    ends: Endings,
+    i: Int,
+    r: Records,
+    entry: Text
+) -> Records
+{
+    if Layouts_len(Records_products(r)) == 0 || i == Files_len(files)
+    {
+        r
+    }
+    else
+    {
+        makers(
+            files,
+            units,
+            ends,
+            i + 1,
+            localMakers(
+                moduleInput(
+                    Files_get(files, i),
+                    Units_get(units, i),
+                    true,
+                    ends
+                ),
+                0,
+                r,
+                entry
+            ),
+            entry
+        )
+    }
+}
+
+fn resolvedMakers(
+    files: Files,
+    units: Units,
+    ends: Endings,
+    r: Records,
+    entry: Text
+) -> Records
+{
+    let next = makers(files, units, ends, 0, r, entry);
+    if Makers_len(Records_makers(r)) == Makers_len(Records_makers(next))
+    {
+        next
+    }
+    else
+    {
+        resolvedMakers(files, units, ends, next, entry)
+    }
+}
+
+fn prepareModules(files: Files, units: Units, out: Output, ends: Endings) ->
+    Output
+{
+    let r = resolvedMakers(
+        files,
+        units,
+        ends,
+        Output_records(out),
+        Output_entry(out)
+    );
+    modules(files, units, 0, with_Output_records(out, r), ends)
+}
+
 // Infer the finite set of positions and named rights ended or returned by
 // each grant-using function. Iterate monotonically, including across
 // imports, so a caller may precede a helper or be mutually recursive.
@@ -1056,7 +1259,12 @@ fn buildModules(files: Files, units: Units, out: Output) -> Output
     }
     else
     {
-        modules(files, units, 0, out, stabilize(files, units, Endings_empty()))
+        prepareModules(
+            files,
+            units,
+            out,
+            stabilize(files, units, Endings_empty())
+        )
     }
 }
 

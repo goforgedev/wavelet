@@ -154,8 +154,26 @@ fn main()->Int{let p=Pair(42,1);42}'
 fixture productEntry 'struct Pair{key:Int,other:Int}
 fn main()->Pair{Pair(42,1)}'
 fixture productReturn 'struct Pair{key:Int,other:Int}
-fn build(p:Pair)->Pair{p}
-fn main()->Int{42}'
+fn main()->Int{let pair=build(Pair(41,1));Pair_key(pair)+Pair_other(pair)}
+fn build(p:Pair)->Pair{let value=relay(p);value}
+fn relay(p:Pair)->Pair{p}'
+fixture guardedResult 'struct Pair{key:Int,other:Int}
+fn build(n:Int)->Pair requires {n>0} {Pair(n,1)}
+fn main()->Int{let p=build(42);Pair_key(p)}'
+fixture resultTwice 'struct Pair{key:Int,other:Int}
+type Owner=linear Pair
+fn make()->Owner{linear(Pair(21,21))}
+fn main()->Int{let p=make(); Pair_key(consume(p))+Pair_other(consume(p))}'
+fixture resultDiscard 'struct Pair{key:Int,other:Int}
+type Owner=linear Pair
+fn make()->Owner{linear(Pair(21,21))}
+fn main()->Int{let p=make(); 42}'
+fixture resultEffect 'struct Pair{key:Int,id:ResourceId}
+fn make()->Pair needs {State}{Pair(42,fresh_resource())}
+fn main()->Int{let p=make(); Pair_key(p)}'
+fixture dynamicProduct 'struct Pair{key:Int,other:Int}
+fn choose(t:Bool,p:Pair)->Pair{if t {p}else{Pair(1,2)}}
+fn main()->Int{let p=choose(true,Pair(42,1)); Pair_key(p)}'
 fixture productVariant 'struct Pair{key:Int,other:Bool}
 fn get(p:Pair)->Int{Pair_key(p)}
 fn main()->Int{get(Pair(42,true))}'
@@ -300,7 +318,13 @@ for target do
         cat "$work/out" "$work/err" >&2
         exit 1
     fi
-    for id in borrowed record nestedStruct; do
+    "$compiler" run --target "$target" --entry ProductResult.main \
+        "${products[0]}" "${products[1]}" "$base/makers.rs.wvl" \
+        "$base/returns.rs.wvl" >"$work/out"
+    printf '11\n11\n21\n23\n20\n22\n42\n' >"$work/expected"
+    diff -u "$work/expected" "$work/out"
+    reject resultEffect 'undeclared effects'
+    for id in borrowed record nestedStruct productReturn; do
         answer=$("$compiler" run --target "$target" --entry Reject.main \
             "$base/transfer.rs.wvl" "$work/$id.rs.wvl")
         test "$answer" = 42
@@ -314,10 +338,10 @@ for target do
     reject leaks 'unknown value'
     reject reuseScope 'duplicate linear use'
     reject scopeEntry 'expected an exported nullary entry'
-    for id in duplicate moved twice sameCall ownerUse updateMoved productTwice; do
+    for id in duplicate moved twice sameCall ownerUse updateMoved productTwice resultTwice; do
         reject "$id" 'duplicate linear use'
     done
-    for id in abandoned lostTicket dropped ownerLoss updateDropped productMissing; do
+    for id in abandoned lostTicket dropped ownerLoss updateDropped productMissing resultDiscard; do
         reject "$id" 'unconsumed linear values'
     done
     reject branch 'branches consume different linear values'
@@ -357,7 +381,7 @@ for target do
         reject wrongPayload 'unsupported signature'
         reject unsupportedCase 'unsupported operation switch'
         reject computedBinder 'unsupported operation switch'
-        for id in once productVariant productReturn cyclic variant; do
+        for id in once productVariant guardedResult dynamicProduct cyclic variant; do
             reject "$id" 'unsupported signature'
         done
     fi

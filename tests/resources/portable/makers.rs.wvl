@@ -1,0 +1,44 @@
+module ProductMaker
+
+import PoolScope (
+    Proof,
+    Key,
+    Scope
+)
+
+export
+    Work,
+    create,
+    mint,
+    wrap,
+    reveal
+
+type Work = linear Proof
+
+fn mark(n: Int) -> Int needs { Console }
+{
+    let x = print(n);
+    n
+}
+
+fn create(n: Int) -> Key needs { State, Console }
+{
+    let label = mark(n);
+    Key(label, Live(fresh_resource()))
+}
+
+fn mint(pool: Key, slot: Int, stamp: Int) -> Proof needs { Console }
+{
+    let id = mark(slot);
+    Proof(pool, id, mark(stamp))
+}
+
+fn wrap(p: Proof) -> Work
+{
+    linear(p)
+}
+
+fn reveal(w: Work) -> Proof
+{
+    consume(w)
+}

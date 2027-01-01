@@ -42,17 +42,31 @@ export
     Records,
     noRecords,
     recordValue,
-    productFields
+    productFields,
+    Maker,
+    Makers,
+    producer
 
 // Nominal scalar carriers and finite products. The JS path and stage
 // tools leave these tables empty.
+struct Maker
+{
+    block: Block,
+    links: NamesByOp,
+    width: Int
+}
+
+type Makers = Map<Text,
+    Maker>
+
 struct Records
 {
     carriers: NamesByOp,
     getters: NamesByOp,
     scopes: NameSet,
     products: Layouts,
-    offsets: FlagsByName
+    offsets: FlagsByName,
+    makers: Makers
 }
 
 struct Plan
@@ -81,7 +95,8 @@ fn noRecords() -> Records
         NamesByOp_empty(),
         NameSet_empty(),
         Layouts_empty(),
-        FlagsByName_empty()
+        FlagsByName_empty(),
+        Makers_empty()
     )
 }
 
@@ -853,6 +868,233 @@ fn singleRoot(env: Plan, s: State, item: Node) -> State
     )
 }
 
+// A checked product producer may be expanded only at a strict let.
+// Bind every argument in order before entering its body. Relocate the
+// original IR without duplicating an argument, a trap or an effect.
+fn localNumber(i: Int) -> Text
+{
+    let digit = text_slice("0123456789", i % 10, i % 10 + 1);
+    if i < 10
+    {
+        digit
+    }
+    else
+    {
+        text_concat(localNumber(i / 10), digit)
+    }
+}
+
+fn relocate(xs: Regs, offset: Int, i: Int, out: Regs) -> Regs
+{
+    if i == Regs_len(xs)
+    {
+        out
+    }
+    else
+    {
+        relocate(xs, offset, i + 1, Regs_push(out, offset + Regs_get(xs, i)))
+    }
+}
+
+fn qualified(op: Op, links: NamesByOp, prefix: Text) -> Text
+{
+    let k = Op_code(op);
+    let name = Op_value(op);
+    if k == "var"
+    {
+        text_concat(prefix, name)
+    }
+    else
+    {
+        if (k == "call" || k == "call0" || k == "call1" || k == "call2")
+            && NamesByOp_has(links, name)
+        {
+            text_concat("@via.", NamesByOp_get(links, name))
+        }
+        else
+        {
+            name
+        }
+    }
+}
+
+fn copied(op: Op, links: NamesByOp, prefix: Text, offset: Int) -> Op
+{
+    Op(
+        Op_code(op),
+        qualified(op, links, prefix),
+        relocate(Op_inputs(op), offset, 0, Regs_empty()),
+        Op_tests(op),
+        Op_ty(op),
+        Op_first(op) + offset,
+        Op_line(op),
+        Op_column(op)
+    )
+}
+
+fn copyOps(
+    xs: Ops,
+    links: NamesByOp,
+    prefix: Text,
+    offset: Int,
+    i: Int,
+    out: Ops
+) -> Ops
+{
+    // A producer's final synthetic body exists only for block validation.
+    if i + 1 == Ops_len(xs)
+    {
+        out
+    }
+    else
+    {
+        copyOps(
+            xs,
+            links,
+            prefix,
+            offset,
+            i + 1,
+            Ops_push(out, copied(Ops_get(xs, i), links, prefix, offset))
+        )
+    }
+}
+
+fn argLets(params: Names, inputs: Regs, prefix: Text, i: Int, out: Roots) ->
+    Roots
+{
+    if i == Names_len(params)
+    {
+        out
+    }
+    else
+    {
+        argLets(
+            params,
+            inputs,
+            prefix,
+            i + 1,
+            Roots_push(
+                out,
+                Root(
+                    "let",
+                    text_concat(prefix, Names_get(params, i)),
+                    Regs_get(inputs, i)
+                )
+            )
+        )
+    }
+}
+
+fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
+{
+    let name = if pos < 0
+    {
+        text_concat(prefix, Root_name(root))
+    }
+    else
+    {
+        lane(k, pos)
+    };
+    Root("let", name, Root_register(root) + offset)
+}
+
+fn copyLets(
+    xs: Roots,
+    prefix: Text,
+    k: Text,
+    offset: Int,
+    i: Int,
+    pos: Int,
+    out: Roots
+) -> Roots
+{
+    if i + 1 == Roots_len(xs)
+    {
+        out
+    }
+    else
+    {
+        copyLets(
+            xs,
+            prefix,
+            k,
+            offset,
+            i + 1,
+            pos + 1,
+            Roots_push(out, copyLet(Roots_get(xs, i), prefix, k, pos, offset))
+        )
+    }
+}
+
+fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
+{
+    let b = Maker_block(maker);
+    let prefix = text_concat("t", text_concat(localNumber(size(s)), "_"));
+    let offset = size(s);
+    let code = copyOps(
+        Block_code(b),
+        Maker_links(maker),
+        prefix,
+        offset,
+        0,
+        State_code(s)
+    );
+    let args = argLets(Block_params(b), inputs, prefix, 0, State_roots(s));
+    let pos = Maker_width(maker) + 1 - Roots_len(Block_roots(b));
+    let roots = copyLets(Block_roots(b), prefix, k, offset, 0, pos, args);
+    State(code, State_cursor(s) + 1, roots)
+}
+
+fn applyMaker(env: Plan, item: Node, call: Node, s: State, maker: Maker) ->
+    State
+{
+    let step = operands(env, call, 0, Step(s, Regs_empty(), Tests_empty()));
+    if Regs_len(Step_inputs(step)) == Names_len(
+        Block_params(Maker_block(maker))
+    )
+    {
+        expandMaker(
+            Step_state(step),
+            maker,
+            Step_inputs(step),
+            Node_value(item)
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn ordinaryRoot(env: Plan, item: Node, s: State) -> State
+{
+    bind_root(env, size(s), lower_expr(env, operand_at(item, 0), s), item)
+}
+
+fn lowerRoot(env: Plan, item: Node, s: State) -> State
+{
+    let call = operand_at(item, 0);
+    let key = Node_value(call);
+    let table = Records_makers(Plan_records(env));
+    let links = Plan_links(env);
+    if Node_tag(item) == "let" && Node_tag(call) == "call"
+        && Makers_len(table) > 0 && NamesByOp_has(links, key)
+        && Makers_has(table, NamesByOp_get(links, key))
+    {
+        applyMaker(
+            env,
+            item,
+            call,
+            s,
+            Makers_get(table, NamesByOp_get(links, key))
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
 fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
 {
     if i == arity(n)
@@ -864,18 +1106,7 @@ fn phase(env: Plan, n: Node, tag: Text, i: Int, s: State) -> State
         if Node_tag(operand_at(n, i)) == tag
             || (tag == "ensures" && Node_tag(operand_at(n, i)) == "proves")
         {
-            phase(
-                env,
-                n,
-                tag,
-                i + 1,
-                bind_root(
-                    env,
-                    size(s),
-                    lower_expr(env, operand_at(operand_at(n, i), 0), s),
-                    operand_at(n, i)
-                )
-            )
+            phase(env, n, tag, i + 1, lowerRoot(env, operand_at(n, i), s))
         }
         else
         {
@@ -942,6 +1173,102 @@ fn params(env: Plan, n: Node, i: Int, names: Names) -> Names
 fn lower(env: Environment, n: Node) -> Block
 {
     lowerRecords(env, n, noRecords(), NamesByOp_empty())
+}
+
+// Straight-line product returns keep the original body as ordered let
+// trees. A final scalar root validates their register partition. No
+// synthetic body is exposed in generated artifacts.
+fn plainBody(n: Node, i: Int) -> Bool
+{
+    if i + 1 == arity(n)
+    {
+        Node_tag(operand_at(n, i)) == "body"
+    }
+    else
+    {
+        i < arity(n)
+            && (
+            Node_tag(operand_at(n, i)) == "field"
+                || Node_tag(operand_at(n, i)) == "effect"
+                || Node_tag(operand_at(n, i)) == "result"
+                || Node_tag(operand_at(n, i)) == "let"
+        ) && plainBody(n, i + 1)
+    }
+}
+
+fn resultFields(code: Ops, regs: Regs, fields: Names, i: Int) -> Bool
+{
+    i == Names_len(fields)
+        || (
+        Ty_name(Op_ty(Ops_get(code, Regs_get(regs, i)))) == Names_get(fields, i)
+            && resultFields(code, regs, fields, i + 1)
+    )
+}
+
+fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
+{
+    let touch = Op(
+        "const.Int",
+        "0",
+        Regs_empty(),
+        Tests_empty(),
+        named("Int"),
+        size(s),
+        1,
+        1
+    );
+    let names = params(env, n, 0, Names_empty());
+    let lanes = bindLanes(s, "return", regs, 0);
+    let roots = Roots_push(State_roots(lanes), Root("body", "", size(s)));
+    if Regs_len(regs) == Names_len(fields)
+        && resultFields(State_code(s), regs, fields, 0)
+    {
+        Block(Node_value(n), names, Ops_push(State_code(s), touch), roots)
+    }
+    else
+    {
+        Block("", names, Ops_empty(), Roots_empty())
+    }
+}
+
+fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
+{
+    let s = phase(env, n, "let", 0, State(Ops_empty(), 0, Roots_empty()));
+    let expression = operand_at(operand_at(n, arity(n) - 1), 0);
+    let body = lower_expr(env, expression, s);
+    let regs = operandsSince(
+        State_code(body),
+        size(s),
+        size(body),
+        Regs_empty()
+    );
+    finishMaker(env, n, body, regs, fields)
+}
+
+fn producer(
+    source: Environment,
+    n: Node,
+    records: Records,
+    links: NamesByOp,
+    fields: Names
+) -> Block
+{
+    let env = Plan(
+        Environment_world(source),
+        Environment_types(source),
+        Environment_optimize(source),
+        records,
+        links,
+        NamesByOp_empty()
+    );
+    if plainBody(n, 0)
+    {
+        makerBlock(env, n, fields)
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
 }
 
 fn lowerRecords(
