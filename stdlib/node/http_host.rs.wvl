@@ -1,5 +1,7 @@
 foreign HttpHost "wavelet-node/host.mjs"
 {
+    fn rawPath() -> Text
+    fn replyAllow(Text) -> Bool
     fn replyStatus(Int) -> Bool
     fn queryValue(Text, Text) -> Text
     fn hasQuery(Text, Text) -> Bool

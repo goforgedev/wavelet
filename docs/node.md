@@ -62,6 +62,8 @@ Export `serve(method: Text, path: Text, query: Text) -> Text` from the module se
 | --- | --- |
 | [HttpHost](../stdlib/node/http_host.rs.wvl) `queryValue(query, key)` | First URL-decoded value or empty text. A plus denotes a space. Use `%2B` for a literal plus. |
 | `hasQuery(query, key)` | Distinguishes an absent parameter from an empty one. |
+| `rawPath()` | Returns the original request target before the first `?`, including escaped separators and dot segments. Outside dispatch this returns empty text. The ordinary path argument remains decoded. |
+| `replyAllow(methods)` | Sets the HTTP Allow header for this request. Accepts distinct uppercase ASCII methods separated by comma and space. Each must begin with a letter and contain up to 32 letters, digits or hyphens. Limit 512 bytes in total. Failure returns false and leaves the previous value intact. |
 | `replyStatus(code)` | Sets a status from 200 through 599 for this request and returns success. |
 | [FileHost](../stdlib/node/file_host.rs.wvl) `resource(name)` | UTF-8 text loaded at startup. An undeclared name returns empty text. |
 | [SqlHost](../stdlib/node/sql_host.rs.wvl) `selectRows(sql, first, second)` | Runs one read-only statement with optional `?1` and `?2` text parameters. Returns a positive request-local handle, or 0 on failure. |
@@ -78,3 +80,11 @@ Use fixed SQL in Wavelet and bind user values. For example, `selectRows("SELECT 
 - Up to ten databases and 64 UTF-8 resources are allowed. The combined decoded resource limit is 64 MiB. Files ending in `.zst` or `.zstd` are decoded at startup. Each compressed database expands into a private temporary directory with a 2 GiB per-file limit. Normal shutdown removes these files. A forced kill can leave them behind.
 - One request may hold 64 live results and an estimated 32 MiB of row data. Each statement is limited to 65,536 UTF-16 code units and 50,000 rows. These are materialization limits. They do not bound SQLite execution time or intermediate allocations. Use trusted service code, indexed queries and explicit limits.
 - This is a synchronous loopback service at `127.0.0.1`, default port 8000. Local clients can reach it. The interface has no authentication, TLS, request-body API or streaming response support. Handle methods explicitly. Head requests suppress the response body.
+
+## Route checks in the development build
+
+Run `bash tests/node/check.sh /path/to/wvl`. The loopback test checks the
+raw spelling of encoded separators and dot segments, an actual 405 with
+`Allow`, a bodyless HEAD and header isolation after errors. The one-shot
+CLI still writes only the JSON body. Services must validate the raw path
+before using it to choose a route or interpret a parameter.

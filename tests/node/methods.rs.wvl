@@ -1,0 +1,41 @@
+module RequestChecks
+
+import HttpHost (
+    replyAllow,
+    replyStatus,
+    rawPath
+)
+
+export
+    serve
+
+fn serve(method: Text, path: Text, query: Text) -> Text
+{
+    if rawPath() == "/raw/%2F" && path == "/raw//" && query == "?q=two"
+        && replyAllow("GET, HEAD, X-2") && !replyAllow("")
+        && !replyAllow("GET,GET") && !replyAllow("Get")
+        && !replyAllow("POST, POST") && !replyAllow("GET\n")
+        && !replyAllow("GET\r\nHeader: value")
+        && !replyAllow("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567") && replyStatus(405)
+    {
+        "{\"raw\":true}"
+    }
+    else
+    {
+        if path == "/invalid" && replyAllow("OPTIONS")
+        {
+            "broken"
+        }
+        else
+        {
+            if rawPath() == "/%2E%2e" && method == "GET"
+            {
+                "{\"dot\":true}"
+            }
+            else
+            {
+                "{}"
+            }
+        }
+    }
+}

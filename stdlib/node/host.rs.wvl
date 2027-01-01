@@ -71,6 +71,29 @@ fn requestsSource() -> Text
     line14
 }
 
+fn allowSource() -> Text
+{
+    let a = "export function rawPath() { return active?.raw ?? '' }\n";
+    let b = text_concat(a, "export function replyAllow(value) {\n");
+    let c = text_concat(
+        b,
+        "  if (!active || typeof value !== 'string' || value.length > 512)\
+| return false\n"
+    );
+    let d = text_concat(c, "  const methods = value.split(', ')\n");
+    let e = text_concat(
+        d,
+        "  if (new Set(methods).size !== methods.length) return false\n"
+    );
+    let f = text_concat(
+        e,
+        "  if (methods.some(m => !/^[A-Z][A-Z0-9-]{0,31}$/.test(m))) return\
+| false\n"
+    );
+    let g = text_concat(f, "  active.allow = value\n");
+    text_concat(g, "  return true\n}\n")
+}
+
 fn rowsSource() -> Text
 {
     let line0 = "export function rowCount(handle) {\n";
@@ -474,7 +497,8 @@ fn serviceSource() -> Text
     );
     let line6 = text_concat(
         line5,
-        "  active = {status:200,tables:new Map(),used:0}\n"
+        "  active = {status:200,tables:new Map(),used:0,raw:i<0 ? url :\
+| url.slice(0,i)}\n"
     );
     let line7 = text_concat(line6, "  try {\n");
     let line8 = text_concat(
@@ -490,7 +514,10 @@ fn serviceSource() -> Text
         line9,
         "    if (active.status!==204 && active.status!==304) JSON.parse(body)\n"
     );
-    let line11 = text_concat(line10, "    return [active.status, body]\n");
+    let line11 = text_concat(
+        line10,
+        "    return [active.status, body, active.allow]\n"
+    );
     let line12 = text_concat(line11, "  } catch {\n");
     let line13 = text_concat(
         line12,
@@ -514,13 +541,13 @@ fn listenerSource() -> Text
     let line2 = text_concat(line1, "    req.resume()\n");
     let line3 = text_concat(
         line2,
-        "    const [status,body] = dispatch(serve, req.method, req.url)\n"
+        "    const [status,body,allow] = dispatch(serve, req.method, req.url)\n"
     );
     let line4 = text_concat(
         line3,
-        "    res.writeHead(status, {'content-type':'application/json;\
-| charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}\
-|)\n"
+        "    if (allow) res.setHeader('Allow',allow)\n    res.writeHead(status,\
+| {'content-type':'application/json; charset=utf-8','cache-control':'no-store',\
+|'x-content-type-options':'nosniff'})\n"
     );
     let line5 = text_concat(
         line4,
@@ -594,7 +621,7 @@ fn main() -> Text
 {
     let part0 = importsSource();
     let part1 = text_concat(part0, requestsSource());
-    let part2 = text_concat(part1, rowsSource());
+    let part2 = text_concat(text_concat(part1, allowSource()), rowsSource());
     let part3 = text_concat(part2, selectsSource());
     let part4 = text_concat(part3, optionsSource());
     let part5 = text_concat(part4, declarationsSource());
