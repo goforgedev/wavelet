@@ -13,6 +13,7 @@ import TypeData (
     Layouts,
     FlagsByName,
     NameSet,
+    contains,
     named,
     result_type
 )
@@ -91,7 +92,8 @@ struct Plan
     links: NamesByOp,
     aliases: NamesByOp,
     receipts: NameSet,
-    guard: ReadGuard
+    guard: ReadGuard,
+    opening: Bool
 }
 
 // Only project from a checked local. In particular, never inline a
@@ -288,7 +290,8 @@ fn lowerPlan(source: Environment, n: Node, r: Records, links: NamesByOp) -> Plan
         links,
         NamesByOp_empty(),
         NameSet_empty(),
-        ReadGuard("", "", "", "")
+        ReadGuard("", "", "", ""),
+        false
     );
     if NameSet_len(Records_seals(r)) == 0
     {
@@ -837,7 +840,155 @@ fn valueArgument(env: Plan, n: Node, i: Int, s: State) -> State
     }
     else
     {
+        if Plan_opening(env) && Node_tag(arg) == "call" && arity(arg) == 0
+            && initialConstructor(env, n)
+        {
+            initialValue(env, arg, s)
+        }
+        else
+        {
+            lower_expr(env, arg, s)
+        }
+    }
+}
+
+fn initialConstructor(env: Plan, n: Node) -> Bool
+{
+    let k = Node_value(n);
+    let g = World_globals(Plan_world(env));
+    Node_tag(n) == "call" && Globals_has(g, k)
+        && productConstructor(env, k, result_type(Globals_get(g, k)))
+}
+
+// A new owner can start with empty collections in its own frame.
+// An empty map has version zero, a vector also has length zero.
+fn initialValue(env: Plan, arg: Node, s: State) -> State
+{
+    let op = stampOperation(env, arg);
+    let k = Node_value(arg);
+    let links = Plan_links(env);
+    let makers = Records_makers(Plan_records(env));
+    if op == "empty" || op == "vector"
+    {
+        advance(
+            if op == "empty"
+            {
+                stampConst(s, 0)
+            }
+            else
+            {
+                stampConst(stampConst(s, 0), 0)
+            },
+            1
+        )
+    }
+    else
+    {
+        if NamesByOp_has(links, k)
+            && Makers_has(makers, NamesByOp_get(links, k))
+        {
+            literalProduct(
+                env,
+                arg,
+                s,
+                Makers_get(makers, NamesByOp_get(links, k))
+            )
+        }
+        else
+        {
+            lower_expr(env, arg, s)
+        }
+    }
+}
+
+// A nested zero-argument product is safe to inline only if every
+// binding is a literal, a replay marker, or a reference to an earlier
+// such binding. Check even unused expressions before moving anything.
+fn literalSource(code: Ops, i: Int, known: FlagsByName) -> Int
+{
+    let op = Ops_get(code, i);
+    let k = Op_code(op);
+    if k == "const.Int" || k == "const.Text" || k == "const.Bool"
+        || k == "const.Char" || (k == "call0" && Op_value(op) == "@replay")
+        || (
+        k == "neg" && i > 0 && Op_code(Ops_get(code, i - 1)) == "const.Int"
+            && text_len(Op_value(Ops_get(code, i - 1))) <= 16
+    )
+    {
+        i
+    }
+    else
+    {
+        if k == "var" && FlagsByName_has(known, Op_value(op))
+        {
+            FlagsByName_get(known, Op_value(op))
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn literalRoots(b: Block, i: Int, known: FlagsByName) -> FlagsByName
+{
+    let root = Roots_get(Block_roots(b), i);
+    let source = literalSource(Block_code(b), Root_register(root), known);
+    if i + 1 == Roots_len(Block_roots(b))
+    {
+        known
+    }
+    else
+    {
+        if Root_action(root) == "let" && source >= 0
+        {
+            literalRoots(
+                b,
+                i + 1,
+                FlagsByName_put(known, Root_name(root), source)
+            )
+        }
+        else
+        {
+            FlagsByName_empty()
+        }
+    }
+}
+
+fn literalProduct(env: Plan, arg: Node, s: State, m: Maker) -> State
+{
+    let b = Maker_block(m);
+    let known = literalRoots(b, 0, FlagsByName_empty());
+    let first = Roots_len(Block_roots(b)) - Maker_width(m) - 1;
+    if Names_len(Block_params(b)) == 0 && first >= 0
+        && FlagsByName_len(known) > 0
+    {
+        literalFields(b, first, known, advance(s, 1))
+    }
+    else
+    {
         lower_expr(env, arg, s)
+    }
+}
+
+fn literalFields(b: Block, i: Int, known: FlagsByName, s: State) -> State
+{
+    if i + 1 == Roots_len(Block_roots(b))
+    {
+        s
+    }
+    else
+    {
+        literalFields(
+            b,
+            i + 1,
+            known,
+            moveTree(
+                Block_code(b),
+                FlagsByName_get(known, Root_name(Roots_get(Block_roots(b), i))),
+                s
+            )
+        )
     }
 }
 
@@ -1561,7 +1712,14 @@ fn copyLet(root: Root, prefix: Text, k: Text, pos: Int, offset: Int) -> Root
 {
     let name = if pos < 0
     {
-        text_concat(prefix, Root_name(root))
+        if Root_action(root) == "let"
+        {
+            text_concat(prefix, Root_name(root))
+        }
+        else
+        {
+            Root_name(root)
+        }
     }
     else
     {
@@ -3657,9 +3815,42 @@ fn finishMaker(env: Plan, n: Node, s: State, regs: Regs, fields: Names) -> Block
     }
 }
 
+// For new frames only, admit a tail call to an already checked owner
+// producer. Precondition roots stay ahead of argument evaluation.
+// No intervening statements may store a lexical snapshot reference.
+fn openingInputs(args: Args, i: Int) -> Bool
+{
+    i == Args_len(args)
+        || (Ty_kind(Args_get(args, i)) == "name" && openingInputs(args, i + 1))
+}
+
+fn openingBody(n: Node, i: Int) -> Bool
+{
+    let item = operand_at(n, i);
+    if i + 1 == arity(n)
+    {
+        Node_tag(item) == "body"
+    }
+    else
+    {
+        (
+            Node_tag(item) == "field" || Node_tag(item) == "result"
+                || Node_tag(item) == "effect" || Node_tag(item) == "requires"
+        ) && openingBody(n, i + 1)
+    }
+}
+
 fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
 {
-    let s = phase(env, n, "let", 0, State(Ops_empty(), 0, Roots_empty()));
+    let empty = State(Ops_empty(), 0, Roots_empty());
+    let s = if Plan_opening(env)
+    {
+        phase(env, n, "requires", 0, empty)
+    }
+    else
+    {
+        phase(env, n, "let", 0, empty)
+    };
     let expression = operand_at(operand_at(n, arity(n) - 1), 0);
     let k = Node_value(expression);
     let links = Plan_links(env);
@@ -3681,7 +3872,14 @@ fn makerBlock(env: Plan, n: Node, fields: Names) -> Block
     }
     else
     {
-        expressionMaker(env, n, s, expression, fields)
+        if Plan_opening(env)
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
+        else
+        {
+            expressionMaker(env, n, s, expression, fields)
+        }
     }
 }
 
@@ -3746,13 +3944,31 @@ fn producer(
 ) -> Block
 {
     let env = lowerPlan(source, n, records, links);
-    if plainBody(n, 0)
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let fresh = contains(fields, "@snapshot", 0)
+        && !lexicalSeal(records, n, sig, links);
+    if fresh
     {
-        makerBlock(env, n, fields)
+        if receiptType(records, result_type(sig)) && Ty_once(result_type(sig))
+            && openingInputs(Ty_args(sig), 0) && openingBody(n, 0)
+        {
+            makerBlock(with_Plan_opening(env, true), n, fields)
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
     }
     else
     {
-        Block("", Names_empty(), Ops_empty(), Roots_empty())
+        if plainBody(n, 0)
+        {
+            makerBlock(env, n, fields)
+        }
+        else
+        {
+            Block("", Names_empty(), Ops_empty(), Roots_empty())
+        }
     }
 }
 

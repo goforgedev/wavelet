@@ -402,6 +402,64 @@ private to the pool and its implementation can retain immutable snapshots.
 The harness temporarily exports it only inside its disposable test module.
 It makes no claim that raw state snapshots are linear.
 
+## Opening through the public pool functions
+
+[OpenTrace](../../tests/resources/portable/open.rs.wvl) calls the original
+`openPool`, `modelPool`, `openQueue` and `modelQueue` through the real
+`start` and `initial` helpers. It checks distinct live identities, equal
+replays, capacities, manual and queue limits, empty maps and waiting
+requests, the ready report and its blank receipt. The
+[extraction](../../tests/resources/portable/open.sh) includes their original
+declarations and bodies. It omits unrelated procedures and exposes the
+private layouts to the test consumer only.
+
+The compiler expands a checked tail call to an already verified one-use
+producer in the caller. Preconditions remain ahead of its body. Empty
+collections start at local version zero. A nested zero-argument receipt
+can supply only literals, a replay marker and references to earlier
+constant bindings. This includes the small negative slot in `blank`.
+The compiler checks unused bindings too. A deliberate divide by zero in
+that default traps on JS and disqualifies scalar expansion. All nine
+targets return 42 on the original code and trap on negative capacity,
+an oversized queue and a stricter inner precondition.
+
+### Original function inventory
+
+Run the [inventory](../../tests/resources/portable/inventory.mjs) from
+the repository root after rebuilding the compiler.
+
+```sh
+node tests/resources/portable/inventory.mjs "$out/wvl" wasm
+```
+
+The first row compiles the unchanged 61-function pool with the public
+manual consumer. Subsequent rows keep all original types, the full
+protocol, the named function, transitive function references and the
+unchanged `reveal` identity needed for the lease layout. Reference
+collection conservatively follows identifier spellings after removing
+strings and comments. Each slice uses a neutral entry point to exercise
+the compiler's whole-module checks. The columns give the root name,
+number of included functions and compiler result. These rows count
+compilation only. The live oracle and execution traces above provide
+separate behavior checks.
+
+With opening support, Wasm accepted 18 of 61 slices. The unchanged module
+first failed at `ResourcePool.stamp` with an unsupported signature, also
+the first failure for 15 individual slices. That helper takes a whole state,
+then reads a map field and supplies a default on a miss.
+
+| Group | Accepted functions |
+| --- | --- |
+| Identity | `sameScope`, `samePool` |
+| Seals | `unlock`, `seal`, `reveal`, `unlockTask` |
+| Lease | `issue`, `generation`, `slotOf`, `blank` |
+| Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
+| Refusal | `refusal`, `receiptRefusal` |
+
+State parameters, arbitrary returned snapshots, callback dispatch,
+recursive cancellation and the full ownership API still require more
+work on the scalar profiles. JS runs the unchanged public module.
+
 ## Retaining an independent mutable sibling
 
 For Stack and Buffer a direct helper that returns a mutable container

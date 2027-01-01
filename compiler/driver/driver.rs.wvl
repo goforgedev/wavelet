@@ -1407,7 +1407,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
         && !Makers_has(Records_makers(r), path)
         && (
         (
-            !contains(fields, "@snapshot", 0)
+            (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))
                 && !localArgument(r, Ty_args(sig), 0)
         ) || lexicalSeal(r, n, sig, ModuleInput_links(m))
     )

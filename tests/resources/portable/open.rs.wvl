@@ -1,0 +1,79 @@
+module OpenTrace
+
+import ResourcePool (
+    openPool,
+    modelPool,
+    openQueue,
+    modelQueue,
+    Owner,
+    Lease,
+    State,
+    Key,
+    Scope,
+    Access,
+    Queue,
+    Requests,
+    Claims,
+    Report,
+    Stamps,
+    samePool,
+    generation,
+    slotOf
+)
+
+export
+    main,
+    negative,
+    badLimit
+
+fn main() -> Int needs { State }
+{
+    let a = openPool(7, 1);
+    let b = openQueue(7, 2, 2);
+    let c = modelPool(7, 0);
+    let d = modelQueue(7, 2, 2);
+    let first = invoke(a, Resume());
+    let second = invoke(b, Resume());
+    let third = invoke(c, Resume());
+    let fourth = invoke(d, Resume());
+    let id = State_id(first);
+    let manual = State_queue(first);
+    let queued = State_queue(second);
+    let waiting = Queue_pending(queued);
+    let assigned = Queue_claims(queued);
+    let claims = Claims_len(assigned);
+    let stamps = State_stamps(first);
+    let keys = Stamps_len(stamps);
+    let r = State_last(first);
+    let t = Report_ticket(r);
+    if !samePool(id, State_id(second)) && !samePool(id, State_id(third))
+        && samePool(State_id(third), State_id(fourth)) && Key_label(id) == 7
+        && State_capacity(first) == 1 && State_capacity(second) == 2
+        && State_capacity(third) == 0 && Queue_limit(manual) == -1
+        && Queue_limit(queued) == 2 && Requests_len(waiting) == 0 && claims == 0
+        && keys == 0 && Report_status(r) == "ready" && !Report_stopped(r)
+        && Report_held(r) == 0 && generation(t) == 0 && slotOf(t) == -1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn negative() -> Int needs { State, Console }
+{
+    let a = openPool(7, -1);
+    let ignored = print(66);
+    let s = invoke(a, Resume());
+    State_capacity(s)
+}
+
+fn badLimit() -> Int needs { Console }
+{
+    let a = modelQueue(7, 1, 257);
+    let ignored = print(66);
+    let s = invoke(a, Resume());
+    State_capacity(s)
+}
