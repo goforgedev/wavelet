@@ -16,7 +16,9 @@ import Archive (
     packStored,
     storedSize,
     crc32,
-    crc32Update
+    crc32Update,
+    gzipDeclaredSize,
+    gunzip
 )
 
 export
@@ -33,7 +35,11 @@ export
     emptyZip,
     ieee,
     crcAt,
-    joined
+    joined,
+    declaredSize,
+    gzipBytes,
+    gzipProblem,
+    gzipRefused
 
 fn opened(raw: Bytes) -> Index needs { State }
 {
@@ -162,4 +168,25 @@ fn joined(previous: Int, poly: Int, raw: Bytes, cut: Int) -> Int
 {
     let start = crcAt(previous, poly, raw, 0, cut);
     crcAt(start, poly, raw, cut, byte_len(raw) - cut)
+}
+
+fn declaredSize(raw: Bytes, budget: Int) -> Int
+{
+    gzipDeclaredSize(view(raw), budget)
+}
+
+fn gzipBytes(raw: Bytes, budget: Int) -> Bytes needs { State }
+{
+    Packed_data(gunzip(view(raw), budget))
+}
+
+fn gzipProblem(raw: Bytes, budget: Int) -> Text needs { State }
+{
+    Packed_error(gunzip(view(raw), budget))
+}
+
+fn gzipRefused(raw: Bytes, budget: Int) -> Bool needs { State }
+{
+    let result = gunzip(view(raw), budget);
+    Packed_error(result) != "" && byte_len(Packed_data(result)) == 0
 }

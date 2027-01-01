@@ -1,0 +1,62 @@
+module PackageReader
+grants
+
+import Archive (
+    Packed,
+    gunzip
+)
+import ByteView (
+    view
+)
+import ReadBlock (
+    Block
+)
+import GrantRead (
+    readBounded
+)
+
+export
+    main
+
+fn save(raw: Bytes) -> Text needs { Streams }
+{
+    let out = writer("tar");
+    let size = write_all(out, raw);
+    let closed = close_writer(out);
+    if size == byte_len(raw)
+    {
+        "saved"
+    }
+    else
+    {
+        "short write"
+    }
+}
+
+fn verify(raw: Bytes) -> Text needs { State, Streams }
+{
+    let result = gunzip(view(raw), 65536);
+    if Packed_error(result) != ""
+    {
+        Packed_error(result)
+    }
+    else
+    {
+        save(Packed_data(result))
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let r = reader("package");
+    let block = readBounded(r, 32768);
+    let done = close_reader(r);
+    if Block_error(block) != ""
+    {
+        Block_error(block)
+    }
+    else
+    {
+        verify(Block_data(block))
+    }
+}

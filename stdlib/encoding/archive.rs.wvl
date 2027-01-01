@@ -27,6 +27,8 @@ export
     crc32IEEE,
     crc32Castagnoli,
     crc32Koopman,
+    gzipDeclaredSize,
+    gunzip,
     crc32Update
 
 // Strict ZIP32 profile for deterministic bundles of binary assets.
@@ -1575,5 +1577,174 @@ fn fitItem(s: Layout, key: Text, n: Int, data: View, budget: Int) -> Layout
     else
     {
         Layout(Names_insert(Layout_names(s), key), p, q, "")
+    }
+}
+
+// RFC 1952 single member. Header strings are opaque Latin-1 bytes.
+// Like Go's reader, allow at most 511 bytes before each terminator.
+fn skipLabel(v: View, i: Int, limit: Int) -> Int
+{
+    if i >= limit
+    {
+        -1
+    }
+    else
+    {
+        if octet(v, i) == 0
+        {
+            i + 1
+        }
+        else
+        {
+            skipLabel(v, i + 1, limit)
+        }
+    }
+}
+
+fn optionalLabel(v: View, i: Int, present: Bool, end: Int) -> Int
+{
+    if i < 0 || i >= end
+    {
+        -1
+    }
+    else
+    {
+        if present
+        {
+            skipLabel(
+                v,
+                i,
+                if end - i > 512
+                {
+                    i + 512
+                }
+                else
+                {
+                    end
+                }
+            )
+        }
+        else
+        {
+            i
+        }
+    }
+}
+
+fn gzipFields(v: View, flags: Int, end: Int) -> Int
+{
+    let start = if flags / 4 % 2 == 1
+    {
+        12 + u(v, 10)
+    }
+    else
+    {
+        10
+    };
+    let named = optionalLabel(v, start, flags / 8 % 2 == 1, end);
+    let p = optionalLabel(v, named, flags / 16 % 2 == 1, end);
+    if p < 0 || p >= end
+    {
+        -1
+    }
+    else
+    {
+        if flags / 2 % 2 == 0
+        {
+            p
+        }
+        else
+        {
+            if p + 2 < end && crc32(window(v, 0, p)) % 65536 == u(v, p)
+            {
+                p + 2
+            }
+            else
+            {
+                -1
+            }
+        }
+    }
+}
+
+fn gzipStart(v: View) -> Int
+{
+    if !valid(v) || View_length(v) < 20 || u(v, 0) != 35615 || octet(v, 2) != 8
+        || octet(v, 3) >= 32
+    {
+        -1
+    }
+    else
+    {
+        gzipFields(v, octet(v, 3), View_length(v) - 8)
+    }
+}
+
+// This preflight only validates the header and checks the declared
+// size. A complete DEFLATE stream and CRC are verified by gunzip.
+fn gzipDeclaredSize(v: View, maxBytes: Int) -> Int
+{
+    let i = gzipStart(v);
+    if i < 0
+    {
+        -1
+    }
+    else
+    {
+        declared(v, maxBytes)
+    }
+}
+
+fn declared(v: View, maxBytes: Int) -> Int
+{
+    let n = w(v, View_length(v) - 4);
+    if n > maxBytes
+    {
+        -1
+    }
+    else
+    {
+        n
+    }
+}
+
+fn inflateMember(v: View, i: Int, n: Int) -> Packed needs { State }
+{
+    let end = View_length(v) - 8;
+    let out = inflate(window(v, i, end - i), n);
+    if !valid(out)
+    {
+        Packed(b"", "invalid gzip payload")
+    }
+    else
+    {
+        if crc32(out) != w(v, end)
+        {
+            Packed(b"", "gzip CRC mismatch")
+        }
+        else
+        {
+            Packed(View_bytes(out), "")
+        }
+    }
+}
+
+fn gunzip(v: View, maxBytes: Int) -> Packed needs { State }
+{
+    let i = gzipStart(v);
+    if i < 0
+    {
+        Packed(b"", "invalid gzip header")
+    }
+    else
+    {
+        if declared(v, maxBytes) < 0
+        {
+            Packed(b"", "gzip output exceeds byte budget")
+        }
+        else
+        {
+            inflateMember(v, i, declared(v, maxBytes))
+        }
     }
 }

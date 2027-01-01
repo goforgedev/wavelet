@@ -13,7 +13,8 @@ import Archive (
     crc32Update,
     crc32IEEE,
     crc32Castagnoli,
-    crc32Koopman
+    crc32Koopman,
+    gzipDeclaredSize
 )
 
 export
@@ -28,7 +29,9 @@ export
     bind_crcExamples,
     bind_invalidCrc,
     bind_emptyCrc,
-    bind_checkSplit
+    bind_checkSplit,
+    bind_gzipBound,
+    bind_gzipHeader
 
 fn data() -> Bytes
 {
@@ -107,4 +110,25 @@ fn bind_checkSplit() -> Bool
 {
     let seed = crc32Update(0, crc32IEEE(), view(b"123"));
     crc32Update(seed, crc32IEEE(), view(b"456789")) == 3421780262
+}
+
+// A gzip member containing AB, with the optional low header CRC.
+fn bind_gzipBound(n: Int) -> Int
+{
+    let raw =
+        b"\x1f\x8b\x08\x02\x00\x00\x00\x00\x00\xff\x90\xc9\x72\x74\x02\x04\x00\\
+|x00\xff\xff\x07\x4c\x69\x30\x02\x00\x00\x00";
+    gzipDeclaredSize(view(raw), n)
+}
+
+fn bind_gzipHeader() -> Bool
+{
+    let bad =
+        b"\x1f\x8b\x08\x02\x00\x00\x00\x00\x00\xff\x90\xc8\x72\x74\x02\x04\x00\\
+|x00\xff\xff\x07\x4c\x69\x30\x02\x00\x00\x00";
+    let flags =
+        b"\x1f\x8b\x08\x20\x00\x00\x00\x00\x00\xff\x72\x74\x02\x04\x00\x00\xff\\
+|xff\x07\x4c\x69\x30\x02\x00\x00\x00";
+    gzipDeclaredSize(view(bad), 2) == -1
+        && gzipDeclaredSize(view(flags), 2) == -1
 }

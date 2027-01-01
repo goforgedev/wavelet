@@ -88,6 +88,10 @@ verify() {
         sed 's/let start = 4294967295 - previous;/let start = 4294967295;/' "$src" >"$reset"
         reject_mutation js 'The second chunk resumes the first checksum' \
             "${law[@]}" --bindings "$reset"
+        local unchecked="$work/unchecked.rs.wvl"
+        sed 's/p + 2 < end \&\& crc32(window(v, 0, p)) % 65536 == u(v, p)/p + 2 < end/' "$src" >"$unchecked"
+        reject_mutation js 'Gzip preflight checks reserved flags and the optional header CRC' \
+            "${law[@]}" --bindings "$unchecked"
         "$wvl" web DescriptorChecks "$@" "$src" "$test.rs.wvl" -o "$web"
     else
         "$wvl" web "$module" "$@" "$src" -o "$web"
@@ -398,6 +402,7 @@ for input in "${catalog[@]}"; do cp "docs/beta13/$input" "$work/catalog/"; done
         if(a.active || a.automatic || a.writes || a.opened!==5 || a.closed!==5) process.exit(1)'
     [[ ! -e catalog.zip ]]
 )
+bash "$d/encoding/gzip/check.sh" "$wvl"
 verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, false, true)/' \
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \

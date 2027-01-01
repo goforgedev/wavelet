@@ -12,6 +12,8 @@ crcExamples of type () -> Bool
 invalidCrc of type () -> Bool
 emptyCrc of type Int32 -> Bool
 checkSplit of type () -> Bool
+gzipBound of type Int32 -> Int32
+gzipHeader of type () -> Bool
 
 law "|The optional marker changes only the span length| is
   definition:
@@ -90,6 +92,18 @@ end law
 law "|The second chunk resumes the first checksum| is
   definition:
     checkSplit ()
+  end definition
+end law
+
+law "|A gzip declaration must fit the output budget| is
+  definition:
+    gzipBound 2 = 2 and gzipBound 1 = -1 and gzipBound 3 = 2
+  end definition
+end law
+
+law "|Gzip preflight checks reserved flags and the optional header CRC| is
+  definition:
+    gzipHeader ()
   end definition
 end law
 

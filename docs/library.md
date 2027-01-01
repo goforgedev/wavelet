@@ -20,7 +20,8 @@ in the same [geometry records](encoding.md#inspect-the-layer).
 Archive also checks [data descriptors](beta13/library.md#zip-data-descriptors)
 from the standard Go ZIP writer and [writes stored bundles](encoding.md#write-a-stored-bundle)
 with an exact output budget. [Incremental CRC-32](beta13/library.md#incremental-crc-32)
-can check byte windows as they arrive.
+can check byte windows as they arrive. [Single-member gzip](beta13/library.md#reading-a-gzip-package)
+reads the LawSpec package in the optional interoperability check.
 
 ## What to reuse
 

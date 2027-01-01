@@ -97,6 +97,7 @@ func probeZip(v []byte) {
 }
 
 func archiveCases() {
+	gzipCases()
 	checksumCases()
 	storeCases()
 	for _, m := range []uint16{zip.Store, zip.Deflate} {

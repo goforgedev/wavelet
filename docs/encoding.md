@@ -54,6 +54,25 @@ value of 0. Each returned checksum is ready for the next update.
 An invalid view or word returns −1. See the [streaming example](beta13/library.md#incremental-crc-32)
 for two more polynomials and the real Reader check.
 
+## Read a single gzip member
+
+Call `Archive.gunzip(view, maxBytes)` with `{State}`. An empty
+`Packed_error(result)` means `Packed_data(result)` contains the entire
+payload. Every failure returns zero bytes, even after a complete
+decompression with an incorrect checksum. For an early header and
+declared-size check, `Archive.gzipDeclaredSize(view, maxBytes)` returns
+the trailer's ISIZE or −1. The declaration alone cannot validate the body.
+
+The input must contain exactly one RFC 1952 member. Optional extra data
+and terminated name and comment fields are skipped. The last two are
+limited to 511 bytes each. Optional header CRC, output CRC, exact size,
+reserved bits and trailing data are checked. This profile requires the
+output length to fit the 32-bit ISIZE field exactly. It does not support
+wraparound or concatenation. Bound the input separately and keep output
+budgets small. Both input and decoded bytes must fit in memory.
+The [package check](beta13/library.md#reading-a-gzip-package) exercises
+the LawSpec tarball without extracting its members.
+
 ## Inspect the layer
 
 `Shapefile.validate(v, maxRecords, maxPoints)` returns counts for the entire layer. Check `Summary_error` first. On failure, `Summary_offset` gives the byte offset reached by the scan. On success, `Summary_records`, `Summary_parts` and `Summary_points` describe the layer.

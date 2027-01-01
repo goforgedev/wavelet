@@ -1,0 +1,91 @@
+// Produce a deterministic fixture from the checked-in LawSpec package.
+// Independently check the Wavelet result as bytes and as a tar manifest.
+// Nothing is extracted, installed or executed from either archive.
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+)
+
+var names = []string{"LICENSE", "lawspec.cjs", "package.json", "README.md"}
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func read(path string) []byte     { v, err := os.ReadFile(path); must(err); return v }
+func write(path string, v []byte) { must(os.WriteFile(path, v, 0600)) }
+func compress(raw []byte) []byte {
+	var out bytes.Buffer
+	z := gzip.NewWriter(&out)
+	z.Name = "package.tar"
+	z.Comment = "Wavelet package check"
+	z.Extra = []byte{'w', 'v', 0, 0}
+	_, err := z.Write(raw)
+	must(err)
+	must(z.Close())
+	return out.Bytes()
+}
+func makeCases(root string) {
+	var raw bytes.Buffer
+	t := tar.NewWriter(&raw)
+	for _, name := range names {
+		file := read(filepath.Join(root, name))
+		mode := int64(0644)
+		if name == "lawspec.cjs" {
+			mode = 0755
+		}
+		must(t.WriteHeader(&tar.Header{Name: "package/" + name, Mode: mode, Size: int64(len(file))}))
+		_, err := t.Write(file)
+		must(err)
+	}
+	must(t.Close())
+	pkg := compress(raw.Bytes())
+	write("local.tgz", pkg)
+	write("truncated.tgz", pkg[:len(pkg)-1])
+	write("double.tgz", bytes.Repeat(pkg, 2))
+	damaged := bytes.Clone(pkg)
+	damaged[len(pkg)-8] ^= 1
+	write("damaged.tgz", damaged)
+	write("limit.tgz", compress(make([]byte, 65537)))
+	write("long.tgz", make([]byte, 32769))
+}
+func verify(path string, raw []byte) {
+	zipped := bytes.NewReader(read(path))
+	r, err := gzip.NewReader(zipped)
+	must(err)
+	r.Multistream(false)
+	expected, err := io.ReadAll(io.LimitReader(r, 65537))
+	must(err)
+	must(r.Close())
+	if len(expected) > 65536 || zipped.Len() != 0 || !bytes.Equal(expected, raw) {
+		panic("gzip output mismatch")
+	}
+	t := tar.NewReader(bytes.NewReader(raw))
+	for _, name := range names {
+		header, err := t.Next()
+		must(err)
+		if header.Name != "package/"+name || header.Typeflag != tar.TypeReg || header.Size <= 0 ||
+			(header.Mode&0111 != 0) != (name == "lawspec.cjs") {
+			panic("unexpected tar member " + header.Name)
+		}
+	}
+	if _, err = t.Next(); err != io.EOF {
+		panic("unexpected trailing entry")
+	}
+	fmt.Printf("Go verified %d bytes and %d package members of %s\n", len(raw), len(names), path)
+}
+func main() {
+	if os.Args[1] == "make" {
+		makeCases(os.Args[2])
+		return
+	}
+	verify(os.Args[1], read(os.Args[2]))
+}
