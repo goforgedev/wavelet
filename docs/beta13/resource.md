@@ -140,6 +140,18 @@ function parameters, tasks sent to arbitrary workers or general closures.
 The JS pool tests exercise the complete dynamic queue and a deliberately
 weakened completion law.
 
+## Retaining an independent mutable sibling
+
+For Stack and Buffer a direct helper that returns a mutable container
+can now tell its callers which formal positions may supply the result.
+Previously `first(a, b)` transferred both variables even when the helper
+only returned a. A freshly allocated result transfers neither. Summaries
+grow to a fixed point, including recursive calls that swap input positions.
+An indirect or shadowed call keeps the conservative operand walk.
+[Transfer probes](../../tests/resources/aliases/origins.sh) exercise all of
+these paths and reject simultaneous use of an original and its result.
+This does not infer uniqueness for arbitrary containers of mutable objects.
+
 ## An arena and its active writer
 
 Acquiring a WriteLease and ending it can return the same underlying Arena.
@@ -151,6 +163,32 @@ type change when checking a transfer or overlapping arguments.
 indirect and conditional ownership, two independent arenas and reacquisition
 from the returned value. Runtime checks still enforce owner generations
 and lease validity. This change does not establish general memory safety.
+
+## Language features still missing
+
+The comparisons below refer to the pinned sources. They describe behavior
+that a future Wavelet test would have to demonstrate. The reference
+languages make different assumptions about proof, runtime and host trust.
+
+| Feature | Source implementation or suite | Wavelet coverage and gap |
+| --- | --- | --- |
+| Move and reinitialization | Blood checks [fallible refills and exits][refills] and [loop sources][loops]. Rattle's [move and loan walks][walks] permit a slow path for a loan that only conflicts on some paths. | The compiler consumes linear bindings and verifies matching branch exits. Its finite result summaries collect possible source positions. There is no general field-by-field reinitialization, fallible refill or path-sensitive lifetime solver. |
+| Borrow duration | Blood [stages argument temporaries][defer] and checks when a held capture escapes. Rattle [tracks escapes][escapes] through typed lifetimes. | Borrowed values may be observed and forwarded. Returned borrows, borrowed record fields and captures that escape are rejected. Wavelet cannot state named lifetime bounds between multiple inputs and a returned loan. |
+| Shared ownership | Blood's [Shared][shared] places explicit obligations on an owning reference to shared data. Rattle tests [guard sharing][guards] with scoped threads and independent read and write roles. | A Wavelet loan and a pool receipt have different authority. Holding a receipt gives no general thread-safe reference counting, pinning, weak references, or automatic release on drop. |
+| Affine cleanup | Blood's [semaphore][semaphore] can be discarded at scope exit. Rattle [deferred work][deferred] exercises a captured loan that ends even when work is dropped. | Wavelet linear values require exactly one use. The JS grant host tears down streams on scope exit. There is no source type for a user-defined affine object with a compiler-inserted destructor. |
+| Cancellation and join | Blood checks [loan release after join][joins]. Rattle's [scoped threads][scoped] join workers that borrow from their caller. | [Worker deadline tests](../../tests/resources/deadlines/) retire a slot only after worker termination. They do not provide lexical task scopes, sendability checking, or a proof that asynchronous callbacks cannot escape their parent. |
+| Verification boundary | Rattle's [trust model][trust] separates contracts, verified builds, host assumptions and resource exhaustion. Blood's [effect guide][effects] separates service requirements from their providers. | Wavelet checks declared effects and ownership and runs targeted LawSpec, solver and host tests. It has no complete machine-level proof tying all nine backends to resource semantics. An external adapter can still have unmodeled effects. |
+
+## Standard library features still missing
+
+| Feature | Source implementation or suite | Wavelet coverage and gap |
+| --- | --- | --- |
+| Channels | Blood's [channel][channel] and [tests][channel-tests] cover bounded and growable queues, multiple senders and receivers, close and drain. | [ResourcePool](../../stdlib/resources/pool.rs.wvl) admits positive increasing request IDs, bounds waiting and hands off slots in order. This queue does not transport general messages or own separate sender and receiver endpoints. |
+| Atomic ordering | Blood builds [locks][mutex] and [counting permits][semaphore] on atomic operations. Rattle tests [integer atomic orderings][atomics]. | An opaque owner serializes calls to the pool state machine. This does not define memory order, compare-exchange behavior or data race freedom for shared mutable memory. |
+| Mutexes and poisoning | Blood's [mutex tests][mutex-tests] exercise errors and a busy try-lock. Rattle combines read/write guards and one-time initialization in the [shared guard suite][guards]. | [Contention probes](../../tests/resources/contention/) protect open files in one invocation. There is no portable mutex, read/write guard, poison policy or once-initialized shared value. |
+| Waiting | Blood's [wait-any tests][wait] combine cancellation, stale handles, I/O and deadlines. Rattle's [promised waits][promises] specify which waiting and lock levels may coexist. | The [queue and deadline policy](../../stdlib/resources/pool_protocol.rs.wvl) rejects stale completion and expired work. It does not multiplex arbitrary event sources or verify a global lock order. |
+| Simulation | Blood [exercises a simulated network][sim-net]. Rattle's [condition-variable test][condition] coordinates real concurrent access to shared state. | Wavelet offers replay identities and deterministic transition tests plus real subprocess and database probes. It lacks a general deterministic scheduler and interchangeable network and time providers. |
+| Foreign boundaries | Blood [checks the representation of C function pointers][cfn] and uses a [synchronous callback context][ctx]. Rattle describes external assumptions in its [trust model][trust]. | Wavelet checks the declared signature on supported imports. A foreign declaration alone gives no proof about pointer ownership, callback retention, thread affinity or cleanup on exceptional return. See the [I/O inventory](../resources.md). |
 
 ## Repeat the checks
 
@@ -193,3 +231,26 @@ as well. To isolate them run `node tests/resources/callbacks/dynamic.mjs "$out/w
 [readers]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/readers/src/main.rt
 [rt-closures]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/src/closures.rt
 [rt-bad]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/tests/captures.stderr
+[refills]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/refills.blood
+[loops]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/loops.blood
+[defer]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/compiler/own/check/defer.blood
+[shared]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/shared.blood
+[semaphore]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/semaphore.blood
+[effects]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/docs/guide/effects.md
+[channel]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/channel.blood
+[channel-tests]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/channel_tests.blood
+[mutex]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/mutex.blood
+[mutex-tests]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/mutex_tests.blood
+[wait]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sync/wait_any_tests.blood
+[sim-net]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/sim/net_tests.blood
+[cfn]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/ffi/cfn_tests.blood
+[ctx]: https://github.com/anomalyco/blood/blob/6cf9b95ccea5392d61a1a9df3d43ad2382a6389b/std/ffi/ctx.blood
+[walks]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/README.md
+[escapes]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/borrowck/src/loans/escapes.rt
+[guards]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/locks/shared_guards.rs
+[deferred]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/threads/deferred.rt
+[scoped]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/std/src/thread/scoped.rt
+[trust]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md
+[atomics]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/threads/atomics.rt
+[promises]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/promised/src/main.rt
+[condition]: https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/library/listening/src/main.rt

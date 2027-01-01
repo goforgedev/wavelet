@@ -42,6 +42,7 @@ export
     formal,
     summary,
     grantType,
+    resultOrigin,
     closureGrant,
     recordResult,
     bad,
@@ -1374,9 +1375,17 @@ fn recordClosure(c: Context, fact: Text) -> Context
     }
 }
 
+// These mutable containers can only move into another value of
+// the same type. Cross-type arena loans use the family walk instead.
+fn resultOrigin(t: Ty) -> Bool
+{
+    let k = Ty_name(t);
+    grantType(t) || (Ty_kind(t) == "name" && (k == "Stack" || k == "Buffer"))
+}
+
 fn recordHandle(c: Context, n: Node, t: Ty) -> Context
 {
-    if !bad(c) && Calls_survey(Context_calls(c)) && grantType(t)
+    if !bad(c) && Calls_survey(Context_calls(c)) && resultOrigin(t)
     {
         with_Context_requested(
             c,
@@ -1594,7 +1603,15 @@ fn callSources(c: Context, n: Node, t: Ty, names: Names) -> Names
     let local = Context_targets(c);
     if !grantType(t)
     {
-        sources(c, n, t, names, 0)
+        if resultOrigin(t) && !Globals_has(Context_locals(c), k)
+            && NamesByOp_has(Calls_links(Context_calls(c)), k)
+        {
+            grantCall(c, n, t, names, k, 0)
+        }
+        else
+        {
+            sources(c, n, t, names, 0)
+        }
     }
     else
     {
@@ -2441,7 +2458,10 @@ fn formal(c: Context, n: Node, t: Ty, i: Int) -> Context
     let k = Ty_name(t);
     let allowed = Context_allowed(c);
     let bound = callbackFormal(define(c, n, Node_value(n), t), n, t, i);
-    if grantType(t) || (Calls_survey(Context_calls(c)) && scalarCapture(k))
+    if grantType(t)
+        || (
+        Calls_survey(Context_calls(c)) && (scalarCapture(k) || resultOrigin(t))
+    )
         || (
         k == "Text"
             && (

@@ -51,7 +51,7 @@ import TypeData (
 import TypeState (
     summary,
     closureGrant,
-    grantType
+    resultOrigin
 )
 import TypeFunction (
     check_function
@@ -1367,7 +1367,7 @@ fn inspectGrant(m: ModuleInput, n: Node, pass: Pass) -> Pass
     let ty = Globals_get(World_globals(world), Node_value(n));
     let needsList = Ty_needs(ty);
     if contains(needsList, "Streams", 0) || contains(needsList, "Files", 0)
-        || contains(needsList, "Process", 0) || grantType(result_type(ty))
+        || contains(needsList, "Process", 0) || resultOrigin(result_type(ty))
         || closureGrant(result_type(ty))
     {
         recordGrant(m, n, pass, world)
