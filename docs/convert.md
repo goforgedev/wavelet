@@ -239,8 +239,8 @@ The tests run a seven-view program and check all 49 extended source and
 destination pairs, a named Unicode module, collision handling, filtering,
 long comments, formatting and malformed input.
 
-When starting with the beta.7 npm seed, run
-`bash tools/convert/from-beta7.sh wvl "$work/wvl"` in place of the first
+When starting with the beta.11 npm seed, run
+`bash tools/convert/from-beta11.sh wvl "$work/wvl"` in place of the first
 rebuild to update the host directory filter as well as the compiler.
 
 To check the Atlas browser application, pass a fixed copy of the

@@ -3,7 +3,15 @@
 Use [Hegel](https://hegel.dev/) for property testing. Run `lawspec hegel FILE -o DIR` to
 generate a project, then run `npm install --ignore-scripts` and `npm test`
 inside it. For direct execution, install `@hegeldev/hegel@0.6.11` locally
-and run `lawspec hegel FILE`. Use `lawspec test` for standalone sampling.
+and run `lawspec hegel FILE`. Unqualified `lawspec test` prefers a locally installed Hegel for compatible
+structured specifications. Use `--engine standalone` for bounded sampling,
+or `--engine hegel` to require Hegel. A failing engine is never retried with
+a different sampler.
+
+`lawspec convert --to py --check` previews a recursive conversion.
+`lawspec convert --to py` writes a fresh lawspec-py directory.
+[Browse all eight syntaxes](https://github.com/goforgedev/wavelet/tree/main/examples/lawspec/views)
+and [read the conversion guide](https://github.com/goforgedev/wavelet/blob/main/docs/lawspec-convert.md).
 Both `lawspec` and `wvl spec` format local inputs before checking, testing,
 proving, emitting or building. A suite formats its models. A graph or
 `--units` command formats every loaded unit in that directory tree. Explicit

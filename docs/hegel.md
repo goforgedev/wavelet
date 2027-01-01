@@ -6,6 +6,52 @@ Node. Each draw goes straight into a compiled Wavelet law. The engine sees
 the values, including individual elements of lists, and can shrink them.
 The LawSpec source remains the definition of the test.
 
+## Test an implementation directly
+
+Use a matching beta.12 compiler. The generated test calls the supplied
+implementation in its own process. Java, Go, .NET, Python and Rust use
+their own test runtimes after generation. The JavaScript and TypeScript
+projects run in Node 26. The JS generator uses Node's experimental type
+stripping API. Generation itself runs in the Node compiler host.
+
+```sh
+d=tests/property/java/native
+lawspec hegel "$d/identity.lawspec" --target java --bindings "$d/MyImpl.java" -o jvm-laws
+bash jvm-laws/test.sh
+```
+
+The [Java example](../tests/property/java/native/README.md) runs four
+properties on the JVM. Edit the copy of MyImpl.java in the generated
+directory to try a faulty implementation. The original test source is
+unchanged. See [the native test gate](../tests/property/native.sh).
+
+| Target | Implementation and execution | Replay |
+| --- | --- | --- |
+| [java](../tests/property/java/native/) | Static methods on the first Java class, Maven and JDK | Hegel blob or exact case |
+| [go](../tests/property/go/native/) | Functions in package main, Go tests | JSON arguments |
+| [clr](../tests/property/clr/direct/) | Static methods in the C# class, dotnet | Hegel blob or exact case |
+| [ts](../tests/property/ts/native/) | TypeScript exports | Hegel blob |
+| [js](../tests/property/js/native/) | ESM exports from .js or .mjs | Hegel blob |
+| [python](../tests/property/direct/) | One .py module, pip install -r requirements.txt and python runner.py | WVL_CASE |
+| [rust](../tests/property/direct/) | One .rs module with a public function, cargo run | WVL_CASE |
+
+The first five profiles link scalar law bodies using the corresponding
+backend. Unknown types, imports and link shapes fail generation. The
+Python and Rust profiles accept a single quantified Int32 comparison
+law with an optional Int32-to-Int32 external function. Use the adapter
+name in the specification, for instance `copy` in
+[identity](../tests/property/direct/identity.lawspec).
+Their generator inspects the parsed verdict tree, preserves discard and
+rejects wider adapters. A false copy that returns zero from seven onward
+shrinks to seven. Set `WVL_CASE=7` to replay that example.
+
+For a regular structured test, `lawspec test FILE` prefers Hegel when
+the client is installed in the current project and the domain is
+supported. Use `--engine hegel` to require it or `--engine standalone`
+for self-contained sampling. Selecting a code target explicitly runs
+its standalone tests. Use `hegel --target NAME -o DIR` for a native
+project. A failed Hegel run stays failed, including a filtering error.
+
 ## Run a suite
 
 Use Node 26 and a matching pair of GoForge tools. In a Wavelet checkout,
@@ -59,7 +105,7 @@ are engine data. The smaller failing input is useful as a permanent example.
 
 ## Use a native test runner
 
-A project containing a unary Int32 law also includes native Hegel frontends.
+The default JS project for a unary Int32 law also includes optional process-based Hegel frontends. These differ from the direct projects above.
 Choose the law from `laws.json`. For the portable suite above, lawCase2
 checks the quotient and remainder identity.
 
@@ -95,7 +141,7 @@ Go additionally has a [native fuzz target](https://go.dev/doc/security/fuzz/).
 Its coverage feedback observes the harness around the external checker.
 For dependency-free sampling and other Wavelet backends, use
 `lawspec test FILE --target TARGET`. This retains the existing standalone
-sampler and does not require Hegel.
+sampler when requested with `--engine standalone`.
 
 Run `bash tests/property/check.sh /absolute/path/to/wvl` to exercise real
 draws, all syntaxes, imports, a rejected empty domain, a minimized failure,

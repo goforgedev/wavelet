@@ -1,0 +1,1395 @@
+[
+  {
+    "group": "Wavelet",
+    "key": "beta",
+    "title": "Wavelet beta.11",
+    "needs": [],
+    "note": "Tag 05c7df7. Public GitHub assets and the npm compiler were downloaded and verified.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "pair",
+    "title": "LawSpec beta.11",
+    "needs": [
+      "beta"
+    ],
+    "note": "Public archive and clean npm install verified. Both latest tags resolve to 0.25.0-beta.11. The browser table, rules, counter and resource checks passed.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "calls",
+    "title": "Overlapping arguments",
+    "needs": [
+      "beta"
+    ],
+    "note": "Overlapping mutable arguments are rejected. The nine-target suite passed at local commit 76d4768.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "grants",
+    "title": "Named grants and stream lifetimes",
+    "needs": [
+      "calls"
+    ],
+    "note": "Local ca21f7d. Checks known grant aliases, stream closure and revocation across branches. The JavaScript runtime checks computed aliases before a function body starts.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "pool",
+    "title": "Live pool identity",
+    "needs": [
+      "calls"
+    ],
+    "note": "Local 39efe10. A live pool requires State and receives a fresh ResourceId. Two pools with the same label reject one another’s receipts. Live and replay receipts cannot cross. A live pool cannot finish while a slot is in use.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "identity",
+    "title": "Grant lifetimes across calls",
+    "needs": [
+      "grants",
+      "pool"
+    ],
+    "note": "Import, recursion, function reference and callback checks passed. Thirty invalid programs were refused and thirteen controls ran. Unknown callbacks can conservatively invalidate grant arguments.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "portable",
+    "title": "ResourceId on nine scalar targets",
+    "needs": [
+      "pool"
+    ],
+    "note": "Each target passed two positive programs and thirteen refusals. Wasm and both native targets trapped at exhaustion. The full pool uses richer types on JavaScript and web.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "exits",
+    "title": "Stream cleanup at invocation exit",
+    "needs": [
+      "grants"
+    ],
+    "note": "Thirteen exit checks compared real OS descriptors with the grant audit. An intentionally broken cleanup routine was detected. Forced termination is outside this guarantee.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "returns",
+    "title": "Returned grant identities",
+    "needs": [
+      "identity"
+    ],
+    "note": "All 31 tests passed. The checker now rejects 22 programs that previously compiled and accepts two valid programs. It tracks returned cursors, parent directories and literal names through helpers.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "contention",
+    "title": "Physical file contention",
+    "needs": [
+      "grants"
+    ],
+    "note": "Seven JavaScript scenarios exercised shared reads and exclusive writes, including renames, replacements and multiple grants. The guard covers one invocation.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "scoped",
+    "title": "Streams at function exit",
+    "needs": [
+      "exits",
+      "returns"
+    ],
+    "note": "All 22 exit checks passed. Opening a reader in 96 successive helper calls reduced peak live descriptors from 96 to one. Returned cursors transfer after postconditions pass.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "slots",
+    "title": "Shared slot protocol",
+    "needs": [
+      "portable"
+    ],
+    "note": "Nine scalar targets ran the same decisions for checkout, return, draining and exhausted slots. The live pool uses those decisions too.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "slotProof",
+    "title": "Slot transition proofs",
+    "needs": [
+      "slots"
+    ],
+    "note": "Z3 verified 16 single-transition claims on web output under capacity and stamp assumptions. The stale receipt witness replayed on the original and weakened implementations. Concurrent schedules remain open.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "dbprobe",
+    "title": "SQLite lease and recovery",
+    "needs": [
+      "scoped",
+      "contention",
+      "slots"
+    ],
+    "note": "The synchronous test adapter used two SQLite connections. Clean rollback allowed a new generation. An uncertain commit stopped the one-slot pool. Borrow escape and missing effects were rejected. The standard host remains read-only.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "txn",
+    "title": "Bounded FIFO checkout",
+    "needs": [
+      "dbprobe",
+      "slots"
+    ],
+    "note": "Six LawSpec laws passed at seeds 42 and 7331 and through Hegel at seed 42. An independent model matched 159,684 transitions. A full queue refuses a newcomer. Cancelling a waiter preserves the order of the others. A retired connection leaves healthy slots available.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "sync",
+    "title": "Cancellation around handoff",
+    "needs": [
+      "txn"
+    ],
+    "note": "Two SQLite workers tested cancellation while waiting, after assignment and after staging. A committed write survived loss of its acknowledgement. The queue quarantined the disconnected worker, served a later caller and drained on shutdown. Node controls task delivery.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "atomic",
+    "title": "Handoff verification",
+    "needs": [
+      "txn",
+      "slotProof"
+    ],
+    "note": "Z3 checked two more conditional claims on web output, for a total of 18. A clean return to a waiter preserves occupancy, increments the generation and invalidates the old receipt. The schedule and the host remain outside these proofs.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "cb",
+    "title": "Known callback effects",
+    "needs": [
+      "returns",
+      "contention"
+    ],
+    "note": "All 30 probes passed. The checker distinguishes reading, closing and revoking through forwarded parameters, aliases, permutations, transfers and recursive wrappers. Unresolved operations remain conservative.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "move",
+    "title": "Portable linear helper calls",
+    "needs": [
+      "portable"
+    ],
+    "note": "All nine targets transferred linear Int and ResourceId through checked helpers. Tests rejected 213 builds with no output. The compiler checks bindings before erasing wrappers. Linear arguments and results remain forbidden at program entry.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "flow",
+    "title": "Task cleanup after worker failure",
+    "needs": [
+      "scoped",
+      "sync"
+    ],
+    "note": "A one-use task claims the lease. The SQLite process tests kill a suspended writer, deny rollback, lose a commit acknowledgement and reconnect. Copied receipts, stale completions and duplicate notifications cannot free the active task. The host supplies the cleanup boundary.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "providers",
+    "title": "Captured callback authority",
+    "needs": [
+      "cb"
+    ],
+    "note": "54 checks passed. Known bound names and partial applications now preserve acquisition and revocation effects. Four stale reads are rejected, eight valid programs work again, and four diagnostics now identify the expected error. Computed names remain dynamic.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "borrow",
+    "title": "Immutable scalar views",
+    "needs": [
+      "slots",
+      "move"
+    ],
+    "note": "All nine application targets passed the two transfer traces. The tests check the shared receipt protocol and reject 330 builds. Helpers can borrow an integer or resource identity. Reading yields a copy. The view itself cannot escape.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "invariants",
+    "title": "Slot counts and withdrawn requests",
+    "needs": [
+      "atomic"
+    ],
+    "note": "Z3 verified 27 conditional claims in total. New checks cover empty slots, count preservation, completion authority, request order and cancellation. The induction assumes local map updates and conventional queue operations.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "timeout",
+    "title": "Worker deadlines",
+    "needs": [
+      "flow",
+      "invariants"
+    ],
+    "note": "Expiry leaves the slot held until completion. A fresh clock check rejects late acknowledgements even if the timer did not run. SQLite tests stopped and joined a stalled child and reconciled a committed write without replay.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "opaque",
+    "title": "Returned callback factories",
+    "needs": [
+      "providers"
+    ],
+    "note": "80 probes passed. The compiler follows one known operation through a returned function and one scalar capture. Six stale reads are blocked. Ten valid programs run again and two diagnostics now report the expected error.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "record",
+    "title": "One-field records on nine targets",
+    "needs": [
+      "borrow"
+    ],
+    "note": "Direct construction and field reads work across helper boundaries for a single Int or ResourceId field. All 27 traces and 426 build rejections passed. Larger records and generated update helpers remain open.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "filters",
+    "title": "Map writes and queue order",
+    "needs": [
+      "invariants"
+    ],
+    "note": "38 conditional Z3 claims passed. Seven cover map updates, filtering, head selection and rank on handoff. Checks detect a reversed queue and mutation of the original map. Collection semantics remain trusted.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "supervisor",
+    "title": "Recovery after supervisor loss",
+    "needs": [
+      "timeout",
+      "filters"
+    ],
+    "note": "SQLite test. After a crash, a durable generation blocks the old worker. One committed intent is recognized, one incomplete write rolls back and two missing effects complete once. Repeating takeover preserves all three receipts.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "computed",
+    "title": "Constant authority expressions",
+    "needs": [
+      "opaque"
+    ],
+    "note": "95 callback checks passed. Literal aliases, escaped names, nested concatenation and equal branches retain the grant identity. Ten stale reads now fail. Three valid programs run again. One diagnostic is more precise.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "nested",
+    "title": "Nested scalar records and updates",
+    "needs": [
+      "record"
+    ],
+    "note": "All nine targets passed 36 positive runs, nine receiver fault checks and 480 expected build rejections. Single-field chains end at Int or ResourceId. The receiver is evaluated before its replacement.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "induction",
+    "title": "Conditional queue progress",
+    "needs": [
+      "filters",
+      "timeout"
+    ],
+    "note": "46 Z3 claims passed. A waiter with p predecessors and u usable slots receives a grant or closure within p + u accepted completions unless cancelled. The boundary run reached exactly 511. There is no time bound.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "takeover",
+    "title": "Competing supervisor takeovers",
+    "needs": [
+      "supervisor",
+      "induction"
+    ],
+    "note": "Two candidates raced for a SQLite generation. The first winner died before commit. One replacement committed and obsolete attempts were refused. A later generation fenced the live predecessor. All three effects were recorded once.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "prefix",
+    "title": "Multiple captured names",
+    "needs": [
+      "computed"
+    ],
+    "note": "112 callback tests passed. Ordered scalar captures survive aliases, partial applications and forwarding. Six stale reads and a revoked acquisition are now rejected. Six valid programs recovered and one diagnostic improved.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "scope",
+    "title": "Live and replay on nine targets",
+    "needs": [
+      "slots",
+      "nested"
+    ],
+    "note": "All nine targets ran the real Scope and sameScope definitions. Matching a local can bind its ResourceId. The empty marker is private. Computed payload binders require a local first.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "scan",
+    "title": "Slot search and dispatcher proof",
+    "needs": [
+      "induction"
+    ],
+    "note": "57 conditional claims passed. Free capacity implies the scan succeeds by index held plus retired. The compiled queue selected the correct slot across 1,635 layouts and every sole opening in 256 slots.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "intent",
+    "title": "Receipt retention and stale retries",
+    "needs": [
+      "takeover"
+    ],
+    "note": "A three-ID window fences expired operations after cleanup. SQLite tests kill a competing pruner before commit and reject stale epochs, missing IDs and wrong amounts. The effect log remains available for the duplicate check.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "prefixSearch",
+    "title": "Recover a lost cleanup reply",
+    "needs": [
+      "intent"
+    ],
+    "note": "Find the longest completed prefix without skipping a missing row. After a crash between commit and acknowledgement, recovery left nine unique effects. A linear oracle checked 4,099 cases.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "pruneProof",
+    "title": "Receipt proof and negative controls",
+    "needs": [
+      "prefixSearch"
+    ],
+    "note": "Ten Z3 checks of generated web decisions and search steps passed. Five altered programs failed. The count must be exact, distinct and stable under the same lock.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "effectsNext",
+    "title": "Outbox delivery policy",
+    "needs": [
+      "pruneProof"
+    ],
+    "note": "The same positive stream, ID and amount must match the destination receipt. Four quantified laws and seven rows passed JS, Chrome and Hegel. All nine backends passed the boundary trace.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "twoStores",
+    "title": "Independent destination commits",
+    "needs": [
+      "effectsNext"
+    ],
+    "note": "Five process losses between two SQLite stores left exactly three effects for three jobs. Wrong replies, stale generations and dropped or duplicated linear writers were refused.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "twoCuts",
+    "title": "Two-store receipt cleanup",
+    "needs": [
+      "twoStores"
+    ],
+    "note": "Three more interruptions, a missing acknowledgement and four expired deliveries preserved five unique effects. Six conditional solver checks assume a trusted route and atomic destination writes.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "enrol",
+    "title": "Atomic outbox admission",
+    "needs": [
+      "twoCuts"
+    ],
+    "note": "Debit a funded account and append an immutable job in one SQLite transaction. An exact retry must preserve both the balance and the job. Conflicting payloads fail.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "senderCrashes",
+    "title": "Interrupted and competing senders",
+    "needs": [
+      "enrol"
+    ],
+    "note": "Kill the sender after the debit and on either side of commit. Recover with the original request key. Race independent writers.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "senderRestart",
+    "title": "Retired requests after restart",
+    "needs": [
+      "senderCrashes"
+    ],
+    "note": "Check retired keys after cold restart. The suite detects three admission mutations and three wiring errors. Solver checks cover delivery only.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "senderIdentity",
+    "title": "Preserve upstream request identity",
+    "needs": [
+      "senderRestart"
+    ],
+    "note": "Make upstream producers persist request identity across their own crashes. Prove admission invariants separately from downstream delivery.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "dynamic",
+    "title": "Runtime-dependent captures",
+    "needs": [
+      "prefix"
+    ],
+    "note": "Refine dynamic capture handling through explicit runtime evidence. Verify that unrelated grants remain usable and stale reads stay blocked.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "fullpool",
+    "title": "Portable pool ownership",
+    "needs": [
+      "slots",
+      "scope"
+    ],
+    "note": "Support the composite Key and receipt record across helper boundaries. Then cover one-use tasks, maps and the live queue on all nine backends.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "frames",
+    "title": "Dispatcher state preservation",
+    "needs": [
+      "scan"
+    ],
+    "note": "23 new Z3 checks compare complete state and public reports. All nine mutations produced counterexamples. These claims use the web backend and assume key equality, bounded counts, scan and filter results.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "handoffProof",
+    "title": "Resume owner and task exactly once",
+    "needs": [
+      "frames"
+    ],
+    "note": "Six more solver checks count direct callbacks across dispatcher return, stale, foreign and refusal paths. Duplicate resumes produce counterexamples.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "nestedCalls",
+    "title": "Follow compiled callbacks",
+    "needs": [
+      "handoffProof"
+    ],
+    "note": "60 traces followed workers and listeners across nested calls. Observed 1,200 owner and 120 task resumes. Seven altered artifacts failed.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "notices",
+    "title": "Order worker notifications",
+    "needs": [
+      "nestedCalls"
+    ],
+    "note": "Nine conditional Z3 claims and 180 event orders passed. Thirty allowed reuse and 150 retired the slot. The test host assumes trusted routing and termination evidence.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "realWorkers",
+    "title": "Node worker exit evidence",
+    "needs": [
+      "notices"
+    ],
+    "note": "Real worker threads use the verified Wavelet gate and private routes. An acknowledgement by itself cannot complete a job. Malformed, duplicate and absent replies failed.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "workerPool",
+    "title": "Bounded worker admission",
+    "needs": [
+      "realWorkers"
+    ],
+    "note": "Compiled ResourcePool and one-use tasks manage queue capacity, FIFO handoff, healthy siblings and drain after failure.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "workerCancel",
+    "title": "Worker cancellation and deadlines",
+    "needs": [
+      "workerPool"
+    ],
+    "note": "Node 26 ran compiled Wavelet tasks. Aborts, forced exits, timeout and checked overflow retired affected slots. Three mutations failed. This assumes a trusted entry and Node exit evidence.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "hostGrants",
+    "title": "Named worker grants",
+    "needs": [
+      "workerCancel"
+    ],
+    "note": "Supply named UTF-8 snapshots up to 64 KiB through a private message channel. Deny forged, unknown and revoked grants.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "grantRoute",
+    "title": "Per-task worker revocation",
+    "needs": [
+      "hostGrants"
+    ],
+    "note": "Bind each read to its active task. Exercise delayed reads, replacement, abort, expiry, acknowledgement and join in real worker threads.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "grantReads",
+    "title": "Compiled worker reads",
+    "needs": [
+      "grantRoute"
+    ],
+    "note": "WorkerData.read accepts named data with a fallback. A sibling cannot reuse another task grant. Trusted Node code retains ambient access and can keep prior copies.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "workerIsolation",
+    "title": "Enforce host isolation",
+    "needs": [
+      "grantReads"
+    ],
+    "note": "Constrain ambient file and process authority outside trusted Node workers. Test attempted direct access and retained credentials.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "fields",
+    "title": "Dependent fields in LawSpec",
+    "needs": [
+      "pair"
+    ],
+    "note": "Quantified record inputs check predicates inside records, lists, variants, options and pairs. Empty domains fail and out-of-domain library cases discard. This does not prove every record construction.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "inline",
+    "title": "Inline LawSpec examples",
+    "needs": [
+      "pair"
+    ],
+    "note": "Concrete examples have named verdicts. The parent guard, law and each expectation must hold. Both pinned examples of Bible references passed with the Wavelet parser.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "tables",
+    "title": "Typed LawSpec expectation tables",
+    "needs": [
+      "fields",
+      "inline"
+    ],
+    "note": "Check expected output types and name each failed row. Five receipt rows and their parent laws passed in Chrome, JavaScript and Hegel.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "templateCases",
+    "title": "Examples on parameterized laws",
+    "needs": [
+      "tables"
+    ],
+    "note": "Symbolic examples on templates are typechecked only. Concrete examples on applications execute and reject false expectations and invalid premises.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "mentionCase",
+    "title": "Atlas scanner source generation",
+    "needs": [
+      "templateCases"
+    ],
+    "note": "The pinned mentions file generates 32 cases including 21 examples and 8 quantified laws. The initial ten recorded observations have since been superseded by live bindings for all 32 cases.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "namedRefine",
+    "title": "Named refinement declarations",
+    "needs": [
+      "mentionCase"
+    ],
+    "note": "Validate total Boolean predicates for scalars and earlier records, including unused declarations. Reject effects, duplicates and self-reference.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "enforceDomain",
+    "title": "Enforce named input domains",
+    "needs": [
+      "namedRefine"
+    ],
+    "note": "Invalid quantified inputs discard. Invalid examples fail. Consumers check nested fields and reversed or empty ranges. These are input guards, not general subtyping.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "yearArithmetic",
+    "title": "Pinned years and exact arithmetic",
+    "needs": [
+      "enforceDomain"
+    ],
+    "note": "All three Atlas units generate 44 cases and 28 adapter signatures. Five distance checks passed, including across the BC boundary and beyond unsigned 64 bits. Proposed still lacks live adapters.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "domainSampling",
+    "title": "Eligible refined list elements",
+    "needs": [
+      "yearArithmetic"
+    ],
+    "note": "Preserve eligible values and list length. Retry invalid elements with bounded directed draws. Impossible guards still fail.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "guardPairs",
+    "title": "Guarded pairs and records",
+    "needs": [
+      "domainSampling"
+    ],
+    "note": "Try 56 distinct ordered boundary pairs after eight individual probes. Exercise sibling fields in nested records on JS and Chrome.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "guardEngines",
+    "title": "Replay guarded generation",
+    "needs": [
+      "guardPairs"
+    ],
+    "note": "Scalar pairs ran on nine targets and Chrome. All 14 pinned named_ranges cases passed five seeds in JS and Chrome using temporary bindings. Hegel filtered every narrow pair and refused the record.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "hegelDomain",
+    "title": "Construct eligible Hegel inputs",
+    "needs": [
+      "guardEngines"
+    ],
+    "note": "Translate narrow pair guards into constructive Hegel draws and support the nested record. Retain rejection of impossible domains and deliberately false laws.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "webNames",
+    "title": "Web export names",
+    "needs": [
+      "beta"
+    ],
+    "note": "Explicit module aliases prevent user exports from masking helpers and globals. Nine collisions pass both individually and in bundles. Legacy startup and event routing use the same aliases.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "servedLabels",
+    "title": "Served ranges and default names",
+    "needs": [
+      "yearArithmetic"
+    ],
+    "note": "All 12 original cases passed with three Wavelet adapters. An incorrect era endpoint failed row 3. Fourteen suffix tests matched Rust. Full date claim construction and curated aliases remain.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "vocabularyChecks",
+    "title": "Provenance and vocabulary",
+    "needs": [
+      "pair"
+    ],
+    "note": "All 22 pinned laws and 409 Rust comparisons passed. Malformed JSON diagnostics still differ.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "successionChecks",
+    "title": "Territorial succession",
+    "needs": [
+      "vocabularyChecks"
+    ],
+    "note": "Eight Rust properties, 49 mode pairs and 7,680 window comparisons passed.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "selectionChecks",
+    "title": "Holding selection and links",
+    "needs": [
+      "successionChecks"
+    ],
+    "note": "2,955 sequences compared winning, active and closed claims, direct links and canonical holder and state bytes.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "ordinalChecks",
+    "title": "Waypoint ordinals",
+    "needs": [
+      "vocabularyChecks"
+    ],
+    "note": "All 65,536 ordinals, nine laws, eight original Rust properties and 26 negative and schema cases passed.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "mentionScan",
+    "title": "Unicode mention scanner",
+    "needs": [
+      "mentionCase"
+    ],
+    "note": "Compare pinned Rust and Wavelet spelling, case, word boundaries and overlap on 91 verse-sized inputs. The Unicode tables come from rustc at test build time.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "mentionTokens",
+    "title": "Token spans and aliases",
+    "needs": [
+      "mentionScan"
+    ],
+    "note": "Compare token intervals with Rust and invert inclusive word and exclusive character ranges. Qualify supplied verse aliases and shared names.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "mentionBindings",
+    "title": "Live Atlas scanner bindings",
+    "needs": [
+      "mentionTokens"
+    ],
+    "note": "All 32 pinned cases ran through nine adapters, including both storage paths. A changed Hebron endpoint and a corrupted SQLite tag were rejected. Each SQLite row uses an isolated in-memory database.",
+    "done": true
+  },
+  {
+    "group": "Atlas",
+    "key": "mentionGraph",
+    "title": "Graph-wide mention lookup",
+    "needs": [
+      "mentionBindings",
+      "servedLabels"
+    ],
+    "note": "Connect graph-wide name collection, identity merging, multirow SQLite storage and weak alias rendering. Replay the original served output through the service.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "enclosure",
+    "title": "Geographic coverage closure",
+    "needs": [
+      "selectionChecks",
+      "ordinalChecks"
+    ],
+    "note": "Follow enclosures through transitive geographic links. Compare Rust and Wavelet on cycles, ties and missing edges.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "recheck",
+    "title": "Exact in-memory proof replay",
+    "needs": [
+      "beta"
+    ],
+    "note": "Check proof and claim trees against trusted inputs, then recheck the declaration with the remaining budget. A different inhabitant of the same type is refused. This does not authenticate the receipt.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "proof",
+    "title": "Boolean source postconditions",
+    "needs": [
+      "recheck"
+    ],
+    "note": "The compiler exhaustively checks pure Boolean proves clauses and reports counterexamples before output. All seven syntax views retain them.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "finiteInt",
+    "title": "Bounded integer proofs",
+    "needs": [
+      "proof"
+    ],
+    "note": "Derive bounds from requires and check up to 256 assignments before filtering. Empty domains and unsupported operations fail. Run the capacity example on nine targets.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "kernelClaims",
+    "title": "Kernel replay of source claims",
+    "needs": [
+      "finiteInt"
+    ],
+    "note": "Replay a Boolean theorem from a named function against a fresh elaboration. Altered guards, claims and receipts fail. This separate path accepts one or two Boolean inputs.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "generalProof",
+    "title": "Indexed source types and proofs",
+    "needs": [
+      "kernelClaims"
+    ],
+    "note": "Extend source elaboration to indexed families and more general refinements. Recheck the connection between a source claim and the dependent kernel independently.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "host",
+    "title": "W2 · Host audit",
+    "needs": [
+      "beta"
+    ],
+    "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "modules",
+    "title": "Named modules in seven views",
+    "needs": [
+      "beta"
+    ],
+    "note": "Named modules use the existing checked converter and ordinary compiler path. Test named entry points and dependency resolution in each view.",
+    "done": true
+  },
+  {
+    "group": "Wavelet",
+    "key": "views",
+    "title": "G2 · Seven syntax views",
+    "needs": [
+      "modules"
+    ],
+    "note": "Regenerate parsers and printers and test direct execution plus identity-preserving round trips.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "law",
+    "title": "L3 · Standalone LawSpec parity",
+    "needs": [
+      "views",
+      "yearArithmetic"
+    ],
+    "note": "Migrate remaining syntax, prelude, adapters, reporting and regressions. Scalar laws already have positive and negative checks across nine targets.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "web",
+    "title": "B8 · Browser APIs through Wasm",
+    "needs": [
+      "beta"
+    ],
+    "note": "Repeat DOM, canvas, graphics and resource-lifetime checks through the Wasm bridge.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "hardware",
+    "title": "Linux hardware qualification",
+    "needs": [
+      "beta"
+    ],
+    "note": "Repeat target checks on physical x86-64 Linux. Emulation covers development checks only.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "types",
+    "title": "Types · 146 open",
+    "needs": [],
+    "note": "Passed 47 chronology laws and seven canonical ID laws. The 3,501 comparisons with Rust include edge encoding and position errors. Provenance, holdings and waypoints now have differential tests. Next, complete ID wrappers, geographic closure and wire serialization. Preserve identities, graph vocabulary, time bounds and generated type shapes.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "law-tools",
+    "title": "Law tools · 95 open",
+    "needs": [],
+    "note": "The pinned reference law and both inline examples passed on 0c2ae2e, with 3,000 round trips across 66 books. npm beta.11 still requires a projected law. Next, compare arbitrary input strings against Rust. Compare laws, diagnostics and fixture formats with the supplied Wavelet toolchain. Document any retired tooling.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "contracts",
+    "title": "Contracts · 128 open",
+    "needs": [
+      "types"
+    ],
+    "note": "Check wire schemas, refusal cases and generated client vocabulary.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "ingestion",
+    "title": "Ingestion · 73 open",
+    "needs": [
+      "types"
+    ],
+    "note": "Rebuild admitted inputs offline and compare provenance, counts and rejected records.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "geography",
+    "title": "Geography · 69 open",
+    "needs": [
+      "types"
+    ],
+    "note": "Compare partitions, holes, stable feature IDs and stop geometry.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "graph",
+    "title": "Graph · 239 open",
+    "needs": [
+      "contracts",
+      "ingestion",
+      "geography"
+    ],
+    "note": "Rebuild the persisted graph and compare queries, indexes and publication metadata.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "wire",
+    "title": "Wire · 27 open",
+    "needs": [
+      "contracts"
+    ],
+    "note": "Check decoding, scalar offsets, cache eviction, stale responses and failures.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "service",
+    "title": "Service · 40 open",
+    "needs": [
+      "graph"
+    ],
+    "note": "Differentially exercise every route, failures, security limits and graph swaps.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "navigation",
+    "title": "Navigation · 14 open",
+    "needs": [
+      "wire"
+    ],
+    "note": "Replay split, history and restoration including unpressed divider release.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "search",
+    "title": "Search · 3 open",
+    "needs": [
+      "wire"
+    ],
+    "note": "Compare complete ranked pages, aliases and empty/error states against the same graph.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "graph-laws",
+    "title": "Graph laws · 360 open",
+    "needs": [
+      "law-tools",
+      "graph"
+    ],
+    "note": "Run contract and graph laws with Wavelet bindings on production functions.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "cli",
+    "title": "Cli · 20 open",
+    "needs": [
+      "service"
+    ],
+    "note": "Compare output streams, exit status and verification failures.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "reader",
+    "title": "Reader · 52 open",
+    "needs": [
+      "navigation"
+    ],
+    "note": "Compare reads across editions, text coordinates, scrolling, marks, menus and commentary.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "map",
+    "title": "Map · 9 open",
+    "needs": [
+      "navigation",
+      "geography"
+    ],
+    "note": "Compare every stop, labels, camera persistence, hit testing and follow transitions.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "focus",
+    "title": "Focus · 44 open",
+    "needs": [
+      "reader"
+    ],
+    "note": "Check every card family, pagination, interlinear tools, saved state and frontier undo.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "concord",
+    "title": "Concord · 7 open",
+    "needs": [
+      "reader"
+    ],
+    "note": "Compare passages, return links and independent pane state.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "phone",
+    "title": "Phone · 7 open",
+    "needs": [
+      "reader"
+    ],
+    "note": "Check narrow screens, separate saved places, orientation and failure recovery.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "service-laws",
+    "title": "Service laws · 18 open",
+    "needs": [
+      "law-tools",
+      "cli"
+    ],
+    "note": "Compare command and transport observations including malformed input.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "shell",
+    "title": "Shell · 26 open",
+    "needs": [
+      "reader",
+      "search",
+      "focus",
+      "map",
+      "concord",
+      "phone",
+      "service"
+    ],
+    "note": "Exercise startup, storage, support, permissions, reload and stale-data handling.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "view-laws",
+    "title": "View laws · 169 open",
+    "needs": [
+      "law-tools",
+      "shell"
+    ],
+    "note": "Run reader, layout and browser laws and compare observable traces.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "regression",
+    "title": "Regression · 165 open",
+    "needs": [
+      "shell",
+      "graph-laws",
+      "service-laws",
+      "view-laws"
+    ],
+    "note": "Reproduce test assertions, negative controls, host and browser regressions.",
+    "done": false
+  },
+  {
+    "group": "Atlas",
+    "key": "examples",
+    "title": "Examples · 43 open",
+    "needs": [
+      "regression"
+    ],
+    "note": "Exercise examples and maintenance tools or record reviewed replacements.",
+    "done": false
+  },
+  {
+    "group": "Wavelet",
+    "key": "org",
+    "title": "GoForge migration",
+    "needs": [
+      "pair"
+    ],
+    "note": "Preserve all heads and tag objects. Download and compare each historical release file.",
+    "done": true,
+    "evidence": "4 heads, 4 tags, 4 prereleases, 17 identical assets on goforgedev/wavelet",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
+    "key": "specViews",
+    "title": "Eight specification views",
+    "needs": [
+      "pair"
+    ],
+    "note": "Recover the checked canonical unit, including comments and signed declarations.",
+    "done": true,
+    "evidence": "tests/lawspec/dialects/unit.sh",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
+    "key": "wvlNotes",
+    "title": "Wavelet comment preservation",
+    "needs": [
+      "modules"
+    ],
+    "note": "Retain headers and declaration notes on conversion. Body notes can move to the declaration.",
+    "done": true,
+    "evidence": "tests/convert/comments.mjs",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
+    "key": "jvmHegel",
+    "title": "Direct JVM bindings",
+    "needs": [
+      "guardEngines"
+    ],
+    "note": "Link a Java implementation, shrink a changed implementation and replay the Hegel blob in the JVM.",
+    "done": true,
+    "evidence": "tests/property/java/native/check.sh",
+    "stage": 1
+  },
+  {
+    "group": "Wavelet",
+    "key": "pairedKit",
+    "title": "Shared conversion commands",
+    "needs": [
+      "org",
+      "specViews"
+    ],
+    "note": "Both CLIs must stage whole directories, refuse collisions and leave the original inputs intact.",
+    "done": true,
+    "evidence": "tests/lawspec/dialects/check.py",
+    "stage": 2
+  },
+  {
+    "group": "Wavelet",
+    "key": "specPrograms",
+    "title": "Application specifications",
+    "needs": [
+      "specViews"
+    ],
+    "note": "Cover compiler rules, external bindings, Atlas calendars, resources, deliberate failures and proofs.",
+    "done": true,
+    "evidence": "examples/lawspec/views/README.md",
+    "stage": 2
+  },
+  {
+    "group": "Wavelet",
+    "key": "wvlPairs",
+    "title": "49 executable Wavelet pairs",
+    "needs": [
+      "wvlNotes"
+    ],
+    "note": "Check all seven views with grants, kernel terms, finite proofs and database queries.",
+    "done": true,
+    "evidence": "tests/convert/matrix.mjs",
+    "stage": 2
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeScalar",
+    "title": "Go and CLR native bindings",
+    "needs": [
+      "jvmHegel"
+    ],
+    "note": "Execute user scalar implementations in process. Retain exact Go argument replay and CLR blob replay.",
+    "done": true,
+    "evidence": "tests/property/go/native/check.sh and tests/property/clr/direct/check.sh",
+    "stage": 2
+  },
+  {
+    "group": "Wavelet",
+    "key": "specPairs",
+    "title": "64 LawSpec pairs",
+    "needs": [
+      "pairedKit",
+      "specPrograms"
+    ],
+    "note": "Compare every output to its destination fixtures. Replay false and true laws, proofs, imports and compiler regeneration.",
+    "done": true,
+    "evidence": "tests/lawspec/dialects/check.py",
+    "stage": 3
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeDynamic",
+    "title": "JavaScript and TypeScript bindings",
+    "needs": [
+      "nativeScalar"
+    ],
+    "note": "Run both JS module extensions and typed bindings, wrong types, shrinking and replay.",
+    "done": true,
+    "evidence": "tests/property/js/native/check.sh and tests/property/ts/native/check.sh",
+    "stage": 3
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeUnary",
+    "title": "Python and Rust direct comparisons",
+    "needs": [
+      "nativeScalar"
+    ],
+    "note": "One Int32 comparison law, an optional unary adapter, shrinking and exact WVL_CASE replay. Refuse wider bindings.",
+    "done": true,
+    "evidence": "tests/property/direct/check.sh",
+    "stage": 3
+  },
+  {
+    "group": "Wavelet",
+    "key": "pairBuild",
+    "title": "Paired package construction",
+    "needs": [
+      "org",
+      "pairedKit"
+    ],
+    "note": "Produce both archives with one version and verify exact dependency, revision and both executables.",
+    "done": true,
+    "evidence": "tools/convert/frame.cjs and docs/release.md",
+    "stage": 3
+  },
+  {
+    "group": "Wavelet",
+    "key": "publish12",
+    "title": "Public beta.12 verification",
+    "needs": [
+      "specPairs",
+      "wvlPairs",
+      "nativeDynamic",
+      "nativeUnary",
+      "pairBuild"
+    ],
+    "note": "Publish Wavelet first. Verify latest metadata, both tarballs, clean installation and execution with tools/npm/verify-public.sh. Check the release record for public evidence.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "legacyViews",
+    "title": "Remaining standalone grammar",
+    "needs": [
+      "specPairs"
+    ],
+    "note": "Port remaining forms from the standalone reference. Recheck rejected declarations and comments splitting headers. Keep unsupported forms explicit.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "nativeRecords",
+    "title": "Native structured domains",
+    "needs": [
+      "nativeDynamic",
+      "nativeUnary"
+    ],
+    "note": "Add list and record domains to native adapters. Extend Python and Rust beyond a single unary comparison. Recheck opaque handles and health checks.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "ioCoverage",
+    "title": "Contended I/O coverage",
+    "needs": [
+      "workerIsolation",
+      "fullpool"
+    ],
+    "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "sdk",
+    "title": "Standard library and foreign code",
+    "needs": [
+      "host"
+    ],
+    "note": "Continue the Go coverage ledger, typed host imports and distribution qualification on every supported platform. See docs/library.md and docs/distribution.md.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  },
+  {
+    "group": "Wavelet",
+    "key": "mapLayers",
+    "title": "Injectable Mapperino layers",
+    "needs": [
+      "map"
+    ],
+    "note": "Compare against the pinned app map, including topology injection, selection, navigation and 3D overlays. Preserve the reference map until parity is measured.",
+    "done": false,
+    "evidence": "",
+    "stage": 0
+  }
+]

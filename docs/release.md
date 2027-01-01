@@ -1,6 +1,6 @@
 # Release Wavelet
 
-Use the matching npm compiler or [bootstrap from beta.7](format.md#bootstrap-from-the-previous-npm-release) before rebuilding a tree with physical continuations. Use Node 26, npm, Git, tar, zip, unzip, shasum, Z3, Chrome and an authenticated GitHub CLI. The tested build host is macOS on Apple Silicon.
+Use the matching npm compiler or [bootstrap from beta.11](format.md#bootstrap-from-the-previous-npm-release) before rebuilding a tree with physical continuations. Use Node 26, npm, Git, tar, zip, unzip, shasum, Z3, Chrome and an authenticated GitHub CLI. The tested build host is macOS on Apple Silicon.
 
 ## Prepare the source
 
@@ -14,8 +14,8 @@ git pull --ff-only
 VERSION=0.25.0-beta.12
 wvl release bump "$VERSION"
 wvl format --check .
-git diff -- README.md compiler/driver/kit.rs.wvl
-git add README.md compiler/driver/kit.rs.wvl
+git diff -- README.md compiler/driver/kit.rs.wvl tools/npm/lawspec/package.json
+git add README.md compiler/driver/kit.rs.wvl tools/npm/lawspec/package.json
 git commit -m "Prepare Wavelet $VERSION"
 ```
 
@@ -34,7 +34,7 @@ Build refuses to overwrite a bundle. If a check fails after a source change, mov
 
 ## Publish a beta
 
-Review the manifest and confirm the origin points to the public repository. These commands push the current branch and annotated tag together, then create a public GitHub prerelease with all four assets.
+Review the manifest and confirm the origin points to the public repository. These commands push the current branch and annotated tag together, then create a public GitHub prerelease with all five assets.
 
 ```sh
 git remote get-url origin
@@ -42,7 +42,7 @@ git tag -a "v$VERSION" -m "Wavelet $VERSION"
 git push --atomic origin main "v$VERSION"
 gh release create "v$VERSION" --verify-tag --prerelease --title "Wavelet $VERSION" --generate-notes \
   "$BUNDLE/Wavelet-$VERSION.zip" "$BUNDLE/wavelet-$VERSION.tgz" \
-  "$BUNDLE/manifest.json" "$BUNDLE/SHA256SUMS"
+  "$BUNDLE/goforgedev-lawspec-$VERSION.tgz" "$BUNDLE/manifest.json" "$BUNDLE/SHA256SUMS"
 ```
 
 If the upload fails after the push, check `gh release view "v$VERSION"` before retrying. Keep the existing tag.
@@ -81,6 +81,17 @@ The GitHub release also hosts the same tarball at `https://github.com/goforgedev
 
 ## Companion LawSpec package
 
-For a paired release, update both version fields in tools/npm/lawspec/package.json alongside the Wavelet version. The dependency is an exact pin. From tools/npm/lawspec run `npm pack --ignore-scripts`. Install both local tarballs into an empty npm project and run `npx lawspec project rules`, `npx lawspec project counter` and `npx wvl --version`. Run the [browser table test](../tests/browser/table.rs.wvl) with `wvl page TableChecks tests/browser/table.rs.wvl -o "$out/table.html"` and `wvl test-page "$out/table.html" --assets tests/browser/tables --expect 'Table checks passed'` from the source checkout using a fresh output directory.
+The release tool builds both tarballs and checks their versions, repository
+URLs and matching dependency in a clean installation. After verifying the
+Wavelet archive from npm, publish the exact companion archive and check
+both tools from a fresh prefix.
 
-Check the Wavelet archive is installable from the registry before publishing the companion package. Keep application data out of both packages.
+```sh
+npm publish "$BUNDLE/goforgedev-lawspec-$VERSION.tgz" --access public --tag latest --dry-run
+npm publish "$BUNDLE/goforgedev-lawspec-$VERSION.tgz" --access public --tag latest
+bash tools/npm/verify-public.sh "$VERSION" "$BUNDLE"
+```
+
+Confirm browser approvals when npm prompts. A local build, authenticated
+metadata lookup or publish acknowledgement alone does not establish
+public availability. Preserve existing release archives byte for byte.

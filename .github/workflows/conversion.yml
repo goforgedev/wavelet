@@ -1,0 +1,26 @@
+name: Syntax conversion
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Install the previous compiler and solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          npm install --prefix "$RUNNER_TEMP/seed" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.11
+      - name: Compare bootstrap stages
+        run: bash tools/convert/from-beta11.sh "$RUNNER_TEMP/seed/node_modules/.bin/wvl" "$RUNNER_TEMP/wvl"
+      - name: Verify the graph and all source and destination pairs
+        run: |
+          export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          python3 tools/frontier.py
+          bash tests/convert/check.sh "$RUNNER_TEMP/wvl"
+          bash tests/lawspec/dialects/unit.sh "$RUNNER_TEMP/wvl"
+          python3 tests/lawspec/dialects/check.py "$RUNNER_TEMP/wvl"

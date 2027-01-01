@@ -1,0 +1,65 @@
+# Read the same specification in eight syntaxes
+
+Start with [Python](py/atlas.py.lawspec). The historical calendar skips year
+zero, so the year after 1 BC is AD 1. Two territories can share a single
+year at the edge of a time window. The example adapts the calendar and
+interval laws of Atlas named_ranges at V1-PERF 4a292bae7. It supplies local
+definitions for two original binding obligations.
+
+Compare the same law in [canonical LawSpec](canonical/atlas.lawspec),
+[Rust](rs/atlas.rs.lawspec), [ML](ml/atlas.ml.lawspec),
+[Elixir](ex/atlas.ex.lawspec), [Lisp](lisp/atlas.lisp.lawspec),
+[Logo](logo/atlas.logo.lawspec) and [the law view](law/atlas.law.lawspec).
+These are specification files. They share LawSpec expressions, refinements,
+case analysis, generator semantics and application syntax. The dialects
+choose the spelling of blocks, parameters, operators and comments.
+
+## Run the examples
+
+Run from the repository root using the matching package pair.
+
+```sh
+v=examples/lawspec/views/py
+lawspec test "$v/atlas.py.lawspec" --engine standalone
+lawspec prove "$v/volume.py.lawspec"
+lawspec test "$v/project/application.py.lawspec" --units "$v/project"
+lawspec test "$v/counter.py.lawspec" --bindings tests/lawspec/units/counter.rs.wvl
+lawspec test "$v/grants.py.lawspec" --bindings tests/resources/workers/bindings.rs.wvl \
+  --bindings stdlib/resources/worker_grants.rs.wvl --engine standalone
+lawspec generate "$v/rules.py.lawspec" --module LawRules
+```
+
+| Example | What to inspect |
+| --- | --- |
+| [Pure functions](py/named.py.lawspec) | Identity, inverse, guards and algebraic laws |
+| [Collections](py/data.py.lawspec) | Variants, records, lists and equality |
+| [Refinements](py/ordered.py.lawspec) | A field constrained by a sibling, with a nested list guard |
+| [Compiler rules](py/rules.py.lawspec) | These rules regenerate the library used by the compiler |
+| [Workers](py/grants.py.lawspec) | A revoked or stale grant cannot read a snapshot |
+| [Pool](py/pool.py.lawspec) | Handle lifetimes and stale receipts with [bindings](../../../tests/resources/pool/bindings.rs.wvl) |
+| [Admission](py/admission.py.lawspec) | Debit and insert in a transaction with [crash and retry checks](../../../tests/resources/outbox/check.sh) |
+| [Deliberate failure](py/negative/threshold.py.lawspec) | Hegel shrinks an invalid upper bound to seven |
+
+To reproduce the failure, install the Hegel client locally and run the
+following. The command must fail. Use the blob from its output with
+`WVL_LAW=lawCase1 WVL_REPLAY="$blob"` on the same command.
+
+```sh
+npm install --save-dev --save-exact @hegeldev/hegel@0.6.11
+lawspec hegel examples/lawspec/views/py/negative/threshold.py.lawspec
+```
+
+## Compare the implementation language
+
+[Seats](../../../tests/convert/examples/py/seats.py.wvl) uses a named stream,
+a linear batch, a borrowed view and two checked postconditions.
+[Index](../../../tests/convert/examples/py/index.py.wvl) constructs a
+dependent kernel term. [Report](../../../tests/convert/examples/py/report.py.wvl)
+queries SQLite through a typed host. The [transaction example](../../../tests/resources/transactions/README.md)
+shows borrowing, cancellation, rollback and retirement. See the
+[flow checks](../../../tests/resources/callbacks/check.sh) for legal and
+rejected branch-sensitive uses of authority. The corresponding Wavelet
+views run under [the 49-pair test](../../../tests/convert/matrix.mjs).
+
+General source-level dependent types, arbitrary static refinements and
+exhaustive capability coverage remain open. See the [current guarantees](../../../docs/guarantees.md).

@@ -79,7 +79,7 @@ in the first build. Later self-builds already list it.
 ```sh
 out=$(mktemp -d)
 export WVL_STDLIB="$PWD/stdlib"
-wvl rebuild compiler/verify/finite.rs.wvl -o "$out/wvl"
+bash tools/convert/from-beta11.sh wvl "$out/wvl"
 "$out/wvl" rebuild -o "$out/again"
 cmp "$out/wvl" "$out/again"
 bash tests/verify/check.sh "$out/wvl"

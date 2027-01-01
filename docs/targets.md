@@ -87,11 +87,11 @@ Wasm and native targets reject Text and direct Char entry results before writing
 
 ## Checking the compiler
 
-Use a matching installed compiler or a [rebuilt compiler](release.md). If your seed is beta.7, use the [bootstrap script](../tools/convert/from-beta7.sh) to add the new compiler inputs and refresh the target help. For a current seed, replace the script invocation with `wvl rebuild -o "$out/wvl"`. Point the source build at this checkout's standard library and compare the second stage.
+Use a matching installed compiler or a [rebuilt compiler](release.md). If your seed is beta.11, use the [bootstrap script](../tools/convert/from-beta11.sh) to add the new compiler inputs and refresh the target help. For a current seed, replace the script invocation with `wvl rebuild -o "$out/wvl"`. Point the source build at this checkout's standard library and compare the second stage.
 
 ```sh
 out=$(mktemp -d)
-bash tools/convert/from-beta7.sh "$(command -v wvl)" "$out/wvl"
+bash tools/convert/from-beta11.sh "$(command -v wvl)" "$out/wvl"
 export WVL_STDLIB="$PWD/stdlib"
 "$out/wvl" rebuild -o "$out/again"
 cmp "$out/wvl" "$out/again"

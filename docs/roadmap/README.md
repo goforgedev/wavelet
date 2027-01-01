@@ -1,5 +1,12 @@
 # Wavelet release graph
 
+Run `python3 tools/frontier.py` to validate the [dependency graph](frontier.json)
+and print all eligible work. The graph retains the earlier Wavelet and
+Atlas nodes. A checked item records its stated scope. Each new stage
+links to executable evidence or the published artifact inventory. Public
+installation requires a separate registry check after a release is built.
+See [releasing both packages](../release.md).
+
 See [current resource, type and proof checks](../guarantees.md) for the executable evidence and open dependencies.
 
 A separate development archive tagged `last-bootstrapped-commit` holds the 0.23 implementation, original graph, test harnesses and evidence. Its 92 recorded completions out of 100 are historical. The Wavelet-only tree must requalify those results. T2 accepts Podman with x86-64 emulation for development. R1 still requires physical Linux x86-64.

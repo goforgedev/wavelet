@@ -39,13 +39,13 @@ are `wvl project . format`, `wvl project . views` and `wvl project . lisp`.
 ## Bootstrap from the previous npm release
 
 Use Node 26, npm and Bash at the repository root. The script adds the
-shared sampler to the first build, updates the CLI transport for syntax
+finite verifier and syntax readers to the first build, updates the CLI transport for syntax
 selection and standalone artifacts, and compares two successive builds.
 
 ```sh
 work=$(mktemp -d)
-npm install --prefix "$work" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.7
-bash tools/convert/from-beta7.sh "$work/node_modules/.bin/wvl" "$work/wvl"
+npm install --prefix "$work" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.11
+bash tools/convert/from-beta11.sh "$work/node_modules/.bin/wvl" "$work/wvl"
 export WVL_STDLIB="$PWD/stdlib"
 "$work/wvl" rebuild -o "$work/second"
 cmp "$work/wvl" "$work/second"
