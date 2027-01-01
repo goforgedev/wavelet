@@ -789,6 +789,31 @@ first-argument owner transitions at this binding. The terminal producer
 must return a product without snapshot fields. A local function shadowing
 a transition has its own behavior on JS and is refused elsewhere.
 
+## Conditional pool inspection
+
+[The original pool smoke test](../../tests/resources/pool/main.rs.wvl)
+opens an empty pool and observes its invalid checkout. That comparison
+controls creation of a second, live pool. Its observer probes and
+returns a lease, then shuts the pool down and checks the generation.
+The original source returns 42. The compiler can start a strict owner
+chain with a registered constructor taking scalar locals and literals.
+A local receiver may advance its owner with checked intermediate calls
+before the final report.
+
+The guarded form has one terminal inspection and one scalar literal.
+The condition precedes construction. The compiler guards every
+computed root, including resource allocation, and each precondition.
+[Controls](../../tests/resources/portable/real-pool.sh) select the
+receiver in either arm. A bad capacity and a failing receiver guard
+trap on the selected path. The identical bad constructor on a skipped
+path returns the fallback without raising a failure.
+
+```sh
+"$out/wvl" run --target wasm --entry PoolSmoke.main \
+    stdlib/resources/pool_protocol.rs.wvl stdlib/resources/pool.rs.wvl \
+    tests/resources/pool/main.rs.wvl
+```
+
 ## Running the original manual consumer
 
 [The manual API harness](../../tests/resources/portable/manual-api.sh)

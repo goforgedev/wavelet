@@ -9277,9 +9277,174 @@ fn otherStatement(env: Plan, n: Node, i: Int, item: Node, call: Node, s: State)
         }
         else
         {
-            ordinaryStatement(env, n, i, s)
+            if Node_tag(item) == "body" && Node_tag(call) == "if"
+                && Bridges_len(Records_bridges(Plan_records(env))) > 0
+                && (
+                guardedBridge(env, n, i, call, 1, 2)
+                    || guardedBridge(env, n, i, call, 2, 1)
+            )
+            {
+                conditionalBridge(
+                    env,
+                    item,
+                    call,
+                    s,
+                    guardedBridge(env, n, i, call, 1, 2)
+                )
+            }
+            else
+            {
+                ordinaryStatement(env, n, i, s)
+            }
         }
     }
+}
+
+// Admit a single tail inspection paired with a scalar literal.
+// The flag precedes the owner constructor. Keep every constructor,
+// receiver and guard inside the selected arm, including fresh IDs.
+fn guardedBridge(env: Plan, n: Node, i: Int, x: Node, a: Int, b: Int) -> Bool
+{
+    let call = operand_at(x, a);
+    Node_tag(operand_at(x, b)) == "literal" && directBridge(env, n, i, call)
+        && Bridge_offset(forwarding(env, call)) >= 0
+        && localFlow(env, n, operand_at(call, 1))
+}
+
+fn conditionalBridge(env: Plan, item: Node, x: Node, s: State, left: Bool) ->
+    State
+{
+    let flag = scanName(s, "observe");
+    let temp = scanName(s, "reply");
+    let call = operand_at(
+        x,
+        if left
+        {
+            1
+        }
+        else
+        {
+            2
+        }
+    );
+    let other = operand_at(
+        x,
+        if left
+        {
+            2
+        }
+        else
+        {
+            1
+        }
+    );
+    let test = decisionFlag(env, operand_at(x, 0), s, flag);
+    let origin = if left
+    {
+        test
+    }
+    else
+    {
+        advance(test, 1)
+    };
+    let result = Node(
+        "let",
+        temp,
+        Node_line(x),
+        Node_column(x),
+        Children_push(Children_empty(), call)
+    );
+    let answer = applyBridge(env, result, call, origin);
+    if failedTransition(answer)
+    {
+        answer
+    }
+    else
+    {
+        if size(answer) <= size(origin)
+            || Roots_len(State_roots(answer)) <= Roots_len(State_roots(origin))
+        {
+            rejectScan(
+                env,
+                item,
+                advance(s, transitionSize(x, 0) - 1),
+                "unsupported guarded receiver"
+            )
+        }
+        else
+        {
+            joinBridge(
+                env,
+                item,
+                other,
+                flag,
+                test,
+                left,
+                shieldRoots(
+                    answer,
+                    Roots_len(State_roots(origin)),
+                    left,
+                    origin,
+                    flag
+                )
+            )
+        }
+    }
+}
+
+fn joinBridge(
+    env: Plan,
+    item: Node,
+    other: Node,
+    flag: Text,
+    test: State,
+    left: Bool,
+    s: State
+) -> State
+{
+    let ty = Ty_name(Op_ty(Ops_get(State_code(s), size(s) - 1)));
+    let condition = if left
+    {
+        flagValue(s, flag)
+    }
+    else
+    {
+        negateFlag(s, flag)
+    };
+    let result = stampNode(
+        condition,
+        size(condition),
+        "var",
+        stampCursor(s),
+        ty
+    );
+    let cursor = if left
+    {
+        State_cursor(s)
+    }
+    else
+    {
+        State_cursor(test)
+    };
+    let fallback = lower_expr(env, other, with_State_cursor(result, cursor));
+    let both = stampNode(fallback, size(s), "if", "", ty);
+    singleRoot(
+        env,
+        with_State_cursor(
+            both,
+            State_cursor(s) + (
+                if left
+                {
+                    2
+                }
+                else
+                {
+                    1
+                }
+            )
+        ),
+        item
+    )
 }
 
 // A checked listener can forward to one registered worker in tail
@@ -9660,8 +9825,21 @@ fn flowBinding(env: Plan, n: Node, item: Node) -> Bool
             && directArmCall(n, operand_at(item, 0))
     )
         || (
-        tag == "let" && fieldReceipt(env, operand_at(item, 0))
+        tag == "let" && flowUpdate(env, operand_at(item, 0))
             && directArmCall(n, operand_at(item, 0))
+    )
+}
+
+// A linear prefix may advance its owner with registered transitions.
+// Their argument grammar preserves a single owner and rejects calls
+// hidden inside the other arguments. The checked source still enforces
+// consumption of each successor, including the last owner.
+fn flowUpdate(env: Plan, x: Node) -> Bool
+{
+    fieldReceipt(env, x)
+        || (
+        Node_tag(x) == "call" && arity(x) > 0 && strictSteps(env, x, 2)
+            && controlValues(env, x, 1)
     )
 }
 
@@ -10240,6 +10418,33 @@ fn consumesOwner(env: Plan, x: Node, returnsOwner: Bool) -> Bool
     )
 }
 
+// A chain may start with a registered constructor whose arguments
+// are plain scalar values. It runs under the same conditional guard
+// as the rest of the chain, including its preconditions and fresh ID.
+fn freshOwner(env: Plan, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    Node_tag(x) == "call" && arity(x) > 0 && NamesByOp_has(links, k)
+        && Makers_has(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(links, k)
+    ) && controlValues(env, x, 0)
+        && ownerFactory(
+        Plan_records(env),
+        Globals_get(World_globals(Plan_world(env)), k),
+        arity(x)
+    )
+}
+
+fn ownerFactory(r: Records, sig: Ty, count: Int) -> Bool
+{
+    let t = result_type(sig);
+    count == Args_len(Ty_args(sig)) && scalarParams(Ty_args(sig), 0)
+        && Ty_once(t) && receiptType(r, t)
+        && contains(productFields(r, t), "@snapshot", 0)
+}
+
 fn strictSteps(env: Plan, x: Node, left: Int) -> Bool
 {
     let links = Plan_links(env);
@@ -10252,19 +10457,24 @@ fn strictSteps(env: Plan, x: Node, left: Int) -> Bool
     {
         left > 0 && Node_tag(x) == "call" && NamesByOp_has(links, k)
             && (
-            Makers_has(
-                Records_makers(Plan_records(env)),
-                NamesByOp_get(links, k)
-            ) || (transitionTarget(env, x) && controlValues(env, x, 1))
-        ) && consumesOwner(env, x, true)
-            && strictSteps(env, operand_at(x, 0), left - 1)
+            freshOwner(env, x)
+                || (
+                (
+                    Makers_has(
+                        Records_makers(Plan_records(env)),
+                        NamesByOp_get(links, k)
+                    ) || (transitionTarget(env, x) && controlValues(env, x, 1))
+                ) && consumesOwner(env, x, true)
+                    && strictSteps(env, operand_at(x, 0), left - 1)
+            )
+        )
     }
 }
 
 fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
 {
     let first = operand_at(x, 0);
-    if Node_tag(first) == "var"
+    if Node_tag(first) == "var" || freshOwner(env, x)
     {
         if transitionTarget(env, x)
         {
@@ -10311,9 +10521,9 @@ fn receiverChain(env: Plan, x: Node, s: State, label: Text, depth: Int) -> State
 
 fn chainStep(env: Plan, x: Node, s: State, label: Text, inner: State) -> State
 {
-    if size(inner) == size(s)
+    if failedTransition(inner) || size(inner) == size(s)
     {
-        s
+        inner
     }
     else
     {
