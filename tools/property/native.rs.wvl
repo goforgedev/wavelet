@@ -1,0 +1,429 @@
+module NativeHegel
+
+export
+    main,
+    verdict,
+    runJava,
+    javaReadme
+
+// Replace only the generated LawVerdict representation on scalar targets.
+fn verdict() -> Text
+{
+    let a = "fn LawHolds() -> Int { 0 }\n";
+    let b = "fn LawFails() -> Int { 1 }\n";
+    let c = "fn LawDiscarded() -> Int { 2 }\n";
+    text_concat(a, text_concat(b, c))
+}
+
+fn runJavaPart0() -> Text
+{
+    let s0 = "#!/usr/bin/env bash\n";
+    let s1 = text_concat(s0, "set -euo pipefail\n");
+    let s2 = text_concat(s1, "cd \"$(dirname \"$0\")\"\n");
+    let s3 = text_concat(s2, "work=$(mktemp -d)\n");
+    let s4 = text_concat(s3, "trap 'rm -rf \"$work\"' EXIT\n");
+    let s5 = text_concat(
+        s4,
+        "mvn -q -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build\
+|-classpath \\\n"
+    );
+    let s6 = text_concat(s5, "  -Dmdep.outputFile=\"$work/classpath\"\n");
+    let s7 = text_concat(s6, "cp=$(cat \"$work/classpath\")\n");
+    let s8 = text_concat(
+        s7,
+        "javac -proc:none -cp \"$cp\" -d \"$work\" ./*.java\n"
+    );
+    let s9 = text_concat(
+        s8,
+        "java --enable-native-access=ALL-UNNAMED -cp \"$work:$cp\"\
+| NativeLawCheck\n"
+    );
+    s9
+}
+
+fn runJava() -> Text
+{
+    let s0 = runJavaPart0();
+    s0
+}
+
+fn javaReadmePart0() -> Text
+{
+    let s0 = "# Direct Java properties\n";
+    let s1 = text_concat(s0, "\n");
+    let s2 = text_concat(
+        s1,
+        "Use JDK 22 or newer and Maven. Run `bash test.sh` to compile the\
+| copied\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "sources and execute [Hegel](https://github.com/hegeldev/hegel-java) in\
+| the\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "JVM. Maven downloads the pinned dependency on first use.\n"
+    );
+    let s5 = text_concat(s4, "\n");
+    let s6 = text_concat(
+        s5,
+        "See `laws.json` for the mapping from each law to its key. Edit the\
+| Java\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "implementation in this directory to test changes. Regenerate from\
+| the\n"
+    );
+    let s8 = text_concat(s7, "LawSpec source to change the properties.\n");
+    let s9 = text_concat(s8, "\n");
+    let s10 = text_concat(
+        s9,
+        "- `WVL_LAW=lawCase1 WVL_SEED=42 WVL_COUNT=100 bash test.sh` selects\
+| one law.\n"
+    );
+    let s11 = text_concat(
+        s10,
+        "- `WVL_LAW=lawCase1 WVL_REPLAY=\"$blob\" bash test.sh` replays a\
+| failure blob.\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "- `WVL_LAW=lawCase1 WVL_CASE=7 bash test.sh` checks a single unary\
+| Int32 draw.\n"
+    );
+    let s13 = text_concat(s12, "\n");
+    let s14 = text_concat(
+        s13,
+        "Only run trusted implementations. Test code has normal JVM\
+| permissions.\n"
+    );
+    s14
+}
+
+fn javaReadme() -> Text
+{
+    let s0 = javaReadmePart0();
+    s0
+}
+
+fn mainPart0() -> Text
+{
+    let s0 =
+        "function nativeHegel({dir,code,laws,bindings,seed,count,invoke,put,emi\
+|t,target}) {\n";
+    let s1 = text_concat(
+        s0,
+        "  const fs=require('node:fs'), path=require('node:path')\n"
+    );
+    let s2 = text_concat(
+        s1,
+        "  const fail = why => { throw Error('native Hegel: '+why) }\n"
+    );
+    let s3 = text_concat(s2, "  if(target!=='java') fail('expected java')\n");
+    let s4 = text_concat(s3, "  if(!laws.length) fail('no laws')\n");
+    let s5 = text_concat(
+        s4,
+        "  if(count<=0 || count>2147483647n) fail('count is outside the\
+| positive Int32 range')\n"
+    );
+    let s6 = text_concat(s5, "  const scalar=t => {\n");
+    let s7 = text_concat(
+        s6,
+        "    if(['Int8','Int16','Int32','Int64','UInt8','UInt16','UInt32'].incl\
+|udes(t)) return 'Int'\n"
+    );
+    let s8 = text_concat(s7, "    if(t==='Text'||t==='Bool') return t\n");
+    let s9 = text_concat(s8, "    fail('unsupported draw '+t)\n");
+    let s10 = text_concat(s9, "  }\n");
+    let s11 = text_concat(s10, "  const link=bindings.map(file=>{\n");
+    let s12 = text_concat(s11, "    const base=path.basename(file)\n");
+    let s13 = text_concat(
+        s12,
+        "    if(!/^[A-Za-z_][A-Za-z0-9_]*\\.java$/.test(base))\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "      fail('expected a Java source with a simple class name')\n"
+    );
+    let s15 = text_concat(s14, "    put(base,fs.readFileSync(file))\n");
+    s15
+}
+
+fn mainPart1() -> Text
+{
+    let s0 = "    return base.slice(0,-5)\n";
+    let s1 = text_concat(s0, "  })\n");
+    let s2 = text_concat(
+        s1,
+        "  put('laws.json',JSON.stringify({target,laws,seed:String(seed),count:\
+|Number(count)},null,2)+'\\n')\n"
+    );
+    let s3 = text_concat(
+        s2,
+        "  put('README.md',emit('native','NativeHegel.javaReadme'))\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "  const model=code.replace(/\\\\\\r?\\n\\|/g,'')\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "  const header=/^\\s*module\\s+LawModel\\s+(?:import\\s+Bindings\\s*\\\
+|(([^)]*)\\)\\s*)?export\\s+[\\s\\w,]+?enum\\s+LawVerdict\\s*\\{\\s*LawHolds\\s\
+|*,\\s*LawFails\\s*,\\s*LawDiscarded\\s*\\}/.exec(model)\n"
+    );
+    let s6 = text_concat(
+        s5,
+        "  if(!header) fail('expected a scalar LawModel without library\
+| imports')\n"
+    );
+    let s7 = text_concat(
+        s6,
+        "  const imports=header[1]?header[1].split(',').map(s=>s.trim()):[]\n"
+    );
+    let s8 = text_concat(
+        s7,
+        "  if(imports.length&&!link.length) fail('provide --bindings\
+| Class.java')\n"
+    );
+    let s9 = text_concat(
+        s8,
+        "  if(!imports.length&&link.length) fail('unused Java bindings')\n"
+    );
+    let s10 = text_concat(s9, "  const adapters=new Map()\n");
+    let s11 = text_concat(
+        s10,
+        "  const api=/^fn\\s+spec_(\\w+)\\s*\\(([^()]*)\\)\\s*->\\s*(Int|Bool|T\
+|ext)\\s*\\{\\s*(bind_\\w+)\\s*\\([^()]*\\)\\s*\\}/gm\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "  for(const [,name,params,ret,key] of model.matchAll(api)){\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "    if(adapters.has(key)) fail('duplicate adapter '+key)\n"
+    );
+    let s14 = text_concat(s13, "    adapters.set(key,{name,params,ret})\n");
+    let s15 = text_concat(s14, "  }\n");
+    s15
+}
+
+fn mainPart2() -> Text
+{
+    let s0 =
+        "  // Keep the checked LawSpec procedures. Only their verdict\
+| representation\n";
+    let s1 = text_concat(
+        s0,
+        "  // changes. Each typed link slot must be consumed exactly once\
+| below.\n"
+    );
+    let s2 = text_concat(
+        s1,
+        "  let src='module NativeModel\\nexport main\\n'+emit('native','NativeH\
+|egel.verdict')\n"
+    );
+    let s3 = text_concat(s2, "  src+=model.slice(header[0].length)\n");
+    let s4 = text_concat(
+        s3,
+        "    .replace(/^(fn\\s+lawCase\\d+\\s*\\([^()]*\\)\\s*->\\s*)LawVerdict\
+|/gm,'$1Int')\n"
+    );
+    let s5 = text_concat(s4, "  const marker=i=>'let hegelLink'+i+' = 0; '\n");
+    let s6 = text_concat(s5, "  for(const [i,key] of imports.entries()) {\n");
+    let s7 = text_concat(s6, "    const spec=adapters.get(key)\n");
+    let s8 = text_concat(
+        s7,
+        "    if(!spec) fail('unsupported non-scalar binding '+key)\n"
+    );
+    let s9 = text_concat(
+        s8,
+        "    const fallback={Int:'0',Text:'\"\"',Bool:'false'}[spec.ret]\n"
+    );
+    let s10 = text_concat(
+        s9,
+        "    src+='\\nfn '+key+'('+spec.params+') -> '+spec.ret+' {\
+| '+marker(i)+fallback+' }\\n'\n"
+    );
+    let s11 = text_concat(s10, "  }\n");
+    let s12 = text_concat(s11, "  for(const [i,law] of laws.entries()){\n");
+    let s13 = text_concat(
+        s12,
+        "    if(law.key!=='lawCase'+(i+1)) fail('invalid case key')\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "    const params=law.types.map((t,j)=>'arg'+j+': '+scalar(t))\n"
+    );
+    let s15 = text_concat(s14, "    const args=law.types.map((t,j)=>'arg'+j)\n"\
+|);
+    s15
+}
+
+fn mainPart3() -> Text
+{
+    let s0 =
+        "    src+='\\nfn hegelCase'+i+'('+params.join(', ')+') -> Int { '+\n";
+    let s1 = text_concat(
+        s0,
+        "      marker(i+imports.length)+law.key+'('+args.join(', ')+') }\\n'\n"
+    );
+    let s2 = text_concat(s1, "  }\n");
+    let s3 = text_concat(s2, "  src+='\\nfn main() -> Int { 0 }\\n'\n");
+    let s4 = text_concat(
+        s3,
+        "  const tmp=fs.mkdtempSync(path.join(dir,'.native-'))\n"
+    );
+    let s5 = text_concat(s4, "  let output\n");
+    let s6 = text_concat(s5, "  try {\n");
+    let s7 = text_concat(
+        s6,
+        "    const input=path.join(tmp,'suite.rs.wvl'), result=path.join(tmp,'W\
+|aveletMain.java')\n"
+    );
+    let s8 = text_concat(s7, "    fs.writeFileSync(input,src,{flag:'wx'})\n");
+    let s9 = text_concat(
+        s8,
+        "    invoke(['build','--target','jvm',input,'-o',result])\n"
+    );
+    let s10 = text_concat(s9, "    output=fs.readFileSync(result,'utf8')\n");
+    let s11 = text_concat(
+        s10,
+        "  } finally { fs.rmSync(tmp,{recursive:true,force:true}) }\n"
+    );
+    let s12 = text_concat(s11, "  const slots=new Map()\n");
+    let s13 = text_concat(
+        s12,
+        "  const method=/^static (long|String|boolean) (f\\d+)\\(([^()]*)\\)\
+| \\{\\n    var v_hegelLink(\\d+) = 0L;\\n    return ([^;]+);\\n\\}/gm\n"
+    );
+    let s14 = text_concat(
+        s13,
+        "  output=output.replace(method,(_,type,id,params,index,expr)=>{\n"
+    );
+    let s15 = text_concat(s14, "    const i=Number(index)\n");
+    s15
+}
+
+fn mainPart4() -> Text
+{
+    let s0 =
+        "    if(slots.has(i)||i>=imports.length+laws.length) fail('invalid JVM\
+| link slot')\n";
+    let s1 = text_concat(s0, "    slots.set(i,id)\n");
+    let s2 = text_concat(s1, "    if(i<imports.length){\n");
+    let s3 = text_concat(
+        s2,
+        "      const args=params?params.split(', ').map(p=>p.split('\
+| ')[1]):[]\n"
+    );
+    let s4 = text_concat(
+        s3,
+        "      expr=link[0]+'.'+adapters.get(imports[i]).name+'('+args.join(',\
+| ')+')'\n"
+    );
+    let s5 = text_concat(
+        s4,
+        "      if(type==='String') expr='java.util.Objects.requireNonNull('+exp\
+|r+')'\n"
+    );
+    let s6 = text_concat(s5, "    }\n");
+    let s7 = text_concat(
+        s6,
+        "    return 'static '+type+' '+id+'('+params+') { return '+expr+'; }'\n"
+    );
+    let s8 = text_concat(s7, "  })\n");
+    let s9 = text_concat(
+        s8,
+        "  if(slots.size!==imports.length+laws.length || output.includes('v_heg\
+|elLink'))\n"
+    );
+    let s10 = text_concat(s9, "    fail('unresolved JVM adapter or law')\n");
+    let s11 = text_concat(
+        s10,
+        "  output=output.replace(/^public static void main\\(String\\[\\]\
+| args\\)\\{.*\\}$/m,'')\n"
+    );
+    let s12 = text_concat(s11, "  put('WaveletMain.java',output)\n");
+    let s13 = text_concat(
+        s12,
+        "  const rows=laws.map(law=>'{'+[law.key,...law.types].map(s=>JSON.stri\
+|ngify(s)).join(', ')+'}')\n"
+    );
+    let s14 = text_concat(s13, "  const cases=laws.map((law,i)=>{\n");
+    let s15 = text_concat(s14, "    const args=law.types.map((t,j)=>{\n");
+    s15
+}
+
+fn mainPart5() -> Text
+{
+    let s0 = "      const arg='args['+j+']'\n";
+    let s1 = text_concat(s0, "      if(t==='Bool') return '(Boolean)'+arg\n");
+    let s2 = text_concat(s1, "      if(t==='Text') return '(String)'+arg\n");
+    let s3 = text_concat(s2, "      return '((Number)'+arg+').longValue()'\n");
+    let s4 = text_concat(s3, "    })\n");
+    let s5 = text_concat(
+        s4,
+        "    return '            case \"'+law.key+'\" -> WaveletMain.'+slots.ge\
+|t(i+imports.length)+'('+args.join(', ')+');'\n"
+    );
+    let s6 = text_concat(s5, "  })\n");
+    let s7 = text_concat(s6, "  put('NativeLaw.java',[\n");
+    let s8 = text_concat(s7, "    'final class NativeLaw {',\n");
+    let s9 = text_concat(
+        s8,
+        "    '    static final String seed = \"'+seed+'\", count =\
+| \"'+count+'\";',\n"
+    );
+    let s10 = text_concat(
+        s9,
+        "    '    static final String[][] laws = {', '        '+rows.join(',\\n\
+|        '),'    };',\n"
+    );
+    let s11 = text_concat(
+        s10,
+        "    '    static long check(String key, Object[] args) {',\n"
+    );
+    let s12 = text_concat(
+        s11,
+        "    '        return switch (key) {',...cases,\n"
+    );
+    let s13 = text_concat(
+        s12,
+        "    '            default -> throw new IllegalArgumentException(key);',\
+|\n"
+    );
+    let s14 = text_concat(s13, "    '        };','    }','}',''\n");
+    let s15 = text_concat(s14, "  ].join('\\n'))\n");
+    s15
+}
+
+fn mainPart6() -> Text
+{
+    let s0 = "  put('pom.xml',emit('java','JavaHegel.manifest'))\n";
+    let s1 = text_concat(
+        s0,
+        "  put('NativeLawCheck.java',emit('java','JavaHegel.direct'))\n"
+    );
+    let s2 = text_concat(
+        s1,
+        "  put('test.sh',emit('native','NativeHegel.runJava'),0o755)\n"
+    );
+    let s3 = text_concat(s2, "}\n");
+    s3
+}
+
+fn main() -> Text
+{
+    let s0 = mainPart0();
+    let s1 = text_concat(s0, mainPart1());
+    let s2 = text_concat(s1, mainPart2());
+    let s3 = text_concat(s2, mainPart3());
+    let s4 = text_concat(s3, mainPart4());
+    let s5 = text_concat(s4, mainPart5());
+    let s6 = text_concat(s5, mainPart6());
+    s6
+}

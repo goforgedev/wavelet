@@ -1,0 +1,37 @@
+unit hegel.identity
+
+copy of type Int32 -> Int32
+matches of type Int32 -> Int32 -> Bool
+echo of type Text -> Text
+
+law "|The Java identity preserves every integer| is
+  definition:
+    for all (x of type Int32) =>
+      matches (copy x) x
+    end for all
+  end definition
+end law
+
+law "|Two arguments keep their order| is
+  definition:
+    for all (x of type Int16) (y of type Int16) =>
+      matches (Int32 x) (Int32 y) = (x = y)
+    end for all
+  end definition
+end law
+
+law "|Literal content survives linking| is
+  definition:
+    echo "LawVerdict 🐢" = "LawVerdict 🐢"
+  end definition
+end law
+
+law "|The text echo is faithful| is
+  definition:
+    for all (s of type Text) =>
+      echo s = s
+    end for all
+  end definition
+end law
+
+end unit
