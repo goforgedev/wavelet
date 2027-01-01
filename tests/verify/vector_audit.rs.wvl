@@ -1,0 +1,37 @@
+module VectorAudit
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+
+export
+    main
+
+fn main() -> Int needs { Input, State }
+{
+    let source = read_source(buffer_new());
+    let receipt = certify(source, "Audit", "check", "Bits");
+    if Receipt_trust(receipt) == "rejected"
+    {
+        1
+    }
+    else
+    {
+        if Receipt_trust(receipt) == "kernel-checked"
+            && recheck(receipt, source, "Audit", "check", "Bits", 500000)
+        {
+            42
+        }
+        else
+        {
+            0
+        }
+    }
+}

@@ -193,6 +193,7 @@ cmp "$out/wvl" "$out/rebuilt"
 bash tests/verify/vector.sh "$out/wvl"
 bash tests/verify/vector_kernel.sh "$out/wvl"
 bash tests/verify/vector_values.sh "$out/wvl"
+bash tests/verify/vector_audit.sh "$out/wvl"
 bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
 ```
@@ -205,7 +206,11 @@ receipt identity, proof, claim, trust label and checking budget.
 The third checks all five element types with both proof paths, including
 signed boundaries, non-ASCII text and a change of concrete type. It
 executes `UInt` through the CLI because the web profile omits it.
-The other two scripts cover the existing [scalar and Boolean
+The audit compares ordinary compilation and independent replay on
+shadowed operation names, a record getter called `Bits_len`, unrelated
+element types, higher-order or effectful calls, unsupported guards and
+multiple postconditions. It also checks that rejection emits no file.
+The last two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). Syntax coverage does not imply runtime
 vector support on every backend.
 
