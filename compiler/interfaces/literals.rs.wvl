@@ -235,10 +235,15 @@ fn asciiEnd(src: Bytes, i: Int, limit: Int) -> Int
     }
 }
 
-fn escaped(src: Bytes, i: Int, bytes: Bool) -> Character
+fn escapeWindow(src: Bytes, i: Int) -> Bytes
 {
     let end = asciiEnd(src, i, i + 10);
-    let text = cat(decode_utf8(byte_slice(src, i, end)), " ");
+    byte_slice(src, i, end)
+}
+
+fn escaped(src: Bytes, i: Int, bytes: Bool) -> Character
+{
+    let text = cat(decode_utf8(escapeWindow(src, i)), " ");
     let c = escape(text, 2, byte(text, 1), bytes);
     Character(Character_code(c), i + Character_next(c))
 }

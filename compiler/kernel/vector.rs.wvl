@@ -3264,6 +3264,183 @@ fn byteLookup(n: Node) -> Derivation
     }
 }
 
+// The source guard reserves w units below Int.max. Write the remaining
+// headroom as a natural slack. Adding the caller's actual offset and
+// then that slack must reach the same bound for every starting cursor.
+fn windowMath(reserved: Int, actual: Int) -> Derivation
+{
+    let nat = atom("Nat");
+    let top = moreLength(plus(variable(1), reserved), variable(0));
+    let end = moreLength(variable(1), plus(atom("zero"), actual));
+    let got = moreLength(end, variable(0));
+    quantify(
+        nat,
+        quantify(
+            nat,
+            derived(two("refl", nat, top), three("Eq", nat, got, top))
+        )
+    )
+}
+
+// Specialize the verified scanner with the caller's request. Derive
+// the return index independently from the width in the postcondition.
+fn returnedLength(d: Derivation, actual: Int, bound: Int) -> Derivation
+{
+    let nat = atom("Nat");
+    let w = plus(atom("zero"), bound);
+    let count = smaller(w, variable(0));
+    let out = positions(smaller(w, variable(1)));
+    derived(
+        ap(Derivation_proof(d), plus(atom("zero"), actual)),
+        pi_ty(nat, pi_ty(family(bit(), count), out))
+    )
+}
+
+fn windowParts(callee: Node, post: Int, reserved: Int, amount: Node) ->
+    Derivation
+{
+    let d = byteDeclaration(callee);
+    let actual = widthLiteral(amount);
+    if actual >= 0 && count(callee) == 7 && Node_tag(arg(callee, 6)) == "body"
+        && count(arg(callee, 6)) == 1 && count(arg(arg(callee, 6), 0)) == 3
+        && Node_tag(arg(arg(arg(callee, 6), 0), 0)) == "or"
+        && Derivation_payload(d) != ""
+    {
+        with_Derivation_payload(
+            regionCase(
+                0,
+                windowMath(reserved, actual),
+                returnedLength(d, actual, post)
+            ),
+            text_concat(
+                "window/",
+                text_concat(
+                    Node_value(amount),
+                    text_concat("/", Derivation_payload(d))
+                )
+            )
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn widthLiteral(n: Node) -> Int
+{
+    let s = Node_value(n);
+    if text_len(s) > 1 && text_at(s, 0) == '0'
+    {
+        -1
+    }
+    else
+    {
+        offset(n)
+    }
+}
+
+fn reservedWidth(n: Node, src: Text, i: Text) -> Int
+{
+    if count(n) == 2 && Node_tag(n) == "and" && count(arg(n, 0)) == 2
+        && Node_tag(arg(n, 0)) == "and" && count(arg(arg(n, 0), 0)) == 2
+        && Node_tag(arg(arg(n, 0), 0)) == "<="
+        && exactZero(arg(arg(arg(n, 0), 0), 0))
+        && sameVar(arg(arg(arg(n, 0), 0), 1), i)
+        && scanUpper(arg(arg(n, 0), 1), src, i) && count(arg(n, 1)) == 2
+        && Node_tag(arg(n, 1)) == "<=" && sameVar(arg(arg(n, 1), 0), i)
+        && count(arg(arg(n, 1), 1)) == 2 && Node_tag(arg(arg(n, 1), 1)) == "-"
+        && Node_tag(arg(arg(arg(n, 1), 1), 0)) == "literal"
+        && Node_value(arg(arg(arg(n, 1), 1), 0)) == "9223372036854775807"
+    {
+        widthLiteral(arg(arg(arg(n, 1), 1), 1))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn bytesLength(n: Node, src: Text) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == "byte_len" && count(n) == 1
+        && sameVar(arg(n, 0), src)
+}
+
+fn windowBound(n: Node, src: Text, i: Text) -> Int
+{
+    if count(n) == 2 && Node_tag(n) == "and" && count(arg(n, 0)) == 2
+        && Node_tag(arg(n, 0)) == "<="
+        && bytesLength(arg(arg(n, 0), 0), "result") && count(arg(n, 1)) == 2
+        && Node_tag(arg(n, 1)) == "<="
+        && bytesLength(arg(arg(n, 1), 0), "result")
+        && count(arg(arg(n, 1), 1)) == 2 && Node_tag(arg(arg(n, 1), 1)) == "-"
+        && bytesLength(arg(arg(arg(n, 1), 1), 0), src)
+        && sameVar(arg(arg(arg(n, 1), 1), 1), i)
+    {
+        widthLiteral(arg(arg(n, 0), 1))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn windowBinder(x: Text, key: Text) -> Bool
+{
+    byteBinder(x) && x != "byte_slice" && x != key
+}
+
+fn checkWindow(ns: Children, n: Node, src: Text, i: Text) -> Derivation
+{
+    let end = Node_value(arg(n, 5));
+    let call = arg(arg(n, 5), 0);
+    let key = Node_value(call);
+    let slot = sliceLocal(ns, key, 1, 0);
+    let run = arg(arg(n, 6), 0);
+    let reserved = reservedWidth(arg(arg(n, 3), 0), src, i);
+    let bound = windowBound(arg(arg(n, 4), 0), src, i);
+    if slot > 0 && key != Node_value(n) && reserved >= 0 && bound >= 0
+        && src != i && end != i && end != src && windowBinder(src, key)
+        && windowBinder(i, key) && windowBinder(end, key)
+        && Node_tag(call) == "call" && count(call) == 3
+        && sameVar(arg(call, 0), src) && sameVar(arg(call, 1), i)
+        && count(arg(call, 2)) == 2 && Node_tag(arg(call, 2)) == "+"
+        && sameVar(arg(arg(call, 2), 0), i) && Node_tag(run) == "call"
+        && Node_value(run) == "byte_slice" && count(run) == 3
+        && sameVar(arg(run, 0), src) && sameVar(arg(run, 1), i)
+        && sameVar(arg(run, 2), end)
+    {
+        windowParts(
+            Children_get(ns, slot),
+            bound,
+            reserved,
+            arg(arg(call, 2), 1)
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn byteConsumer(ns: Children, n: Node) -> Derivation
+{
+    if count(n) == 7 && hasType(arg(n, 0), "Bytes") && hasType(arg(n, 1), "Int")
+        && Node_tag(arg(n, 2)) == "result" && Node_value(arg(n, 2)) == "Bytes"
+        && Node_tag(arg(n, 3)) == "requires" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "proves" && count(arg(n, 4)) == 1
+        && Node_tag(arg(n, 5)) == "let" && count(arg(n, 5)) == 1
+        && Node_tag(arg(n, 6)) == "body" && count(arg(n, 6)) == 1
+    {
+        checkWindow(ns, n, Node_value(arg(n, 0)), Node_value(arg(n, 1)))
+    }
+    else
+    {
+        byteDeclaration(n)
+    }
+}
+
 fn byteModule(ns: Children, name: Text) -> Derivation
 {
     let selected = sliceLocal(ns, name, 1, 0);
@@ -3271,8 +3448,9 @@ fn byteModule(ns: Children, name: Text) -> Derivation
         && Node_tag(Children_get(ns, 1)) == "export" && onlyFunctions(ns, 2)
         && distinctName(ns, "Bytes", "byte_at", 1)
         && distinctName(ns, "Bytes", "byte_len", 1)
+        && distinctName(ns, "Bytes", "byte_slice", 1)
     {
-        byteDeclaration(Children_get(ns, selected))
+        byteConsumer(ns, Children_get(ns, selected))
     }
     else
     {

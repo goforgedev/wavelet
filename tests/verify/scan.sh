@@ -3,6 +3,7 @@ set -euo pipefail
 wvl=$(command -v "${1:-wvl}")
 case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
 cd "$(dirname "$0")/../.."
+bash tests/verify/window.sh "$wvl"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"

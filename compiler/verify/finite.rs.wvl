@@ -2493,6 +2493,7 @@ fn primitiveScope(ns: Children, i: Int) -> Bool
                 Node_tag(Children_get(ns, i)) == "fn"
                     && Node_value(Children_get(ns, i)) != "byte_len"
                     && Node_value(Children_get(ns, i)) != "byte_at"
+                    && Node_value(Children_get(ns, i)) != "byte_slice"
             )
         ) && primitiveScope(ns, i + 1)
     )
@@ -2698,13 +2699,124 @@ fn scanProof(n: Node) -> Bool
     )
 }
 
+// Only a checked local scan with both bounds can supply the end of a
+// caller's byte slice. A signature or a single-bound scan is insufficient.
+fn windowScan(ns: Children, key: Text, i: Int, found: Bool) -> Bool
+{
+    if i == Children_len(ns)
+    {
+        found
+    }
+    else
+    {
+        if Node_tag(Children_get(ns, i)) == "fn"
+            && Node_value(Children_get(ns, i)) == key
+        {
+            !found && doubleScan(Children_get(ns, i))
+                && windowScan(ns, key, i + 1, true)
+        }
+        else
+        {
+            windowScan(ns, key, i + 1, found)
+        }
+    }
+}
+
+fn doubleScan(n: Node) -> Bool
+{
+    scanProof(n) && pairOp(operand(operand(operand(n, 6), 0), 0), "or")
+}
+
+fn windowGuard(n: Node, src: Text, i: Text, width: Text) -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "and")
+        && pairOp(operand(operand(n, 0), 0), "<=")
+        && constantIs(operand(operand(operand(n, 0), 0), 0), "0")
+        && variableIs(operand(operand(operand(n, 0), 0), 1), i)
+        && scanEdge(operand(operand(n, 0), 1), "<=", src, i)
+        && pairOp(operand(n, 1), "<=")
+        && variableIs(operand(operand(n, 1), 0), i)
+        && pairOp(operand(operand(n, 1), 1), "-")
+        && constantIs(
+        operand(operand(operand(n, 1), 1), 0),
+        "9223372036854775807"
+    ) && constantIs(operand(operand(operand(n, 1), 1), 1), width)
+}
+
+fn windowLen(n: Node, src: Text) -> Bool
+{
+    unaryClause(n, "call") && Node_value(n) == "byte_len"
+        && variableIs(operand(n, 0), src)
+}
+
+fn windowPost(n: Node, src: Text, i: Text, width: Text) -> Bool
+{
+    pairOp(n, "and") && pairOp(operand(n, 0), "<=")
+        && pairOp(operand(n, 1), "<=")
+        && windowLen(operand(operand(n, 0), 0), "result")
+        && constantIs(operand(operand(n, 0), 1), width)
+        && windowLen(operand(operand(n, 1), 0), "result")
+        && pairOp(operand(operand(n, 1), 1), "-")
+        && windowLen(operand(operand(operand(n, 1), 1), 0), src)
+        && variableIs(operand(operand(operand(n, 1), 1), 1), i)
+}
+
+fn windowRule(n: Node, ns: Children, src: Text, i: Text, width: Text) -> Bool
+{
+    let key = Node_value(operand(operand(n, 5), 0));
+    let end = Node_value(operand(n, 5));
+    let body = operand(operand(n, 6), 0);
+    src != i && end != src && end != i && end != "result" && key != src
+        && key != i && key != end && key != Node_value(n) && number(width) <= 64
+        && decimal(number(width)) == width
+        && windowGuard(operand(operand(n, 3), 0), src, i, width)
+        && windowPost(operand(operand(n, 4), 0), src, i, width)
+        && Node_tag(body) == "call" && Node_value(body) == "byte_slice"
+        && size(body) == 3 && variableIs(operand(body, 0), src)
+        && variableIs(operand(body, 1), i) && variableIs(operand(body, 2), end)
+        && windowScan(ns, key, 1, false)
+}
+
+fn windowArguments(n: Node, ns: Children, src: Text, i: Text) -> Bool
+{
+    let call = operand(operand(n, 5), 0);
+    Node_tag(call) == "call" && size(call) == 3
+        && variableIs(operand(call, 0), src) && variableIs(operand(call, 1), i)
+        && pairOp(operand(call, 2), "+")
+        && variableIs(operand(operand(call, 2), 0), i)
+        && Node_tag(operand(operand(call, 2), 1)) == "literal"
+        && windowRule(n, ns, src, i, Node_value(operand(operand(call, 2), 1)))
+}
+
+fn windowProof(c: Context, n: Node, ns: Children) -> Bool
+{
+    size(n) == 7 && appendField(operand(n, 1), "Int")
+        && Node_tag(operand(n, 2)) == "result"
+        && Node_value(operand(n, 2)) == "Bytes"
+        && unaryClause(operand(n, 3), "requires")
+        && unaryClause(operand(n, 4), "proves")
+        && unaryClause(operand(n, 5), "let")
+        && unaryClause(operand(n, 6), "body")
+        && !Globals_has(Context_locals(c), "byte_slice")
+        && !Globals_has(
+        Context_locals(c),
+        Node_value(operand(operand(n, 5), 0))
+    )
+        && windowArguments(
+        n,
+        ns,
+        Node_value(operand(n, 0)),
+        Node_value(operand(n, 1))
+    )
+}
+
 fn byteProof(c: Context, n: Node, ns: Children) -> Bool
 {
     (size(n) == 5 || size(n) == 7) && appendField(operand(n, 0), "Bytes")
         && !Globals_has(Context_locals(c), "byte_at")
         && !Globals_has(Context_locals(c), "byte_len") && Children_len(ns) > 0
         && Node_tag(Children_get(ns, 0)) == "module" && primitiveScope(ns, 1)
-        && (byteLookup(n) || scanProof(n))
+        && (byteLookup(n) || scanProof(n) || windowProof(c, n, ns))
 }
 
 fn find(c: Context, n: Node, i: Int, ns: Children) -> Context

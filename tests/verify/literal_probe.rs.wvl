@@ -1,0 +1,21 @@
+module LiteralProbe
+
+export
+    textValue,
+    character,
+    byteValue
+
+fn textValue() -> Text
+{
+    "\nπ\x41\u03b2\U0001f422\t\042\\\"0123456789\r"
+}
+
+fn character() -> Int
+{
+    char_code('\u03b2')
+}
+
+fn byteValue() -> Bytes
+{
+    b"\0\101\xff\n"
+}

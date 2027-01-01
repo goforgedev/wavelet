@@ -521,8 +521,55 @@ proof is applied to the resulting length.
 The trusted translation relates the signed source guard to these
 two distances. It abstracts the threshold test to a sequence of
 decisions, binding the tested literal to the receipt. The theorem
-covers the helper with its stated guard. Caller arithmetic such as
-`i + 10` and subsequent escape decoding are outside the proof.
+covers the helper with its stated guard. The caller needs a separate
+argument for the safety of the addition.
+
+### Reserving a signed escape window
+
+The [literal decoder](../../compiler/interfaces/literals.rs.wvl)
+now uses a private `escapeWindow` function for its original endpoint
+calculation and byte slice. The isolated proof adds these clauses to
+the unchanged helper.
+
+```rust
+fn escapeWindow(src: Bytes, i: Int) -> Bytes
+    requires {
+        0 <= i && i <= byte_len(src) && i <= 9223372036854775807 - 10
+    }
+    proves {
+        byte_len(result) <= 10 && byte_len(result) <= byte_len(src) - i
+    }
+{
+    let end = asciiEnd(src, i, i + 10);
+    byte_slice(src, i, end)
+}
+```
+
+The checker requires the exact signed maximum and a fixed width in
+the range 0 through 64. The subtraction in the guard reserves the
+width before addition. Both the requested cursor and input bounds
+must refer to this same slice. The checker reexamines the local
+two-limit scanner and its proof. A missing proof, a substituted
+implementation or an unrelated end variable cannot supply the bound.
+
+Replay checks two terms. Given a nonnegative cursor and arbitrary
+remaining slack, adding the actual offset and then the slack must
+produce the same natural as reserving the guard width and adding the
+same slack. The source guard justifies treating
+`Int.max − cursor − reserved` as nonnegative. Kernel conversion
+checks the reconstructed sum using the declared and actual widths
+separately. Replay also specializes the local scanner proof to the
+requested width. Given `available = byte_len(src) - i`, the expected
+index is `Position(min(bound, available))`, with `bound` read from the
+postcondition. The proof binds the scanner predicate to the caller
+receipt. It assumes that the returned slice has length `end - i`.
+
+These checks establish the endpoint addition and two length limits
+under the stated preconditions. Call-site satisfaction of the guard,
+UTF-8 validity, nonempty output and subsequent decoding remain open.
+The shipped bootstrap sources use the same two helper bodies without
+the proof clauses. The tests supply those clauses in a closed module
+so beta.12 can still rebuild the compiler.
 
 ### Classifying signed byte reads
 
@@ -1079,6 +1126,18 @@ of 1 on 128 ASCII bytes. Removing the input guard instead attempts an
 out-of-range read at 128. Kernel tests exercise both orders of the
 minimum, equal and empty lengths, and reject vectors of the wrong
 length. All seven views must refuse either missing upper bound.
+
+The scan gate also invokes [window.sh](../../tests/verify/window.sh).
+Run it independently with `bash tests/verify/window.sh "$out/wvl"`.
+It exercises 22,100 byte slices across widths 0, 1, 10 and 64,
+rejects sixteen caller and callee mutations, and executes escaped
+text, character and byte literals through the compiler. A scalar
+probe isolates the same addition and the reserve comparison from
+the checked source. This reaches the exact signed boundary without
+allocating an oversized input. The last valid cursor is `Int.max − 10`.
+The next ten values fail the precondition and overflow if evaluated
+without it. The full window declaration must fail proof checking when
+the reserve comparison is removed, including in every source view.
 
 The [octet gate](../../tests/verify/octets.sh) adds just the displayed
 contract to a scratch copy of the standard library because beta.12
