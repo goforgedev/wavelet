@@ -118,6 +118,25 @@ selects a module, function and collection by name, and constructs
 [dependent terms](../../compiler/kernel/term.rs.wvl). Run the ordinary
 compiler first. Replay is optional and does not run during compilation.
 
+For any of the seven Wavelet source views, use the optional
+[vector](../../compiler/kernel/vector_views.rs.wvl) and
+[Boolean](../../compiler/kernel/boolean_views.rs.wvl) adapters.
+`certifyVector(src, view, owner, name, alias)` and
+`recheckVector(receipt, src, view, owner, name, alias, fuel)` use
+the [shared source reader](../../compiler/kernel/views.rs.wvl).
+`certifyBoolean` and `recheckBoolean` omit the collection alias.
+Supply a single UTF-8 module and its explicit view name. The reader
+uses the compiler's own conversion and syntax-tree comparison for
+`py`, `ml`, `ex`, `lisp`, `law` and `logo`. It resolves Logo arities
+within this file. Unknown views, malformed UTF-8 and conversion errors
+fail without trying another parser.
+
+An rs receipt can be checked against the equivalent declaration in
+another view and vice versa. The shared converter belongs to the
+trusted source path. Replay independently reconstructs the terms and
+checks the proof. The receipt identifies the elaborated declaration
+across views, without binding it to a filename or presentation.
+
 For the length clause in `extend`, the target is
 
 ```text
@@ -266,6 +285,7 @@ bash tests/verify/vector_values.sh "$out/wvl"
 bash tests/verify/vector_audit.sh "$out/wvl"
 bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
+bash tests/verify/kernel_views.sh "$out/wvl"
 ```
 
 The source example returns 42. The first script compiles good and bad
@@ -283,8 +303,10 @@ The audit compares ordinary compilation and independent replay on
 shadowed operation names, a record getter called `Bits_len`, unrelated
 element types, higher-order or effectful calls, unsupported guards and
 multiple postconditions. It also checks that rejection emits no file.
-The last two scripts cover the existing [scalar and Boolean
-checks](../finite-proofs.md). Syntax coverage does not imply runtime
+The next two scripts cover the existing [scalar and Boolean
+checks](../finite-proofs.md). The final gate replays the same receipts
+in both directions for all seven views. It rejects false declarations
+and checks that independently valid changes invalidate old receipts. Syntax coverage does not imply runtime
 vector support on every backend.
 
 For the target gate, install the [platform tools](../targets.md) and

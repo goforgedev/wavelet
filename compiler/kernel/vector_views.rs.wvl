@@ -1,0 +1,35 @@
+module VectorProofViews
+
+import ProofViews (
+    proofSource
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    certifyVector,
+    recheckVector
+
+fn certifyVector(src: Bytes, view: Text, owner: Text, name: Text, alias: Text)
+    -> Receipt needs { State }
+{
+    certify(proofSource(src, view), owner, name, alias)
+}
+
+fn recheckVector(
+    r: Receipt,
+    src: Bytes,
+    view: Text,
+    owner: Text,
+    name: Text,
+    alias: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
+    recheck(r, proofSource(src, view), owner, name, alias, fuel)
+}

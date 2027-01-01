@@ -1,0 +1,135 @@
+module ViewReplayTest
+grants
+
+import KernelReplay (
+    Receipt
+)
+import KernelTerm (
+    atom
+)
+import VectorProofViews (
+    certifyVector,
+    recheckVector
+)
+import BooleanProofViews (
+    certifyBoolean,
+    recheckBoolean
+)
+
+export
+    main
+
+fn split(b: Bytes, i: Int) -> Int
+{
+    if i >= byte_len(b) || byte_at(b, i) == 0
+    {
+        i
+    }
+    else
+    {
+        split(b, i + 1)
+    }
+}
+
+fn vector(r: Receipt, b: Bytes, v: Text, f: Int) -> Bool needs { State }
+{
+    recheckVector(r, b, v, "Payload", "replace", "Items", f)
+}
+
+fn flag(r: Receipt, b: Bytes, v: Text, f: Int) -> Bool needs { State }
+{
+    recheckBoolean(r, b, v, "CheckedFlag", "pick", f)
+}
+
+fn issue(data: Bytes, view: Text, bit: Bool) -> Receipt needs { State }
+{
+    if bit
+    {
+        certifyBoolean(data, view, "CheckedFlag", "pick")
+    }
+    else
+    {
+        certifyVector(data, view, "Payload", "replace", "Items")
+    }
+}
+
+fn accept(r: Receipt, data: Bytes, view: Text, bit: Bool, f: Int) -> Bool needs
+    { State }
+{
+    if bit
+    {
+        flag(r, data, view, f)
+    }
+    else
+    {
+        vector(r, data, view, f)
+    }
+}
+
+fn compareProof(base: Bytes, data: Bytes, view: Text, bit: Bool) -> Int needs {
+    State }
+{
+    let r = issue(base, "rs", bit);
+    let s = issue(data, view, bit);
+    let f = 500000;
+    let forward = accept(r, data, view, bit, f);
+    let back = accept(s, base, "rs", bit, f);
+    let valid = accept(s, data, view, bit, f);
+    if Receipt_trust(r) != "kernel-checked" || !accept(r, base, "rs", bit, f)
+        || forward != back
+        || accept(with_Receipt_proof(r, atom("Nat")), data, view, bit, f)
+        || accept(with_Receipt_claim(r, atom("Nat")), data, view, bit, f)
+        || accept(with_Receipt_trust(r, "sampled"), data, view, bit, f)
+        || accept(r, data, view, bit, 0)
+    {
+        0
+    }
+    else
+    {
+        if Receipt_trust(s) == "rejected" && !valid && !forward
+        {
+            1
+        }
+        else
+        {
+            if Receipt_trust(s) == "kernel-checked" && valid
+            {
+                if forward
+                {
+                    42
+                }
+                else
+                {
+                    2
+                }
+            }
+            else
+            {
+                0
+            }
+        }
+    }
+}
+
+// Byte tag, view name, NUL, rs reference source, NUL, candidate source.
+fn main() -> Int needs { State, Streams }
+{
+    let input = reader("input");
+    let b = read_all_bytes(input);
+    let done = close_reader(input);
+    let k = split(b, 1);
+    let end = split(b, k + 1);
+    if k >= byte_len(b) || end >= byte_len(b)
+    {
+        0
+    }
+    else
+    {
+        compareProof(
+            byte_slice(b, k + 1, end),
+            byte_slice(b, end + 1, byte_len(b)),
+            decode_utf8(byte_slice(b, 1, k)),
+            byte_at(b, 0) == 66
+        )
+    }
+}

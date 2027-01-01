@@ -1,0 +1,34 @@
+module BooleanProofViews
+
+import ProofViews (
+    proofSource
+)
+import KernelReplay (
+    Receipt
+)
+import BooleanEvidence (
+    certify,
+    recheck
+)
+
+export
+    certifyBoolean,
+    recheckBoolean
+
+fn certifyBoolean(src: Bytes, view: Text, owner: Text, name: Text) -> Receipt
+    needs { State }
+{
+    certify(proofSource(src, view), owner, name)
+}
+
+fn recheckBoolean(
+    r: Receipt,
+    src: Bytes,
+    view: Text,
+    owner: Text,
+    name: Text,
+    fuel: Int
+) -> Bool needs { State }
+{
+    recheck(r, proofSource(src, view), owner, name, fuel)
+}

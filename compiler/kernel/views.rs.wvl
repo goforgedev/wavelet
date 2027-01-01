@@ -1,0 +1,89 @@
+module ProofViews
+
+import Octets (
+    width
+)
+import ViewConversion (
+    convert,
+    declare,
+    initial,
+    supported
+)
+import Formatter (
+    Formatted,
+    logical
+)
+
+export
+    proofSource
+
+// Never issue evidence for a Unicode replacement of malformed input.
+fn encoded(src: Bytes, i: Int) -> Bool
+{
+    let n = width(src, i);
+    if i == byte_len(src)
+    {
+        true
+    }
+    else
+    {
+        if n > 0
+        {
+            encoded(src, i + n)
+        }
+        else
+        {
+            false
+        }
+    }
+}
+
+// As in WaveletKit.normalizeModule, the rs reader consumes logical
+// source. The other readers must pass the converter's reparse check.
+// Logo may need the arities declared in this standalone module.
+fn translate(input: Text, view: Text) -> Bytes needs { State }
+{
+    if view == "rs"
+    {
+        utf8(logical(input))
+    }
+    else
+    {
+        converted(input, view)
+    }
+}
+
+fn converted(input: Text, view: Text) -> Bytes needs { State }
+{
+    let defs = if view == "logo"
+    {
+        declare(input, view, initial())
+    }
+    else
+    {
+        initial()
+    };
+    let rs = convert(input, view, "rs", defs);
+    if Formatted_error(rs) == ""
+    {
+        utf8(logical(Formatted_text(rs)))
+    }
+    else
+    {
+        utf8("")
+    }
+}
+
+// Empty input cannot establish the required module and declaration.
+// Never fall back to parsing a rejected view as another syntax.
+fn proofSource(src: Bytes, view: Text) -> Bytes needs { State }
+{
+    if supported(view) && encoded(src, 0)
+    {
+        translate(decode_utf8(src), view)
+    }
+    else
+    {
+        utf8("")
+    }
+}
