@@ -14,9 +14,7 @@ fn main() -> Int
 {
     let valid = choose::<Bool>(false, false, true);
     let mark = prefer::<Char>(valid, '-', '+');
-    let code = lookupOr::<Int,
-    Char>(0, mark, '+', 42);
-    let flag = lookup::<Int,
-    Bool>(code, 42, true, false);
+    let code = lookupOr::<Int, Char>(0, mark, '+', 42);
+    let flag = lookup::<Int, Bool>(code, 42, true, false);
     prefer::<Int>(flag, 0, code)
 }

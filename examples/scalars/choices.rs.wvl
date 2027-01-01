@@ -25,15 +25,12 @@ fn prefer<A>(valid: Bool, fallback: A, candidate: A) -> A
 
 // A key and its payload can have different types. Test both argument
 // orders across an exported interface.
-fn lookup<K,
-    V>(query: K, key: K, value: V, fallback: V) -> V
+fn lookup<K, V>(query: K, key: K, value: V, fallback: V) -> V
 {
     choose::<V>(query == key, value, fallback)
 }
 
-fn lookupOr<V,
-    K>(fallback: V, query: K, key: K, value: V) -> V
+fn lookupOr<V, K>(fallback: V, query: K, key: K, value: V) -> V
 {
-    lookup::<K,
-    V>(query, key, value, fallback)
+    lookup::<K, V>(query, key, value, fallback)
 }
