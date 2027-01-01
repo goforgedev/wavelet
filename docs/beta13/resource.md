@@ -450,8 +450,8 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-The default Wasm inventory now accepts 56 of the 61 slices. Retaining
-`unlockTask` alongside `unlock` and `reveal` brings that to 58 of 61.
+The default Wasm inventory now accepts 59 of the 61 slices. Retaining
+`unlockTask` alongside `unlock` and `reveal` brings that to 61 of 61.
 Only `completeAt` and `complete` need this additional witness. They
 consume tasks without constructing one. Both configurations keep
 the public module unchanged.
@@ -460,8 +460,11 @@ the public module unchanged.
 node tests/resources/portable/inventory.mjs "$out/wvl" wasm --witnesses
 ```
 
-The unchanged module
-first fails at `ResourcePool.delegate` with an invalid H19 block.
+The unchanged module compiles together with the manual consumer.
+That application returns 102 on all nine targets. A compiler can accept a
+declaration as a checked template and reject an unsupported call site.
+This test exercises the manual API. The larger queue consumer with
+captured listener and worker arguments still needs separate support.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -473,6 +476,7 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
 | Completion with the task witness | `completeAt`, `complete` |
+| Direct workers | `delegate`, `claimTask`, `claimUntil` |
 | Claim readers | `claimed`, `timedOut`, `observeDeadline`, `checkDeadline` |
 | Returning a slot | `quarantine`, `give`, `resolve`, `settle` |
 | Stable filtering | `without`, `copyNext`, `cancel` |
@@ -480,6 +484,19 @@ first fails at `ResourcePool.delegate` with an invalid H19 block.
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue`, `stopped`, `stopQueue` |
+
+[Worker handoff](../../tests/resources/portable/worker.rs.wvl) uses
+the original queue functions in a test module that exports `assign` and
+`delegate`. It calls a named worker with the updated owner and one-use
+task, checks both deadlines and untimed delivery, and verifies the
+returned and retired outcomes. It checks Console argument order, a
+division trap only on the selected branch, failure before delivery on
+a missing grant or invalid deadline, and rejection of a second task use.
+JS can pass a callback alias. The scalar targets require a direct named
+receiver with two linear receipts, one completion and a final report.
+They statically link the receiver and verify the relay and delegation
+bodies, preserving the original preconditions. No function pointer
+crosses the portable boundary.
 
 [Admission](../../tests/resources/portable/admission.rs.wvl) runs the
 unchanged queue functions through six paths, checking status, ID, held

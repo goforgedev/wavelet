@@ -1,0 +1,137 @@
+module WorkerTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Task,
+    Dispatch,
+    Worker,
+    modelQueue,
+    assign,
+    finishQueue,
+    completeAt,
+    complete,
+    claimTask,
+    claimUntil,
+    delegate
+)
+
+export
+    main,
+    timely,
+    free,
+    late,
+    badDeadline,
+    unheld,
+    order
+
+fn seen(value: Int) -> Int needs { Console }
+{
+    let count = print(value);
+    value
+}
+
+fn sink(o: Owner, t: Task) -> Int needs { State }
+{
+    let next = completeAt(o, t, true, 40);
+    let d = finishQueue(next);
+    if Dispatch_status(d) == "returned" && Dispatch_held(d) == 0
+        && !Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        42 / Dispatch_held(d)
+    }
+}
+
+fn finish(o: Owner, t: Task) -> Int needs { State }
+{
+    let next = complete(o, t, true);
+    let d = finishQueue(next);
+    if Dispatch_status(d) == "returned" && Dispatch_held(d) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn expired(o: Owner, t: Task) -> Int needs { State }
+{
+    let next = completeAt(o, t, true, 41);
+    let d = finishQueue(next);
+    if Dispatch_status(d) == "retired" && Dispatch_stopped(d)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn order() -> Int needs { State, Console }
+{
+    let owner = modelQueue(seen(7), seen(1), seen(2));
+    let s = invoke(owner, Resume());
+    let ready = assign(s, seen(0));
+    let value = claimUntil(ready, seen(41), sink);
+    seen(value)
+}
+
+fn timely() -> Int needs { State }
+{
+    let o = modelQueue(7, 1, 1);
+    let s = invoke(o, Resume());
+    let ready = assign(s, 0);
+    claimUntil(ready, 41, sink)
+}
+
+fn free() -> Int needs { State }
+{
+    let o = modelQueue(7, 1, 1);
+    let s = invoke(o, Resume());
+    let ready = assign(s, 0);
+    let result1 = claimTask(ready, finish);
+    result1
+}
+
+fn late() -> Int needs { State }
+{
+    let o = modelQueue(7, 1, 1);
+    let s = invoke(o, Resume());
+    let ready = assign(s, 0);
+    let state = invoke(ready, Resume());
+    delegate(state, 41, expired)
+}
+
+fn main() -> Int needs { State }
+{
+    if timely() == 42 && free() == 42 && late() == 42
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn badDeadline() -> Int needs { State }
+{
+    let o = modelQueue(7, 1, 1);
+    let s = invoke(o, Resume());
+    let ready = assign(s, 0);
+    claimUntil(ready, 0, sink)
+}
+
+fn unheld() -> Int needs { State }
+{
+    let o = modelQueue(7, 1, 1);
+    claimTask(o, finish)
+}
