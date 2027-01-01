@@ -34,20 +34,21 @@ defining identically named functions. The [checker][finite] runs after
 ordinary type and ownership checks. It accepts this fragment in all
 seven Wavelet source views.
 
-* Declare one result vector family with element type `Bool`. The proof
-  function takes parameters of that vector type or `Bool`, and has a
-  single `proves` clause. Parameters are unconstrained. Each vector
-  parameter introduces an independent symbolic length.
+* Use a vector of `Bool`, `Text`, `Char`, `Int` or `UInt`. Parameters
+  can have the vector type, its element type or `Bool`. Use a single
+  `proves` clause. Parameters are unconstrained. Each vector parameter
+  introduces an independent symbolic length.
 * Use parameters, `empty`, `push`, vector-valued local bindings and
-  conditionals. Pushed bits and conditions are Boolean parameters or
-  literals. Both branches must have the same symbolic length. A
+  conditionals. Push an element parameter or, for Booleans, a literal.
+  Conditions are Boolean parameters or literals. Both branches must
+  have the same symbolic length. A
   branch join keeps each added value only if both branches agree on it.
 * Lengths normalize to a constant or a parameter's length plus a
   nonnegative literal offset. Accumulated offsets must stay at or
   below 1,000,000,000. This bound applies to offsets, not input lengths.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup equality requires proof that the index is exactly
-  a pushed position and the expected bit is known there.
+  a pushed position and the expected element is known there.
 * The checker rejects unsupported operations, including recursive calls,
   even in a dead branch. Arbitrary arithmetic, arbitrary indexing and
   the original input prefix remain outside this fragment.
@@ -85,10 +86,19 @@ requested index. This makes the zero case unreachable. The kernel
 reduces the cons case and checks reflexivity. A body producing the
 wrong value cannot certify the claim just by returning the right size.
 
-The replayable subset currently accepts one local `Vec<Bool>` alias,
-exports and functions, without imports or extra type declarations. Use
+[The payload example](../../tests/verify/vector_values.rs.wvl) uses
+`Vec<Text>`. For each supported non-Boolean element type, replay
+quantifies over an abstract type `A` in the kernel universe `U0`.
+Each pushed parameter denotes an arbitrary inhabitant of `A`. No
+arithmetic, conversions or literal interpretation is needed for that
+proof. The receipt identifies the concrete element type as well.
+Replaying a receipt for `Vec<Int>` against `Vec<Text>` fails even when
+both functions elaborate to the same abstract theorem.
+
+The replayable subset accepts one local vector alias, exports and
+functions, without imports or extra type declarations. Use
 `len(result) == expression` and optionally a second conjunct
-`get(result, index) == bit`, in that order. Index expressions use
+`get(result, index) == value`, in that order. Index expressions use
 parameter lengths, literals or addition of a literal. Individual
 literals have at most two decimal digits and are at most 64. The
 kernel must establish equality by conversion. A branch over a variable
@@ -122,7 +132,7 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
-| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | Symbolic equality with the last valid index discharges the demonstrated read. There is no general source type carrying an arbitrary bound. |
+| Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker establishes that a read falls within an added suffix. There is no general source type carrying an arbitrary bound. |
 | Lookup after push | [Lean 4 getElem_push_eq][leanlemmas] | A pushed element can be checked even after subsequent pushes. The kernel uses vector elimination. Unknown input elements and arbitrary updates still need proofs. |
 | Dependent pattern matching | [Idris 2 views and with][idviews], [Lean 4 induction and recursion][leanrec] | Replay builds elimination terms for Booleans and the final lookup. A general source pattern compiler for dependent motives remains open. |
 | Equality | [Idris 2 replace and proofs][idproof], [Lean 4 reflexivity and rewriting][leaneq] | The kernel checks definitional equality and has transport. This elaborator uses reflexivity. There is no source rewrite tactic here. |
@@ -145,6 +155,7 @@ cmp "$out/wvl" "$out/rebuilt"
 "$out/wvl" run tests/verify/vector.rs.wvl
 bash tests/verify/vector.sh "$out/wvl"
 bash tests/verify/vector_kernel.sh "$out/wvl"
+bash tests/verify/vector_values.sh "$out/wvl"
 bash tests/verify/check.sh "$out/wvl"
 bash tests/verify/kernel.sh "$out/wvl"
 ```
@@ -154,6 +165,9 @@ declarations in seven syntax views, checks a 4,096-element JavaScript
 example and requires rejected web builds to leave no output. The
 second compiles the independent checker and mutates the source,
 receipt identity, proof, claim, trust label and checking budget.
+The third checks all five element types with both proof paths, including
+signed boundaries, non-ASCII text and a change of concrete type. It
+executes `UInt` through the CLI because the web profile omits it.
 The other two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). Syntax coverage does not imply runtime
 vector support on every backend.

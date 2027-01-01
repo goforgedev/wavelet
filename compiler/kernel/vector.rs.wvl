@@ -6,6 +6,7 @@ import KernelTerm (
     atom,
     bad,
     variable,
+    universe,
     one,
     two,
     three,
@@ -36,7 +37,7 @@ export
     certify,
     recheck
 
-// A source Vec<Bool> is represented in reverse order. Appending at the
+// A source vector is represented in reverse order. Appending at the
 // right is therefore cons, and an empty vector is nil. Each vector
 // parameter introduces a fresh length and a vector at that length.
 // A Slot records the binding depth, not a source variable spelling.
@@ -44,7 +45,7 @@ struct Slot
 {
     depth: Int,
     index: Term,
-    bit: Bool
+    kind: Text
 }
 
 type Slots = Map<Text,
@@ -53,6 +54,7 @@ type Slots = Map<Text,
 struct Scope
 {
     alias: Text,
+    payload: Text,
     locals: Slots,
     depth: Int
 }
@@ -66,7 +68,8 @@ struct Vector
 struct Derivation
 {
     proof: Term,
-    claim: Term
+    claim: Term,
+    payload: Text
 }
 
 fn arg(n: Node, i: Int) -> Node
@@ -79,9 +82,14 @@ fn count(n: Node) -> Int
     Children_len(Node_children(n))
 }
 
+fn derived(proof: Term, claim: Term) -> Derivation
+{
+    Derivation(proof, claim, "")
+}
+
 fn invalid() -> Derivation
 {
-    Derivation(bad(), bad())
+    derived(bad(), bad())
 }
 
 fn bit() -> Term
@@ -89,9 +97,24 @@ fn bit() -> Term
     atom("Bool")
 }
 
-fn family(k: Term) -> Term
+// Non-Boolean elements are opaque parameters. Quantify over their
+// type in U0, then introduce the value binders in source order.
+// Boolean elements use the closed kernel type and its two constructors.
+fn element(s: Scope) -> Term
 {
-    two("Vec", bit(), k)
+    if Scope_payload(s) == "Bool"
+    {
+        bit()
+    }
+    else
+    {
+        variable(Scope_depth(s) - 1)
+    }
+}
+
+fn family(a: Term, k: Term) -> Term
+{
+    two("Vec", a, k)
 }
 
 fn lam(a: Term, body: Term) -> Term
@@ -101,7 +124,7 @@ fn lam(a: Term, body: Term) -> Term
 
 fn quantify(ty: Term, d: Derivation) -> Derivation
 {
-    Derivation(lam(ty, Derivation_proof(d)), pi_ty(ty, Derivation_claim(d)))
+    derived(lam(ty, Derivation_proof(d)), pi_ty(ty, Derivation_claim(d)))
 }
 
 fn successor(t: Term) -> Term
@@ -136,11 +159,12 @@ fn visible(s: Scope, key: Text) -> Bool
     Slots_has(Scope_locals(s), key)
 }
 
-fn binding(s: Scope, x: Text, idx: Term, boolean: Bool) -> Scope
+fn binding(s: Scope, x: Text, idx: Term, kind: Text) -> Scope
 {
-    let slot = Slot(Scope_depth(s), idx, boolean);
+    let slot = Slot(Scope_depth(s), idx, kind);
     Scope(
         Scope_alias(s),
+        Scope_payload(s),
         Slots_put(Scope_locals(s), x, slot),
         Scope_depth(s) + 1
     )
@@ -157,11 +181,11 @@ fn fresh(s: Scope, x: Text) -> Bool
     x != "result" && !visible(s, x) && !generated(Scope_alias(s), x)
 }
 
-fn bound(s: Scope, x: Text, boolean: Bool) -> Vector
+fn bound(s: Scope, x: Text, kind: Text) -> Vector
 {
     if visible(s, x)
     {
-        lookupSlot(s, Slots_get(Scope_locals(s), x), boolean)
+        lookupSlot(s, Slots_get(Scope_locals(s), x), kind)
     }
     else
     {
@@ -169,10 +193,10 @@ fn bound(s: Scope, x: Text, boolean: Bool) -> Vector
     }
 }
 
-fn lookupSlot(s: Scope, slot: Slot, boolean: Bool) -> Vector
+fn lookupSlot(s: Scope, slot: Slot, kind: Text) -> Vector
 {
     let gap = Scope_depth(s) - Slot_depth(slot);
-    if Slot_bit(slot) == boolean
+    if Slot_kind(slot) == kind
     {
         Vector(variable(gap - 1), raiseIndex(Slot_index(slot), gap))
     }
@@ -187,7 +211,7 @@ fn flag(s: Scope, n: Node) -> Term
     let x = Node_value(n);
     if Node_tag(n) == "var"
     {
-        Vector_element(bound(s, x, true))
+        Vector_element(bound(s, x, "Bool"))
     }
     else
     {
@@ -215,18 +239,37 @@ fn call(s: Scope, n: Node, suffix: Text, arity: Int) -> Bool
         && Node_value(n) == text_concat(Scope_alias(s), suffix)
 }
 
-fn cons(xs: Vector, b: Term) -> Vector
+fn payload(s: Scope, n: Node) -> Term
+{
+    if Scope_payload(s) == "Bool"
+    {
+        flag(s, n)
+    }
+    else
+    {
+        if Node_tag(n) == "var"
+        {
+            Vector_element(bound(s, Node_value(n), Scope_payload(s)))
+        }
+        else
+        {
+            bad()
+        }
+    }
+}
+
+fn cons(a: Term, xs: Vector, b: Term) -> Vector
 {
     let k = Vector_index(xs);
-    Vector(four("cons", bit(), k, b, Vector_element(xs)), successor(k))
+    Vector(four("cons", a, k, b, Vector_element(xs)), successor(k))
 }
 
 // The kernel checks both arms against the motive, even for constant
 // conditions. The second arm cannot supply a different index.
-fn choose(b: Term, left: Vector, right: Vector) -> Vector
+fn choose(a: Term, b: Term, left: Vector, right: Vector) -> Vector
 {
     let k = Vector_index(left);
-    let m = lam(bit(), family(raiseIndex(k, 1)));
+    let m = lam(bit(), family(raiseIndex(a, 1), raiseIndex(k, 1)));
     Vector(
         four("boolElim", m, Vector_element(right), Vector_element(left), b),
         k
@@ -237,25 +280,30 @@ fn expression(s: Scope, n: Node) -> Vector
 {
     if Node_tag(n) == "var"
     {
-        bound(s, Node_value(n), false)
+        bound(s, Node_value(n), Scope_alias(s))
     }
     else
     {
         if call(s, n, "_empty", 0)
         {
-            Vector(one("nil", bit()), atom("zero"))
+            Vector(one("nil", element(s)), atom("zero"))
         }
         else
         {
             if call(s, n, "_push", 2)
             {
-                cons(expression(s, arg(n, 0)), flag(s, arg(n, 1)))
+                cons(
+                    element(s),
+                    expression(s, arg(n, 0)),
+                    payload(s, arg(n, 1))
+                )
             }
             else
             {
                 if Node_tag(n) == "if" && count(n) == 3
                 {
                     choose(
+                        element(s),
                         flag(s, arg(n, 0)),
                         expression(s, arg(n, 1)),
                         expression(s, arg(n, 2))
@@ -273,8 +321,8 @@ fn expression(s: Scope, n: Node) -> Vector
 fn bindLet(s: Scope, n: Node, i: Int, x: Text, v: Vector) -> Term
 {
     let k = Vector_index(v);
-    let rest = body(binding(s, x, k, false), n, i + 1);
-    ap(lam(family(k), rest), Vector_element(v))
+    let rest = body(binding(s, x, k, Scope_alias(s)), n, i + 1);
+    ap(lam(family(element(s), k), rest), Vector_element(v))
 }
 
 fn body(s: Scope, n: Node, i: Int) -> Term
@@ -365,7 +413,7 @@ fn expected(s: Scope, n: Node) -> Term
 {
     if call(s, n, "_len", 1) && Node_tag(arg(n, 0)) == "var"
     {
-        Vector_index(bound(s, Node_value(arg(n, 0)), false))
+        Vector_index(bound(s, Node_value(arg(n, 0)), Scope_alias(s)))
     }
     else
     {
@@ -386,7 +434,7 @@ fn post(s: Scope, n: Node) -> Term
         && Node_tag(arg(arg(n, 0), 0)) == "var"
         && Node_value(arg(arg(n, 0), 0)) == "result"
     {
-        family(expected(s, arg(n, 1)))
+        family(element(s), expected(s, arg(n, 1)))
     }
     else
     {
@@ -410,29 +458,45 @@ fn distance(k: Term) -> Int
     }
 }
 
-fn projection(xs: Term, length: Term, left: Int) -> Term
+fn projection(a: Term, fallback: Term, xs: Term, length: Term, left: Int) ->
+    Term
 {
-    let motive = lam(atom("Nat"), lam(family(variable(0)), bit()));
+    let motive = lam(
+        atom("Nat"),
+        lam(family(raiseIndex(a, 1), variable(0)), raiseIndex(a, 2))
+    );
     let chooseHead = if left == 1
     {
         variable(2)
     }
     else
     {
-        projection(variable(1), variable(3), left - 1)
+        projection(
+            raiseIndex(a, 4),
+            raiseIndex(fallback, 4),
+            variable(1),
+            variable(3),
+            left - 1
+        )
     };
     let step = lam(
         atom("Nat"),
-        lam(bit(), lam(family(variable(1)), lam(bit(), chooseHead)))
+        lam(
+            raiseIndex(a, 1),
+            lam(
+                family(raiseIndex(a, 2), variable(1)),
+                lam(raiseIndex(a, 3), chooseHead)
+            )
+        )
     );
-    six("vecElim", bit(), motive, atom("false"), step, length, xs)
+    six("vecElim", a, motive, fallback, step, length, xs)
 }
 
 // The source length and index may mention different parameters. A
 // difference of offsets only proposes a proof. Ascribing the same xs to
 // both indices requires the kernel to establish conversion, including
 // equality of their free variables, before it can reduce the projection.
-fn atIndex(xs: Term, length: Term, i: Term, wanted: Term) -> Derivation
+fn atIndex(a: Term, xs: Term, length: Term, i: Term, wanted: Term) -> Derivation
 {
     let gap = distance(length) - distance(i);
     if gap < 1 || gap > 16
@@ -441,9 +505,9 @@ fn atIndex(xs: Term, length: Term, i: Term, wanted: Term) -> Derivation
     }
     else
     {
-        Derivation(
-            two("refl", bit(), wanted),
-            three("Eq", bit(), projection(xs, plus(i, gap), gap), wanted)
+        derived(
+            two("refl", a, wanted),
+            three("Eq", a, projection(a, wanted, xs, plus(i, gap), gap), wanted)
         )
     }
 }
@@ -451,16 +515,16 @@ fn atIndex(xs: Term, length: Term, i: Term, wanted: Term) -> Derivation
 fn withElement(
     s: Scope,
     item: Node,
-    expectedBit: Node,
+    expectedValue: Node,
     xs: Term,
     declared: Term
 ) -> Derivation
 {
-    let wanted = flag(s, expectedBit);
+    let wanted = payload(s, expectedValue);
     if call(s, item, "_get", 2) && Node_tag(arg(item, 0)) == "var"
         && Node_value(arg(item, 0)) == "result"
     {
-        atIndex(xs, declared, expected(s, arg(item, 1)), wanted)
+        atIndex(element(s), xs, declared, expected(s, arg(item, 1)), wanted)
     }
     else
     {
@@ -476,7 +540,7 @@ fn obligation(s: Scope, goal: Node, value: Term) -> Derivation
     }
     else
     {
-        Derivation(value, post(s, goal))
+        derived(value, post(s, goal))
     }
 }
 
@@ -507,16 +571,26 @@ fn parameter(s: Scope, n: Node, i: Int, x: Text, kind: Text) -> Derivation
         quantify(
             atom("Nat"),
             quantify(
-                family(k),
-                declaration(binding(next, x, k, false), n, i + 1)
+                family(element(next), k),
+                declaration(binding(next, x, k, Scope_alias(s)), n, i + 1)
             )
         )
     }
     else
     {
-        if kind == "Bool"
+        if kind == "Bool" || kind == Scope_payload(s)
         {
-            quantify(bit(), declaration(binding(s, x, bad(), true), n, i + 1))
+            quantify(
+                if kind == "Bool"
+                {
+                    bit()
+                }
+                else
+                {
+                    element(s)
+                },
+                declaration(binding(s, x, bad(), kind), n, i + 1)
+            )
         }
         else
         {
@@ -548,11 +622,32 @@ fn declaration(s: Scope, n: Node, i: Int) -> Derivation
     }
 }
 
+fn supported(t: Text) -> Bool
+{
+    t == "Bool" || t == "Int" || t == "UInt" || t == "Text" || t == "Char"
+}
+
 fn vectorType(n: Node) -> Bool
 {
     count(n) == 2 && Node_tag(arg(n, 0)) == "collection"
         && Node_value(arg(n, 0)) == "Vec" && Node_tag(arg(n, 1)) == "arg"
-        && Node_value(arg(n, 1)) == "Bool"
+        && supported(Node_value(arg(n, 1)))
+}
+
+fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
+{
+    let d = if kind == "Bool"
+    {
+        declaration(Scope(alias, kind, Slots_empty(), 0), n, 0)
+    }
+    else
+    {
+        quantify(
+            universe(0),
+            declaration(Scope(alias, kind, Slots_empty(), 1), n, 0)
+        )
+    };
+    with_Derivation_payload(d, kind)
 }
 
 fn seek(
@@ -560,19 +655,15 @@ fn seek(
     i: Int,
     name: Text,
     alias: Text,
-    found: Bool,
+    found: Text,
     selected: Int
 ) -> Derivation
 {
     if i == Children_len(ns)
     {
-        if found && selected > 0
+        if found != "" && selected > 0
         {
-            declaration(
-                Scope(alias, Slots_empty(), 0),
-                Children_get(ns, selected),
-                0
-            )
+            specialize(alias, found, Children_get(ns, selected))
         }
         else
         {
@@ -590,16 +681,16 @@ fn visit(
     i: Int,
     name: Text,
     alias: Text,
-    found: Bool,
+    found: Text,
     selected: Int,
     n: Node
 ) -> Derivation
 {
     let x = Node_value(n);
     let k = Node_tag(n);
-    if k == "type" && x == alias && vectorType(n) && !found
+    if k == "type" && x == alias && vectorType(n) && found == ""
     {
-        seek(ns, i + 1, name, alias, true, selected)
+        seek(ns, i + 1, name, alias, Node_value(arg(n, 1)), selected)
     }
     else
     {
@@ -627,9 +718,9 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
     let ns = Report_declarations(r);
     if Errors_len(Report_errors(r)) == 0 && Children_len(ns) > 0
         && Node_tag(Children_get(ns, 0)) == "module"
-        && Node_value(Children_get(ns, 0)) == owner && alias != "Bool"
+        && Node_value(Children_get(ns, 0)) == owner && !supported(alias)
     {
-        seek(ns, 1, name, alias, false, 0)
+        seek(ns, 1, name, alias, "", 0)
     }
     else
     {
@@ -637,11 +728,17 @@ fn elaborate(r: Report, owner: Text, name: Text, alias: Text) -> Derivation
     }
 }
 
-fn qualify(owner: Text, name: Text, alias: Text) -> Text
+fn qualify(owner: Text, name: Text, alias: Text, d: Derivation) -> Text
 {
     text_concat(
         text_concat(owner, "."),
-        text_concat(name, text_concat("/", alias))
+        text_concat(
+            name,
+            text_concat(
+                "/",
+                text_concat(alias, text_concat("/", Derivation_payload(d)))
+            )
+        )
     )
 }
 
@@ -651,7 +748,7 @@ fn certify(source: Bytes, owner: Text, name: Text, alias: Text) -> Receipt needs
     let d = elaborate(parse_source(source), owner, name, alias);
     let proof = Derivation_proof(d);
     let claim = Derivation_claim(d);
-    let label = qualify(owner, name, alias);
+    let label = qualify(owner, name, alias, d);
     if Answer_error(check(proof, claim, 500000)) == ""
     {
         Receipt("kernel-checked", label, proof, claim)
@@ -675,7 +772,7 @@ fn recheck(
     Answer_error(
         replayExact(
             saved,
-            qualify(owner, name, alias),
+            qualify(owner, name, alias, d),
             Derivation_proof(d),
             Derivation_claim(d),
             fuel

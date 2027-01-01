@@ -1,0 +1,76 @@
+module PayloadReceiptTest
+
+import Octets (
+    read_source
+)
+import KernelReplay (
+    Receipt
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+
+export
+    main
+
+fn checkOne(src: Bytes, name: Text) -> Bool needs { State }
+{
+    let r = certify(src, "Payload", name, "Items");
+    Receipt_trust(r) == "kernel-checked"
+        && recheck(r, src, "Payload", name, "Items", 500000)
+}
+
+// Int and Text introduce identical bound-variable terms. The receipt
+// identity must retain the concrete source type across re-elaboration.
+fn example(kind: Text) -> Bytes
+{
+    let intro = text_concat("module Payload\ntype Items = Vec<", kind);
+    let body = text_concat(">\nfn singleton(x:", kind);
+    utf8(
+        text_concat(
+            intro,
+            text_concat(
+                body,
+                ")->Items proves {Items_len(result)==1 && Items_get(result,0)==\
+|x} {Items_push(Items_empty(),x)}"
+            )
+        )
+    )
+}
+
+fn changedType() -> Bool needs { State }
+{
+    let a = example("Int");
+    let b = example("Text");
+    let r = certify(a, "Payload", "singleton", "Items");
+    checkOne(a, "singleton") && checkOne(b, "singleton")
+        && !recheck(r, b, "Payload", "singleton", "Items", 500000)
+}
+
+fn main() -> Int needs { Input, State }
+{
+    let src = read_source(buffer_new());
+    if !changedType() || !checkOne(src, "keep")
+    {
+        1
+    }
+    else
+    {
+        if !checkOne(src, "singleton")
+        {
+            2
+        }
+        else
+        {
+            if checkOne(src, "choose")
+            {
+                42
+            }
+            else
+            {
+                3
+            }
+        }
+    }
+}

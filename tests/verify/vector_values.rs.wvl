@@ -1,0 +1,46 @@
+module Payload
+
+export
+    keep,
+    singleton,
+    choose
+
+type Items = Vec<Text>
+
+// Put a value before and after the vector argument to exercise shifting
+// across length and value binders.
+fn keep(x: Text, xs: Items, y: Text) -> Items
+    proves
+    {
+        Items_len(result) == Items_len(xs) + 2
+            && Items_get(result, Items_len(xs)) == x
+    }
+{
+    let next = Items_push(xs, x);
+    Items_push(next, y)
+}
+
+fn singleton(x: Text) -> Items
+    proves
+    {
+        Items_len(result) == 1 && Items_get(result, 0) == x
+    }
+{
+    Items_push(Items_empty(), x)
+}
+
+fn choose(xs: Items, flag: Bool, x: Text, y: Text) -> Items
+    proves
+    {
+        Items_len(result) == Items_len(xs) + 1
+    }
+{
+    if flag
+    {
+        Items_push(xs, x)
+    }
+    else
+    {
+        Items_push(xs, y)
+    }
+}

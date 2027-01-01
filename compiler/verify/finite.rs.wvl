@@ -7,7 +7,7 @@ import Syntax (
 import TypeData (
     World,
     Ty,
-    NameSet,
+    NamesByOp,
     Globals,
     Context
 )
@@ -40,7 +40,8 @@ struct Vector
 {
     name: Text,
     lengths: Indices,
-    bits: NameSet
+    payload: Text,
+    values: NamesByOp
 }
 
 struct Interval
@@ -799,17 +800,19 @@ fn generatedOp(v: Vector, n: Node, op: Text, count: Int) -> Bool
         && Node_value(n) == text_concat(Vector_name(v), op)
 }
 
-fn atomValue(v: Vector, n: Node) -> Bool
+fn atomValue(v: Vector, n: Node, kind: Text) -> Bool
 {
     let k = Node_tag(n);
     let x = Node_value(n);
-    (k == "var" && NameSet_has(Vector_bits(v), x))
-        || (k == "literal" && literal(x))
+    (
+        k == "var" && NamesByOp_has(Vector_values(v), x)
+            && NamesByOp_get(Vector_values(v), x) == kind
+    ) || (kind == "Bool" && k == "literal" && literal(x))
 }
 
 // Store the added suffix only. No information about the unknown input
 // prefix is assumed. An empty witness is a slot with no known value.
-fn bitName(n: Node) -> Text
+fn symbolName(n: Node) -> Text
 {
     let x = Node_value(n);
     if Node_tag(n) == "var"
@@ -865,7 +868,7 @@ fn conditional(v: Vector, n: Node) -> Index
 {
     let a = lengthOf(v, operand(n, 1));
     let b = lengthOf(v, operand(n, 2));
-    if atomValue(v, operand(n, 0)) && sameIndex(a, b)
+    if atomValue(v, operand(n, 0), "Bool") && sameIndex(a, b)
     {
         with_Index_writes(
             a,
@@ -893,9 +896,10 @@ fn lengthOf(v: Vector, n: Node) -> Index
         }
         else
         {
-            if generatedOp(v, n, "_push", 2) && atomValue(v, operand(n, 1))
+            if generatedOp(v, n, "_push", 2)
+                && atomValue(v, operand(n, 1), Vector_payload(v))
             {
-                pushed(lengthOf(v, operand(n, 0)), bitName(operand(n, 1)))
+                pushed(lengthOf(v, operand(n, 0)), symbolName(operand(n, 1)))
             }
             else
             {
@@ -946,7 +950,8 @@ fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
 {
     let xs = lengthOf(v, operand(item, 0));
     let i = expectedIndex(v, operand(item, 1));
-    if !atomValue(v, want) || Index_step(xs) < 0 || Index_step(i) < 0
+    if !atomValue(v, want, Vector_payload(v)) || Index_step(xs) < 0
+        || Index_step(i) < 0
     {
         unsupportedIndex()
     }
@@ -959,7 +964,7 @@ fn lookupProof(v: Vector, item: Node, want: Node) -> Verdict
         }
         else
         {
-            if Writes_get(Index_writes(xs), Index_step(i)) == bitName(want)
+            if Writes_get(Index_writes(xs), Index_step(i)) == symbolName(want)
             {
                 Verdict(true, "")
             }
@@ -1127,10 +1132,10 @@ fn formalIndex(v: Vector, n: Node, i: Int, last: Int, x: Text, k: Text) ->
     }
     else
     {
-        if k == "Bool"
+        if k == "Bool" || k == Vector_payload(v)
         {
             vectorParams(
-                with_Vector_bits(v, NameSet_insert(Vector_bits(v), x)),
+                with_Vector_values(v, NamesByOp_put(Vector_values(v), x, k)),
                 n,
                 i + 1,
                 last
@@ -1151,16 +1156,28 @@ fn shadowed(c: Context, name: Text) -> Bool
         || Globals_has(Context_locals(c), text_concat(name, "_get"))
 }
 
+fn elementType(k: Text) -> Bool
+{
+    k == "Bool" || k == "Int" || k == "UInt" || k == "Text" || k == "Char"
+}
+
 fn indexed(c: Context, n: Node, i: Int) -> Context
 {
     let globals = World_globals(Context_world(c));
     let previous = operand(n, i - 1);
     let k = Node_value(previous);
-    let v = Vector(k, Indices_empty(), NameSet_empty());
     let key = text_concat("@vector:", k);
-    if Node_tag(previous) == "result" && i + 1 < size(n)
-        && Globals_has(globals, key)
-        && Ty_name(Globals_get(globals, key)) == "Bool" && !shadowed(c, k)
+    let t = if Globals_has(globals, key)
+    {
+        Ty_name(Globals_get(globals, key))
+    }
+    else
+    {
+        ""
+    };
+    let v = Vector(k, Indices_empty(), t, NamesByOp_empty());
+    if Node_tag(previous) == "result" && i + 1 < size(n) && elementType(t)
+        && !shadowed(c, k)
     {
         finish(c, operand(n, i), vectorParams(v, n, 0, i - 1))
     }
