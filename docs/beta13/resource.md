@@ -450,7 +450,7 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 36 of the 61 slices. The unchanged module
+Wasm now accepts at least 38 of the 61 slices. The unchanged module
 first fails at `ResourcePool.available` with an unsupported signature.
 It scans for a free slot recursively, with a map lookup at each step.
 
@@ -465,7 +465,7 @@ It scans for a free slot recursively, with a map lookup at each step.
 | Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign` |
 | Observers | `inspect`, `inspectState`, `inspectOnce` |
 | Mode checks | `manual`, `queued` |
-| Closing | `finalReport`, `finish`, `shutdown` |
+| Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
 
 State parameters, arbitrary returned snapshots, general callbacks,
 recursive cancellation and the full ownership API still require more
@@ -578,6 +578,16 @@ A second lookup changes the JS result and prevents that expansion.
 The [scanner control](../../tests/resources/portable/assign.sh)
 finds slot one after assigning slot zero on JS. The other eight
 targets reject the recursive `available` function.
+
+[QueueReportTrace](../../tests/resources/portable/queue-report.rs.wvl)
+runs the original `dispatch` and `finishQueue` against a live queue.
+Both preserve the current request ID and the length of the pending
+vector. A scalar report can contain generated projections and one
+length of a verified local vector projection. The harness mutates
+that length, changing the result on JS and preventing expansion on
+the scalar profiles. Passing a manual owner or a live owner holding
+a slot trips the original guard on every target. This also checks
+the strict evaluation of a binding whose value is never used.
 
 ## Probing a receipt without consuming its slot
 

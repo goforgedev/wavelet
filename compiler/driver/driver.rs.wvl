@@ -1513,8 +1513,17 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
             Args_len(Ty_args(sig)) == 1 && !contains(fields, "@snapshot", 0)
                 && Ty_kind(result_type(sig)) == "name"
                 && (
-                (shape(n) == 4 && Node_tag(child(n, 2)) == "requires")
-                    || (shape(n) == 3 && Ty_once(Args_get(Ty_args(sig), 0)))
+                (
+                    shape(n) == 4
+                        && (
+                        Node_tag(child(n, 2)) == "requires"
+                            || Node_tag(child(n, 2)) == "let"
+                    )
+                )
+                    || (
+                    (shape(n) == 3 || shape(n) == 5)
+                        && Ty_once(Args_get(Ty_args(sig), 0))
+                )
             )
         )
             || (

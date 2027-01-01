@@ -1542,6 +1542,43 @@ fn boundValue(env: Plan, n: Node, s: State) -> State
 // predicate cannot run or move any of the vector's earlier writes.
 fn lower_expr(env: Plan, n: Node, s: State) -> State
 {
+    if Plan_opening(env) && lengthPath(env, n)
+    {
+        projectedLength(env, operand_at(n, 0), s)
+    }
+    else
+    {
+        plainValue(env, n, s)
+    }
+}
+
+fn lengthPath(env: Plan, x: Node) -> Bool
+{
+    Node_tag(x) == "call" && arity(x) == 1 && stampOperation(env, x) == "length"
+        && localVectorPath(env, operand_at(x, 0))
+}
+
+fn localVectorPath(env: Plan, x: Node) -> Bool
+{
+    let k = Node_value(x);
+    let links = Plan_links(env);
+    Node_tag(x) == "call" && arity(x) == 1
+        && Node_tag(operand_at(x, 0)) == "var" && NamesByOp_has(links, k)
+        && vectorProjection(Plan_records(env), NamesByOp_get(links, k))
+}
+
+fn projectedLength(env: Plan, x: Node, s: State) -> State
+{
+    let key = text_concat(
+        ":vector:",
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    );
+    let at = FlagsByName_get(Records_offsets(Plan_records(env)), key);
+    advance(stampVar(s, lane(Node_value(operand_at(x, 0)), at + 1)), 3)
+}
+
+fn plainValue(env: Plan, n: Node, s: State) -> State
+{
     if NamesByOp_len(Records_maps(Plan_records(env))) > 0
         && Node_tag(n) == "call" && arity(n) == 1
         && stampOperation(env, n) == "length"
@@ -5905,8 +5942,120 @@ fn guardedReturn(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
     }
     else
     {
-        snapshotIdentity(env, n, sig, fields)
+        reportReader(env, n, sig, fields)
     }
+}
+
+// A report can repackage generated projections and the length of
+// one local vector, without exposing a collection or its history.
+fn reportReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
+{
+    let arg = Args_get(Ty_args(sig), 0);
+    if arity(n) == 4 && Names_len(Ty_needs(sig)) == 0 && Ty_kind(arg) == "name"
+        && Node_tag(operand_at(n, 1)) == "result"
+        && Node_tag(operand_at(n, 2)) == "let"
+        && Node_tag(operand_at(n, 3)) == "body"
+        && reportShape(
+        env,
+        n,
+        operand_at(operand_at(n, 2), 0),
+        operand_at(operand_at(n, 3), 0)
+    )
+    {
+        reportBlock(with_Plan_opening(env, true), n, fields)
+    }
+    else
+    {
+        if guardedReport(env, n, sig)
+        {
+            makerBlock(env, n, fields)
+        }
+        else
+        {
+            snapshotIdentity(env, n, sig, fields)
+        }
+    }
+}
+
+fn reportShape(env: Plan, n: Node, first: Node, body: Node) -> Bool
+{
+    let k = Node_value(body);
+    let globals = World_globals(Plan_world(env));
+    arity(first) == 1 && selector(env, first) >= 0
+        && sameLocal(operand_at(first, 0), operand_at(n, 0))
+        && directArmCall(n, first) && directArmCall(n, body)
+        && Node_tag(body) == "call" && Globals_has(globals, k)
+        && productConstructor(env, k, result_type(Globals_get(globals, k)))
+        && reportParts(env, n, body, 0, false)
+}
+
+fn reportParts(env: Plan, n: Node, body: Node, i: Int, measured: Bool) -> Bool
+{
+    if i == arity(body)
+    {
+        measured
+    }
+    else
+    {
+        reportPart(env, n, body, i, measured, operand_at(body, i))
+    }
+}
+
+fn reportPart(env: Plan, n: Node, body: Node, i: Int, measured: Bool, x: Node)
+    -> Bool
+{
+    if lengthPath(env, x)
+    {
+        !measured
+            && sameLocal(operand_at(operand_at(x, 0), 0), operand_at(n, 0))
+            && reportParts(env, n, body, i + 1, true)
+    }
+    else
+    {
+        arity(x) == 1
+            && (
+            projectionPath(env, x, operand_at(n, 0), 0) >= 0
+                || projectionPath(env, x, operand_at(n, 2), 0) >= 0
+        ) && reportParts(env, n, body, i + 1, measured)
+    }
+}
+
+fn reportBlock(env: Plan, n: Node, fields: Names) -> Block
+{
+    let lets = phase(env, n, "let", 0, State(Ops_empty(), 0, Roots_empty()));
+    expressionMaker(env, n, lets, operand_at(operand_at(n, 3), 0), fields)
+}
+
+// A terminal queue reader opens its owner through a verified guard.
+// Materialize the second check even though the value is unused.
+fn guardedReport(env: Plan, n: Node, sig: Ty) -> Bool
+{
+    let arg = Args_get(Ty_args(sig), 0);
+    Ty_once(arg) && receiptType(Plan_records(env), arg)
+        && Names_len(Ty_needs(sig)) == 0 && arity(n) == 5
+        && Node_tag(operand_at(n, 1)) == "result"
+        && Node_tag(operand_at(n, 2)) == "let"
+        && Node_tag(operand_at(n, 3)) == "let"
+        && Node_tag(operand_at(n, 4)) == "body"
+        && forwardsReceipt(env, n, operand_at(operand_at(n, 2), 0))
+        && guardedCheck(
+        env,
+        n,
+        operand_at(operand_at(n, 3), 0),
+        operand_at(operand_at(n, 4), 0)
+    )
+}
+
+fn guardedCheck(env: Plan, n: Node, check: Node, body: Node) -> Bool
+{
+    let local = operand_at(n, 2);
+    registeredArm(env, n, check) && arity(check) == 1
+        && sameLocal(operand_at(check, 0), local)
+        && guardedInput(
+        Records_makers(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(check))
+    ) && registeredArm(env, n, body) && arity(body) == 1
+        && sameLocal(operand_at(body, 0), local)
 }
 
 // Require a checked precondition on the incoming frame. A producer

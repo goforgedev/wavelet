@@ -1,0 +1,65 @@
+module QueueReportTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    Lease,
+    Dispatch,
+    Requests,
+    openQueue,
+    openPool,
+    seal,
+    pending,
+    event,
+    assign,
+    dispatch,
+    finishQueue,
+    generation
+)
+
+export
+    main,
+    badMode,
+    liveHeld
+
+fn main() -> Int needs { State }
+{
+    let owner = openQueue(7, 2, 2);
+    let s = invoke(owner, Resume());
+    let xs = pending(s);
+    let one = Requests_push(xs, 20);
+    let both = Requests_push(one, 22);
+    let updated = event(s, 31, both);
+    let ready = dispatch(updated);
+    let active = seal(updated);
+    let done = finishQueue(active);
+    let t = Dispatch_ticket(done);
+    if Dispatch_status(ready) == "ready" && Dispatch_id(ready) == 31
+        && Dispatch_waiting(ready) == 2 && Dispatch_id(done) == 31
+        && Dispatch_waiting(done) == 2 && Dispatch_held(done) == 0
+        && !Dispatch_stopped(done) && generation(t) == 0
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn badMode() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    let done = finishQueue(owner);
+    Dispatch_id(done)
+}
+
+fn liveHeld() -> Int needs { State }
+{
+    let owner = openQueue(7, 1, 2);
+    let s = invoke(owner, Resume());
+    let held = assign(s, 0);
+    let done = finishQueue(held);
+    Dispatch_held(done)
+}
