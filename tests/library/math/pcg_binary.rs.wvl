@@ -1,0 +1,39 @@
+module CheckpointProbe
+
+import ByteView (
+    view,
+    equal,
+    window
+)
+import PcgBinary (
+    marshalBinary,
+    appendBinary,
+    unmarshalBinary,
+    readCheckpoint,
+    accepted,
+    highWord,
+    lowWord
+)
+
+export
+    main
+
+fn main() -> Int needs { State }
+{
+    let x = -9223372036854775807 - 1;
+    let v = marshalBinary(x, -1);
+    let first = unmarshalBinary(v, 0, 0);
+    let out = appendBinary(v, 1, 3);
+    let second = readCheckpoint(window(view(out), 20, 20), 0, 0);
+    if byte_len(out) == 40 && accepted(first) && accepted(second)
+        && highWord(first) == x && lowWord(first) == -1 && highWord(second) == 1
+        && lowWord(second) == 3 && equal(view(v), window(view(out), 0, 20))
+        && !accepted(unmarshalBinary(out, 0, 0))
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}

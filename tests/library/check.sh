@@ -95,6 +95,12 @@ verify() {
         reject_mutation js 'Equidistant decimal candidates select an even last digit' \
             "${law[@]}" --bindings "$bad"
     fi
+    if [[ "$module" == PcgBinary ]]; then
+        local extra="$work/extra.rs.wvl"
+        sed 's/View_length(v) == 20/View_length(v) >= 20/' "$src" >"$extra"
+        reject_mutation js 'A longer buffer needs an explicit frame boundary' \
+            "${law[@]}" --bindings "$extra"
+    fi
     if [[ "$module" == BinaryFixed ]]; then
         local tight="$work/tight.rs.wvl"
         sed 's/pos <= byte_len(dst) - width/pos < byte_len(dst) - width/' "$src" >"$tight"
@@ -300,7 +306,7 @@ verify() {
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks" "$hex"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
     case "$module" in
-        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
+        TextList*|TextSlice|TextOrder|IntOrder|Csv|BinaryVarint|PcgBinary|BinaryFixed|ByteView|RangeCursor|BinaryHex|BinaryBase64) targets=js ;;
         Bufio|ReadBlock|SectionReader|CopyPlan|Archive|Tar|JsonFormat|FileGlob|ContentType|UrlQuery|LocalRoute|HttpRoutes|JsonMarshal|StructuredLog|Zlib|Png|HttpProblem|MediaType|SqlScan) targets=js ;;
     esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange || "$module" == Duration || "$module" == Calendar || "$module" == Pcg || "$module" == WideArithmetic ]]; then
@@ -387,6 +393,8 @@ if "$wvl" run --target js --entry PcgProbe.invalidStep stdlib/math/{words,wide,p
     exit 1
 fi
 grep -q 'requires failed' "$work/failed"
+verify math pcg_binary PcgBinary 's/i64be(v, 4)/i64be(v, 12)/' \
+    'A checkpoint restores high then low in big endian order' stdlib/encoding/{byte_view,fixed}.rs.wvl
 bash "$d/math/pcg/check.sh" "$wvl"
 verify time calendar Calendar 's/y % 400 == 0/false/' \
     'Century years need a four hundred year boundary'

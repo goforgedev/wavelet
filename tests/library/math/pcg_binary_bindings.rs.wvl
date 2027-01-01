@@ -1,0 +1,73 @@
+module Bindings
+
+import ByteView (
+    View,
+    view,
+    window
+)
+import PcgBinary (
+    unmarshalBinary,
+    readCheckpoint,
+    accepted,
+    highWord,
+    lowWord
+)
+
+export
+    bind_restore,
+    bind_edges,
+    bind_preserve,
+    bind_length,
+    bind_exact,
+    bind_valid
+
+fn bind_restore(h: Int, l: Int) -> Bool
+{
+    let frame =
+        b"pcg:\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f";
+    let c = unmarshalBinary(frame, h, l);
+    accepted(c) && highWord(c) == 283686952306183
+        && lowWord(c) == 579005069656919567
+}
+
+fn bind_edges() -> Bool
+{
+    let frame =
+        b"pcg:\x80\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff";
+    let c = unmarshalBinary(frame, 1, 2);
+    accepted(c) && highWord(c) == -9223372036854775807 - 1 && lowWord(c) == -1
+}
+
+fn retained(v: View, h: Int, l: Int) -> Bool
+{
+    let c = readCheckpoint(v, h, l);
+    !accepted(c) && highWord(c) == h && lowWord(c) == l
+}
+
+fn bind_preserve(h: Int, l: Int) -> Bool
+{
+    retained(view(b"PCG:0123456789abcdef"), h, l)
+        && retained(view(b"pcg;0123456789abcdef"), h, l)
+        && retained(view(b"pcg:0123456789abcdef!"), h, l)
+        && retained(view(b"pcg:0123456789abcde"), h, l)
+}
+
+fn bind_length() -> Bool
+{
+    let v = view(b"pcg:0123456789abcdef!");
+    !accepted(readCheckpoint(v, 1, 3))
+        && accepted(readCheckpoint(window(v, 0, 20), 1, 3))
+}
+
+fn bind_exact() -> Bool
+{
+    let v = view(b"Xpcg:0123456789abcdefY");
+    accepted(readCheckpoint(window(v, 1, 20), 1, 3))
+        && retained(window(v, 0, 20), 1, 3) && retained(window(v, 1, 19), 1, 3)
+}
+
+fn bind_valid() -> Bool
+{
+    retained(View(b"pcg:0123456789abcdef", 1, 20), -2, -4)
+        && retained(View(b"pcg:0123456789abcdef", -1, 20), -2, -4)
+}

@@ -1,0 +1,52 @@
+module ResumePartition
+
+import PcgBinary (
+    unmarshalBinary,
+    accepted,
+    highWord,
+    lowWord,
+    appendBinary
+)
+import Pcg (
+    uint64,
+    nextHigh,
+    nextLow
+)
+import BinaryFixed (
+    appendWord
+)
+
+export
+    run
+
+// One job takes a complete Go checkpoint. Return eight big-endian raw
+// draws and a checkpoint for the next job. Never sample a fallback state.
+fn sample(h: Int, l: Int, n: Int, out: Buffer) -> Bytes needs { State }
+{
+    if n == 0
+    {
+        appendBinary(buffer_freeze(out), h, l)
+    }
+    else
+    {
+        sample(
+            nextHigh(h, l),
+            nextLow(l),
+            n - 1,
+            appendWord(out, uint64(h, l), 8, false)
+        )
+    }
+}
+
+fn run(data: Bytes) -> Bytes needs { State }
+{
+    let c = unmarshalBinary(data, 0, 0);
+    if accepted(c)
+    {
+        sample(highWord(c), lowWord(c), 8, buffer_new())
+    }
+    else
+    {
+        b""
+    }
+}

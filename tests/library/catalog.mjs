@@ -44,6 +44,8 @@ for (const name of ['addHigh','addLow','subHigh','subLow','mulHigh','mulLow','co
     registered.get('WideArithmetic').add(name)
 for (const name of ['validWidth','canPut','wireByte','pack','append','put'])
     registered.get('BinaryFixed').add(name)
+for (const name of ['marshalBinary','appendBinary','accepted','highWord','lowWord'])
+    registered.get('PcgBinary').add(name)
 assert.deepEqual(referenced, new Set(registered.keys()))
 const key = row => row.slice(0, 2)
 assert.deepEqual(coverage.map(key), inventory.map(key))

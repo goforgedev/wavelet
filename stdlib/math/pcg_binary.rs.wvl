@@ -1,0 +1,78 @@
+module PcgBinary
+
+import ByteView (
+    View,
+    Word,
+    view,
+    available,
+    hasPrefix,
+    i64be
+)
+import BinaryFixed (
+    appendWord
+)
+
+export
+    PcgCheckpoint,
+    marshalBinary,
+    appendBinary,
+    unmarshalBinary,
+    readCheckpoint,
+    accepted,
+    highWord,
+    lowWord
+
+// Go math/rand/v2.PCG uses an exact four-byte tag and two big-endian
+// words. A failed restore leaves the caller's prior state untouched.
+struct PcgCheckpoint
+{
+    ok: Bool,
+    high: Int,
+    low: Int
+}
+
+fn accepted(c: PcgCheckpoint) -> Bool
+{
+    PcgCheckpoint_ok(c)
+}
+
+fn highWord(c: PcgCheckpoint) -> Int
+{
+    PcgCheckpoint_high(c)
+}
+
+fn lowWord(c: PcgCheckpoint) -> Int
+{
+    PcgCheckpoint_low(c)
+}
+
+fn appendBinary(prefix: Bytes, hi: Int, lo: Int) -> Bytes needs { State }
+{
+    let out = buffer_append(buffer_new(), prefix);
+    let tagged = buffer_append(out, b"pcg:");
+    let first = appendWord(tagged, hi, 8, false);
+    buffer_freeze(appendWord(first, lo, 8, false))
+}
+
+fn marshalBinary(hi: Int, lo: Int) -> Bytes needs { State }
+{
+    appendBinary(b"", hi, lo)
+}
+
+fn readCheckpoint(v: View, hi: Int, lo: Int) -> PcgCheckpoint
+{
+    if View_length(v) == 20 && available(v, 0, 20)
+        && hasPrefix(v, view(b"pcg:"))
+    {
+        PcgCheckpoint(true, Word_value(i64be(v, 4)), Word_value(i64be(v, 12)))
+    }
+    else
+    {
+        PcgCheckpoint(false, hi, lo)
+    }
+}
+
+fn unmarshalBinary(data: Bytes, hi: Int, lo: Int) -> PcgCheckpoint
+{
+    readCheckpoint(view(data), hi, lo)
+}

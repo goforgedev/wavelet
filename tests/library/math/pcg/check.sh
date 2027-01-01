@@ -29,3 +29,24 @@ if node "$d/check.mjs" "$work" >"$work/failure" 2>&1; then
 fi
 grep -Fq 'worker partition mismatch' "$work/failure"
 echo 'Overlapping worker streams detected'
+"$wvl" format --check "$d/resume.rs.wvl"
+mkdir "$work/resume"
+cp "$work/task-entry.mjs" "$work/resume/"
+binary=(stdlib/encoding/{byte_view,fixed}.rs.wvl stdlib/math/{words,wide,pcg,pcg_binary}.rs.wvl)
+"$wvl" web ResumePartition "${binary[@]}" "$d/resume.rs.wvl" -o "$work/resume/task.mjs"
+go build -o "$work/reference" "$d/frames/main.go"
+"$work/reference" emit >"$work/frames"
+node "$d/frames.mjs" "$work"
+"$work/reference" verify <"$work/replies"
+# Retain the draws but exchange the state words before resuming with Go.
+sed 's/appendBinary(buffer_freeze(out), h, l)/appendBinary(buffer_freeze(out), l, h)/' \
+    "$d/resume.rs.wvl" >"$work/invert.rs.wvl"
+"$wvl" web ResumePartition "${binary[@]}" "$work/invert.rs.wvl" -o "$work/invert.mjs"
+mv "$work/invert.mjs" "$work/resume/task.mjs"
+node "$d/frames.mjs" "$work" --reversed-words
+if "$work/reference" verify <"$work/replies" >"$work/failure" 2>&1; then
+    echo 'Reversed checkpoint words went undetected' >&2
+    exit 1
+fi
+grep -Fq 'worker checkpoint mismatch at 0' "$work/failure"
+echo 'Go rejected swapped worker checkpoint words'

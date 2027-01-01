@@ -1,0 +1,50 @@
+unit library.pcg_binary
+
+restore of type Int32 -> Int32 -> Bool
+edges of type () -> Bool
+preserve of type Int32 -> Int32 -> Bool
+length of type () -> Bool
+exact of type () -> Bool
+valid of type () -> Bool
+
+law "|A checkpoint restores high then low in big endian order| is
+  definition:
+    for all (h of type Int32) (l of type Int32) =>
+      restore h l
+    end for all
+  end definition
+end law
+
+law "|Both high bits survive the restore| is
+  definition:
+    edges ()
+  end definition
+end law
+
+law "|A longer buffer needs an explicit frame boundary| is
+  definition:
+    length ()
+  end definition
+end law
+
+law "|Malformed frames preserve both original words| is
+  definition:
+    for all (h of type Int32) (l of type Int32) =>
+      preserve h l
+    end for all
+  end definition
+end law
+
+law "|An embedded frame must respect both window boundaries| is
+  definition:
+    exact ()
+  end definition
+end law
+
+law "|An invalid backing range cannot change either word| is
+  definition:
+    valid ()
+  end definition
+end law
+
+end unit

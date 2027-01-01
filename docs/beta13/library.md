@@ -26,7 +26,7 @@ node tests/library/catalog.mjs
 ```
 
 The [Go references](go-references.tsv) link 31 public package paths to
-50 of the 53 in-memory modules exercised here. IntRange, RangeCursor and
+51 of the 54 in-memory modules exercised here. IntRange, RangeCursor and
 WideArithmetic track
 XGo separately. Each row covers specific operations.
 Packages absent from this table remain unassessed by this suite.
@@ -166,6 +166,7 @@ in this suite only.
 | [DurationText](../../stdlib/time/duration_text.rs.wvl) durationText, validExact, parseExact and timeoutMs | [Go Duration.String](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L942-L1050), [ParseDuration](https://github.com/golang/go/blob/go1.26.5/src/time/format.go#L1621-L1725) and [round-trip tests](https://github.com/golang/go/blob/go1.26.5/src/time/time_test.go#L1007-L1074) | Exact signed duration formatting. Input accepts at most 128 scalars, with explicit per-unit precision limits. |
 | [Duration](../../stdlib/time/duration.rs.wvl) roundTo, truncate, absolute, microseconds and milliseconds | [Go integer conversions](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1071-L1078), [rounding and absolute value](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1107-L1168) | Signed 64-bit nanoseconds on all nine targets. Extra Wavelet adapters enforce the pool and worker contracts. |
 | [WideArithmetic](../../stdlib/math/wide.rs.wvl) high and low add, subtract and multiply, signed and unsigned comparisons and overflow | XGo [uint128](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L473-L500) and [int128](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L348-L384), [unsigned product](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L605-L609), [signed product](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L659-L664), [unsigned order](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/uint128.go#L374-L385) and [signed order](https://github.com/qiniu/x/blob/v1.19.3/xgo/ng/int128.go#L447-L460) | Two Int words encode a 128-bit residue. Separate flags test exact representability. |
+| [PcgBinary](../../stdlib/math/pcg_binary.rs.wvl) marshalBinary, appendBinary, unmarshalBinary, readCheckpoint | [Go PCG binary methods](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/pcg.go#L31-L62) | JS binary checkpoints and exact restore. Rejected frames retain both prior words. |
 | [Pcg](../../stdlib/math/pcg.rs.wvl) nextHigh, nextLow, uint64, advanceHigh, advanceLow, int64n, drawCount | [Go PCG](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/pcg.go#L18-L105) and [Int64N rejection](https://github.com/golang/go/blob/go1.26.5/src/math/rand/v2/rand.go#L63-L128) | Advance a two-word state and replay bounded draws on all nine targets. |
 | [Calendar](../../stdlib/time/calendar.rs.wvl) dayIndex, calendarYear, calendarMonth, monthDay, yearDay, weekday | [Go Date](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1722-L1790), [calendar fields](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L810-L918) and [month lengths](https://github.com/golang/go/blob/go1.26.5/src/time/time.go#L1289-L1301) | Gregorian civil dates for years 0000 through 9999 on nine scalar targets. |
 | [Rfc3339](../../stdlib/time/rfc3339.rs.wvl) format, formatNano, unixSeconds, nanosecond, offsetMinutes and normalize | [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339#section-5.6), [Go formatting](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L18-L80) and [parsing](https://github.com/golang/go/blob/go1.26.5/src/time/format_rfc3339.go#L82-L154) | Exact fixed offsets, dates and fractional seconds on the six Text profiles. |
@@ -1663,6 +1664,31 @@ and rejects a one-word overlap. Partition by raw positions. Distinct
 partitions do not imply statistical independence. This deterministic
 sampler is unsuitable for secrets. LawSpec retains its own replay sequence.
 
+On JS use `PcgBinary` with `ByteView` and `BinaryFixed` to exchange
+checkpoints with Go. `marshalBinary(hi, lo)` emits exactly 20 bytes.
+`appendBinary(prefix, hi, lo)` returns the prefix followed by those
+bytes. The tag is the four bytes `pcg:`, then two 64-bit big-endian
+words in high, low order. Both writers need State. Call
+`unmarshalBinary(data, hi, lo)` for a whole byte string or
+`readCheckpoint(window, hi, lo)` for one embedded frame. Test
+`accepted(result)` before using `highWord(result)` and
+`lowWord(result)`. Invalid lengths, tags and views preserve both input
+words. Any pair of words is legal, so the format cannot detect a damaged
+payload. It includes no stream position, check value or authorization.
+
+The [direct oracle](../../tests/library/oracle/pcg_binary.go) tests
+25 boundary pairs, 512 generated states, every truncated length,
+each possible byte at each tag position, appended bytes and modified
+payloads. The [Go driver](../../tests/library/math/pcg/frames/main.go)
+also serializes a checkpoint before each of 16 consecutive eight-draw
+partitions from seeds 1 and 3. A [Wavelet worker](../../tests/library/math/pcg/resume.rs.wvl)
+receives only the checkpoint, returns eight big-endian words, and
+appends its next checkpoint. Go checks the 128 words, restores every
+returned state and compares the next draw. The pool resubmits the
+first result to reproduce the second, refuses malformed frames with
+empty replies, and replays the last case. Swapping the two output
+state words must break both Go and worker continuation.
+
 ```sh
 bash tests/library/math/pcg/check.sh /absolute/path/to/wvl
 ```
@@ -1929,7 +1955,7 @@ path normalization or directory traversal occurs.
 Use beta.12 or a matching rebuilt compiler, Node 26 and local target
 toolchains. These tests use the installed Go library offline.
 The Unicode data check expects Unicode 15.0.0, as shipped with Go 1.26.5.
-The 53 modules have 342 laws and 646,341 direct comparisons altogether.
+The 54 modules have 348 laws and 653,775 direct comparisons altogether.
 
 ```sh
 bash tests/library/check.sh /absolute/path/to/wvl
@@ -2006,7 +2032,7 @@ WVL_LIBRARY_PROFILE_LAWS=1 bash tests/library/check.sh /absolute/path/to/wvl
 
 | Standalone target | Modules | Laws |
 | --- | ---: | ---: |
-| JS | 53 | 342 |
+| JS | 54 | 348 |
 | TS, Go, JVM, CLR and BEAM, each | 22 | 135 |
 | Wasm, arm64-macos and x86_64-linux, each | 8 | 49 |
 
@@ -2060,6 +2086,7 @@ Target counts include IntRange, Duration, Calendar, Pcg and four word modules on
 | DurationText | [8 laws](../../tests/library/time/duration_text.lawspec) | Disable expiry on failure or remove one accepted microsecond spelling | [5,543](../../tests/library/oracle/duration_text.go) |
 | Duration | [7 laws](../../tests/library/time/duration.lawspec) | Reverse exact ties, accept fractional milliseconds or disable expiry on overflow | [9,604](../../tests/library/oracle/duration.go) |
 | WideArithmetic | [8 laws](../../tests/library/math/wide.lawspec) | Drop the low carry or reject the exact negative limit | [17,486](../../tests/library/oracle/wide.go) |
+| PcgBinary | [6 laws](../../tests/library/math/pcg_binary.lawspec) | Duplicate the low word or allow trailing bytes | [7,434](../../tests/library/oracle/pcg_binary.go) |
 | Pcg | [7 laws](../../tests/library/math/pcg.lawspec) | Alter the DXSM multiplier, bypass rejection or overlap job partitions | [11,386](../../tests/library/oracle/pcg.go) |
 | Calendar | [6 laws](../../tests/library/time/calendar.lawspec) | Drop the four-hundred-year leap correction | [6,662](../../tests/library/oracle/calendar.go) |
 | Rfc3339 | [8 laws](../../tests/library/time/rfc3339.lawspec) | Reverse the UTC adjustment or treat an unknown offset as UTC | [20,685](../../tests/library/oracle/rfc3339.go) |
