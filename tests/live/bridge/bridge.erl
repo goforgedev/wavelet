@@ -24,6 +24,10 @@ connect(Epoch,Cap) ->
                {args,["adapter.mjs",integer_to_list(Epoch),integer_to_list(Cap),
                      "fit","choice","scale"]}]).
 
+%% A blocking client is a convenience over a single nonblocking attempt.
+%% The owner can still process monitor signals between calls.
+call(B,collect) -> collect(B,poll);
+call(B,{collect,N}) -> collect(B,{poll,N});
 call({Pid,Token}, Command) ->
     Ref = monitor(process,Pid),
     Pid ! {request,self(),Ref,Token,Command},
@@ -31,6 +35,12 @@ call({Pid,Token}, Command) ->
         {Ref,Reply} -> demonitor(Ref,[flush]), Reply;
         {'DOWN',Ref,process,Pid,Why} -> {down,Why}
     after 10000 -> error(bridge_timeout)
+    end.
+
+collect(B,Cmd) ->
+    case call(B,Cmd) of
+        pending -> receive after 5 -> collect(B,Cmd) end;
+        Result -> Result
     end.
 
 stop(Handle) -> stopped = call(Handle,stop).
@@ -75,32 +85,38 @@ action(P,E,N,Cap,Slots,{held,S,K},{open,Values,Budget})
             abandon(S,K),
             {denied,N,Slots,idle}
     end;
-action(P,E,N,1,Slots,Held,Cmd) when Cmd =:= collect; Cmd =:= revoke ->
+action(P,E,N,1,Slots,Held,Cmd) when Cmd =:= poll; Cmd =:= revoke ->
     action(P,E,N,1,Slots,Held,{Cmd,N});
-action(P,E,N,Cap,Slots,Held,{Cmd,Serial}) when Cmd =:= collect; Cmd =:= revoke ->
+action(P,E,N,Cap,Slots,Held,{Cmd,Serial}) when Cmd =:= poll; Cmd =:= revoke ->
     case maps:take(Serial,Slots) of
         error -> {denied,N,Slots,Held};
-        {{S,K,Until},Rest} ->
-            Reply = case Cmd of
-                collect ->
-                    Result = exchange(P,2,E,Serial,0,[]),
-                    Ready = link_policy:call(2,true,E,E,N,Serial,Serial,
-                                             Until-now_ms(),map_size(Slots),Cap),
-                    case {Result,Ready} of
-                        {{2,Value},true} ->
-                            gen_server:call(S,{send_before,K,Value,Until});
-                        _ when Cap =:= 1 -> exit(expired);
-                        _ -> abandon(S,K), expired
-                    end;
-                revoke ->
-                    true = link_policy:call(3,true,E,E,N,Serial,Serial,
-                                            Until-now_ms(),map_size(Slots),Cap),
-                    {Kind,0} = exchange(P,3,E,Serial,0,[]),
-                    true = (Kind =:= 3 orelse Kind =:= 0),
+        {{S,K,Until},Rest} when Cmd =:= poll ->
+            {Kind,Value} = frame(P,2,E,Serial,0,<<>>),
+            Authorized = link_policy:call(2,true,E,E,N,Serial,Serial,
+                                          Until-now_ms(),map_size(Slots),Cap),
+            case poll_policy:call(Authorized,Kind =/= 4,Kind =:= 2) of
+                4 -> {pending,N,Slots,Held};
+                2 ->
+                    Sent = gen_server:call(S,{send_before,K,Value,Until}),
+                    {Sent,N,Rest,Held};
+                0 when Cap =:= 1 -> exit(expired);
+                0 ->
+                    %% Our local deadline can precede the remote deadline.
+                    %% Retire even a still-running remote worker.
+                    case Kind of
+                        4 -> exchange(P,3,E,Serial,0,[]);
+                        _ -> ok
+                    end,
                     abandon(S,K),
-                    revoked
-            end,
-            {Reply,N,Rest,Held}
+                    {expired,N,Rest,Held}
+            end;
+        {{S,K,Until},Rest} ->
+            true = link_policy:call(3,true,E,E,N,Serial,Serial,
+                                    Until-now_ms(),map_size(Slots),Cap),
+            {Kind,0} = exchange(P,3,E,Serial,0,[]),
+            true = (Kind =:= 3 orelse Kind =:= 0),
+            abandon(S,K),
+            {revoked,N,Rest,Held}
     end;
 action(_,_,N,_,Slots,Held,_) -> {denied,N,Slots,Held}.
 
@@ -127,7 +143,11 @@ exchange(Port,1,Epoch,N,Budget,{Id,Values})
         false -> {0,0}
     end;
 exchange(Port,Op,Epoch,N,Budget,[]) when Op =:= 2; Op =:= 3 ->
-    frame(Port,Op,Epoch,N,Budget,<<>>);
+    case frame(Port,Op,Epoch,N,Budget,<<>>) of
+        {4,0} when Op =:= 2 ->
+            receive after 5 -> exchange(Port,Op,Epoch,N,Budget,[]) end;
+        Result -> Result
+    end;
 exchange(_,_,_,_,_,_) -> {0,0}.
 
 frame(Port,Op,Epoch,N,Budget,Words) ->

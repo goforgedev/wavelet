@@ -1,5 +1,5 @@
 -module(bridge_test).
--export([run/0,crash/0]).
+-export([run/0,crash/0,stalled/0]).
 
 values() -> [6,1,12,6,1,12].
 
@@ -215,3 +215,30 @@ run() ->
     wire_window(),
     gen_server:stop(S),
     ok.
+
+%% The test adapter withholds the first answer until cancellation. A blocking
+%% collect cannot satisfy this trace even on a fast machine.
+stalled() ->
+    {ok,S} = reply_port:start_link(self()),
+    {ok,T} = reply_port:start_link(self()),
+    receive {ready,S} -> ok end,
+    receive {ready,T} -> ok end,
+    B = bridge:start(2),
+    {{opened,1},First} = reserve(S,B,values(),30000),
+    pending = bridge:call(B,{poll,1}),
+    denied = bridge:call(B,{poll,2}),
+    {{opened,2},Second} = reserve(T,B,{digest("scale"),[21]},8000),
+    sent = bridge:call(B,{collect,2}),
+    {ok,42} = outcome(Second),
+    pending = bridge:call(B,{poll,1}),
+    revoked = bridge:call(B,{revoke,1}),
+    abandoned = outcome(First),
+    denied = bridge:call(B,{poll,1}),
+    {{opened,3},Third} = reserve(S,B,values(),8000),
+    sent = bridge:call(B,{collect,3}),
+    {ok,1} = outcome(Third),
+    bridge:stop(B),
+    gen_server:stop(S),
+    gen_server:stop(T),
+    quiet(),
+    io:format("Pending grant, independent completion and revocation passed~n").

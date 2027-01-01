@@ -21,6 +21,9 @@ mutate() {
     fi
     grep -F 'failed law' "$tmp/log"
 }
+mutate 's/if !authorized/if authorized/'
+mutate 's/if !finished && !succeeded/if !finished/'
+mutate 's/if finished && succeeded/if finished/'
 mutate 's/tag == 1/tag == 4/'
 mutate 's/tag == 0/tag >= 0/'
 mutate 's/1114111/65535/'
@@ -38,6 +41,9 @@ cp "$tmp/link_policy/public/scalar.mjs" tools/targets/isolate.mjs "$tmp/"
 "$wvl" build --target live --entry ReplyLink.word "$src" -o "$tmp/word_policy"
 cp "$tmp/word_policy/word_policy.erl" "$tmp/"
 cp "$tmp/word_policy/public/word_policy.wasm" "$tmp/word.wasm"
+"$wvl" build --target live --entry ReplyLink.poll "$src" -o "$tmp/poll_policy"
+cp "$tmp/poll_policy/poll_policy.erl" "$tmp/"
+cp "$tmp/poll_policy/public/poll_policy.wasm" "$tmp/poll.wasm"
 "$wvl" build --target beam-lib --entry ReplyAuthority.decision \
     stdlib/pi/reply.rs.wvl -o "$tmp/wavelet_program.erl"
 # The local deployer controls the allowlist. Only a digest travels on the pipe.
@@ -63,6 +69,18 @@ cp tests/live/actor/reply_port.erl "$d"/*.erl "$d/adapter.mjs" "$tmp/"
 cd "$tmp"
 erlc -Werror *.erl
 erl -noshell -pa . -eval 'ok=bridge_test:run(),halt().'
+# Hold the first successful computation until it is explicitly revoked.
+# No wall-clock ordering assumptions are needed for this trace.
+cp adapter.mjs normal.mjs
+sed '/job.answer = compute/a\
+  if (serial === 1n) job.answer = job.answer.then(v => new Promise(done => {\
+    if (cancel.signal.aborted) done();\
+    else cancel.signal.addEventListener("abort", () => done(), {once:true});\
+  }))
+' normal.mjs >adapter.mjs
+grep -q 'serial === 1n' adapter.mjs
+erl -noshell -pa . -eval 'ok=bridge_test:stalled(),halt().'
+mv normal.mjs adapter.mjs
 # Terminate the external process after admission and before its reply.
 sed '/const op = BigInt(data\[0\])/a\
   if (op === 2n) process.exit(17)

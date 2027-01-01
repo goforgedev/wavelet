@@ -88,7 +88,8 @@ leave recorded project values and linked references open.
   after reload. [The local Erlang port](../beta13/live.md#passing-a-reply-between-runtimes)
   selects a checked scalar computation by digest. Two jobs with different
   types return in reverse order through one-use reply addresses. The
-  comparison with Unison covers named, compiled pure calculations.
+  owner can also poll one unfinished job, collect a second result and
+  revoke the first. The comparison with Unison covers named, compiled pure calculations.
 * The [kernel command](../check.md) checks shipped JSON, UTF-8 and ZIP
   classifiers, including the negative JSON hex sentinel. Checks also cover
   [byte order](../../tests/verify/words.sh) and [UTF-8 assembly](../../tests/verify/utf8.sh). The Idris 2 and

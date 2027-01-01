@@ -1656,7 +1656,8 @@
       "staticPorts",
       "distributedPorts",
       "liveVersion",
-      "liveRestart"
+      "liveRestart",
+      "replyPoll"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task.",
     "evidence": "",
@@ -2395,5 +2396,17 @@
     "done": true,
     "note": "Share signed literal construction across source views and argument decoding. Reject oversized tokens, positive overflow and double negation of the minimum.",
     "evidence": "tests/targets/signed.sh"
+  },
+  {
+    "group": "Wavelet",
+    "key": "replyPoll",
+    "title": "Poll a pending calculation without blocking a second reply",
+    "needs": [
+      "digestJobs",
+      "replyWindow"
+    ],
+    "done": true,
+    "note": "Check authority and completion independently at both ends of the OTP port. Withhold one reply until cancellation and prove another can finish first.",
+    "evidence": "tests/live/bridge/check.sh"
   }
 ]

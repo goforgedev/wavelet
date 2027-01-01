@@ -338,8 +338,8 @@ serial. A calculation failure after admission cannot commit a reply.
 The [tests](../../tests/live/bridge/check.sh) use a Boolean fastener
 filter, an integer scaling operation and a Unicode character choice.
 The last two run concurrently and return in reverse order. Their answers
-must equal the paired BEAM functions. Eleven laws cover scalar boundaries
-and the deadline. Ten incorrect policies must fail.
+must equal the paired BEAM functions. Twelve laws cover scalar boundaries,
+pending replies and the deadline. Thirteen incorrect policies must fail.
 
 One port can have multiple calculations in flight. The default is one.
 `bridge:start(2)` admits two, with a configured maximum of eight.
@@ -354,8 +354,23 @@ The two-slot check opens two jobs, rejects a third, commits the second,
 reuses capacity and revokes an older right. It also checks that a timed-out
 job cannot consume a neighbor's answer and that killing the owner closes
 both outstanding rights. The Node host joins cancelled workers before
-reusing capacity. Collecting a slow result still occupies the control
-loop until that computation settles.
+reusing capacity.
+
+Use `bridge:call(B,{poll,Serial})` to check a result without waiting for
+its calculation. Command 2 returns status 4 with an empty payload word
+only if the address is still valid and the result has yet to settle.
+Both Wasm and BEAM run [the same decision](../../stdlib/pi/link.rs.wvl).
+The controller retains its rotated key on `pending`. A terminal collection
+uses the key once, and an expired or revoked result cannot arrive later.
+The existing `collect` convenience retries from the calling process.
+Control frames still use a private serialized pipe. Starting or cancelling
+a worker can require a join.
+
+The [stalled worker test](../../tests/live/bridge/bridge_test.erl) holds
+the first calculation's answer until cancellation. The controller polls,
+receives 42 from the second job, polls again and revokes the first right.
+A third call then succeeds. The test imposes the ordering directly so a
+fast first computation cannot mask a blocked control loop.
 
 Peer identity relies on the local inherited pipe and trusted OTP and Node
 adapters. Opening and serial numbers serve ordering only. This evidence

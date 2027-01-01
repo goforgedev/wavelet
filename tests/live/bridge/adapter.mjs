@@ -13,6 +13,8 @@ if (capacity < 1n || capacity > 8n) throw Error('invalid local capacity')
 const policy = new WebAssembly.Module(readFileSync('link.wasm'))
 const allowed = calculation(policy, 'ReplyLink.window',
   'Bool Int Bool Int Int Int Int Int Int Int Int')
+const poll = calculation(new WebAssembly.Module(readFileSync('poll.wasm')),
+  'ReplyLink.poll','Int Bool Bool Bool')
 const word = calculation(new WebAssembly.Module(readFileSync('word.wasm')),
   'ReplyLink.word','Bool Int Int')
 // Trusted deployment inputs. Packets never supply the manifest, path,
@@ -85,7 +87,12 @@ function open(serial, budget, target, input) {
   pending.set(serial,job)
   last = serial
   job.timer = setTimeout(() => release(job), Number(budget))
+  job.finished = false
   job.answer = compute(target,input,budget,cancel).catch(() => undefined)
+  job.answer.then(value => {
+    job.value = value
+    job.finished = true
+  })
 }
 
 // The sender can cancel between admission and delivery. Treat completion
@@ -115,9 +122,11 @@ async function packet(data) {
     await job.answer
     return reply(3,serial)
   }
-  const value = await job.answer
+  const value = job.value
+  const decision = poll(valid(),job.finished,value !== undefined)
+  if (decision === 4n) return reply(4,serial)
   try {
-    if (value === undefined || pending.get(serial) !== job || !valid()) return reply(0,serial)
+    if (decision !== 2n) return reply(0,serial)
     const sent = runHandler(job.grant, null, () => deliver(value))
     const result = receiveMessageOnPort(job.receiver)
     if (!sent || result?.message !== value || !valid()) return reply(0,serial)

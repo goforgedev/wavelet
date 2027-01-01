@@ -1,5 +1,6 @@
 unit live.link
 
+poll of type Bool -> Bool -> Bool -> Int32
 word of type Int32 -> Int32 -> Bool
 allowed of type Int32 -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->
   Int32 -> Bool
@@ -99,6 +100,16 @@ law "|Wire words include the Unicode edges and exclude both surrogate edges| is
     word 2 55295 and not (word 2 55296) and not (word 2 57343) and word 2 57344
       and word 2 1114111 and not (word 2 1114112) and word 1 0 and word 1 1 and
       not (word 1 2)
+  end definition
+end law
+
+law "|Polling preserves only an authorized unfinished reply| is
+  definition:
+    for all (right :: Bool) (finished :: Bool) (ok :: Bool) =>
+      (poll right finished ok = 4) = (right and not finished and not ok) and (
+        poll right finished ok = 2) = (right and finished and ok) and (poll
+        right finished ok = 0) = (not right or not (finished = ok))
+    end for all
   end definition
 end law
 
