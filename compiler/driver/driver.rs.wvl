@@ -1446,8 +1446,10 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
             )
         )
             || (
-            Ty_once(result_type(sig)) && Args_len(Ty_args(sig)) == 1
-                && Ty_once(Args_get(Ty_args(sig), 0)) && shape(n) >= 4
+            Ty_once(result_type(sig)) && Args_len(Ty_args(sig)) >= 1
+                && Ty_once(Args_get(Ty_args(sig), 0))
+                && shape(n) >= Args_len(Ty_args(sig)) + 3
+                && !localArgument(r, Ty_args(sig), 1)
         )
             || (
             Ty_once(result_type(sig)) && shape(n) == Args_len(Ty_args(sig)) + 3

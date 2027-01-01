@@ -1701,11 +1701,12 @@ fn copyOps(
     prefix: Text,
     offset: Int,
     i: Int,
+    end: Int,
     out: Ops
 ) -> Ops
 {
     // A producer's final synthetic body exists only for block validation.
-    if i + 1 == Ops_len(xs)
+    if i == end
     {
         out
     }
@@ -1717,6 +1718,7 @@ fn copyOps(
             prefix,
             offset,
             i + 1,
+            end,
             Ops_push(out, copied(Ops_get(xs, i), links, prefix, offset))
         )
     }
@@ -1774,11 +1776,12 @@ fn copyLets(
     k: Text,
     offset: Int,
     i: Int,
+    end: Int,
     pos: Int,
     out: Roots
 ) -> Roots
 {
-    if i + 1 == Roots_len(xs)
+    if i == end
     {
         out
     }
@@ -1790,6 +1793,7 @@ fn copyLets(
             k,
             offset,
             i + 1,
+            end,
             pos + 1,
             Roots_push(out, copyLet(Roots_get(xs, i), prefix, k, pos, offset))
         )
@@ -1835,24 +1839,102 @@ fn writeVersion(code: Ops, at: Int, version: Int) -> Ops
     Ops_set(code, at, with_Op_value(Ops_get(code, at), localNumber(version)))
 }
 
+// A verified guarded read can be resolved only after the producer's
+// arguments and preceding statements have been bound in the caller.
+// Its marker separates two complete ranges of strict root expressions.
+fn readMarker(xs: Roots, i: Int) -> Int
+{
+    if i + 1 >= Roots_len(xs) || deferredName(Root_name(Roots_get(xs, i)))
+    {
+        i
+    }
+    else
+    {
+        readMarker(xs, i + 1)
+    }
+}
+
+fn deferredName(name: Text) -> Bool
+{
+    text_len(name) > 3 && text_slice(name, 0, 3) == "lr_"
+}
+
+fn rootBoundary(xs: Roots, i: Int) -> Int
+{
+    if i == 0
+    {
+        0
+    }
+    else
+    {
+        Root_register(Roots_get(xs, i - 1)) + 1
+    }
+}
+
+fn copyChunk(s: State, m: Maker, prefix: Text, k: Text, start: Int, end: Int) ->
+    State
+{
+    let b = Maker_block(m);
+    let xs = Block_roots(b);
+    let first = rootBoundary(xs, start);
+    let offset = size(s) - first;
+    let code = copyOps(
+        Block_code(b),
+        Maker_links(m),
+        prefix,
+        offset,
+        first,
+        rootBoundary(xs, end),
+        State_code(s)
+    );
+    let pos = Maker_width(m) + 1 - Roots_len(xs) + start;
+    let roots = copyLets(xs, prefix, k, offset, start, end, pos,\
+| State_roots(s));
+    let rebased = if end + 1 == Roots_len(xs)
+    {
+        rebaseWrite(xs, start, Roots_len(State_roots(s)) - start, offset, code)
+    }
+    else
+    {
+        code
+    };
+    State(rebased, State_cursor(s), roots)
+}
+
+fn insertRead(s: State, b: Block, i: Int, prefix: Text) -> State
+{
+    let xs = State_roots(s);
+    let key = Root_name(Roots_get(xs, Roots_len(xs) - 2));
+    let receiver = stampCursor(s);
+    let marker = Roots_get(Block_roots(b), i);
+    let fallback = Op_value(Ops_get(Block_code(b), Root_register(marker)));
+    let walked = matchingVersion(s, key, receiver, s);
+    let result = lookupValue(s, walked, fallback);
+    stampRoot(result, expandedName(prefix, Root_name(marker)))
+}
+
+fn copyProducer(s: State, m: Maker, prefix: Text, k: Text, at: Int) -> State
+{
+    let b = Maker_block(m);
+    let end = Roots_len(Block_roots(b)) - 1;
+    let first = copyChunk(s, m, prefix, k, 0, at);
+    if at == end
+    {
+        first
+    }
+    else
+    {
+        copyChunk(insertRead(first, b, at, prefix), m, prefix, k, at + 1, end)
+    }
+}
+
 fn expandMaker(s: State, maker: Maker, inputs: Regs, k: Text) -> State
 {
     let b = Maker_block(maker);
     let prefix = text_concat("t", text_concat(localNumber(size(s)), "_"));
-    let offset = size(s);
-    let code = copyOps(
-        Block_code(b),
-        Maker_links(maker),
-        prefix,
-        offset,
-        0,
-        State_code(s)
-    );
     let args = argLets(Block_params(b), inputs, prefix, 0, State_roots(s));
-    let pos = Maker_width(maker) + 1 - Roots_len(Block_roots(b));
-    let roots = copyLets(Block_roots(b), prefix, k, offset, 0, pos, args);
-    let rebased = rebaseWrite(Block_roots(b), 1, Roots_len(args), offset, code);
-    State(rebased, State_cursor(s) + 1, roots)
+    let start = with_State_roots(advance(s, 1), args);
+    copyProducer(start, maker, prefix, k, readMarker(Block_roots(b), 0))
 }
 
 // A checked projection ending in a scalar operation produces one
@@ -3859,12 +3941,8 @@ fn lookupBody(env: Plan, n: Node, path: Text) -> Records
     }
 }
 
-fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
+fn lookupValue(s: State, walked: State, fallback: Text) -> State
 {
-    let base = lane(Node_value(operand_at(n, 0)), Lookup_slot(info));
-    let key = text_concat("mq_", localNumber(size(s)));
-    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
-    let walked = matchingVersion(s, key, base, stampRoot(value, key));
     let hit = stampFields(
         State_roots(s),
         stampCursor(walked),
@@ -3872,14 +3950,53 @@ fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
         1,
         stampFound(walked)
     );
-    let both = stampNode(
-        hit,
-        size(hit),
+    let both = stampNode(hit, size(hit), "const.Int", fallback, "Int");
+    stampIf(both, size(walked))
+}
+
+fn deferLookup(env: Plan, item: Node, wanted: State, base: Text, fallback: Text)
+    -> State
+{
+    let suffix = localNumber(size(wanted));
+    let marker = text_concat("lr_", suffix);
+    let receiver = stampRoot(stampVar(wanted, base), text_concat("lb_",\
+| suffix));
+    let value = stampNode(
+        receiver,
+        size(receiver),
         "const.Int",
-        Lookup_fallback(info),
+        fallback,
         "Int"
     );
-    singleRoot(env, advance(stampIf(both, size(walked)), 1), item)
+    let result = stampVar(stampRoot(value, marker), marker);
+    singleRoot(env, advance(result, 1), item)
+}
+
+fn readSnapshot(env: Plan, n: Node, item: Node, s: State, info: Lookup) -> State
+{
+    let base = lane(Node_value(operand_at(n, 0)), Lookup_slot(info));
+    let key = text_concat("mq_", localNumber(size(s)));
+    let value = lower_expr(env, operand_at(n, 1), advance(s, 1));
+    let wanted = stampRoot(value, key);
+    if Plan_opening(env)
+    {
+        deferLookup(env, item, wanted, base, Lookup_fallback(info))
+    }
+    else
+    {
+        singleRoot(
+            env,
+            advance(
+                lookupValue(
+                    s,
+                    matchingVersion(s, key, base, wanted),
+                    Lookup_fallback(info)
+                ),
+                1
+            ),
+            item
+        )
+    }
 }
 
 fn collectionStatement(env: Plan, n: Node, item: Node, s: State) -> State
@@ -4547,30 +4664,54 @@ fn forwardsReceipt(env: Plan, n: Node, x: Node) -> Bool
 fn checkedRenewal(env: Plan, n: Node, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
-    Args_len(args) == 1 && arity(n) >= 4 && Names_len(Ty_needs(sig)) == 0
+    let count = Args_len(args);
+    count >= 1 && arity(n) >= count + 3 && Names_len(Ty_needs(sig)) == 0
         && Ty_once(Args_get(args, 0))
         && receiptType(Plan_records(env), Args_get(args, 0))
+        && snapshotInputs(Plan_records(env), args, 1)
+        && plainInputs(Plan_records(env), args, 1)
         && Ty_name(result_type(Args_get(args, 0))) == Ty_name(
         result_type(result_type(sig))
-    ) && Node_tag(operand_at(n, 1)) == "result"
-        && Node_tag(operand_at(n, 2)) == "let"
-        && forwardsReceipt(env, n, operand_at(operand_at(n, 2), 0))
-        && renewalParts(env, n, 3)
+    ) && Node_tag(operand_at(n, count)) == "result"
+        && Node_tag(operand_at(n, count + 1)) == "let"
+        && forwardsReceipt(env, n, operand_at(operand_at(n, count + 1), 0))
+        && renewalParts(env, n, operand_at(n, count + 1), count + 2, false)
 }
 
-fn renewalParts(env: Plan, n: Node, i: Int) -> Bool
+fn lookupCall(env: Plan, call: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(call);
+    Node_tag(call) == "call" && arity(call) == 2 && NamesByOp_has(links, k)
+        && Lookups_has(
+        Records_lookups(Plan_records(env)),
+        NamesByOp_get(links, k)
+    )
+}
+
+fn renewalParts(env: Plan, n: Node, state: Node, i: Int, seen: Bool) -> Bool
 {
     let item = operand_at(n, i);
     let v = operand_at(item, 0);
     if i + 1 == arity(n)
     {
         Node_tag(item) == "body" && Node_tag(v) == "call" && arity(v) == 1
-            && canRenew(env, operand_at(n, 2), operand_at(v, 0))
+            && canRenew(env, state, operand_at(v, 0))
     }
     else
     {
-        Node_tag(item) == "let" && safeWritePart(env, v)
-            && renewalParts(env, n, i + 1)
+        if lookupCall(env, v)
+        {
+            !seen && Node_tag(item) == "let" && !shadowed(n, i, Node_value(v))
+                && sameLocal(operand_at(v, 0), state)
+                && safeWritePart(env, operand_at(v, 1))
+                && renewalParts(env, n, state, i + 1, true)
+        }
+        else
+        {
+            Node_tag(item) == "let" && safeWritePart(env, v)
+                && renewalParts(env, n, state, i + 1, seen)
+        }
     }
 }
 

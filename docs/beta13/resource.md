@@ -471,6 +471,22 @@ State parameters, arbitrary returned snapshots, callback dispatch,
 recursive cancellation and the full ownership API still require more
 work on the scalar profiles. JS runs the unchanged public module.
 
+## Looking up a slot in the caller's state
+
+[HistoryTrace](../../tests/resources/portable/deferred.rs.wvl) exercises
+a small owner helper using the real pool declarations, mode check and
+stamp reader. It checks fresh, active, returned and untouched slots.
+The caller keeps both the active and returned versions and computes one
+lookup key with observable output. The helper is a test fixture and
+does not add to the original function count.
+
+A local owner update can perform one strict guarded lookup. While
+checking the helper the compiler records the computed key, projected
+receiver and fallback. During expansion it emits the preceding statements,
+resolves the lookup against the caller's actual history, then relocates
+the remaining statements. The restricted profiles reject a second lookup.
+A computed key or guard cannot be skipped when its result is unused.
+
 ## Checking a receipt
 
 [ReceiptTrace](../../tests/resources/portable/validate.rs.wvl) uses the

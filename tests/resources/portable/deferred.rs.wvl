@@ -1,0 +1,62 @@
+module HistoryTrace
+
+import PoolProtocol (
+    granted,
+    returned
+)
+import ResourcePool (
+    openPool,
+    Access,
+    State,
+    Report,
+    Key,
+    Owner,
+    Lease,
+    issue,
+    seal,
+    changed,
+    stamp,
+    statusAt,
+    finish
+)
+
+export
+    main
+
+fn slot() -> Int needs { Console }
+{
+    let ignored = print(1);
+    1
+}
+
+fn main() -> Int needs { State, Console }
+{
+    let first = openPool(7, 2);
+    let owner = statusAt(first, 1);
+    let initial = invoke(owner, Resume());
+    let key = issue(State_id(initial), 1, 1);
+    let active = changed(initial, key, granted(), 1);
+    let reading = seal(active);
+    let checked = statusAt(reading, slot());
+    let saved = invoke(checked, Resume());
+    let next = changed(saved, key, returned(), -1);
+    let returning = seal(next);
+    let looked = statusAt(returning, 1);
+    let released = invoke(looked, Resume());
+    let current = stamp(released, 1);
+    let old = stamp(saved, 1);
+    let status = seal(released);
+    let other = statusAt(status, 0);
+    let done = finish(other);
+    if Report_status(State_last(initial)) == "empty"
+        && Report_status(State_last(saved)) == "live"
+        && Report_status(State_last(released)) == "returned"
+        && Report_status(done) == "empty" && old == 1 && current == -1
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
