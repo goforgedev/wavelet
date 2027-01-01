@@ -1,0 +1,62 @@
+module SectionChecks
+
+import ByteView (
+    view,
+    window
+)
+import SectionReader (
+    section,
+    size,
+    position,
+    seek,
+    readNext,
+    readAt,
+    data,
+    issue
+)
+
+export
+    main,
+    negative,
+    broken
+
+fn main() -> Int
+{
+    let start = section(window(view(b"<abcdef>"), 1, 6));
+    let moved = seek(start, -2, 2);
+    let indexed = readAt(moved, 5, 8);
+    let tail = readNext(indexed, 8);
+    let end = readNext(tail, 0);
+    let back = seek(end, -3, 1);
+    let blocked = seek(back, -4, 1);
+    let overflow = seek(start, 9223372036854775807, 0);
+    if size(start) == 6 && position(start) == 0 && position(moved) == 4
+        && position(indexed) == 4 && issue(indexed) == "EOF"
+        && decode_utf8(data(indexed)) == "f" && decode_utf8(data(tail)) == "ef"
+        && issue(tail) == "" && position(tail) == 6 && issue(end) == "EOF"
+        && position(back) == 3 && issue(back) == ""
+        && issue(blocked) == "Seek: invalid offset" && position(blocked) == 3
+        && issue(overflow) == "Seek: invalid offset"
+        && issue(seek(start, -9223372036854775807 - 1, 2)) ==
+        "Seek: invalid offset"
+        && issue(seek(start, 0, 3)) == "Seek: invalid whence"
+        && issue(readAt(start, 0, 0)) == ""
+        && issue(readAt(start, -1, 0)) == "EOF"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn negative() -> Int
+{
+    position(readNext(section(view(b"abc")), -1))
+}
+
+fn broken() -> Int
+{
+    size(section(window(view(b"abc"), 2, 3)))
+}

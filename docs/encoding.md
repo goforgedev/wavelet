@@ -40,7 +40,11 @@ As an integration check, the [Natural Earth 110m land archive](https://naturalea
 To repeat that check, save the linked archive locally and set
 `WVL_LIBRARY_LAND` to its path. The runner checks the archive digest,
 grants the [Wavelet probe](../tests/library/encoding/land.rs.wvl)
-read access to that copy and checks all four counts. This exercises both
+read access to that copy and checks all four counts. It also uses
+[section reads](beta13/library.md#reading-a-section) to compare all 127
+offsets and lengths from `ne_110m_land.shx` with the corresponding
+record numbers and lengths in the geometry file. The companion index
+is used by the test only. This exercises both
 [byte orders](beta13/library.md#byte-order) through the real geometry reader.
 
 ```sh

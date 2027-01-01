@@ -1,0 +1,45 @@
+unit library.section
+
+result of type Int32 -> Int32 -> Text
+after of type Int32 -> Int32 -> Int32
+readEnd of type Bool -> Text
+partial of type Bool -> Text
+stays of type Int32 -> Bool
+resets of type Text -> Bool
+
+law "|A position outside the section reports EOF without exposing a suffix| is
+  definition:
+    result 5 0 = "EOF" and result 10 2 = "EOF" and result 0 0 = ""
+  end definition
+end law
+
+law "|Only sequential reads move the cursor| is
+  definition:
+    after 1 0 = 3 and after 1 1 = 1
+  end definition
+end law
+
+law "|A short indexed read reports the bytes together with EOF| is
+  definition:
+    partial true = "de" and partial false = "de" and readEnd true = "EOF" and
+      readEnd false = ""
+  end definition
+end law
+
+law "|A failed seek preserves the earlier cursor| is
+  definition:
+    for all (offset of type Int32) =>
+      stays offset
+    end for all
+  end definition
+end law
+
+law "|Seeking back to the beginning replays exactly the section| is
+  definition:
+    for all (s of type Text) =>
+      resets s
+    end for all
+  end definition
+end law
+
+end unit

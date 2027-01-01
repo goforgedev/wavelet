@@ -4,7 +4,7 @@ encoding/base64	Base64	Standard and URL alphabets, raw and padded, strict and re
 encoding/binary	VarintWord,BinaryVarint,ByteView	Unsigned and ZigZag varint octets, widths, byte encoders, bounded readers and fixed-width endian reads
 encoding/csv	Csv	Strict CSV and TSV records, cursor byte offsets and field positions, width checks and both line endings
 encoding/hex	EscapedText	UTF-8 text to hex and back
-io	ReadBlock	Exact, minimum and size-limited whole reads over bytes and grant streams
+io	ReadBlock,SectionReader	Exact, minimum and size-limited whole reads over bytes and grant streams, section seeks and indexed reads
 io/fs	SlashPath	ValidPath for slash paths
 math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
 net/url	EscapedText	Query value and path component escaping

@@ -1,0 +1,92 @@
+module Bindings
+
+import SectionReader (
+    Section,
+    fromBytes,
+    readNext,
+    readAt,
+    seek,
+    position,
+    issue,
+    data
+)
+
+export
+    bind_result,
+    bind_after,
+    bind_readEnd,
+    bind_partial,
+    bind_stays,
+    bind_resets
+
+fn sample() -> Section
+{
+    fromBytes(b"xabcdey", 1, 5)
+}
+
+fn bind_result(offset: Int, origin: Int) -> Text
+{
+    issue(readNext(seek(sample(), offset, origin), 1))
+}
+
+fn bind_after(offset: Int, mode: Int) -> Int
+{
+    let cursor = seek(sample(), offset, 0);
+    if mode == 0
+    {
+        position(readNext(cursor, 2))
+    }
+    else
+    {
+        position(readAt(cursor, offset, 2))
+    }
+}
+
+fn tail(indexed: Bool) -> Section
+{
+    if indexed
+    {
+        readAt(sample(), 3, 4)
+    }
+    else
+    {
+        readNext(seek(sample(), -2, 2), 4)
+    }
+}
+
+fn bind_readEnd(indexed: Bool) -> Text
+{
+    issue(tail(indexed))
+}
+
+fn bind_partial(indexed: Bool) -> Text
+{
+    decode_utf8(data(tail(indexed)))
+}
+
+fn bind_stays(offset: Int) -> Bool
+{
+    let old = seek(sample(), 2, 0);
+    let bad = seek(old, offset, 3);
+    let moved = seek(old, offset, 1);
+    issue(bad) == "Seek: invalid whence" && position(bad) == 2
+        && (
+        if offset < -2
+        {
+            issue(moved) == "Seek: invalid offset" && position(moved) == 2
+        }
+        else
+        {
+            issue(moved) == "" && position(moved) == 2 + offset
+        }
+    )
+}
+
+fn bind_resets(s: Text) -> Bool
+{
+    let bytes = utf8(text_concat("!", text_concat(s, "?")));
+    let n = byte_len(utf8(s));
+    let start = fromBytes(bytes, 1, n);
+    let back = seek(seek(start, 1, 2), 0, 0);
+    decode_utf8(data(readNext(back, n + 1))) == s && position(start) == 0
+}

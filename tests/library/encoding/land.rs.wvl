@@ -1,6 +1,9 @@
 module LandShape
 grants
 
+import ShapeDirectoryProbe (
+    paired
+)
 import ReadBlock (
     Block
 )
@@ -43,22 +46,37 @@ fn counts(summary: Summary) -> Text
     }
 }
 
-fn inspect(files: Entries, i: Int) -> Text
+fn locate(files: Entries, i: Int, name: Text) -> View
 {
     if i == Entries_len(files)
     {
-        "missing geometry"
+        view(b"")
     }
     else
     {
-        if Entry_name(Entries_get(files, i)) == "ne_110m_land.shp"
+        if Entry_name(Entries_get(files, i)) == name
         {
-            counts(validate(Entry_data(Entries_get(files, i)), 200, 6000))
+            Entry_data(Entries_get(files, i))
         }
         else
         {
-            inspect(files, i + 1)
+            locate(files, i + 1, name)
         }
+    }
+}
+
+fn inspect(files: Entries) -> Text
+{
+    let shp = locate(files, 0, "ne_110m_land.shp");
+    let shx = locate(files, 0, "ne_110m_land.shx");
+    let report = validate(shp, 200, 6000);
+    if paired(shp, shx, Summary_records(report))
+    {
+        counts(report)
+    }
+    else
+    {
+        "index mismatch"
     }
 }
 
@@ -82,7 +100,7 @@ fn readArchive(bytes: Bytes) -> Text needs { State }
     let result = unpack(view(bytes), 8, 120000);
     if Index_error(result) == "" && Entries_len(Index_members(result)) == 7
     {
-        inspect(Index_members(result), 0)
+        inspect(Index_members(result))
     }
     else
     {

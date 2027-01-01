@@ -1,0 +1,196 @@
+module SectionReader
+
+import ByteView (
+    View,
+    valid,
+    view,
+    window
+)
+
+export
+    Section,
+    section,
+    fromBytes,
+    seek,
+    readNext,
+    readAt,
+    position,
+    size,
+    issue,
+    part,
+    data
+
+// Immutable cursor over an existing byte window. A result carries the
+// latest operation's status and span, leaving the prior cursor unchanged.
+struct Section
+{
+    source: View,
+    position: Int,
+    part: View,
+    error: Text
+}
+
+fn section(v: View) -> Section
+    requires
+    {
+        valid(v)
+    }
+{
+    Section(v, 0, window(v, 0, 0), "")
+}
+
+fn position(s: Section) -> Int
+{
+    Section_position(s)
+}
+
+fn size(s: Section) -> Int
+{
+    View_length(Section_source(s))
+}
+
+fn issue(s: Section) -> Text
+{
+    Section_error(s)
+}
+
+fn part(s: Section) -> View
+{
+    Section_part(s)
+}
+
+fn data(s: Section) -> Bytes
+    requires
+    {
+        valid(part(s))
+    }
+{
+    let v = part(s);
+    byte_slice(View_bytes(v), View_start(v), View_start(v) + View_length(v))
+}
+
+fn maxPosition(v: View) -> Int
+{
+    9223372036854775807 - View_start(v)
+}
+
+fn usable(s: Section) -> Bool
+{
+    let v = Section_source(s);
+    valid(v) && position(s) >= 0 && position(s) <= maxPosition(v)
+}
+
+fn failed(s: Section, error: Text) -> Section
+{
+    let v = Section_source(s);
+    Section(v, position(s), window(v, 0, 0), error)
+}
+
+// Origins 0, 1, 2 are relative to section start, current offset and end.
+// Seeking past the end is allowed. Guard the absolute offset before adding.
+fn seek(s: Section, delta: Int, origin: Int) -> Section
+    requires
+    {
+        usable(s)
+    }
+{
+    let v = Section_source(s);
+    let base = if origin == 0
+    {
+        0
+    }
+    else
+    {
+        if origin == 1
+        {
+            position(s)
+        }
+        else
+        {
+            size(s)
+        }
+    };
+    if origin < 0 || origin > 2
+    {
+        failed(s, "Seek: invalid whence")
+    }
+    else
+    {
+        if delta < 0 - base || delta > maxPosition(v) - base
+        {
+            failed(s, "Seek: invalid offset")
+        }
+        else
+        {
+            Section(v, base + delta, window(v, 0, 0), "")
+        }
+    }
+}
+
+fn take(s: Section, start: Int, count: Int, indexed: Bool) -> Section
+{
+    if start < 0 || start >= size(s)
+    {
+        failed(s, "EOF")
+    }
+    else
+    {
+        inside(s, start, count, indexed)
+    }
+}
+
+fn inside(s: Section, start: Int, count: Int, indexed: Bool) -> Section
+{
+    let v = Section_source(s);
+    let available = size(s) - start;
+    let n = if count > available
+    {
+        available
+    }
+    else
+    {
+        count
+    };
+    let after = if indexed
+    {
+        position(s)
+    }
+    else
+    {
+        start + n
+    };
+    let status = if indexed && n < count
+    {
+        "EOF"
+    }
+    else
+    {
+        ""
+    };
+    Section(v, after, window(v, start, n), status)
+}
+
+fn readNext(s: Section, count: Int) -> Section
+    requires
+    {
+        usable(s) && count >= 0
+    }
+{
+    take(s, position(s), count, false)
+}
+
+// Indexed reads report EOF alongside a partial result. Sequential
+// reads report EOF only once the next read starts outside the window.
+fn readAt(s: Section, offset: Int, count: Int) -> Section
+    requires
+    {
+        usable(s) && count >= 0
+    }
+{
+    take(s, offset, count, true)
+}
+
+fn fromBytes(bytes: Bytes, start: Int, length: Int) -> Section
+{
+    section(window(view(bytes), start, length))
+}

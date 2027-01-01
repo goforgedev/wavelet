@@ -81,7 +81,10 @@ verify() {
     fi
     "$work/oracle" "$name" | node "$d/compare.mjs" "$web" "$module" "$callbacks"
     local targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam"}
-    if [[ "$module" == TextList* || "$module" == TextSlice || "$module" == TextOrder || "$module" == Csv || "$module" == BinaryVarint || "$module" == ByteView || "$module" == Bufio || "$module" == ReadBlock || "$module" == RangeCursor ]]; then targets=js; fi
+    case "$module" in
+        TextList*|TextSlice|TextOrder|Csv|BinaryVarint|ByteView|RangeCursor) targets=js ;;
+        Bufio|ReadBlock|SectionReader) targets=js ;;
+    esac
     if [[ "$module" == PortableBits || "$module" == WordArithmetic || "$module" == VarintWord || "$module" == IntRange ]]; then
         targets=${WVL_LIBRARY_TARGETS:-"js ts go jvm clr beam wasm"}
         if [[ -n ${WVL_AMD64_IMAGE:-} && -z ${WVL_LIBRARY_TARGETS:-} ]]; then
@@ -207,6 +210,17 @@ verify path match SlashMatch 's/c != 47/true/' \
     'Stars and question marks cannot consume a slash' stdlib/text/search.rs.wvl
 verify text float FloatParse 's/tail || keep % 2/keep % 2/' \
     'Binary64 ties round to the nearest even significand' stdlib/text/{search,strconv}.rs.wvl
+verify io section SectionReader 's/if indexed$/if false/' \
+    'Only sequential reads move the cursor' stdlib/encoding/byte_view.rs.wvl
+for entry in negative broken; do
+    if "$wvl" run --target js --entry "SectionChecks.$entry" \
+        stdlib/encoding/byte_view.rs.wvl stdlib/io/section.rs.wvl \
+        "$d/io/section.rs.wvl" >"$work/failed" 2>&1; then
+        echo "Invalid section operation accepted" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done
 verify io read ReadBlock 's/if need > capacity/if need >= capacity/' \
     'An empty request succeeds without taking available data'
 verify io bufio Bufio 's/n - 1) == 13/n - 1) == 14/' \
@@ -240,11 +254,13 @@ verify encoding byte_view ByteView 's/word(v, i, 4, false, false)/word(v, i, 4, 
     'Big endian reads start at the most significant byte'
 [[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
     tests/encoding/shapefile.rs.wvl) == 42 ]]
-"$wvl" format --check "$d/encoding/land.rs.wvl"
+"$wvl" format --check "$d"/encoding/{land,shape_index}.rs.wvl
+[[ $("$wvl" run --target js stdlib/encoding/{byte_view,shapefile}.rs.wvl \
+    stdlib/io/section.rs.wvl "$d/encoding/shape_index.rs.wvl") == 42 ]]
 if [[ -n ${WVL_LIBRARY_LAND:-} ]]; then
     "$wvl" build --target js --entry LandShape.main stdlib/text/strconv.rs.wvl \
         stdlib/encoding/{byte_view,archive,shapefile}.rs.wvl \
-        stdlib/io/{read,grant_read}.rs.wvl "$d/encoding/land.rs.wvl" \
+        stdlib/io/{read,grant_read,section}.rs.wvl "$d"/encoding/{shape_index,land}.rs.wvl \
         -o "$work/land.cjs"
     cp "$WVL_LIBRARY_LAND" "$work/land.zip"
     (

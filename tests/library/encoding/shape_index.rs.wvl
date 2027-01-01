@@ -1,0 +1,115 @@
+module ShapeDirectoryProbe
+
+import ByteView (
+    View,
+    Word,
+    u32be,
+    view,
+    window
+)
+import Shapefile (
+    Header,
+    header
+)
+import SectionReader (
+    Section,
+    section,
+    seek,
+    position,
+    readNext,
+    readAt,
+    issue,
+    part,
+    size
+)
+
+export
+    main,
+    paired
+
+// The index header is followed by pairs of 32-bit big-endian words.
+// ESRI offsets and lengths count 16-bit words relative to the .shp start.
+fn big(v: View, i: Int) -> Int
+{
+    Word_value(u32be(v, i))
+}
+
+fn entries(index: Section, shape: Section, i: Int, remaining: Int, offset: Int)
+    -> Bool
+{
+    if remaining == 0
+    {
+        position(index) == size(index) && offset == size(shape)
+    }
+    else
+    {
+        verify(readNext(index, 8), shape, i, remaining, offset)
+    }
+}
+
+fn verify(index: Section, shape: Section, i: Int, remaining: Int, offset: Int)
+    -> Bool
+{
+    let entry = part(index);
+    let pos = 2 * big(entry, 0);
+    let words = big(entry, 4);
+    let row = readAt(shape, pos, 8 + 2 * words);
+    issue(index) == "" && View_length(entry) == 8 && pos == offset && words >= 2
+        && issue(row) == "" && position(row) == position(shape)
+        && big(part(row), 0) == i && big(part(row), 4) == words
+        && entries(index, shape, i + 1, remaining - 1, pos + 8 + 2 * words)
+}
+
+fn paired(shp: View, shx: View, records: Int) -> Bool
+{
+    let layer = header(shp);
+    let index = header(shx);
+    Header_error(layer) == "" && Header_error(index) == ""
+        && Header_kind(layer) == Header_kind(index) && records >= 0
+        && records <= 200 && View_length(shx) == 100 + 8 * records
+        && entries(seek(section(shx), 100, 0), section(shp), 1, records, 100)
+}
+
+// Two null records allow checking the index offline without map assets.
+fn file(records: Bytes) -> View needs { State }
+{
+    let magic = pack_uint(to_uint(9994), 4, false);
+    let unused =
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\\
+|x00\x00\x00";
+    let sizes = pack_uint(to_uint(50 + byte_len(records) / 2), 4, false);
+    let xy = b"\xe8\x03\x00\x00\x05\x00\x00\x00";
+    let sixteen =
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+    let a = buffer_append(buffer_append(buffer_new(), magic), unused);
+    let b = buffer_append(buffer_append(a, sizes), xy);
+    let c = buffer_append(buffer_append(b, sixteen), sixteen);
+    let d = buffer_append(buffer_append(c, sixteen), sixteen);
+    view(buffer_freeze(buffer_append(d, records)))
+}
+
+fn main() -> Int needs { State }
+{
+    let shp = file(
+        b"\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x02\x00\\
+|x00\x00\x02\x00\x00\x00\x00"
+    );
+    let good = file(
+        b"\x00\x00\x00\x32\x00\x00\x00\x02\x00\x00\x00\x38\x00\x00\x00\x02"
+    );
+    let repeat = file(
+        b"\x00\x00\x00\x32\x00\x00\x00\x02\x00\x00\x00\x32\x00\x00\x00\x02"
+    );
+    let large = file(
+        b"\x00\x00\x00\x32\x00\x00\x00\x02\x00\x00\x00\x38\x00\x00\x00\x03"
+    );
+    if paired(shp, good, 2) && !paired(shp, repeat, 2) && !paired(shp, large, 2)
+        && !paired(shp, good, 1) && !paired(shp, window(good, 0, 115), 2)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
