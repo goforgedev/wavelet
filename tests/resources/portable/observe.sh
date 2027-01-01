@@ -1,8 +1,8 @@
 {
-    sed 's/slotOf, stamp/slotOf, stamp, finish, inspect, inspectState/' \
+    sed 's/slotOf, stamp/slotOf, stamp, finish, inspect, inspectOnce, inspectState/' \
         "$work/open-api.rs.wvl"
     sed -n '/^fn inspect(/,/^}$/p; /^fn inspectState(/,/^}$/p;
-        /^fn finalReport(/,/^}$/p;
+        /^fn inspectOnce(/,/^}$/p; /^fn finalReport(/,/^}$/p;
         /^fn finish(/,/^}$/p' "$pool"
 } >"$work/observer.rs.wvl"
 # Same input and output types as seal, but with a different body.
@@ -32,6 +32,21 @@ type Sink=fn(Owner,Report)->Int
 cat >>"$work/observer-escape.rs.wvl" <<'END'
 fn escaped(f:Sink)->Sink{f}
 END
+once_inputs="$base/observe-once.rs.wvl"
+sed 's/expected = consume(tag)/expected = consume(tag) + identity(consume(tag))/' \
+    "$once_inputs" >"$work/observer-nested.rs.wvl"
+echo 'fn identity(x:Int)->Int{x}' >>"$work/observer-nested.rs.wvl"
+sed 's/linear(value + 2)/linear(value \/ (value - 40))/' \
+    "$once_inputs" >"$work/observer-strict.rs.wvl"
+sed 's/bind(accept, linear(value + 2))/plain/' \
+    "$once_inputs" >"$work/observer-plain.rs.wvl"
+cat >>"$work/observer-plain.rs.wvl" <<'END'
+fn plain(o:Owner,r:Report)->Int{accept(linear(42),o,r)}
+END
+sed 's/type Tagged = linear Int/struct Pair{a:Int,b:Int}\
+type Tagged = linear Pair/; s/linear(value + 2)/linear(Pair(value,2))/;
+    s/expected = consume(tag)/pair = consume(tag);let expected=Pair_a(pair)+Pair_b(pair)/' \
+    "$once_inputs" >"$work/observer-pair.rs.wvl"
 observe_call() {
     "$compiler" run --target "$target" --entry ObserveTrace.main \
         "${dispatch_api[0]}" "$work/$1.rs.wvl" "$2"
@@ -60,5 +75,24 @@ observe_probes() {
             refuse_observer observer "$file" 'unsupported'
         fi
     done
-    echo "$target direct observer passed"
+    test "$(observe_call observer "$once_inputs")" = 42
+    refuse_observer observer "$work/observer-nested.rs.wvl" 'duplicate linear use'
+    refuse_observer observer "$work/observer-plain.rs.wvl" ': expected'
+    if observe_call observer "$work/observer-strict.rs.wvl" >"$work/out" 2>"$work/err"; then
+        echo "$target skipped the capture" >&2
+        exit 1
+    fi
+    grep -Eiq 'Wavelet[ _]trap|division by zero|divide by zero|/ by zero|badarith|DivideByZero|unreachable' \
+        "$work/err" "$work/out" || { cat "$work/err" "$work/out"; exit 1; }
+    if [[ $target == js ]]; then
+        test "$(observe_call observer "$work/observer-pair.rs.wvl")" = 42
+    else
+        if observe_call observer "$work/observer-pair.rs.wvl" >"$work/out" 2>"$work/err"; then
+            echo "$target accepted a composite one-use capture" >&2
+            exit 1
+        fi
+        grep -Eq 'invalid (H19 )?block|unsupported signature' "$work/err" || \
+            { cat "$work/err"; exit 1; }
+    fi
+    echo "$target direct and one-use observer passed"
 }

@@ -1,0 +1,35 @@
+module ObserveTrace
+
+import ResourcePool (
+    Owner,
+    Report,
+    finish,
+    openPool,
+    inspectOnce
+)
+
+export
+    main
+
+type Tagged = linear Int
+
+fn accept(tag: Tagged, o: Owner, r: Report) -> Int
+{
+    let expected = consume(tag);
+    let done = finish(o);
+    if Report_status(done) == Report_status(r) && Report_held(r) == 0
+    {
+        expected
+    }
+    else
+    {
+        0
+    }
+}
+
+fn main() -> Int needs { State }
+{
+    let owner = openPool(7, 1);
+    let value = 40;
+    inspectOnce(owner, bind(accept, linear(value + 2)))
+}

@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 32 of the 61 slices. The unchanged module
-first fails at `ResourcePool.inspectOnce` with an unsupported signature.
-It transfers the owner and an observation into a one-use callback.
+Wasm now accepts at least 33 of the 61 slices. The unchanged module
+first fails at `ResourcePool.pending` with an unsupported signature.
+It projects the queue of pending request IDs from the pool state.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -463,7 +463,7 @@ It transfers the owner and an observation into a one-use callback.
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local map access | `stamp`, `changed` |
 | Receipt decisions | `validate`, `checkout`, `release`, `probe` |
-| Observers | `inspect`, `inspectState` |
+| Observers | `inspect`, `inspectState`, `inspectOnce` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown` |
 
@@ -486,6 +486,15 @@ in that frame. The [controls](../../tests/resources/portable/observe.sh)
 change the resealing function, capture a value or route the receiver
 through another function. JS supports all three and observes the
 changed report. The scalar profiles reject each of these cases.
+
+[One-use receivers](../../tests/resources/portable/observe-once.rs.wvl)
+accept an explicit `bind` with a linear Int or Bool before the owner and
+report. A direct named function cannot satisfy the once-only parameter.
+The checker rejects a second consumption nested inside a helper call.
+An arithmetic failure in the captured argument traps before the receiver
+runs. These requirements apply to all targets. The scalar profiles
+currently inline only a known receiver with one scalar capture, passed
+directly at the observer call. JS also accepts a captured linear record.
 
 ## Probing a receipt without consuming its slot
 

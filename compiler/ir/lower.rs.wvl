@@ -3996,7 +3996,7 @@ fn bridgeSignature(r: Records, sig: Ty) -> Bool
     Args_len(args) == 2 && scalarOutput(result_type(sig))
         && Ty_once(Args_get(args, 0)) && receiptType(r, Args_get(args, 0))
         && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
-        && Ty_kind(Args_get(args, 1)) == "fn" && !Ty_once(Args_get(args, 1))
+        && Ty_kind(Args_get(args, 1)) == "fn"
         && observerSignature(r, Args_get(args, 1))
 }
 
@@ -4004,11 +4004,26 @@ fn observerSignature(r: Records, sig: Ty) -> Bool
 {
     let args = Ty_args(sig);
     Args_len(args) == 2 && scalarOutput(result_type(sig))
-        && Ty_once(Args_get(args, 0)) && receiptType(r, Args_get(args, 0))
-        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
-        && Ty_kind(Args_get(args, 1)) == "name"
-        && Names_len(productFields(r, Args_get(args, 1))) > 0
-        && !contains(productFields(r, Args_get(args, 1)), "@snapshot", 0)
+        && receiverProducts(r, args, 0)
+}
+
+fn onceObserver(r: Records, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    Args_len(args) == 3 && scalarOutput(result_type(sig))
+        && Ty_kind(Args_get(args, 0)) == "linear"
+        && scalarOutput(erased(Args_get(args, 0)))
+        && receiverProducts(r, args, 1)
+}
+
+fn receiverProducts(r: Records, args: Args, i: Int) -> Bool
+{
+    let owner = Args_get(args, i);
+    let report = Args_get(args, i + 1);
+    Ty_once(owner) && receiptType(r, owner)
+        && contains(productFields(r, owner), "@snapshot", 0)
+        && Ty_kind(report) == "name" && Names_len(productFields(r, report)) > 0
+        && !contains(productFields(r, report), "@snapshot", 0)
 }
 
 fn bridgeBody(env: Plan, n: Node, path: Text) -> Records
@@ -4269,44 +4284,116 @@ fn directBridge(env: Plan, n: Node, i: Int, x: Node) -> Bool
         NamesByOp_get(links, k)
     ) && Node_tag(operand_at(x, 0)) == "var"
         && NameSet_has(Plan_receipts(env), Node_value(operand_at(x, 0)))
-        && Node_tag(operand_at(x, 1)) == "var"
-        && !shadowed(n, i, Node_value(operand_at(x, 1)))
-        && directObserver(env, Node_value(operand_at(x, 1)))
+        && checkedCallback(env, n, i, x, operand_at(x, 1))
 }
 
-fn directObserver(env: Plan, k: Text) -> Bool
+fn checkedCallback(env: Plan, n: Node, i: Int, x: Node, cb: Node) -> Bool
+{
+    let g = World_globals(Plan_world(env));
+    let sig = Globals_get(g, Node_value(x));
+    if Ty_once(Args_get(Ty_args(sig), 1))
+    {
+        explicitTask(cb, "bind")
+            && !shadowed(n, i, Node_value(operand_at(cb, 0)))
+            && directObserver(env, Node_value(operand_at(cb, 0)), true)
+    }
+    else
+    {
+        Node_tag(cb) == "var" && !shadowed(n, i, Node_value(cb))
+            && directObserver(env, Node_value(cb), false)
+    }
+}
+
+fn directObserver(env: Plan, k: Text, single: Bool) -> Bool
 {
     let links = Plan_links(env);
     let g = World_globals(Plan_world(env));
+    let r = Plan_records(env);
     NamesByOp_has(links, k)
-        && Makers_has(
-        Records_makers(Plan_records(env)),
-        NamesByOp_get(links, k)
-    ) && Globals_has(g, k)
-        && observerSignature(Plan_records(env), Globals_get(g, k))
+        && Makers_has(Records_makers(r), NamesByOp_get(links, k))
+        && Globals_has(g, k)
+        && (
+        (single && onceObserver(r, Globals_get(g, k)))
+            || (!single && observerSignature(r, Globals_get(g, k)))
+    )
 }
 
+// The owner is already a strict local. Evaluate a single explicit
+// capture before reading any of those lanes or running the receiver.
+// Neither the callback nor its captured value leaves this frame.
 fn applyBridge(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let cb = operand_at(x, 1);
+    if explicitTask(cb, "bind")
+    {
+        bindReceiver(env, item, x, s, cb)
+    }
+    else
+    {
+        applyReceiver(env, item, x, s, advance(s, 2), Node_value(cb))
+    }
+}
+
+fn bindReceiver(env: Plan, item: Node, x: Node, s: State, cb: Node) -> State
+{
+    let value = lower_expr(env, operand_at(cb, 1), advance(s, 2));
+    if Ty_once(Args_get(Plan_types(env), State_cursor(value)))
+        && Regs_len(
+        operandsSince(State_code(value), size(s), size(value), Regs_empty())
+    ) == 1
+    {
+        applyReceiver(
+            env,
+            item,
+            x,
+            s,
+            advance(value, 1),
+            Node_value(operand_at(cb, 0))
+        )
+    }
+    else
+    {
+        ordinaryRoot(env, item, s)
+    }
+}
+
+fn applyReceiver(
+    env: Plan,
+    item: Node,
+    x: Node,
+    s: State,
+    args: State,
+    callback: Text
+) -> State
 {
     let links = Plan_links(env);
     let r = Plan_records(env);
-    let callback = Node_value(operand_at(x, 1));
     let sig = Globals_get(World_globals(Plan_world(env)), callback);
-    let width = Names_len(productFields(r, Args_get(Ty_args(sig), 1)));
+    let last = Args_len(Ty_args(sig)) - 1;
+    let width = Names_len(productFields(r, Args_get(Ty_args(sig), last)));
     let offset = FlagsByName_get(
         Records_bridges(r),
         NamesByOp_get(links, Node_value(x))
     );
-    let value = lower_expr(env, operand_at(x, 0), s);
+    let owner = operand_at(x, 0);
+    let fields = productFields(r, Args_get(Ty_args(sig), last - 1));
+    let value = projectLanes(
+        owner,
+        Projection(Node_value(owner), 0, 1),
+        fields,
+        0,
+        args
+    );
     let regs = operandsSince(
         State_code(value),
-        size(s),
+        size(args),
         size(value),
         Regs_empty()
     );
     let maker = Makers_get(Records_makers(r), NamesByOp_get(links, callback));
     if offset + width <= Regs_len(regs) && Maker_width(maker) == 1
         && Names_len(Block_params(Maker_block(maker))) == Regs_len(regs) + width
+        + last - 1
     {
         transferBridge(
             env,
@@ -4343,7 +4430,7 @@ fn transferBridge(env: Plan, item: Node, maker: Maker, s: State, start: Int) ->
     State
 {
     let inputs = operandsSince(State_code(s), start, size(s), Regs_empty());
-    let expanded = expandMaker(advance(s, 1), maker, inputs, ":observation_");
+    let expanded = expandMaker(s, maker, inputs, ":observation_");
     let xs = State_roots(expanded);
     let i = Roots_len(xs) - 1;
     let k = if Node_tag(item) == "let"
@@ -5649,9 +5736,12 @@ fn observerItem(env: Plan, n: Node, i: Int, item: Node) -> Bool
 fn checkedReader(env: Plan, n: Node, sig: Ty, fields: Names) -> Block
 {
     if Ty_once(Args_get(Ty_args(sig), 0))
+        || Ty_kind(Args_get(Ty_args(sig), 0)) == "linear"
     {
-        if observerSignature(Plan_records(env), sig) && plainBody(n, 0)
-            && observerBody(env, n, 0)
+        if (
+            observerSignature(Plan_records(env), sig)
+                || onceObserver(Plan_records(env), sig)
+        ) && plainBody(n, 0) && observerBody(env, n, 0)
         {
             makerBlock(env, n, fields)
         }

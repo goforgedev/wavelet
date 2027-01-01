@@ -1402,6 +1402,29 @@ fn localArgument(r: Records, args: Args, i: Int) -> Bool
     )
 }
 
+fn readerParams(r: Records, n: Node, args: Args) -> Bool
+{
+    let first = Args_get(args, 0);
+    if Args_len(args) == 3 && Ty_kind(first) == "linear"
+    {
+        Ty_once(Args_get(args, 1)) && Ty_kind(Args_get(args, 2)) == "name"
+            && contains(productFields(r, Args_get(args, 1)), "@snapshot", 0)
+            && !localArgument(r, args, 2)
+    }
+    else
+    {
+        contains(productFields(r, first), "@snapshot", 0)
+            && !localArgument(r, args, 1)
+            && (
+            (Ty_kind(first) == "name" && shape(n) == Args_len(args) + 2)
+                || (
+                Args_len(args) == 2 && Ty_once(first)
+                    && Ty_kind(Args_get(args, 1)) == "name"
+            )
+        )
+    }
+}
+
 fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
 {
     let k = Node_value(n);
@@ -1414,16 +1437,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     let args = Ty_args(sig);
     let readOnly = Ty_kind(output) == "name"
         && (Ty_name(output) == "Int" || Ty_name(output) == "Bool")
-        && Args_len(args) > 1
-        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
-        && !localArgument(r, args, 1)
-        && (
-        (Ty_kind(Args_get(args, 0)) == "name" && shape(n) == Args_len(args) + 2)
-            || (
-            Args_len(args) == 2 && Ty_once(Args_get(args, 0))
-                && Ty_kind(Args_get(args, 1)) == "name"
-        )
-    );
+        && Args_len(args) > 1 && readerParams(r, n, args);
     let fields = if readOnly
     {
         Names_push(Names_empty(), Ty_name(output))
