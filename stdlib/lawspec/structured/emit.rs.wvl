@@ -46,6 +46,7 @@ export
     captures,
     appendName,
     appendSupport,
+    sliceResult,
     concatSupport,
     joinSupport,
     atSupport,
@@ -692,13 +693,10 @@ fn appendName(list: Text) -> Text
 
 // Match the generated vector's actual Wavelet element type. Exact
 // numeric wrappers and compound payloads cannot use this proof rule.
-fn appendResult(list: Text) -> Text
+fn copyResult(list: Text, bound: Text, sum: Text) -> Text
 {
     let element = native(entryType(list));
-    let len = cat(list, "_len");
-    let bound = join(" requires {0 <= i && i <= ", len, "(ys)}");
-    let size = join(" proves {", len, "(result) == ");
-    let sum = join(len, "(xs) + (", cat(len, "(ys) - i)}"));
+    let size = join(" proves {", list, "_len(result) == ");
     if element == "Text" || element == "Bool" || element == "Char"
         || element == "Int" || element == "UInt"
     {
@@ -708,6 +706,24 @@ fn appendResult(list: Text) -> Text
     {
         list
     }
+}
+
+fn appendResult(list: Text) -> Text
+{
+    let len = cat(list, "_len");
+    let bound = join(" requires {0 <= i && i <= ", len, "(ys)}");
+    let sum = join(len, "(xs) + (", cat(len, "(ys) - i)}"));
+    copyResult(list, bound, sum)
+}
+
+fn sliceResult(list: Text) -> Text
+{
+    let bound = join(
+        " requires {(0 <= i && i <= stop) && stop <= ",
+        list,
+        "_len(xs)}"
+    );
+    copyResult(list, bound, cat(list, "_len(out) + (stop - i)}"))
 }
 
 fn appendSupport(c: Cursor, list: Text) -> Cursor

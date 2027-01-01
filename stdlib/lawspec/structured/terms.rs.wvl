@@ -76,6 +76,7 @@ import LawEmit (
     collectionSupport,
     appendName,
     appendSupport,
+    sliceResult,
     concatSupport,
     joinSupport,
     atSupport,
@@ -4643,7 +4644,7 @@ fn copySupport(c: Cursor, t: Text) -> Cursor
     }
     else
     {
-        support(c, copy, generated(copy, args, t, body))
+        support(c, copy, generated(copy, args, sliceResult(t), body))
     }
 }
 

@@ -1964,16 +1964,104 @@ fn copyProof(v: Vector, n: Node, k: Text) -> Bool
     }
 }
 
+// Copy half-open [i, stop) with a separate destination. The final
+// cursor may equal len(src) but cannot be read. At each recursive step
+// exactly one element moves and the right boundary remains fixed.
+fn sliceGuard(v: Vector, n: Node) -> Bool
+{
+    let start = Vector_point(v);
+    let stop = Vector_other(v);
+    if pairOp(n, "and") && pairOp(operand(n, 0), "and")
+        && pairOp(operand(n, 1), "<=")
+    {
+        pairOp(operand(operand(n, 0), 0), "<=")
+            && constantIs(operand(operand(operand(n, 0), 0), 0), "0")
+            && variableIs(operand(operand(operand(n, 0), 0), 1), start)
+            && pairOp(operand(operand(n, 0), 1), "<=")
+            && variableIs(operand(operand(operand(n, 0), 1), 0), start)
+            && variableIs(operand(operand(operand(n, 0), 1), 1), stop)
+            && variableIs(operand(operand(n, 1), 0), stop)
+            && lengthOfName(v, operand(operand(n, 1), 1), Vector_origin(v))
+    }
+    else
+    {
+        false
+    }
+}
+
+fn sliceSum(v: Vector, dst: Text, n: Node) -> Bool
+{
+    pairOp(n, "==") && lengthOfName(v, operand(n, 0), "result")
+        && pairOp(operand(n, 1), "+")
+        && lengthOfName(v, operand(operand(n, 1), 0), dst)
+        && pairOp(operand(operand(n, 1), 1), "-")
+        && variableIs(operand(operand(operand(n, 1), 1), 0), Vector_other(v))
+        && variableIs(operand(operand(operand(n, 1), 1), 1), Vector_point(v))
+}
+
+fn sliceNext(v: Vector, dst: Text, name: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == name && size(n) == 4
+        && variableIs(operand(n, 0), Vector_origin(v))
+        && pairOp(operand(n, 1), "+")
+        && variableIs(operand(operand(n, 1), 0), Vector_point(v))
+        && constantIs(operand(operand(n, 1), 1), "1")
+        && variableIs(operand(n, 2), Vector_other(v))
+        && generatedOp(v, operand(n, 3), "_push", 2)
+        && variableIs(operand(operand(n, 3), 0), dst)
+        && guardedRead(v, operand(operand(n, 3), 1), Vector_origin(v))
+}
+
+fn sliceBody(v: Vector, dst: Text, name: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "if" && size(n) == 3
+        && (pairOp(operand(n, 0), ">=") || pairOp(operand(n, 0), "=="))
+        && variableIs(operand(operand(n, 0), 0), Vector_point(v))
+        && variableIs(operand(operand(n, 0), 1), Vector_other(v))
+        && variableIs(operand(n, 1), dst)
+        && sliceNext(v, dst, name, operand(n, 2))
+}
+
+fn sliceProof(base: Vector, n: Node, k: Text) -> Bool
+{
+    let src = Node_value(operand(n, 0));
+    let i = Node_value(operand(n, 1));
+    let stop = Node_value(operand(n, 2));
+    let dst = Node_value(operand(n, 3));
+    let name = Node_value(n);
+    let v = with_Vector_other(
+        with_Vector_point(with_Vector_origin(base, src), i),
+        stop
+    );
+    appendField(operand(n, 1), "Int") && appendField(operand(n, 2), "Int")
+        && appendField(operand(n, 3), k) && src != i && src != stop
+        && src != dst && i != stop && dst != i && dst != stop && name != src
+        && name != i && name != stop && name != dst
+        && sliceGuard(v, operand(operand(n, 5), 0))
+        && sliceSum(v, dst, operand(operand(n, 6), 0))
+        && sliceBody(v, dst, name, operand(operand(n, 7), 0))
+}
+
 fn loopProof(v: Vector, n: Node) -> Bool
 {
     let k = Vector_name(v);
-    if size(n) == 7 && appendField(operand(n, 0), k)
-        && Node_tag(operand(n, 3)) == "result" && Node_value(operand(n, 3)) == k
-        && Node_tag(operand(n, 4)) == "requires" && size(operand(n, 4)) == 1
-        && Node_tag(operand(n, 5)) == "proves" && size(operand(n, 5)) == 1
-        && Node_tag(operand(n, 6)) == "body" && size(operand(n, 6)) == 1
+    let j = size(n) - 4;
+    if (j == 3 || j == 4) && appendField(operand(n, 0), k)
+        && Node_tag(operand(n, j)) == "result" && Node_value(operand(n, j)) == k
+        && Node_tag(operand(n, j + 1)) == "requires"
+        && size(operand(n, j + 1)) == 1
+        && Node_tag(operand(n, j + 2)) == "proves"
+        && size(operand(n, j + 2)) == 1 && Node_tag(operand(n, j + 3)) == "body"
+        && size(operand(n, j + 3)) == 1
     {
-        copyProof(v, n, k)
+        if j == 3
+        {
+            copyProof(v, n, k)
+        }
+        else
+        {
+            sliceProof(v, n, k)
+        }
     }
     else
     {

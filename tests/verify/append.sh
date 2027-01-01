@@ -64,6 +64,10 @@ existing 4 LawModel lists.rs.wvl lawAppend_List_Text List_Text
 existing i LawModel projection.rs.wvl lawAppend_List_Int32 List_Int32
 existing u LawModel projection.rs.wvl lawAppend_List_UInt32 List_UInt32
 existing b LawModel projection.rs.wvl lawAppend_List_Bool List_Bool
+existing T LawModel lists.rs.wvl lawCopy_List_Text List_Text
+existing I LawModel projection.rs.wvl lawCopy_List_Int32 List_Int32
+existing U LawModel projection.rs.wvl lawCopy_List_UInt32 List_UInt32
+existing B LawModel projection.rs.wvl lawCopy_List_Bool List_Bool
 existing 5 SMT "$smt" combine Words
 "$wvl" web SMT "$smt" -o full.mjs
 grammar="$root/stdlib/parsing/grammar.rs.wvl"
@@ -171,8 +175,28 @@ badDepth replaced 's/trim(old, depth,/trim(acc, depth,/'
 badDepth old 's/Levels_push(acc/Levels_push(old/'
 badDepth from 's/Levels_get(old/Levels_get(acc/'
 badDepth end 's/Levels_get(old, Levels_len(acc))/Levels_get(old, depth)/'
+badSlice() {
+    sed "$2" lawCopy_List_Int32.rs.wvl > "$1.rs.wvl"
+    deny "$1.rs.wvl" LawModel
+    kernel I "$1.rs.wvl" 1
+}
+badSlice first 's/0 <= i/0 <= stop/'
+badSlice order 's/i <= stop/stop <= i/'
+badSlice past 's/stop <= List_Int32_len(xs)/stop <= List_Int32_len(out)/'
+badSlice negative 's/0 <= i/-1 <= i/'
+badSlice swapped 's/stop - i/i - stop/'
+badSlice initial 's/List_Int32_len(out) +/List_Int32_len(xs) +/'
+badSlice tooLate 's/if i >= stop/if i > stop/'
+badSlice prefix 's/^        out$/        xs/'
+badSlice restarted 's/^            xs,$/            out,/'
+badSlice jumped 's/i + 1/i + 2/'
+badSlice shrink 's/^            stop,$/            stop-1,/'
+badSlice dest 's/List_Int32_push(out/List_Int32_push(xs/'
+badSlice origin 's/List_Int32_get(xs/List_Int32_get(out/'
+badSlice endpoint 's/List_Int32_get(xs, i)/List_Int32_get(xs, stop)/'
 mkdir samples
 cp combine.rs.wvl skip.rs.wvl trim.rs.wvl end.rs.wvl samples/
+cp lawCopy_List_Int32.rs.wvl endpoint.rs.wvl samples/
 for view in rs py ex ml lisp law logo; do
     "$wvl" convert samples --to "$view" -o "$view" >log
     "$wvl" web SMT "$view/combine.$view.wvl" -o "$view.mjs"
@@ -181,6 +205,9 @@ for view in rs py ex ml lisp law logo; do
     "$wvl" web Lexer "$view/trim.$view.wvl" -o "$view-trim.mjs"
     cmp "$view-trim.mjs" trim.mjs
     deny "$view/end.$view.wvl" Lexer
+    "$wvl" web LawModel "$view/lawCopy_List_Int32.$view.wvl" -o "$view-range.mjs"
+    cmp "$view-range.mjs" lawCopy_List_Int32.mjs
+    deny "$view/endpoint.$view.wvl" LawModel
 done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
@@ -195,6 +222,22 @@ for (let n=0;n<=12;n++) {
                                  [...acc,...old.slice(k,depth)])
             } else {
                 assert.throws(()=>trim(old,BigInt(depth),acc),/requires failed/)
+            }
+        }
+    }
+}
+for (const [type,val] of [['Int32',-9n],['UInt32',13n],['Bool',false],['Text','א']]) {
+    const name='lawCopy_List_'+type
+    const run=(await import('./'+name+'.mjs'))[name]
+    for (let n=0;n<=6;n++) {
+        const xs=Object.freeze(Array.from({length:n},(_,i)=>type==='Text'?String(i)
+            :type==='Bool'?!!(i%2):BigInt(i)))
+        for (const out of [[],[val,val],xs]) {
+            Object.freeze(out)
+            for (let i=-1;i<=n+1;i++) for (let stop=-1;stop<=n+1;stop++) {
+                const call=()=>run(xs,BigInt(i),BigInt(stop),out)
+                if(i<0||i>stop||stop>n) assert.throws(call,/requires failed/)
+                else assert.deepEqual(call(),[...out,...xs.slice(i,stop)])
             }
         }
     }

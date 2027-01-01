@@ -1753,19 +1753,26 @@ fn loopBody(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
 }
 
 // In a bounded copy the first vector slot represents only the
-// copied slice, and the Int slot quantifies the length after it.
-// For destination length n, slice length k and trailing length q,
-// depth is n+k and source length n+k+q. Bind the untouched parts
-// too, so the old prefix need not equal the destination.
-fn depthWitness(s: Scope, dst: Text, src: Text) -> Derivation
+// copied slice of length k. Bind both untouched parts too. For
+// trim the initial cursor is the destination length. For a slice
+// it is independent. In both cases the stop index is p+k and the
+// original vector has length p+k+q. The final integer slot
+// represents the unconstrained trailing length q.
+fn segmentWitness(s: Scope, dst: Text, src: Text) -> Derivation
 {
     let a = element(s);
-    let out = bound(s, dst, Scope_alias(s));
-    let slice = bound(s, src, Scope_alias(s));
-    let q = Vector_element(bound(s, Scope_point(s), "@index"));
+    let p = if Scope_point(s) == Scope_last(s)
+    {
+        Vector_index(bound(s, dst, Scope_alias(s)))
+    }
+    else
+    {
+        Vector_element(bound(s, Scope_point(s), "@index"))
+    };
+    let q = Vector_element(bound(s, Scope_last(s), "@index"));
     let inner = with_Scope_depth(s, Scope_depth(s) + 2);
     quantify(
-        family(a, Vector_index(out)),
+        family(a, p),
         quantify(
             family(raiseIndex(a, 1), raiseIndex(q, 1)),
             appendWitness(
@@ -1822,7 +1829,7 @@ fn depthClaim(s: Scope, dst: Text, guard: Node, claim: Node, n: Node) ->
         && sameVar(arg(claim, 1), depth)
         && depthBody(s, src, dst, Node_value(n), arg(arg(n, 6), 0))
     {
-        depthWitness(s, dst, src)
+        segmentWitness(s, dst, src)
     }
     else
     {
@@ -1869,6 +1876,78 @@ fn loopClaim(s: Scope, src: Text, guard: Node, claim: Node, n: Node) ->
     }
 }
 
+fn inclusive(a: Node) -> Bool
+{
+    Node_tag(a) == "<=" && count(a) == 2
+}
+
+fn startAtZeroOrLater(s: Scope, n: Node) -> Bool
+{
+    inclusive(n) && Node_tag(arg(n, 0)) == "literal"
+        && Node_value(arg(n, 0)) == "0" && sameVar(arg(n, 1), Scope_point(s))
+}
+
+fn segmentBounds(s: Scope, src: Text, lo: Node, hi: Node) -> Bool
+{
+    Node_tag(lo) == "and" && count(lo) == 2 && startAtZeroOrLater(s, arg(lo, 0))
+        && inclusive(arg(lo, 1)) && sameVar(arg(arg(lo, 1), 0), Scope_point(s))
+        && sameVar(arg(arg(lo, 1), 1), Scope_last(s))
+        && sameVar(arg(hi, 0), Scope_last(s)) && lengthIs(s, arg(hi, 1), src)
+}
+
+fn segmentSize(s: Scope, dst: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "+" && count(n) == 2 && lengthIs(s, arg(n, 0), dst)
+        && Node_tag(arg(n, 1)) == "-" && count(arg(n, 1)) == 2
+        && sameVar(arg(arg(n, 1), 0), Scope_last(s))
+        && sameVar(arg(arg(n, 1), 1), Scope_point(s))
+}
+
+fn segmentNext(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "call" && Node_value(n) == f && count(n) == 4
+        && sameVar(arg(n, 0), src) && Node_tag(arg(n, 1)) == "+"
+        && count(arg(n, 1)) == 2 && sameVar(arg(arg(n, 1), 0), Scope_point(s))
+        && Node_tag(arg(arg(n, 1), 1)) == "literal"
+        && Node_value(arg(arg(n, 1), 1)) == "1"
+        && sameVar(arg(n, 2), Scope_last(s)) && call(s, arg(n, 3), "_push", 2)
+        && sameVar(arg(arg(n, 3), 0), dst) && reads(s, arg(arg(n, 3), 1), src)
+}
+
+fn segmentBody(s: Scope, src: Text, dst: Text, f: Text, n: Node) -> Bool
+{
+    Node_tag(n) == "if" && count(n) == 3
+        && (Node_tag(arg(n, 0)) == ">=" || Node_tag(arg(n, 0)) == "==")
+        && count(arg(n, 0)) == 2 && sameVar(arg(arg(n, 0), 0), Scope_point(s))
+        && sameVar(arg(arg(n, 0), 1), Scope_last(s)) && sameVar(arg(n, 1), dst)
+        && segmentNext(s, src, dst, f, arg(n, 2))
+}
+
+fn segmentClaim(s: Scope, src: Text, guard: Node, claim: Node, n: Node) ->
+    Derivation
+{
+    let dst = Node_value(arg(n, 3));
+    if count(n) == 8 && Node_tag(arg(n, 4)) == "result"
+        && Node_value(arg(n, 4)) == Scope_alias(s)
+        && Node_value(arg(n, 0)) == src && Scope_point(s) != Scope_last(s)
+        && Node_value(arg(n, 1)) == Scope_point(s)
+        && Node_value(arg(n, 2)) == Scope_last(s) && !visible(s, Node_value(n))
+        && visible(s, dst)
+        && Slot_kind(Slots_get(Scope_locals(s), dst)) == Scope_alias(s)
+        && segmentBounds(s, src, arg(guard, 0), arg(guard, 1)) && equals(claim)
+        && lengthIs(s, arg(claim, 0), "result")
+        && segmentSize(s, dst, arg(claim, 1)) && Node_tag(arg(n, 7)) == "body"
+        && count(arg(n, 7)) == 1
+        && segmentBody(s, src, dst, Node_value(n), arg(arg(n, 7), 0))
+    {
+        segmentWitness(s, dst, src)
+    }
+    else
+    {
+        invalid()
+    }
+}
+
 fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
 {
     let src = findName(guard, "", true);
@@ -1876,10 +1955,18 @@ fn guarded(s: Scope, guard: Node, claim: Node, n: Node, i: Int) -> Derivation
         && Slot_kind(Slots_get(Scope_locals(s), src)) == Scope_alias(s)
         && indexParameter(s, Scope_point(s)) && indexParameter(s, Scope_last(s))
     {
-        if i == 6 && Node_tag(guard) == "and" && count(guard) == 2
-            && Node_tag(arg(guard, 1)) == "<=" && count(arg(guard, 1)) == 2
+        if (i == 6 || i == 7) && Node_tag(guard) == "and" && count(guard) == 2
+            && inclusive(arg(guard, 1))
+            && (i == 6 || lengthIs(s, arg(arg(guard, 1), 1), src))
         {
-            loopClaim(s, src, guard, claim, n)
+            if i == 6
+            {
+                loopClaim(s, src, guard, claim, n)
+            }
+            else
+            {
+                segmentClaim(s, src, guard, claim, n)
+            }
         }
         else
         {

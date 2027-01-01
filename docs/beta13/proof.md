@@ -50,7 +50,7 @@ seven Wavelet source views.
   Length equalities and conjunctions can be checked without enumerating
   inputs. A lookup of a known element must have an index in the added
   suffix. An input read needs a guard establishing valid bounds.
-* The checker recognizes the two recursive copy loops below.
+* The checker recognizes the three recursive copy loops below.
   Unsupported operations fail even in dead branches. General arithmetic
   and arbitrary index expressions remain outside this fragment.
 
@@ -124,7 +124,7 @@ compiler. No special compiler path bypasses proof checking.
 ## Generated LawSpec lists
 
 [LawEmit.appendSupport](../../stdlib/lawspec/structured/emit.rs.wvl)
-emits the same checked append for a scalar Wavelet element. The choice
+emits checked append and bounded copy contracts for scalar elements. The choice
 uses the type of the generated vector after applying LawSpec's numeric
 representation. For example, both `List Int32` and `List UInt32` become
 vectors of Wavelet `Int`. The [projection fixture](../../tests/verify/projection.lawspec)
@@ -132,12 +132,46 @@ also covers `List Bool` and the exact-width boundary. A `List UInt64`
 contains `Exact` records and keeps the ordinary unannotated helper, as
 do nested lists, records and other unsupported elements.
 
-The helper remains private. Its callers and the public model exports
+Both helpers remain private. Their callers and the public model exports
 keep their existing signatures. The generator builds from beta.12
 because the contracts are text until the generated module is compiled.
-Compile fresh generated sources with the rebuilt compiler. The contract
-proves the private helper's length behavior. List contents, equality
-and slicing remain separate executable laws.
+Compile fresh generated sources with the rebuilt compiler. The contracts
+prove the helpers' lengths. List contents, equality and the choice of
+endpoints by callers remain separate executable laws.
+
+### Copying a half-open range
+
+[LawTerms.copySupport](../../stdlib/lawspec/structured/terms.rs.wvl)
+generates the copy used by `prelude.take`, `prelude.drop` and list
+pattern tails. Here is its contract for a list of signed words.
+
+```rust
+fn lawCopy_List_Int32(xs: List_Int32, i: Int, stop: Int, out: List_Int32)
+    -> List_Int32
+    requires { (0 <= i && i <= stop) && stop <= List_Int32_len(xs) }
+    proves {
+        List_Int32_len(result) == List_Int32_len(out) + (stop - i)
+    }
+{
+    if i >= stop { out }
+    else {
+        lawCopy_List_Int32(xs, i + 1, stop,
+            List_Int32_push(out, List_Int32_get(xs, i)))
+    }
+}
+```
+
+An empty range can start at the source length. Each nonempty range has
+a valid first position. The recursion preserves the end and decreases
+the range by one. Independent replay splits the source into a prefix of
+length `p`, a copied slice of length `k` and a trailing part of length
+`q`. The cursor is `p` and the end is `p + k`. The destination length
+`n` varies independently of all three lengths. Only the middle vector
+enters the copy induction, producing a result of length `more n k`.
+The kernel binds both ignored vectors at their respective lengths.
+This rule requires the displayed bounds, sum and direct loop shape.
+The public LawSpec operators still clamp requested counts before the
+copy. No new caller-side bound inference is assumed.
 
 ## A return length equal to a bounded argument
 
@@ -396,7 +430,7 @@ For the length clause in `extend`, the target is
 ```
 
 The witness is the elaborated function body. Accumulators are represented
-in reverse order, so a right push becomes a left cons. The two copy loops
+in reverse order, so a right push becomes a left cons. The three copy loops
 read the separate input slice in processing order. Boolean branches
 become dependent elimination. A local binding becomes an applied lambda
 whose argument type contains the argument's inferred index.
@@ -542,7 +576,8 @@ informed the design. The examples above are written in Wavelet.
 | --- | --- | --- |
 | Families indexed by values | [Idris 2 dependent types][idtypes], [Lean 4 indexed inductives][leanind] | The replay pass inserts one natural number index per vector argument. General source binders over arbitrary terms and user-defined inductive families remain open. |
 | Right insertion | [Idris 2 Data.Vect.snoc][idvect], [Lean 4 Vector.push][leanvec] | A generated immutable push has a successor length. Ordinary source annotations still use a nominal collection type. |
-| Bounded prefix | [Idris 2 Vect.take][idtake], [Lean 4 Vector.take][leantake] | The target length is an integer argument. Bounds are explicit. The recognized loop also supports a nonempty accumulator. General slicing and saturation remain open. |
+| Half-open slice | [Idris 2 Vect.take and drop][idslice], [Lean 4 Vector.extract][leanslice] | The checked recursive loop copies a bounded range onto any initial accumulator. Choosing the clamped endpoints is outside this proof. |
+| Bounded prefix | [Idris 2 Vect.take][idtake], [Lean 4 Vector.take][leantake] | The target length is an integer argument. Bounds are explicit. The recognized loop also supports a nonempty accumulator. Saturating out-of-range inputs remains open. |
 | Append | [Idris 2 vector concatenation][idappend], [Lean 4 Vector.append][leanappend] | The checked cursor loop computes a sum of two variable lengths. The kernel checks a structural recurrence on the unread suffix. Arbitrary vector concatenation expressions remain open. |
 | Boolean-indexed return | [Idris 2 first-class types][idchoice], [Lean 4 Boolean recursor][leanchoice] | The witness uses a dependent Boolean motive and a vector family whose length can branch and nest. General computation over source types remains open. |
 | Bounded indices | [Idris 2 Data.Fin][idfin], [Lean 4 Fin][leanfin] | The checker recognizes an added suffix, a guarded scalar read and preservation of a guarded position. There is no general source type carrying an arbitrary bound. |
@@ -642,14 +677,18 @@ vectors of lengths 0, 1, 3, 8 and 64, including shared inputs.
 The same gate checks the scanner loop, rejects ten mutations, tries
 all depths from −1 to one past the end on inputs of lengths 0 to 12
 and exercises three successive dedents through `Lexer.close_layout`.
-Both recursive functions compile in all seven views, each with a
-rejected mutation.
+Four more generated range helpers cover text, Booleans and signed
+and unsigned words. The range checks reject fourteen mutations and
+execute every pair of endpoints from −1 to one past the end for
+lengths 0 to 6, with empty, populated and aliased destinations.
+All three loop forms compile in seven views, each with a rejected
+mutation.
 Syntax coverage does not imply runtime vector support on every backend.
 
 The [projection gate](../../tests/verify/projection.sh) exercises a
 [consumer](../../tests/verify/projection.rs.wvl) of the generated model,
 including maximum unsigned values, repeated bits, and signed boundaries.
-It checks the four projected list helpers, rejects a skipped element
+It checks both private helpers on four list types, rejects a skipped element
 before generating code, and runs four LawSpec units in JS and Chrome.
 The native scalar targets still reject vector signatures.
 
@@ -705,3 +744,5 @@ bash tests/verify/proof_targets.sh "$out/wvl" js wasm
 [leanappend]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L213-L218
 [idtake]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L94-L100
 [leantake]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L230-L235
+[idslice]: https://github.com/idris-lang/Idris2/blob/main/libs/base/Data/Vect.idr#L94-L114
+[leanslice]: https://github.com/leanprover/lean4/blob/master/src/Init/Data/Vector/Basic.lean#L222-L227

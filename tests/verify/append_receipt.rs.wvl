@@ -45,7 +45,16 @@ fn copyAt(f: Term, old: Term, n: Term, k: Term, dst: Term, slice: Term) -> Term
     ap(ap(ap(ap(input, n), dst), old), old)
 }
 
-fn observe(f: Term, bounded: Bool) -> Bool needs { State }
+fn sliceAt(f: Term, tail: Term, n: Term, k: Term, dst: Term, xs: Term) -> Term
+{
+    // First index zero, destination length one, trailing length one.
+    // The independent cursor must not be tied to the destination.
+    let input = ap(ap(ap(ap(f, k), xs), atom("zero")), n);
+    let initial = ap(ap(input, n), dst);
+    ap(ap(initial, one("nil", atom("Bool"))), tail)
+}
+
+fn observe(f: Term, bounded: Bool, range: Bool) -> Bool needs { State }
 {
     let a = atom("Bool");
     let zero = atom("zero");
@@ -58,21 +67,35 @@ fn observe(f: Term, bounded: Bool) -> Bool needs { State }
     let pushed = four("cons", a, n, atom("true"), dst);
     let expected = four("cons", a, k, atom("false"), pushed);
     let step = ap(ap(ap(f, a), n), dst);
-    let done = if bounded
+    let done = if range
     {
-        copyAt(ap(f, a), tail, n, zero, dst, empty)
+        sliceAt(ap(f, a), tail, n, zero, dst, empty)
     }
     else
     {
-        ap(ap(ap(step, zero), empty), n)
+        if bounded
+        {
+            copyAt(ap(f, a), tail, n, zero, dst, empty)
+        }
+        else
+        {
+            ap(ap(ap(step, zero), empty), n)
+        }
     };
-    let loop = if bounded
+    let loop = if range
     {
-        copyAt(ap(f, a), tail, n, k, dst, unread)
+        sliceAt(ap(f, a), tail, n, k, dst, unread)
     }
     else
     {
-        ap(ap(ap(step, k), unread), n)
+        if bounded
+        {
+            copyAt(ap(f, a), tail, n, k, dst, unread)
+        }
+        else
+        {
+            ap(ap(ap(step, k), unread), n)
+        }
     };
     isResult(infer(done, 500000), two("Vec", a, n))
         && isResult(normalize(done, 500000), dst)
@@ -108,7 +131,15 @@ fn checkProof(src: Bytes, owner: Text, name: Text, alias: Text, inspect: Bool)
             name,
             alias,
             500000
-        ) && (!inspect || observe(Receipt_proof(r), owner == "Lexer"))
+        )
+            && (
+            !inspect
+                || observe(
+                Receipt_proof(r),
+                owner == "Lexer",
+                name == text_concat("lawCopy_", alias)
+            )
+        )
         {
             42
         }
@@ -178,19 +209,20 @@ fn main() -> Int needs { State, Input }
 
 fn modelProof(src: Bytes, c: Int) -> Int needs { State }
 {
-    let alias = if c == 105
+    let range = c == 73 || c == 85 || c == 66 || c == 84;
+    let alias = if c == 105 || c == 73
     {
         "List_Int32"
     }
     else
     {
-        if c == 117
+        if c == 117 || c == 85
         {
             "List_UInt32"
         }
         else
         {
-            if c == 98
+            if c == 98 || c == 66
             {
                 "List_Bool"
             }
@@ -203,8 +235,18 @@ fn modelProof(src: Bytes, c: Int) -> Int needs { State }
     checkProof(
         src,
         "LawModel",
-        text_concat("lawAppend_", alias),
+        text_concat(
+            if range
+            {
+                "lawCopy_"
+            }
+            else
+            {
+                "lawAppend_"
+            },
+            alias
+        ),
         alias,
-        c != 98
+        alias != "List_Bool"
     )
 }
