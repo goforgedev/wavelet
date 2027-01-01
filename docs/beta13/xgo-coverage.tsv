@@ -1,0 +1,57 @@
+receiver	method	profile	module	function	scope
+string	Len	scalar	TextSearch	utf8Length	UTF-8 byte count
+string	Count	scalar	TextReplace	count	Valid UTF-8 text
+string	Int	scalar	Strconv	atoi	Decimal 64-bit with fallback
+string	Int64	scalar	Strconv	parseInt	Decimal 64-bit with fallback
+string	Uint64	scalar	Strconv	parseUint	Decimal 64-bit with fallback and signed bit pattern
+string	Float	open	-	-	No shared Float64 parser
+string	Index	scalar	TextSearch	index	Use byteOffset to obtain the Go index
+string	IndexAny	scalar	TextSearch	indexAny	Use byteOffset to obtain the Go index
+string	IndexByte	scalar	TextSearch	indexByte	Exact byte offset
+string	IndexRune	scalar	TextSearch	indexRune	Use byteOffset to obtain the Go index
+string	LastIndex	scalar	TextSearch	lastIndex	Use byteOffset to obtain the Go index
+string	LastIndexAny	scalar	TextSearch	lastIndexAny	Use byteOffset to obtain the Go index
+string	LastIndexByte	scalar	TextSearch	lastIndexByte	Exact byte offset
+string	Contains	scalar	TextSearch	contains	Valid UTF-8 text
+string	ContainsAny	scalar	TextSearch	containsAny	Valid UTF-8 text
+string	ContainsRune	scalar	TextSearch	containsRune	Valid UTF-8 text
+string	Compare	scalar	TextSearch	compare	Valid UTF-8 text
+string	EqualFold	scalar	TextCase	equalFold	Unicode 15 simple mappings
+string	HasPrefix	scalar	TextSearch	hasPrefix	Valid UTF-8 text
+string	HasSuffix	scalar	TextSearch	hasSuffix	Valid UTF-8 text
+string	Quote	scalar	TextQuote	quote	Go interpreted string literal
+string	Unquote	scalar	TextUnquote	unquote	Fallback for invalid UTF-8. Empty rune literal rejected
+string	ToTitle	scalar	TextCase	toTitle	Unicode 15 simple mappings
+string	ToUpper	scalar	TextCase	toUpper	Unicode 15 simple mappings
+string	ToLower	scalar	TextCase	toLower	Unicode 15 simple mappings
+string	Fields	vector	TextList	fields	Immutable vector
+string	Repeat	scalar	TextReplace	repeat	Nonnegative count
+string	Split	vector	TextList	split	Immutable vector
+string	SplitAfter	vector	TextList	splitAfter	Immutable vector
+string	SplitN	vector	TextList	splitN	Immutable vector. Zero limit uses empty vector
+string	SplitAfterN	vector	TextList	splitAfterN	Immutable vector. Zero limit uses empty vector
+string	Replace	scalar	TextReplace	replace	Valid UTF-8 text
+string	ReplaceAll	scalar	TextReplace	replaceAll	Valid UTF-8 text
+string	Trim	scalar	TextSearch	trim	Valid UTF-8 text
+string	TrimSpace	scalar	TextSearch	trimSpace	Valid UTF-8 text
+string	TrimLeft	scalar	TextSearch	trimLeft	Valid UTF-8 text
+string	TrimRight	scalar	TextSearch	trimRight	Valid UTF-8 text
+string	TrimPrefix	scalar	TextSearch	trimPrefix	Valid UTF-8 text
+string	TrimSuffix	scalar	TextSearch	trimSuffix	Valid UTF-8 text
+[]string	Len	vector	TextList	length	Immutable vector
+[]string	Cap	open	-	-	No observable vector capacity
+[]string	Join	vector	TextList	join	Immutable vector
+string	Capitalize	scalar	TextCase	capitalize	Unicode 15 simple mappings
+[]string	Capitalize	vector	TextListCase	capitalizeEach	Immutable vector
+[]string	ToTitle	vector	TextListCase	titleEach	Immutable vector
+[]string	ToUpper	vector	TextListCase	upperEach	Immutable vector
+[]string	ToLower	vector	TextListCase	lowerEach	Immutable vector
+[]string	Repeat	vector	TextList	repeatEach	Nonnegative count
+[]string	Replace	vector	TextList	replaceEach	Immutable vector
+[]string	ReplaceAll	vector	TextList	replaceAllEach	Immutable vector
+[]string	Trim	vector	TextList	trimEach	Immutable vector
+[]string	TrimSpace	vector	TextList	trimSpaceEach	Immutable vector
+[]string	TrimLeft	vector	TextList	trimLeftEach	Immutable vector
+[]string	TrimRight	vector	TextList	trimRightEach	Immutable vector
+[]string	TrimPrefix	vector	TextList	trimPrefixEach	Immutable vector
+[]string	TrimSuffix	vector	TextList	trimSuffixEach	Immutable vector

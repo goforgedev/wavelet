@@ -3,6 +3,9 @@ import { strict as assert } from 'node:assert'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
+import { verifyCoverage } from './catalog.mjs'
+
+const calls = new Set()
 const api = await import(pathToFileURL(process.argv[2]))
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity })
 const decode = value => {
@@ -19,7 +22,9 @@ for await (const line of input) {
     const [name, expected, ...raw] = JSON.parse(line)
     assert.equal(typeof api[name], 'function', name)
     assert.deepEqual(api[name](...raw.map(decode)), decode(expected), line)
+    calls.add(name)
     count++
 }
+verifyCoverage(process.argv[3], calls)
 assert(count > 0, 'empty Go corpus')
 console.log(process.argv[3], count, 'Go comparisons passed')

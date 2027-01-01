@@ -1,0 +1,10 @@
+package	modules	scope
+encoding/hex	EscapedText	UTF-8 text to hex and back
+io/fs	SlashPath	ValidPath for slash paths
+math/bits	PortableBits,WordArithmetic	Fixed width word operations and separate multiword results
+net/url	EscapedText	Query value and path component escaping
+path	SlashPath	Lexical slash path operations
+strconv	Strconv,TextQuote,TextUnquote	Integer and Boolean conversion plus Go literals
+strings	TextSearch,TextReplace,TextParts,TextList,TextCase,TextListCase	Search, trim, splitting, vector transforms and Unicode casing
+unicode	TextCase,TextSearch	Scalar case mappings, simple folds, classification and spacing
+unicode/utf8	TextSearch,EscapedText	Byte offsets, encoding and validation of UTF-8 text

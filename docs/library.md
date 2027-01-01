@@ -2,7 +2,11 @@
 
 Use Go's [standard packages](https://pkg.go.dev/std) and [toolchain](https://go.dev/doc/cmd) as the functional baseline. A package entry below records demand. Each operation still needs a checked signature, defined semantics, supported profiles and evidence from those profiles. The [target matrix](targets.md) qualifies a scalar language profile. It does not qualify the whole library.
 
-See the [portable library checks](beta13/library.md) for the reproducible Go and XGo inventories, implemented operations and differential tests.
+The [portable library checks](beta13/library.md) cover selected
+[Go operations](beta13/go-references.tsv) and map individual
+[XGo method references](beta13/xgo-coverage.tsv) to tested Wavelet
+functions. Fixed-width word operations run across the nine-target
+profile. Text and vector operations have narrower support.
 
 ## What to reuse
 

@@ -20,7 +20,18 @@ Run the following from the checkout with a fresh output directory.
 bash tests/library/inventory.sh .artifacts/go-inventory
 diff -u docs/beta13/go-stdlib.txt .artifacts/go-inventory/go-stdlib.txt
 diff -u docs/beta13/xgo-methods.tsv .artifacts/go-inventory/xgo-methods.tsv
+node tests/library/catalog.mjs
 ```
+
+The [Go references](go-references.tsv) link nine public package paths to
+the 13 modules exercised here. Each row covers specific operations.
+Packages absent from this table remain unassessed by this suite.
+The [XGo coverage table](xgo-coverage.tsv) matches all 56 entries in
+registry order. It records 34 scalar operations, 20 JS vector operations
+and two open entries. The [catalog check](../../tests/library/catalog.mjs)
+validates the inventories and module registrations. The differential
+runner also requires every mapped function to occur in its actual
+comparison stream.
 
 A registry entry identifies a reference behavior. The table below lists
 only the exercised implementations. XGo's method syntax and Go's arbitrary
