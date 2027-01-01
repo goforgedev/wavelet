@@ -18,6 +18,7 @@ import AffineEvidence (
     adjacent,
     addSafe,
     exactSum,
+    exactDouble,
     multiplySafe,
     fromWord
 )
@@ -130,6 +131,27 @@ fn products(lo: Int, hi: Int) -> Bool needs { State }
         && productCase(3, -5, -14, false) && productCase(-3, -5, 15, true)
 }
 
+fn shiftedProducts(lo: Int, hi: Int) -> Bool needs { State }
+{
+    verdict(exactDouble(lo / 2, lo), true)
+        && verdict(exactDouble(hi / 2, hi - 1), true)
+        && verdict(exactDouble(lo, 0), false)
+        && verdict(exactDouble(hi, -2), false)
+        && verdict(exactDouble(-2, -3), false)
+        && verdict(exactDouble(-2, -6), false)
+        && productCase(2147483647, 2147483647, 4611686014132420609, true)
+        && productCase(3037000499, 3037000499, 9223372030926249001, true)
+        && productCase(3037000500, 3037000500, 0, false)
+        && productCase(-3037000499, 3037000499, -9223372030926249001, true)
+}
+
+// The faulty limb path in the scratch module proposes exactly
+// these two wrong products. Checking only the last word is unsound.
+fn wrongProducts() -> Bool needs { State }
+{
+    productCase(4, 4, 18, false) && productCase(7, 7, 51, false)
+}
+
 // Each arm satisfies the claim in isolation. A deliberately wrong
 // decision can be detected only if the selected guard is also checked.
 fn branch(src: Text, ok: Bool) -> Bool needs { State }
@@ -188,7 +210,7 @@ fn alteredSum(ok: Bool) -> Bool needs { State }
 
 fn mutant() -> Int needs { State }
 {
-    if branches(false) && alteredSum(false)
+    if branches(false) && alteredSum(false) && wrongProducts()
     {
         42
     }
@@ -212,8 +234,8 @@ fn main() -> Int needs { State }
     let missed = Cells_push(Cells_push(Cells_empty(), a), Span(0, hi));
     let reversed = Cells_push(triples(a, b, Span(1, 0)), c);
     if branches(true) && alteredSum(true) && sumChecks(lo, hi)
-        && offeredSums(lo, hi) && products(lo, hi)
-        && scenario(f, triples(a, b, c), true)
+        && offeredSums(lo, hi) && products(lo, hi) && shiftedProducts(lo, hi)
+        && wrongProducts() && scenario(f, triples(a, b, c), true)
         && scenario(f, triples(Span(lo + 1, -1), b, c), false)
         && scenario(f, triples(a, b, Span(1, hi - 1)), false)
         && scenario(f, triples(Span(lo, -2), b, c), false)

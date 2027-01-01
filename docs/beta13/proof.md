@@ -1006,31 +1006,31 @@ limb result from four to five in a scratch evaluator. Both results
 would pass the positive-range postcondition. The exact certificate
 must still reject the altered addition and subtraction.
 
-The internal shifts and additions used to validate a product have
-a separate overflow check. For a nonnegative input let its distance
-from zero be the input itself. For a negative input use `-1 - input`.
-An addition with like signs checks the first distance against the
-complement of the second distance. The comparison is strict for
-negative addends. Subtraction reverses the effective second sign and
-the strictness because it contributes an extra carry. Two high
-distance bits that agree settle the check immediately. When they
-differ, the kernel compares all 63 distance bits.
+A second calculation of each product expands the smaller absolute
+factor from high to low. For a nonzero result in range that factor
+has at most 32 bits. This avoids a long chain for cases such as
+multiplication of the signed minimum by one. A negative multiplier
+first reverses the sign of the multiplicand with checked subtraction.
+The kernel verifies each proposed doubling by comparing the shifted
+bits, requiring a zero low bit and preserving the original sign.
+It checks each subsequent addition with the same carry proof as
+ordinary addition. The last step checks the offered product bits
+directly. Zero and unit factors reduce to word equalities.
 
-A second calculation of each product processes the literal
-coefficient from high to low, checking each doubling and addition.
-A doubling must preserve the sign bit, so the two highest signed bits
-before the shift must agree. The kernel also checks that the final
-word agrees with the independently calculated limb product. The
-[direct controls](../../tests/verify/partition.rs.wvl) include
-unsafe operations normally refused before replay and a false
-proposed product. They require actual type rejection. A closed
-Boolean claim uses reflexivity on true to avoid copying the large
-term into the proof. Conversion still checks the complete claim.
+The [direct controls](../../tests/verify/partition.rs.wvl) include
+dense 31-bit factors, both sides of the positive square limit,
+wrapped answers, and altered intermediate shifts and additions.
+In a scratch evaluator the first doubling of four becomes nine,
+and the first partial sum of three copies of seven becomes 22.
+Replaying even the corresponding false answers of 18 and 51 must
+produce kernel type errors. A fuel error fails the test.
+A closed Boolean claim uses reflexivity on true to avoid copying
+the large term into the proof. Conversion checks the complete claim.
 
 The trusted source translation still includes recognizing the affine
 fragment, extracting guard syntax, associating a syntax child with
 its proposition, deriving whole-interval facts from endpoints,
-computing the shift-and-add intermediate values for products
+choosing the multiplier and decomposing it into binary digits
 and translating numeric inputs and literals into bits. The kernel
 checks the resulting concrete proposition. The endpoint theorem and
 the backend's integer implementation remain outside the proof.

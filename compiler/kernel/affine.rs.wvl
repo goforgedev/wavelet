@@ -715,77 +715,182 @@ fn addSafe(a: Int, b: Int, sub: Bool) -> Term
     }
 }
 
-// Every shift by one is safe exactly when the top two signed bits
-// agree. Reconstruct multiplication by high-to-low shift and add,
-// independently of the limb product used to obtain the value.
-fn doubleSafe(x: Int) -> Term
+// A left shift offers a zero low bit. Every remaining result bit
+// must match the previous input position, including the sign bit.
+// The sign must also stay unchanged to exclude signed overflow.
+fn shifted(i: Int, a: Int, b: Int, sign: Bool) -> Term
 {
-    let top = (magnitude(x) / 4611686018427387904 != 0) != (x < 0);
-    choose(bit(x < 0), bit(top), bit(!top))
-}
-
-fn stepProduct(prev: Product, x: Num, add: Bool) -> Product
-{
-    let p = Product_value(prev);
-    let twice = merge(p, p, 1);
-    let proof = conjunction(Product_safe(prev), doubleSafe(word(p)));
-    if !add || Num_sign(twice) == 0
+    if i == 62
     {
-        Product(twice, proof)
+        equalBit(a == 1, sign)
     }
     else
     {
-        Product(
-            merge(twice, x, 1),
-            conjunction(proof, addSafe(word(twice), word(x), false))
+        conjunction(
+            equalBit(a % 2 == 1, b % 2 == 1),
+            shifted(i + 1, a / 2, b / 2, sign)
         )
     }
 }
 
-fn product(x: Num, h: Int, l: Int) -> Product
+fn exactDouble(a: Int, v: Int) -> Term
 {
-    if h == 0 && l == 0
+    let out = lowBits(v);
+    conjunction(
+        conjunction(bit(out % 2 == 0), equalBit(a < 0, v < 0)),
+        shifted(0, lowBits(a), out / 2, v < 0)
+    )
+}
+
+// An intermediate step uses a proposed limb value. The final step
+// checks the offered product bits directly, avoiding a second copy
+// of the same word. An invalid internal offer denotes no proposal.
+fn offered(a: Num, b: Num, proposal: Num) -> Num
+{
+    if Num_sign(proposal) == 0
     {
-        Product(fromWord(0), bit(true))
+        merge(a, b, 1)
+    }
+    else
+    {
+        proposal
+    }
+}
+
+fn plusFactor(proof: Term, twice: Num, x: Num, goal: Num) -> Product
+{
+    let v = offered(twice, x, goal);
+    Product(
+        v,
+        conjunction(proof, exactSum(word(twice), word(x), false, word(v)))
+    )
+}
+
+fn stepProduct(prev: Product, x: Num, add: Bool, goal: Num) -> Product
+{
+    let p = Product_value(prev);
+    let twice = if add
+    {
+        merge(p, p, 1)
+    }
+    else
+    {
+        offered(p, p, goal)
+    };
+    let proof = conjunction(
+        Product_safe(prev),
+        exactDouble(word(p), word(twice))
+    );
+    if Num_sign(p) == 0
+    {
+        prev
+    }
+    else
+    {
+        if add && Num_sign(twice) != 0
+        {
+            plusFactor(proof, twice, x, goal)
+        }
+        else
+        {
+            Product(twice, proof)
+        }
+    }
+}
+
+fn product(x: Num, h: Int, l: Int, goal: Num) -> Product
+{
+    if h == 0 && l <= 1
+    {
+        Product(
+            if l == 1
+            {
+                x
+            }
+            else
+            {
+                fromWord(0)
+            },
+            bit(true)
+        )
     }
     else
     {
         stepProduct(
-            product(x, h / 2, l / 2 + (h % 2) * (base() / 2)),
+            product(x, h / 2, l / 2 + (h % 2) * (base() / 2), invalid()),
             x,
-            l % 2 == 1
+            l % 2 == 1,
+            goal
         )
     }
 }
 
 fn magnitudeProduct(x: Num, y: Num, v: Num) -> Term
 {
-    let p = product(x, Num_h(y), Num_l(y));
-    if Num_sign(Product_value(p)) == 0
+    if Num_h(y) == 0 && Num_l(y) <= 1
     {
-        Product_safe(p)
+        orderBits(
+            if Num_l(y) == 0
+            {
+                0
+            }
+            else
+            {
+                word(x)
+            },
+            word(v),
+            true,
+            false
+        )
     }
     else
     {
-        conjunction(
-            Product_safe(p),
-            orderBits(word(Product_value(p)), word(v), true, false)
-        )
+        Product_safe(product(x, Num_h(y), Num_l(y), v))
     }
 }
 
-fn multiplySafe(a: Num, b: Num, v: Num) -> Term
+fn negativeProduct(a: Num, b: Num, v: Num) -> Term
+{
+    let inverse = scale(a, fromWord(-1));
+    conjunction(
+        conjunction(
+            addSafe(0, word(a), true),
+            exactSum(0, word(a), true, word(inverse))
+        ),
+        magnitudeProduct(inverse, b, v)
+    )
+}
+
+fn signedProduct(a: Num, b: Num, v: Num) -> Term
 {
     if Num_sign(b) < 0
     {
-        conjunction(
-            addSafe(0, word(a), true),
-            magnitudeProduct(scale(a, fromWord(-1)), b, v)
-        )
+        negativeProduct(a, b, v)
     }
     else
     {
         magnitudeProduct(a, b, v)
+    }
+}
+
+// For a representable nonzero product the smaller factor needs
+// at most 32 magnitude bits. Expand this factor, high bit first.
+fn multiplySafe(a: Num, b: Num, v: Num) -> Term
+{
+    if Num_sign(a) == 0 || Num_sign(b) == 0 || Num_sign(v) == 0
+    {
+        bit(false)
+    }
+    else
+    {
+        if smaller(a, b)
+        {
+            signedProduct(b, a, v)
+        }
+        else
+        {
+            signedProduct(a, b, v)
+        }
     }
 }
 
@@ -1057,6 +1162,20 @@ fn armIndex(t: Trial, p: Node) -> Int
     }
 }
 
+// Arithmetic certificates already bind every output bit. A leaf
+// needs its own word in the receipt even if the claim ignores it.
+fn outputBits(t: Trial, body: Node, v: Num) -> Term
+{
+    if len(body) == 0 || coeff(body)
+    {
+        orderBits(word(v), 9223372036854775807, false, false)
+    }
+    else
+    {
+        safe(t, body)
+    }
+}
+
 fn valueEvidence(t: Trial, post: Node, body: Node) -> Term
 {
     let v = compute(t, body);
@@ -1067,10 +1186,7 @@ fn valueEvidence(t: Trial, post: Node, body: Node) -> Term
     else
     {
         conjunction(
-            conjunction(
-                safe(t, body),
-                orderBits(word(v), 9223372036854775807, false, false)
-            ),
+            outputBits(t, body, v),
             assertions(with_Trial_output(t, v), post)
         )
     }
