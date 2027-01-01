@@ -45,16 +45,33 @@ fn copyAt(f: Term, old: Term, n: Term, k: Term, dst: Term, slice: Term) -> Term
     ap(ap(ap(ap(input, n), dst), old), old)
 }
 
-fn sliceAt(f: Term, tail: Term, n: Term, k: Term, dst: Term, xs: Term) -> Term
+fn sliceAt(
+    f: Term,
+    tail: Term,
+    n: Term,
+    k: Term,
+    dst: Term,
+    xs: Term,
+    stopFirst: Bool
+) -> Term
 {
     // First index zero, destination length one, trailing length one.
     // The independent cursor must not be tied to the destination.
-    let input = ap(ap(ap(ap(f, k), xs), atom("zero")), n);
+    let slice = ap(ap(f, k), xs);
+    let input = if stopFirst
+    {
+        ap(ap(slice, n), atom("zero"))
+    }
+    else
+    {
+        ap(ap(slice, atom("zero")), n)
+    };
     let initial = ap(ap(input, n), dst);
     ap(ap(initial, one("nil", atom("Bool"))), tail)
 }
 
-fn observe(f: Term, bounded: Bool, range: Bool) -> Bool needs { State }
+fn observe(f: Term, bounded: Bool, range: Bool, stopFirst: Bool) -> Bool needs {
+    State }
 {
     let a = atom("Bool");
     let zero = atom("zero");
@@ -69,7 +86,7 @@ fn observe(f: Term, bounded: Bool, range: Bool) -> Bool needs { State }
     let step = ap(ap(ap(f, a), n), dst);
     let done = if range
     {
-        sliceAt(ap(f, a), tail, n, zero, dst, empty)
+        sliceAt(ap(f, a), tail, n, zero, dst, empty, stopFirst)
     }
     else
     {
@@ -84,7 +101,7 @@ fn observe(f: Term, bounded: Bool, range: Bool) -> Bool needs { State }
     };
     let loop = if range
     {
-        sliceAt(ap(f, a), tail, n, k, dst, unread)
+        sliceAt(ap(f, a), tail, n, k, dst, unread, stopFirst)
     }
     else
     {
@@ -137,7 +154,8 @@ fn checkProof(src: Bytes, owner: Text, name: Text, alias: Text, inspect: Bool)
                 || observe(
                 Receipt_proof(r),
                 owner == "Lexer",
-                name == text_concat("lawCopy_", alias)
+                name == text_concat("lawCopy_", alias) || name == "leading",
+                name == "leading"
             )
         )
         {
@@ -156,9 +174,16 @@ fn main() -> Int needs { State, Input }
     let b = read_source(buffer_new());
     let c = byte_at(b, 0);
     let src = byte_slice(b, 1, byte_len(b));
-    if c == 55
+    if c == 55 || c == 57
     {
-        checkProof(src, "Grammar", "concatValues", "Values", true)
+        if c == 57
+        {
+            checkProof(src, "LawTerms", "leading", "Fields", true)
+        }
+        else
+        {
+            checkProof(src, "Grammar", "concatValues", "Values", true)
+        }
     }
     else
     {

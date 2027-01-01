@@ -186,6 +186,17 @@ length `p`, a copied slice of length `k` and a trailing part of length
 enters the copy induction, producing a result of length `more n k`.
 The kernel binds both ignored vectors at their respective lengths.
 This rule requires the displayed bounds, sum and direct loop shape.
+
+The two integer parameters can come in either order. In the
+[LawSpec partial-application helper](../../stdlib/lawspec/structured/terms.rs.wvl),
+`leading(fs, n, i, out)` copies a range of `Field` records. Here `n`
+is the end and `i` is the cursor. The checker requires the end to stay
+in the same argument slot while only the cursor advances. Independent
+replay binds the two lengths in declaration order. For this function
+the trailing length `q` precedes the prefix length `p`. The generated
+clamped callers below still pass the cursor first. Swapping just the
+callee's convention invalidates both caller proofs.
+
 ### Clamping a signed count at the call site
 
 The generated implementations of `prelude.take` and `prelude.drop` accept
@@ -747,8 +758,13 @@ Four more generated range helpers cover text, Booleans and signed
 and unsigned words. The range checks reject fourteen mutations and
 execute every pair of endpoints from −1 to one past the end for
 lengths 0 to 6, with empty, populated and aliased destinations.
-All three loop forms compile in seven views, each with a rejected
-mutation.
+For `LawTerms.leading` the gate extracts the actual field and vector
+declarations and the unchanged function body. It adds the contract
+in scratch to preserve beta.12 bootstrap compatibility. Six mutations
+cover the parameter order, range and recursive call. Execution checks
+both bounds from −1 to one past the end for lengths 0 to 8.
+All three loop forms and both bounded parameter orders compile in
+seven views, each with a rejected mutation.
 Syntax coverage does not imply runtime vector support on every backend.
 
 The [clamp gate](../../tests/verify/clamp.sh) reads generated calls

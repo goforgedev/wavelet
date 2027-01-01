@@ -2000,34 +2000,34 @@ fn sliceSum(v: Vector, dst: Text, n: Node) -> Bool
         && variableIs(operand(operand(operand(n, 1), 1), 1), Vector_point(v))
 }
 
-fn sliceNext(v: Vector, dst: Text, name: Text, n: Node) -> Bool
+fn sliceNext(v: Vector, dst: Text, name: Text, n: Node, cursor: Int) -> Bool
 {
     Node_tag(n) == "call" && Node_value(n) == name && size(n) == 4
         && variableIs(operand(n, 0), Vector_origin(v))
-        && pairOp(operand(n, 1), "+")
-        && variableIs(operand(operand(n, 1), 0), Vector_point(v))
-        && constantIs(operand(operand(n, 1), 1), "1")
-        && variableIs(operand(n, 2), Vector_other(v))
+        && pairOp(operand(n, cursor), "+")
+        && variableIs(operand(operand(n, cursor), 0), Vector_point(v))
+        && constantIs(operand(operand(n, cursor), 1), "1")
+        && variableIs(operand(n, 3 - cursor), Vector_other(v))
         && generatedOp(v, operand(n, 3), "_push", 2)
         && variableIs(operand(operand(n, 3), 0), dst)
         && guardedRead(v, operand(operand(n, 3), 1), Vector_origin(v))
 }
 
-fn sliceBody(v: Vector, dst: Text, name: Text, n: Node) -> Bool
+fn sliceBody(v: Vector, dst: Text, name: Text, n: Node, cursor: Int) -> Bool
 {
     Node_tag(n) == "if" && size(n) == 3
         && (pairOp(operand(n, 0), ">=") || pairOp(operand(n, 0), "=="))
         && variableIs(operand(operand(n, 0), 0), Vector_point(v))
         && variableIs(operand(operand(n, 0), 1), Vector_other(v))
         && variableIs(operand(n, 1), dst)
-        && sliceNext(v, dst, name, operand(n, 2))
+        && sliceNext(v, dst, name, operand(n, 2), cursor)
 }
 
-fn sliceProof(base: Vector, n: Node, k: Text) -> Bool
+fn sliceProof(base: Vector, n: Node, k: Text, cursor: Int) -> Bool
 {
     let src = Node_value(operand(n, 0));
-    let i = Node_value(operand(n, 1));
-    let stop = Node_value(operand(n, 2));
+    let i = Node_value(operand(n, cursor));
+    let stop = Node_value(operand(n, 3 - cursor));
     let dst = Node_value(operand(n, 3));
     let name = Node_value(n);
     let v = with_Vector_other(
@@ -2040,10 +2040,10 @@ fn sliceProof(base: Vector, n: Node, k: Text) -> Bool
         && name != i && name != stop && name != dst
         && sliceGuard(v, operand(operand(n, 5), 0))
         && sliceSum(v, dst, operand(operand(n, 6), 0))
-        && sliceBody(v, dst, name, operand(operand(n, 7), 0))
+        && sliceBody(v, dst, name, operand(operand(n, 7), 0), cursor)
 }
 
-fn loopProof(v: Vector, n: Node) -> Bool
+fn loopOrder(v: Vector, n: Node, cursor: Int) -> Bool
 {
     let k = Vector_name(v);
     let j = size(n) - 4;
@@ -2061,13 +2061,21 @@ fn loopProof(v: Vector, n: Node) -> Bool
         }
         else
         {
-            sliceProof(v, n, k)
+            sliceProof(v, n, k, cursor)
         }
     }
     else
     {
         false
     }
+}
+
+// A bounded loop may put the cursor before or after the end.
+// The declaration, bounds, position of the increment and recursive
+// call must agree. Generated clamp callers use cursor first only.
+fn loopProof(v: Vector, n: Node) -> Bool
+{
+    loopOrder(v, n, 1) || (size(n) == 8 && loopOrder(v, n, 2))
 }
 
 // Take and drop may call a same-module bounded copy. Check that
@@ -2085,7 +2093,7 @@ fn localSlice(v: Vector, ns: Children, name: Text, i: Int, seen: Bool) -> Bool
             && Node_value(Children_get(ns, i)) == name
         {
             !seen && size(Children_get(ns, i)) == 8
-                && loopProof(v, Children_get(ns, i))
+                && loopOrder(v, Children_get(ns, i), 1)
                 && localSlice(v, ns, name, i + 1, true)
         }
         else

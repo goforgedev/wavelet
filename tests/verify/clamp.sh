@@ -175,6 +175,25 @@ reject receiver 21 's/xs, n, size, List_Int32_empty()/xs, n, size, xs/'
 reject subtraction 21 's/List_Int32_len(xs) - (/List_Int32_len(xs) + (/'
 reject step 11 's/i + 1/i + 2/'
 reject badcopy 11 's/stop - i/i - stop/'
+# Standalone bounds may use either formal order. These callers still
+# pass the cursor before the end. Flipping the helper's convention
+# alone must invalidate both claims even though the helper is correct.
+awk '
+    /i: Int, stop: Int/ {sub("i: Int, stop: Int", "stop: Int, i: Int")}
+    /^            i \+ 1,$/ { print "            stop,"; next }
+    /^            stop,$/ { print "            i + 1,"; next }
+    {print}
+' helper.rs.wvl > reordered.rs.wvl
+{
+    echo 'module LawModel'
+    echo 'export lawCopy_List_Int32'
+    grep '^type List_Int32 =' Int32.rs.wvl
+    cat reordered.rs.wvl
+} > order.rs.wvl
+"$wvl" web LawModel order.rs.wvl -o order.mjs
+cat callers.rs.wvl reordered.rs.wvl > mismatched.rs.wvl
+deny mismatched.rs.wvl
+kernel I mismatched.rs.wvl 11
 # Same signature and spelling, no proof, no copy. Neither path may
 # trust an otherwise well-typed call to this replacement.
 cp callers.rs.wvl fake.rs.wvl

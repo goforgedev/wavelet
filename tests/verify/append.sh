@@ -138,6 +138,33 @@ deny() {
     test ! -e refused.mjs
     grep -Fq 'unsupported proof fragment' log || { echo "$1"; cat log; exit 1; }
 }
+# The actual LawSpec partial-application helper has both a record
+# payload and an end parameter before its cursor.
+{
+    echo 'module LawTerms'
+    echo 'export leading'
+    sed -n '/^struct Field$/,/^}/p' "$root/stdlib/lawspec/structured/unit.rs.wvl"
+    grep '^type Fields = Vec<Field>$' "$root/stdlib/lawspec/structured/unit.rs.wvl"
+    sed -n '/^fn leading(/,/^}/p' "$root/stdlib/lawspec/structured/terms.rs.wvl" |
+    awk '{ print }
+        NR==1 {
+            print "    requires {(0 <= i && i <= n) && n <= Fields_len(fs)}"
+            print "    proves {Fields_len(result) == Fields_len(out) + (n - i)}"
+        }'
+} > leading.rs.wvl
+"$wvl" web LawTerms leading.rs.wvl -o leading.mjs
+kernel 9 leading.rs.wvl 42
+rejectLeading() {
+    sed "$2" leading.rs.wvl > "$1.rs.wvl"
+    deny "$1.rs.wvl" LawTerms
+    kernel 9 "$1.rs.wvl" 1
+}
+rejectLeading reverse 's/leading(fs, n, i + 1,/leading(fs, i + 1, n,/'
+rejectLeading header 's/n: Int, i: Int/i: Int, n: Int/'
+rejectLeading changeEnd 's/leading(fs, n,/leading(fs, n + 1,/'
+rejectLeading wrongRead 's/Fields_get(fs, i)/Fields_get(fs, n)/'
+rejectLeading changeStart 's/0 <= i/0 <= n/'
+rejectLeading wrongDelta 's/n - i/i - n/'
 reject() {
     sed "$2" combine.rs.wvl > "$1.rs.wvl"
     if test "$1" = indirect; then
@@ -195,6 +222,7 @@ badSlice dest 's/List_Int32_push(out/List_Int32_push(xs/'
 badSlice origin 's/List_Int32_get(xs/List_Int32_get(out/'
 badSlice endpoint 's/List_Int32_get(xs, i)/List_Int32_get(xs, stop)/'
 mkdir samples
+cp leading.rs.wvl reverse.rs.wvl samples/
 cp combine.rs.wvl skip.rs.wvl trim.rs.wvl end.rs.wvl samples/
 cp lawCopy_List_Int32.rs.wvl endpoint.rs.wvl samples/
 for view in rs py ex ml lisp law logo; do
@@ -207,11 +235,24 @@ for view in rs py ex ml lisp law logo; do
     deny "$view/end.$view.wvl" Lexer
     "$wvl" web LawModel "$view/lawCopy_List_Int32.$view.wvl" -o "$view-range.mjs"
     cmp "$view-range.mjs" lawCopy_List_Int32.mjs
+    "$wvl" web LawTerms "$view/leading.$view.wvl" -o "$view-leading.mjs"
+    cmp "$view-leading.mjs" leading.mjs
+    deny "$view/reverse.$view.wvl" LawTerms
     deny "$view/endpoint.$view.wvl" LawModel
 done
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import {trim} from './trim.mjs'
+import {leading} from './leading.mjs'
+for(let length=0;length<=8;length++){
+    const fields=Object.freeze(Array.from({length},(_,i)=>Object.freeze([String(i),'Text'])))
+    const out=Object.freeze([Object.freeze(['start','Bool'])])
+    for(let stop=-1;stop<=length+1;stop++)for(let i=-1;i<=length+1;i++){
+        const call=()=>leading(fields,BigInt(stop),BigInt(i),out)
+        if(0<=i && i<=stop && stop<=length)assert.deepEqual(call(),[...out,...fields.slice(i,stop)])
+        else assert.throws(call,/requires failed/)
+    }
+}
 for (let n=0;n<=12;n++) {
     const old=Object.freeze(Array.from({length:n},(_,i)=>BigInt(i)))
     for (let k=0;k<=n+1;k++) {
