@@ -82,6 +82,12 @@ struct Radix
     result: Interval
 }
 
+struct Linked
+{
+    node: Node,
+    remaining: Int
+}
+
 struct Witness
 {
     env: Values,
@@ -270,8 +276,8 @@ fn supported(n: Node, i: Int) -> Bool
 
 // Bind a checked local Boolean call to its exact declaration once before
 // enumerating the caller's inputs. Nothing added here is parsed from user
-// syntax. A declaration can contain at most 128 nodes, and the callee
-// cannot itself contain a call, even on an unreachable path.
+// syntax. Bound each declaration independently of the number of calls
+// left in the complete expansion, including unreachable branches.
 fn fuel(n: Node, i: Int, left: Int) -> Int
 {
     if left < 0 || i == size(n)
@@ -284,7 +290,7 @@ fn fuel(n: Node, i: Int, left: Int) -> Int
     }
 }
 
-fn boolTree(n: Node, env: Values, caller: Bool) -> Bool
+fn boolTree(n: Node, env: Values) -> Bool
 {
     let k = Node_tag(n);
     let name = Node_value(n);
@@ -302,7 +308,7 @@ fn boolTree(n: Node, env: Values, caller: Bool) -> Bool
         {
             if k == "@boolCall"
             {
-                caller && boolTrees(n, env, true, size(n) - 1)
+                !Values_has(env, name) && boolTrees(n, env, size(n) - 1)
             }
             else
             {
@@ -312,19 +318,16 @@ fn boolTree(n: Node, env: Values, caller: Bool) -> Bool
                         (k == "==" || k == "!=" || k == "and" || k == "or")
                             && size(n) == 2
                     )
-                ) && boolTrees(n, env, caller, size(n))
+                ) && boolTrees(n, env, size(n))
             }
         }
     }
 }
 
-fn boolTrees(n: Node, env: Values, caller: Bool, end: Int) -> Bool
+fn boolTrees(n: Node, env: Values, end: Int) -> Bool
 {
     end == 0
-        || (
-        boolTree(operand(n, end - 1), env, caller)
-            && boolTrees(n, env, caller, end - 1)
-    )
+        || (boolTree(operand(n, end - 1), env) && boolTrees(n, env, end - 1))
 }
 
 fn boolSteps(n: Node, i: Int, env: Values, post: Node, caller: Bool) -> Bool
@@ -333,13 +336,13 @@ fn boolSteps(n: Node, i: Int, env: Values, post: Node, caller: Bool) -> Bool
     let name = Node_value(p);
     if i + 1 == size(n)
     {
-        unaryClause(p, "body") && boolTree(operand(p, 0), env, caller)
-            && (!caller || boolTree(post, Values_put(env, "result", 0), true))
+        unaryClause(p, "body") && boolTree(operand(p, 0), env)
+            && (!caller || boolTree(post, Values_put(env, "result", 0)))
     }
     else
     {
         unaryClause(p, "let") && name != "result" && !Values_has(env, name)
-            && boolTree(operand(p, 0), env, caller)
+            && boolTree(operand(p, 0), env)
             && boolSteps(n, i + 1, Values_put(env, name, 0), post, caller)
     }
 }
@@ -349,7 +352,7 @@ fn boolGoal(n: Node, i: Int, env: Values) -> Bool
     let guard = unaryClause(operand(n, i), "requires");
     let post = i + flag(guard);
     post + 1 < size(n) && unaryClause(operand(n, post), "proves")
-        && (!guard || boolTree(operand(operand(n, i), 0), env, true))
+        && (!guard || boolTree(operand(operand(n, i), 0), env))
         && boolSteps(n, post + 1, env, operand(operand(n, post), 0), true)
 }
 
@@ -379,58 +382,122 @@ fn boolForm(n: Node, i: Int, env: Values, width: Int) -> Bool
     }
 }
 
-fn attachBool(call: Node, helper: Node) -> Node
+// The active path rejects cycles. Two sibling calls may use the same
+// declaration but both spend expansion budget. Arguments belong to the
+// caller, so f(f(x)) is legal when f itself is acyclic.
+fn attachBool(call: Node, linked: Linked) -> Linked
 {
-    if Node_tag(helper) == "fn" && size(helper) >= size(call) + 2
-        && fuel(helper, 0, 127) >= 0
+    let helper = Linked_node(linked);
+    if Linked_remaining(linked) >= 0
         && boolForm(helper, 0, Values_empty(), size(call))
     {
-        Node(
-            "@boolCall",
-            Node_value(call),
-            Node_line(call),
-            Node_column(call),
-            Children_push(Node_children(call), helper)
+        Linked(
+            Node(
+                "@boolCall",
+                Node_value(call),
+                Node_line(call),
+                Node_column(call),
+                Children_push(Node_children(call), helper)
+            ),
+            Linked_remaining(linked)
         )
     }
     else
     {
-        call
+        Linked(call, -1)
     }
 }
 
-fn linkBool(c: Context, n: Node, ns: Children, i: Int, out: Children) -> Node
+fn linkBool(
+    path: Values,
+    n: Node,
+    ns: Children,
+    i: Int,
+    out: Children,
+    left: Int
+) -> Linked
 {
     if i < size(n)
     {
-        linkBool(
-            c,
+        linkChild(
+            path,
             n,
             ns,
-            i + 1,
-            Children_push(
-                out,
-                linkBool(c, operand(n, i), ns, 0, Children_empty())
-            )
+            i,
+            out,
+            linkBool(path, operand(n, i), ns, 0, Children_empty(), left)
         )
     }
     else
     {
-        resolveBool(c, with_Node_children(n, out), ns)
+        resolveBool(path, with_Node_children(n, out), ns, left)
     }
 }
 
-fn resolveBool(c: Context, n: Node, ns: Children) -> Node
+fn linkChild(
+    path: Values,
+    n: Node,
+    ns: Children,
+    i: Int,
+    out: Children,
+    child: Linked
+) -> Linked
 {
-    let key = Node_value(n);
-    if Node_tag(n) == "call" && size(n) > 0 && size(n) <= 4
-        && !Globals_has(Context_locals(c), key)
+    if Linked_remaining(child) < 0
     {
-        attachBool(n, Children_get(ns, byteLocal(ns, key, 1, 0)))
+        child
     }
     else
     {
-        n
+        linkBool(
+            path,
+            n,
+            ns,
+            i + 1,
+            Children_push(out, Linked_node(child)),
+            Linked_remaining(child)
+        )
+    }
+}
+
+fn resolveBool(path: Values, n: Node, ns: Children, left: Int) -> Linked
+{
+    let key = Node_value(n);
+    if Node_tag(n) != "call"
+    {
+        Linked(n, left)
+    }
+    else
+    {
+        if left > 0 && Values_len(path) <= 4 && !Values_has(path, key)
+            && size(n) > 0 && size(n) <= 4
+        {
+            linkHelper(
+                Values_put(path, key, 0),
+                n,
+                ns,
+                left - 1,
+                Children_get(ns, byteLocal(ns, key, 1, 0))
+            )
+        }
+        else
+        {
+            Linked(n, -1)
+        }
+    }
+}
+
+fn linkHelper(path: Values, n: Node, ns: Children, left: Int, helper: Node) ->
+    Linked
+{
+    if Node_tag(helper) == "fn" && size(helper) >= size(n) + 2
+        && fuel(helper, 0, 127) >= 0
+    {
+        attachBool(n, linkBool(path, helper, ns, 0, Children_empty(), left))
+    }
+    else
+    {
+        Linked(n, -1)
     }
 }
 
@@ -488,7 +555,20 @@ fn localOrIndexed(c: Context, n: Node, i: Int, ns: Children) -> Context
         && Children_len(ns) > 1 && Children_len(ns) <= 512
         && Node_tag(Children_get(ns, 0)) == "module" && fuel(n, 0, 127) >= 0
     {
-        boolProof(c, n, i, ns, linkBool(c, n, ns, 0, Children_empty()))
+        boolProof(
+            c,
+            n,
+            i,
+            ns,
+            linkBool(
+                Values_put(Values_empty(), Node_value(n), 0),
+                n,
+                ns,
+                0,
+                Children_empty(),
+                128
+            )
+        )
     }
     else
     {
@@ -496,11 +576,13 @@ fn localOrIndexed(c: Context, n: Node, i: Int, ns: Children) -> Context
     }
 }
 
-fn boolProof(c: Context, n: Node, i: Int, ns: Children, linked: Node) -> Context
+fn boolProof(c: Context, n: Node, i: Int, ns: Children, linked: Linked) ->
+    Context
 {
-    if boolForm(linked, 0, Values_empty(), 0)
+    if Linked_remaining(linked) >= 0
+        && boolForm(Linked_node(linked), 0, Values_empty(), 0)
     {
-        finish(c, operand(n, i), exhaustive(linked))
+        finish(c, operand(n, i), exhaustive(Linked_node(linked)))
     }
     else
     {

@@ -77,6 +77,43 @@ gate "$recursive" 'fn pick(a:Bool,b:Bool)->Bool proves {!result} {false && combi
 reject "$unsupported"
 gate 'fn inv(y:Bool)->Bool {!y}
 fn combine(x:Bool,y:Bool)->Bool {x && inv(y)}' "$call"
+"$wvl" check gate.rs.wvl
+
+# A shared leaf can occur in both arms and be called twice in the same
+# argument. Reversing one inner edge changes a reachable truth table row.
+chain='fn combine(x:Bool,y:Bool)->Bool {let z=neg(neg(x)); both(z,neg(y))}
+fn both(x:Bool,y:Bool)->Bool {neg(either(neg(x),neg(y)))}
+fn either(x:Bool,y:Bool)->Bool {x || y}
+fn neg(a:Bool)->Bool {!a}'
+gate "$chain" "$call"
+"$wvl" check gate.rs.wvl
+gate "${chain/both(z,neg(y))/both(y,neg(z))}" "$call"
+reject 'proof failed for a=false, b=true'
+
+# Reject a cycle even when short circuiting hides it at runtime.
+gate 'fn combine(x:Bool,y:Bool)->Bool {x && neg(y)}
+fn neg(z:Bool)->Bool {if true {!z} else {combine(z,z)}}' "$call"
+reject "$unsupported"
+gate 'fn combine(x:Bool,y:Bool)->Bool {x && neg(y)}
+fn neg(z:Bool)->Bool requires {z} {!z}' "$call"
+reject "$unsupported"
+
+# Four edges fit. A fifth edge exceeds the active path bound. Branching
+# repeated calls have an additional limit even at a depth of four.
+layers='fn flip(x:Bool)->Bool {!x}
+fn one(x:Bool)->Bool {flip(x)}
+fn two(x:Bool)->Bool {one(x)}
+fn three(x:Bool)->Bool {two(x)}'
+gate "$layers" 'fn pick(x:Bool)->Bool proves {result!=x} {three(x)}'
+"$wvl" check gate.rs.wvl
+gate "$layers
+fn four(x:Bool)->Bool {three(x)}" 'fn pick(x:Bool)->Bool proves {result!=x} {four(x)}'
+reject "$unsupported"
+gate 'fn r(x:Bool)->Bool {x}
+fn s(x:Bool)->Bool {r(x) && r(x) && r(x) && r(x) && r(x)}
+fn t(x:Bool)->Bool {s(x) && s(x) && s(x) && s(x) && s(x)}
+fn u(x:Bool)->Bool {t(x) && t(x) && t(x) && t(x) && t(x)}' \
+    'fn pick(x:Bool)->Bool proves {result==x} {u(x)}'
 reject "$unsupported"
 gate 'fn f(a:Bool,b:Bool,c:Bool,d:Bool,e:Bool)->Bool {a}' \
     'fn pick(x:Bool)->Bool proves {result==x} {f(x,x,x,x,x)}'
@@ -91,4 +128,4 @@ reject "$unsupported"
 printf 'module Provider\nexport combine\n%s\n' "$combine" >provider.rs.wvl
 printf 'module Gate\nimport Provider (combine)\nexport pick\n%s\n' "$call" >gate.rs.wvl
 reject "$unsupported" provider.rs.wvl
-echo 'Local Boolean calls passed six finite proofs, four runtime rows and sixteen refusals.'
+echo 'Local Boolean calls passed nine finite proofs, four runtime rows and twenty refusals.'
