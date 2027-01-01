@@ -1,0 +1,42 @@
+unit demo.fixed
+
+function extremum (smaller :: Bool) (enabled :: Bool) (x :: Int32) (y :: Int32)
+  -> Int32 is
+  if enabled then
+    if smaller = (x < y) then
+      x
+    else
+      y
+    end if
+  else
+    x
+  end if
+end function
+
+function choose (first :: Bool) (x :: Int32) (y :: Int32) -> Int32 is
+  if first then
+    x
+  else
+    y
+  end if
+end function
+
+law "|minimum| is
+  definition:
+    apply law "|commutative| (extremum true true)
+  end definition
+end law
+
+law "|lattice| is
+  definition:
+    apply law "|distributive| (extremum true true) (extremum false true)
+  end definition
+end law
+
+law "|same inputs| is
+  definition:
+    apply law "|equivalent| (choose false 1) (choose false 2)
+  end definition
+end law
+
+end unit

@@ -21,11 +21,13 @@ import LawUnit (
     take,
     ok,
     fail,
-    checkedName,
+    addFunction,
     comma,
     prefix
 )
 import LawTerms (
+    Operand,
+    operation,
     Term,
     requireType,
     context,
@@ -59,14 +61,15 @@ struct Application
 struct Arguments
 {
     rest: Cursor,
-    functions: Functions
+    functions: Functions,
+    unit: Scope
 }
 
 fn applyNamed(u: Scope, c: Cursor, k: Text) -> Application
 {
     if algebra(k)
     {
-        binaryLaw(u, c, k, signature(u, next(c)))
+        binaryLaw(u, c, k, operation(u, c, 2))
     }
     else
     {
@@ -84,7 +87,13 @@ fn unaryLaw(u: Scope, c: Cursor, k: Text) -> Application
     }
     else
     {
-        checked(u, Arguments_rest(args), k, count, Arguments_functions(args))
+        checked(
+            Arguments_unit(args),
+            Arguments_rest(args),
+            k,
+            count,
+            Arguments_functions(args)
+        )
     }
 }
 
@@ -92,32 +101,40 @@ fn readArgs(u: Scope, c: Cursor, count: Int, fs: Functions) -> Arguments
 {
     if !ok(c) || count == Functions_len(fs)
     {
-        Arguments(c, fs)
+        Arguments(c, fs, u)
     }
     else
     {
-        readUnary(u, c, count, fs, signature(u, next(c)))
+        readUnary(u, count, fs, operation(u, c, 1))
     }
 }
 
-fn readUnary(u: Scope, c: Cursor, count: Int, fs: Functions, sig: Signature) ->
-    Arguments
+fn readUnary(u: Scope, count: Int, fs: Functions, op: Operand) -> Arguments
 {
+    let sig = Operand_op(op);
+    let c = Operand_rest(op);
     let args = Signature_args(sig);
-    if Fields_len(args) != 1
+    if !ok(c)
     {
-        Arguments(fail(c, cat("expected unary function, found ", next(c))), fs)
+        Arguments(c, fs, u)
     }
     else
     {
         readArgs(
-            u,
-            checkedName(c),
+            if prefix(Signature_name(sig), "@lawFixed")
+            {
+                addFunction(u, sig)
+            }
+            else
+            {
+                u
+            },
+            c,
             count,
             Functions_push(
                 fs,
                 Function(
-                    next(c),
+                    Signature_name(sig),
                     "x",
                     Field_ty(Fields_get(args, 0)),
                     Signature_result(sig),
@@ -303,16 +320,17 @@ fn invalid(c: Cursor, reason: Text) -> Application
     Application(fail(c, reason), "", "", "")
 }
 
-fn binaryLaw(u: Scope, c: Cursor, k: Text, f: Signature) -> Application
+fn binaryLaw(u: Scope, c: Cursor, k: Text, op: Operand) -> Application
 {
+    let f = Operand_op(op);
     let t = Signature_result(f);
-    if !sameCarrier(f, t, 2)
+    if !ok(Operand_rest(op)) || !sameCarrier(f, t, 2)
     {
         invalid(c, cat("expected a closed binary operation, found ", next(c)))
     }
     else
     {
-        binaryApply(u, checkedName(c), k, t, Signature_target(f))
+        binaryApply(u, Operand_rest(op), k, t, Signature_target(f))
     }
 }
 
@@ -326,7 +344,25 @@ fn binaryApply(u: Scope, c: Cursor, k: Text, t: Text, f: Text) -> Application
     {
         if inverse(k) || distributes(k) || divides(k)
         {
-            withSecond(u, c, k, t, f, signature(u, next(c)))
+            withSecond(
+                u,
+                c,
+                k,
+                t,
+                f,
+                operation(
+                    u,
+                    c,
+                    if inverse(k)
+                    {
+                        1
+                    }
+                    else
+                    {
+                        2
+                    }
+                )
+            )
         }
         else
         {
@@ -360,9 +396,10 @@ fn simpleBinary(k: Text, t: Text, f: Text, x: Text, y: Text, z: Text) -> Text
     }
 }
 
-fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Signature) ->
+fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, other: Operand) ->
     Application
 {
+    let g = Operand_op(other);
     let n = if inverse(k)
     {
         1
@@ -371,9 +408,9 @@ fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Signature) ->
     {
         2
     };
-    let nextArg = checkedName(c);
+    let nextArg = Operand_rest(other);
     let op = Signature_target(g);
-    if !sameCarrier(g, t, n)
+    if !ok(nextArg) || !sameCarrier(g, t, n)
     {
         invalid(
             c,
@@ -412,7 +449,7 @@ fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Signature) ->
             {
                 if k == "divisible"
                 {
-                    withRight(u, nextArg, t, f, op, signature(u, next(nextArg)))
+                    withRight(u, nextArg, t, f, op, operation(u, nextArg, 2))
                 }
                 else
                 {
@@ -428,17 +465,18 @@ fn withSecond(u: Scope, c: Cursor, k: Text, t: Text, f: Text, g: Signature) ->
     }
 }
 
-fn withRight(u: Scope, c: Cursor, t: Text, f: Text, g: Text, h: Signature) ->
+fn withRight(u: Scope, c: Cursor, t: Text, f: Text, g: Text, other: Operand) ->
     Application
 {
-    if !sameCarrier(h, t, 2)
+    let h = Operand_op(other);
+    if !ok(Operand_rest(other)) || !sameCarrier(h, t, 2)
     {
         invalid(c, "expected a closed right division over the same carrier")
     }
     else
     {
         Application(
-            equality(checkedName(c), u, t),
+            equality(Operand_rest(other), u, t),
             t,
             division(
                 "divisible",

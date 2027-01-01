@@ -102,6 +102,8 @@ import LawEmit (
 )
 
 export
+    Operand,
+    operation,
     leading,
     Context,
     context,
@@ -164,6 +166,12 @@ struct Arguments
 {
     rest: Cursor,
     args: Text
+}
+
+struct Operand
+{
+    rest: Cursor,
+    op: Signature
 }
 
 struct Partial
@@ -4533,6 +4541,103 @@ fn convertSmall(c: Cursor, n: Text, x: Term, input: Text) -> Term
             }
         }
     }
+}
+
+// Read an operation with exactly width remaining inputs. Keep closed
+// arguments out of the caller's quantified scope. The residual function
+// is emitted with its own typed fields, never as a source substitution.
+fn operation(u: Scope, c: Cursor, width: Int) -> Operand
+{
+    if next(c) == "("
+    {
+        fixArguments(u, c, width, signature(u, at(c, 1)))
+    }
+    else
+    {
+        directOperand(c, width, signature(u, next(c)))
+    }
+}
+
+fn usableOperation(f: Signature) -> Bool
+{
+    let name = Signature_target(f);
+    Signature_name(f) != "" && Signature_result(f) != ""
+        && (prefix(name, "bind_") || prefix(name, "model_"))
+}
+
+fn directOperand(c: Cursor, width: Int, f: Signature) -> Operand
+{
+    if Signature_name(f) != "" && Fields_len(Signature_args(f)) == width
+    {
+        Operand(checkedName(c), f)
+    }
+    else
+    {
+        Operand(fail(c, "expected an operation of matching arity"), f)
+    }
+}
+
+fn fixArguments(u: Scope, c: Cursor, width: Int, f: Signature) -> Operand
+{
+    let args = Signature_args(f);
+    let count = Fields_len(args) - width;
+    if !ok(c) || width < 1 || count < 1 || !usableOperation(f)
+    {
+        Operand(fail(c, "expected a partially applied operation"), f)
+    }
+    else
+    {
+        fixFields(
+            c,
+            f,
+            residualFields(args, count, Fields_empty()),
+            arguments(
+                context(with_Scope_total(u, true), Fields_empty()),
+                checkedName(take(c, 1)),
+                args,
+                0,
+                count,
+                ""
+            )
+        )
+    }
+}
+
+fn residualFields(xs: Fields, i: Int, out: Fields) -> Fields
+{
+    if i == Fields_len(xs)
+    {
+        out
+    }
+    else
+    {
+        residualFields(
+            xs,
+            i + 1,
+            Fields_push(
+                out,
+                Field(cat("arg", decimal(i)), Field_ty(Fields_get(xs, i)))
+            )
+        )
+    }
+}
+
+fn fixFields(c: Cursor, f: Signature, fs: Fields, a: Arguments) -> Operand
+{
+    let end = want(Arguments_rest(a), ")");
+    let code = call(
+        Signature_target(f),
+        comma(Arguments_args(a), values(fs, 0, ""))
+    );
+    residual(c, end, fs, Signature_result(f), code)
+}
+
+fn residual(c: Cursor, end: Cursor, fs: Fields, ty: Text, code: Text) -> Operand
+{
+    let key = cat("lawFixed", decimal(Cursor_index(c)));
+    let sig = Signature(cat("@", key), fs, ty, key);
+    let body = generated(key, argsText(fs, 0, ""), native(ty), code);
+    Operand(support(end, key, body), sig)
 }
 
 fn partial(env: Context, c: Cursor, paren: Bool) -> Partial
