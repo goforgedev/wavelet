@@ -1,0 +1,70 @@
+module AssignTrace
+
+import ResourcePool (
+    State,
+    Access,
+    Owner,
+    modelQueue,
+    modelPool,
+    assign,
+    available
+)
+
+export
+    main,
+    zero,
+    negative,
+    huge,
+    exhausted
+
+fn main() -> Int
+{
+    let queue = modelQueue(7, 3, 2);
+    let s = invoke(queue, Resume());
+    let first = assign(s, 0);
+    let held = invoke(first, Resume());
+    let second = assign(held, 1);
+    let busy = invoke(second, Resume());
+    let a = available(s, 0);
+    let b = available(held, 0);
+    let c = available(busy, 0);
+    let atEnd = available(busy, 2);
+    if a == 0 && b == 1 && c == 2 && atEnd == 2
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+fn zero() -> Int
+{
+    let empty = modelPool(7, 0);
+    let s = invoke(empty, Resume());
+    available(s, 0)
+}
+
+fn negative() -> Int
+{
+    let q = modelQueue(7, 1, 1);
+    let s = invoke(q, Resume());
+    available(s, -1)
+}
+
+fn huge() -> Int
+{
+    let q = modelQueue(7, 1, 1);
+    let s = invoke(q, Resume());
+    available(s, 9223372036854775807)
+}
+
+fn exhausted() -> Int
+{
+    let q = modelQueue(7, 1, 1);
+    let s = invoke(q, Resume());
+    let a = assign(s, 0);
+    let held = invoke(a, Resume());
+    available(held, 0)
+}

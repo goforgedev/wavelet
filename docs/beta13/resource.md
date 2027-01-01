@@ -450,9 +450,9 @@ number of included functions and compiler result. These rows count
 compilation only. The live oracle and execution traces above provide
 separate behavior checks.
 
-Wasm now accepts at least 39 of the 61 slices. The unchanged module
-first fails at `ResourcePool.available` with an unsupported signature.
-It scans for a free slot recursively, with a map lookup at each step.
+Wasm now accepts at least 40 of the 61 slices. The unchanged module
+first fails at `ResourcePool.admit` with an unsupported signature.
+It combines the free-slot scan with a conditional assignment or enqueue.
 
 | Group | Accepted functions |
 | --- | --- |
@@ -462,7 +462,7 @@ It scans for a free slot recursively, with a map lookup at each step.
 | Opening | `openPool`, `modelPool`, `start`, `initial`, `openQueue`, `modelQueue` |
 | Refusal | `refusal`, `receiptRefusal`, `note` |
 | Local collection access | `stamp`, `changed`, `pending`, `event` |
-| Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign` |
+| Receipt decisions | `validate`, `checkout`, `release`, `probe`, `assign`, `available` |
 | Observers | `inspect`, `inspectState`, `inspectOnce`, `inspectQueue` |
 | Mode checks | `manual`, `queued` |
 | Closing | `finalReport`, `finish`, `shutdown`, `dispatch`, `finishQueue` |
@@ -576,8 +576,33 @@ The scalar profiles recognize a guarded scalar decision with one
 deferred lookup, a checked receipt issue and a single map update.
 A second lookup changes the JS result and prevents that expansion.
 The [scanner control](../../tests/resources/portable/assign.sh)
-finds slot one after assigning slot zero on JS. The other eight
-targets reject the recursive `available` function.
+finds slot one after assigning slot zero on all targets.
+
+## A bounded search for a free slot
+
+[The original search](../../tests/resources/portable/scan.rs.wvl)
+reads each stamp from the caller's snapshot. Its checked shape has
+a lower bound of zero and a strict upper bound from a generated
+field. The same field supplies the decision's capacity. The current
+index is both the decision argument and the lookup key. Success returns
+that index, while the sole recursive edge retains the same record and
+adds exactly one. Different guards, a step of two and a shifted lookup
+are separate [negative controls](../../tests/resources/portable/scan.sh).
+
+Scalar compilation follows immutable aliases to a literal capacity from
+zero through 256. It expands the original decision at most that many
+times. Each active step checks the original signed precondition before
+its lookup. A match freezes the index and suppresses all subsequent
+calls, checks and increments. If no step succeeds the original upper
+bound necessarily fails, including when capacity is zero.
+
+The scalar compiler rejects unproven capacities and refuses expansions
+that exceed the 3,900-operation planning budget. Neither error emits
+a prefix of the search. JS retains ordinary recursion. The tests
+cover zero capacity, negative and maximum signed indices, exhaustion,
+dynamic bounds, the expansion budget and a match at the last slot.
+The three-slot trace with two assignments and four searches measured
+1,704 of 4,040 native frame slots on arm64 macOS.
 
 [QueueReportTrace](../../tests/resources/portable/queue-report.rs.wvl)
 runs the original `dispatch` and `finishQueue` against a live queue.

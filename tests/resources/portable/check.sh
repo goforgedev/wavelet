@@ -424,6 +424,7 @@ source "$base/manual-api.sh"
 source "$base/pending.sh"
 source "$base/event.sh"
 source "$base/assign.sh"
+source "$base/scan.sh"
 source "$base/queue-report.sh"
 source "$base/listener.sh"
 for target do
@@ -452,6 +453,7 @@ for target do
     pending_probes
     event_probes
     assign_probes
+    scan_probes
     report_probes
     listen_probes
     answer=$("$compiler" run --target "$target" --entry Intake.main \

@@ -54,6 +54,11 @@ export
     Lookups,
     Flows,
     Bridges,
+    Scan,
+    Scans,
+    scanInputs,
+    scanPlan,
+    scanError,
     flowShape,
     indexFlow,
     indexLookup,
@@ -108,6 +113,16 @@ struct Bridge
 type Bridges = Map<Text,
     Bridge>
 
+struct Scan
+{
+    bound: Int,
+    fields: Names,
+    decision: Maker
+}
+
+type Scans = Map<Text,
+    Scan>
+
 struct Records
 {
     carriers: NamesByOp,
@@ -120,7 +135,8 @@ struct Records
     seals: NameSet,
     lookups: Lookups,
     bridges: Bridges,
-    flows: Flows
+    flows: Flows,
+    scans: Scans
 }
 
 struct ReadGuard
@@ -176,7 +192,8 @@ fn noRecords() -> Records
         NameSet_empty(),
         Lookups_empty(),
         Bridges_empty(),
-        Flows_empty()
+        Flows_empty(),
+        Scans_empty()
     )
 }
 
@@ -4557,10 +4574,456 @@ fn statement(env: Plan, n: Node, i: Int, s: State) -> State
     }
 }
 
+// A candidate is a pure integer tail search over one unchanged
+// snapshot-bearing product. The plan retains the checked function
+// that evaluates one iteration, including the original guard and
+// decision. No search result is inferred from a default map value.
+fn scanInputs(r: Records, n: Node, sig: Ty) -> Bool
+{
+    let args = Ty_args(sig);
+    arity(n) == 7 && Args_len(args) == 2 && Names_len(Ty_needs(sig)) == 0
+        && scalarOutput(result_type(sig)) && Ty_name(result_type(sig)) == "Int"
+        && Ty_kind(Args_get(args, 0)) == "name"
+        && contains(productFields(r, Args_get(args, 0)), "@snapshot", 0)
+        && Ty_kind(Args_get(args, 1)) == "name"
+        && Ty_name(Args_get(args, 1)) == "Int"
+        && Node_tag(operand_at(n, 2)) == "result"
+        && Node_tag(operand_at(n, 3)) == "requires"
+        && Node_tag(operand_at(n, 4)) == "let"
+        && Node_tag(operand_at(n, 5)) == "let"
+        && Node_tag(operand_at(n, 6)) == "body"
+}
+
+fn scanPlan(source: Environment, n: Node, r: Records, links: NamesByOp) -> Scan
+{
+    let env = lowerPlan(source, n, r, links);
+    let sig = Globals_get(World_globals(Plan_world(env)), Node_value(n));
+    let fields = productFields(r, Args_get(Ty_args(sig), 0));
+    let guard = operand_at(operand_at(n, 3), 0);
+    let field = operand_at(operand_at(n, 4), 0);
+    let choose = operand_at(operand_at(n, 5), 0);
+    let body = operand_at(operand_at(n, 6), 0);
+    if scanGuard(env, n, guard) && scanField(env, n, field)
+        && scanDecision(env, n, choose, operand_at(operand_at(guard, 1), 1))
+        && scanTail(env, n, body)
+    {
+        Scan(
+            selector(env, operand_at(operand_at(guard, 1), 1)),
+            fields,
+            Maker(
+                scanBlock(with_Plan_opening(env, true), n, choose, body),
+                links,
+                1
+            )
+        )
+    }
+    else
+    {
+        Scan(
+            -1,
+            fields,
+            Maker(
+                Block("", Names_empty(), Ops_empty(), Roots_empty()),
+                links,
+                0
+            )
+        )
+    }
+}
+
+fn scanLiteral(x: Node, k: Text) -> Bool
+{
+    Node_tag(x) == "literal" && Node_value(x) == k
+}
+
+fn scanGuard(env: Plan, n: Node, guard: Node) -> Bool
+{
+    Node_tag(guard) == "and" && directArmCall(n, guard)
+        && scanRange(env, n, operand_at(guard, 0), operand_at(guard, 1))
+}
+
+fn scanRange(env: Plan, n: Node, low: Node, high: Node) -> Bool
+{
+    let index = operand_at(n, 1);
+    Node_tag(low) == ">=" && sameLocal(operand_at(low, 0), index)
+        && scanLiteral(operand_at(low, 1), "0") && Node_tag(high) == "<"
+        && sameLocal(operand_at(high, 0), index)
+        && scanField(env, n, operand_at(high, 1))
+}
+
+fn scanField(env: Plan, n: Node, x: Node) -> Bool
+{
+    arity(x) == 1 && selector(env, x) >= 0
+        && sameLocal(operand_at(x, 0), operand_at(n, 0)) && directArmCall(n, x)
+}
+
+fn scanDecision(env: Plan, n: Node, x: Node, bound: Node) -> Bool
+{
+    let k = Node_value(x);
+    let g = World_globals(Plan_world(env));
+    Node_tag(x) == "call" && arity(x) >= 3 && directArmCall(n, x)
+        && NamesByOp_has(Plan_links(env), k) && Globals_has(g, k)
+        && Args_len(Ty_args(Globals_get(g, k))) == arity(x)
+        && scalarOutput(result_type(Globals_get(g, k)))
+        && plainInputs(Plan_records(env), Ty_args(Globals_get(g, k)), 0)
+        && scanField(env, n, operand_at(x, 0))
+        && Node_value(operand_at(x, 0)) == Node_value(bound)
+        && scanColumns(env, n, x, 1)
+        && sameLocal(operand_at(x, arity(x) - 2), operand_at(n, 1))
+        && scanLookup(env, n, operand_at(x, arity(x) - 1))
+}
+
+fn scanColumns(env: Plan, n: Node, x: Node, i: Int) -> Bool
+{
+    i + 2 == arity(x)
+        || (
+        (
+            scanField(env, n, operand_at(x, i))
+                || (
+                arity(operand_at(x, i)) == 1
+                    && selector(env, operand_at(x, i)) >= 0
+                    && sameLocal(
+                    operand_at(operand_at(x, i), 0),
+                    operand_at(n, 4)
+                )
+            )
+        ) && scanColumns(env, n, x, i + 1)
+    )
+}
+
+fn scanLookup(env: Plan, n: Node, x: Node) -> Bool
+{
+    lookupCall(env, x) && sameLocal(operand_at(x, 0), operand_at(n, 0))
+        && sameLocal(operand_at(x, 1), operand_at(n, 1))
+}
+
+fn scanTail(env: Plan, n: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "if" && arity(x) == 3 && directArmCall(n, x)
+        && sameLocal(operand_at(x, 1), operand_at(n, 1))
+        && scanTest(env, n, operand_at(x, 0)) && progress(n, operand_at(x, 2))
+}
+
+fn scanTest(env: Plan, n: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "==" && sameLocal(operand_at(x, 0), operand_at(n, 5))
+        && Node_tag(operand_at(x, 1)) == "call" && arity(operand_at(x, 1)) == 0
+        && NamesByOp_has(Plan_links(env), Node_value(operand_at(x, 1)))
+}
+
+fn progress(n: Node, x: Node) -> Bool
+{
+    Node_tag(x) == "call" && arity(x) == 2 && Node_value(x) == Node_value(n)
+        && sameLocal(operand_at(x, 0), operand_at(n, 0))
+        && Node_tag(operand_at(x, 1)) == "+"
+        && sameLocal(operand_at(operand_at(x, 1), 0), operand_at(n, 1))
+        && scanLiteral(operand_at(operand_at(x, 1), 1), "1")
+}
+
+fn scanBlock(env: Plan, n: Node, choose: Node, body: Node) -> Block
+{
+    let empty = State(Ops_empty(), 0, Roots_empty());
+    let checked = phase(env, n, "requires", 0, empty);
+    let field = statement(env, n, 4, checked);
+    let step = writeInputs(
+        env,
+        choose,
+        0,
+        Step(field, Regs_empty(), Tests_empty())
+    );
+    if Regs_len(Step_inputs(step)) == arity(choose)
+    {
+        stepBlock(
+            env,
+            n,
+            body,
+            decisionRoot(env, operand_at(n, 5), choose, step)
+        )
+    }
+    else
+    {
+        Block("", Names_empty(), Ops_empty(), Roots_empty())
+    }
+}
+
+fn stepBlock(env: Plan, n: Node, body: Node, s: State) -> Block
+{
+    let test = lower_expr(env, operand_at(body, 0), s);
+    completeMaker(env, n, stampRoot(test, "scan_match"))
+}
+
+// Trace only immutable, already bound aliases to a decimal scalar
+// literal. A branch result or computed value is not a proven bound.
+fn scanLimit(s: State, name: Text, i: Int, steps: Int) -> Int
+{
+    if i == 0 || steps == 0
+    {
+        -1
+    }
+    else
+    {
+        if Root_name(Roots_get(State_roots(s), i - 1)) == name
+        {
+            constantLimit(s, i - 1, rootOp(s, i - 1), steps)
+        }
+        else
+        {
+            scanLimit(s, name, i - 1, steps)
+        }
+    }
+}
+
+fn constantLimit(s: State, i: Int, x: Op, steps: Int) -> Int
+{
+    if Op_code(x) == "var"
+    {
+        scanLimit(s, Op_value(x), i, steps - 1)
+    }
+    else
+    {
+        if Op_code(x) == "const.Int"
+        {
+            boundedCount(Op_value(x), 0)
+        }
+        else
+        {
+            -1
+        }
+    }
+}
+
+fn boundedCount(x: Text, i: Int) -> Int
+{
+    if i > 256
+    {
+        -1
+    }
+    else
+    {
+        if localNumber(i) == x
+        {
+            i
+        }
+        else
+        {
+            boundedCount(x, i + 1)
+        }
+    }
+}
+
+fn scanError(code: Ops, i: Int) -> Text
+{
+    if i == Ops_len(code)
+    {
+        ""
+    }
+    else
+    {
+        if Op_code(Ops_get(code, i)) == "reject.scan"
+        {
+            Op_value(Ops_get(code, i))
+        }
+        else
+        {
+            scanError(code, i + 1)
+        }
+    }
+}
+
+fn rejectScan(env: Plan, item: Node, s: State, message: Text) -> State
+{
+    singleRoot(
+        env,
+        stampNode(advance(s, 1), size(s), "reject.scan", message, "Int"),
+        item
+    )
+}
+
+fn scanCall(env: Plan, n: Node, i: Int, x: Node) -> Bool
+{
+    let links = Plan_links(env);
+    let k = Node_value(x);
+    Node_tag(x) == "call" && arity(x) == 2 && NamesByOp_has(links, k)
+        && Scans_has(Records_scans(Plan_records(env)), NamesByOp_get(links, k))
+        && !shadowed(n, i, k) && Node_tag(operand_at(x, 0)) == "var"
+}
+
+fn applyScan(env: Plan, item: Node, x: Node, s: State) -> State
+{
+    let name = Node_value(operand_at(x, 0));
+    let scan = Scans_get(
+        Records_scans(Plan_records(env)),
+        NamesByOp_get(Plan_links(env), Node_value(x))
+    );
+    let count = scanLimit(
+        s,
+        lane(name, Scan_bound(scan)),
+        Roots_len(State_roots(s)),
+        256
+    );
+    let start = lower_expr(env, operand_at(x, 1), advance(s, 1));
+    let index = scanName(start, "i");
+    let origin = stampRoot(start, index);
+    let flag = scanName(origin, "f");
+    let active = stampRoot(
+        stampNode(origin, size(origin), "const.Bool", "true", "Bool"),
+        flag
+    );
+    if count < 0
+    {
+        rejectScan(
+            env,
+            item,
+            start,
+            "scan requires a proven literal capacity in 0..256"
+        )
+    }
+    else
+    {
+        runScan(env, item, scan, operand_at(x, 0), count, active, index, flag)
+    }
+}
+
+fn scanName(s: State, suffix: Text) -> Text
+{
+    text_concat("scan_", text_concat(localNumber(size(s)), suffix))
+}
+
+// At most capacity valid indices exist. Each unsuccessful active
+// iteration increments by exactly one. A matched index freezes and
+// suppresses all later operations, including their preconditions.
+fn runScan(
+    env: Plan,
+    item: Node,
+    scan: Scan,
+    x: Node,
+    left: Int,
+    s: State,
+    index: Text,
+    flag: Text
+) -> State
+{
+    if size(s) > 3900
+    {
+        rejectScan(
+            env,
+            item,
+            s,
+            "scan planner exceeded the 3900-operation frame budget"
+        )
+    }
+    else
+    {
+        if left == 0
+        {
+            endScan(env, item, s, index, flag)
+        }
+        else
+        {
+            nextScan(
+                env,
+                item,
+                scan,
+                x,
+                left,
+                scanStep(scan, x, s, index, flag),
+                index,
+                flag
+            )
+        }
+    }
+}
+
+fn scanStep(scan: Scan, x: Node, s: State, index: Text, flag: Text) -> State
+{
+    let args = projectLanes(
+        x,
+        Projection(Node_value(x), 0, 1),
+        Scan_fields(scan),
+        0,
+        s
+    );
+    let value = stampVar(args, index);
+    let inputs = operandsSince(
+        State_code(value),
+        size(s),
+        size(value),
+        Regs_empty()
+    );
+    let step = expandMaker(value, Scan_decision(scan), inputs,\
+| temporary(value));
+    let emitted = shieldRoots(step, Roots_len(State_roots(s)), true, s, flag);
+    with_State_cursor(emitted, State_cursor(s))
+}
+
+fn flagValue(s: State, key: Text) -> State
+{
+    stampNode(s, size(s), "var", key, "Bool")
+}
+
+fn negateFlag(s: State, key: Text) -> State
+{
+    stampNode(flagValue(s, key), size(s), "not", "", "Bool")
+}
+
+fn nextScan(
+    env: Plan,
+    item: Node,
+    scan: Scan,
+    x: Node,
+    left: Int,
+    s: State,
+    index: Text,
+    flag: Text
+) -> State
+{
+    let roots = State_roots(s);
+    let matched = Root_name(Roots_get(roots, Roots_len(roots) - 1));
+    let test = negateFlag(flagValue(s, flag), matched);
+    let live = scanName(s, "f");
+    let active = stampRoot(stampNode(test, size(s), "and", "", "Bool"), live);
+    let next = scanName(active, "i");
+    let before = flagValue(active, live);
+    let sum = stampNode(
+        stampConst(stampVar(before, index), 1),
+        size(before),
+        "+",
+        "",
+        "Int"
+    );
+    let after = stampRoot(stampIf(stampVar(sum, index), size(active)), next);
+    runScan(env, item, scan, x, left - 1, after, next, live)
+}
+
+fn endScan(env: Plan, item: Node, s: State, index: Text, flag: Text) -> State
+{
+    let done = negateFlag(s, flag);
+    let checked = with_State_roots(
+        done,
+        Roots_push(State_roots(done), Root("requires", "", size(done) - 1))
+    );
+    singleRoot(env, advance(stampVar(checked, index), 1), item)
+}
+
 fn plainStatement(env: Plan, n: Node, i: Int, s: State) -> State
 {
     let item = operand_at(n, i);
     let call = operand_at(item, 0);
+    if Scans_len(Records_scans(Plan_records(env))) > 0
+        && (Node_tag(item) == "let" || Node_tag(item) == "body")
+        && scanCall(env, n, i, call)
+    {
+        applyScan(env, item, call, s)
+    }
+    else
+    {
+        otherStatement(env, n, i, item, call, s)
+    }
+}
+
+fn otherStatement(env: Plan, n: Node, i: Int, item: Node, call: Node, s: State)
+    -> State
+{
     if (Node_tag(item) == "body" || Node_tag(item) == "let")
         && Bridges_len(Records_bridges(Plan_records(env))) > 0
         && directBridge(env, n, i, call)
@@ -6757,12 +7220,12 @@ fn branchFlag(s: State) -> State
     stampNode(s, size(s), "var", "owner_test", "Bool")
 }
 
-fn guardRoot(code: Ops, r: Root, left: Bool, s: State) -> State
+fn guardRoot(code: Ops, r: Root, left: Bool, s: State, flag: Text) -> State
 {
     let at = Root_register(r);
     let t = Ty_name(Op_ty(Ops_get(code, at)));
     let check = Root_action(r) == "requires";
-    let test = branchFlag(s);
+    let test = flagValue(s, flag);
     let yes = if left
     {
         moveTree(code, at, test)
@@ -6795,7 +7258,7 @@ fn inertColumn(k: Text) -> Bool
         || k == "const.Char"
 }
 
-fn guardedBinding(src: State, i: Int, left: Bool, s: State) -> State
+fn guardedBinding(src: State, i: Int, left: Bool, s: State, flag: Text) -> State
 {
     let xs = State_roots(src);
     let r = Roots_get(xs, i);
@@ -6806,11 +7269,11 @@ fn guardedBinding(src: State, i: Int, left: Bool, s: State) -> State
     }
     else
     {
-        guardRoot(State_code(src), r, left, s)
+        guardRoot(State_code(src), r, left, s, flag)
     }
 }
 
-fn guardedRoots(src: State, i: Int, left: Bool, s: State) -> State
+fn shieldRoots(src: State, i: Int, left: Bool, s: State, flag: Text) -> State
 {
     if i == Roots_len(State_roots(src))
     {
@@ -6818,7 +7281,13 @@ fn guardedRoots(src: State, i: Int, left: Bool, s: State) -> State
     }
     else
     {
-        guardedRoots(src, i + 1, left, guardedBinding(src, i, left, s))
+        shieldRoots(
+            src,
+            i + 1,
+            left,
+            guardedBinding(src, i, left, s, flag),
+            flag
+        )
     }
 }
 
@@ -6840,7 +7309,7 @@ fn guardedArm(env: Plan, x: Node, left: Bool, width: Int, s: State) -> State
     {
         sealWrite(env, x, name, width, s)
     };
-    guardedRoots(all, Roots_len(State_roots(s)), left, s)
+    shieldRoots(all, Roots_len(State_roots(s)), left, s, "owner_test")
 }
 
 fn pickedFields(fields: Names, i: Int, s: State) -> State

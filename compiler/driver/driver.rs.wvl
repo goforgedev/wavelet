@@ -90,6 +90,11 @@ import IRLower (
     Lookups,
     Flows,
     Bridges,
+    Scan,
+    Scans,
+    scanInputs,
+    scanPlan,
+    scanError,
     flowShape,
     indexFlow,
     indexLookup,
@@ -476,7 +481,15 @@ fn lowered(m: ModuleInput, n: Node, out: Output, block: Block) -> Output
     let src = ModuleInput_src(m);
     let iface = ModuleInput_symbols(m);
     let found = Output_found(out) || entry_ok(src, Output_entry(out), n);
-    if !validate(block)
+    let failure = if Scans_len(Records_scans(Output_records(out))) > 0
+    {
+        scanError(Block_code(block), 0)
+    }
+    else
+    {
+        ""
+    };
+    if failure != "" || !validate(block)
     {
         with_Output_error(
             out,
@@ -484,7 +497,14 @@ fn lowered(m: ModuleInput, n: Node, out: Output, block: Block) -> Output
                 Source_path(src),
                 Node_line(n),
                 Node_column(n),
-                "invalid block"
+                if failure != ""
+                {
+                    failure
+                }
+                else
+                {
+                    "invalid block"
+                }
             )
         )
     }
@@ -652,7 +672,8 @@ fn scalarRecord(src: Source, w: World, n: Node, r: Records) -> Records
             Records_seals(r),
             Records_lookups(r),
             Records_bridges(r),
-            Records_flows(r)
+            Records_flows(r),
+            Records_scans(r)
         )
     }
     else
@@ -682,7 +703,8 @@ fn scalarScope(src: Source, w: World, n: Node, r: Records) -> Records
             Records_seals(r),
             Records_lookups(r),
             Records_bridges(r),
-            Records_flows(r)
+            Records_flows(r),
+            Records_scans(r)
         )
     }
     else
@@ -1269,6 +1291,7 @@ fn appendBlock(m: ModuleInput, n: Node, block: Block, out: Output, found: Bool)
     if Makers_has(Records_makers(Output_records(out)), key)
         || Bridges_has(Records_bridges(Output_records(out)), key)
         || Flows_has(Records_flows(Output_records(out)), key)
+        || Scans_has(Records_scans(Output_records(out)), key)
         || vectorProjection(Output_records(out), key)
         || Lookups_has(Records_lookups(Output_records(out)), key)
     {
@@ -1398,7 +1421,47 @@ fn checkedMaker(r: Records, m: ModuleInput, path: Text, n: Node, fields: Names)
     }
     else
     {
+        checkedScan(r, m, path, fields, env, n, links)
+    }
+}
+
+fn checkedScan(
+    r: Records,
+    m: ModuleInput,
+    path: Text,
+    fields: Names,
+    env: Environment,
+    n: Node,
+    links: NamesByOp
+) -> Records
+{
+    let sig = Globals_get(
+        World_globals(Interface_world(ModuleInput_symbols(m))),
+        Node_value(n)
+    );
+    if scanInputs(r, n, sig)
+    {
+        storeScan(r, path, scanPlan(env, n, r, links))
+    }
+    else
+    {
         checkedFlow(r, m, path, fields, env, n, links)
+    }
+}
+
+fn storeScan(r: Records, path: Text, scan: Scan) -> Records
+{
+    let b = Maker_block(Scan_decision(scan));
+    if Scan_bound(scan) >= 0 && Scan_bound(scan) < Names_len(Scan_fields(scan))
+        && Names_len(Block_params(b)) == Names_len(Scan_fields(scan)) + 1
+        && Ops_len(Block_code(b)) <= 512 && validate(b)
+        && closedMaker(r, Block_code(b), 0)
+    {
+        with_Records_scans(r, Scans_put(Records_scans(r), path, scan))
+    }
+    else
+    {
+        r
     }
 }
 
@@ -1484,7 +1547,9 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     let readOnly = Ty_kind(output) == "name"
         && (Ty_name(output) == "Int" || Ty_name(output) == "Bool")
         && Args_len(args) > 1
-        && (readerParams(r, n, args) || flowShape(r, args));
+        && (
+        readerParams(r, n, args) || flowShape(r, args) || scanInputs(r, n, sig)
+    );
     let fields = if readOnly
     {
         Names_push(Names_empty(), Ty_name(output))
@@ -1496,6 +1561,7 @@ fn registerMaker(r: Records, m: ModuleInput, n: Node, entry: Text) -> Records
     if path != entry && Names_len(fields) > 0
         && !Makers_has(Records_makers(r), path)
         && !Flows_has(Records_flows(r), path)
+        && !Scans_has(Records_scans(r), path)
         && (
         (
             (!contains(fields, "@snapshot", 0) || Ty_once(result_type(sig)))

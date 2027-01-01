@@ -40,13 +40,12 @@ assign_probes() {
     for entry in bounds occupied; do
         assign_reject "$entry" api "$src" 'requires|precondition|unreachable|Wavelet[ _]trap'
     done
+    test "$(assign_call scan scan "$work/scan.rs.wvl")" = 1
     if [[ $target == js ]]; then
-        test "$(assign_call scan scan "$work/scan.rs.wvl")" = 1
         assign_call main double "$src" >"$work/out"
         printf '1\n0\n' >"$work/expected"
         diff -u "$work/expected" "$work/out"
     else
-        assign_reject scan scan "$work/scan.rs.wvl" 'available: unsupported signature'
         assign_reject main double "$src" 'assign: unsupported signature'
     fi
     echo "$target slot assignment passed"
