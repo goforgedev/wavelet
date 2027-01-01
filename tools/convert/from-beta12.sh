@@ -7,7 +7,8 @@ out=${2:?pass an unused output file}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
-"$seed" rebuild -o "$tmp/base"
+node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
+"$tmp/seed" rebuild -o "$tmp/base"
 "$tmp/base" run tools/targets/transport.rs.wvl > "$tmp/targets"
 node - "$tmp/base" "$tmp/first" "$tmp/targets" <<'JS'
 const fs = require('node:fs')
@@ -52,5 +53,6 @@ fs.writeFileSync(process.argv[3], updated,
 JS
 "$tmp/first" rebuild -o "$tmp/again"
 cmp "$tmp/first" "$tmp/again"
+node tools/host/bootstrap.cjs inspect "$tmp/again" >/dev/null
 (set -C; cat "$tmp/first" > "$out")
 chmod +x "$out"

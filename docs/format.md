@@ -54,3 +54,28 @@ cmp "$work/wvl" "$work/second"
 ```
 
 Use the [acceptance tests](conformance.md) before relying on the build.
+
+### Which bytes are trusted?
+
+The [bootstrap check](../tools/host/bootstrap.cjs) accepts the published
+beta.12 `wvl.cjs` bytes, identified by SHA-256
+`b6c750c0d2baf0e9c8653342a84f7da1e7ca7cff7f1ac099f6c605144cda331e`.
+The registry package and the GitHub release tarball gave this same value.
+The script copies the verified bytes to private scratch space before
+running them. It rejects a version-reporting replacement without invoking it.
+
+A rebuild replaces the code between the two Wavelet section markers.
+The primitive definitions, runtime prefix and host transport lie outside
+those markers. Inspect a candidate with the following command.
+
+```sh
+node tools/host/bootstrap.cjs inspect "$work/wvl"
+```
+
+This verifies the inherited runtime prefix and primitive ABI against
+beta.12. The two additional hashes identify the newly generated compiler
+and the entire trailing transport for comparison. The host changes during
+the upgrade and must stay identical on a second rebuild. The transport
+runs with the permissions of Node, including direct filesystem access.
+These checks detect drift. They depend on the initial compiler, the
+checkout, Node and the bootstrap script itself.
