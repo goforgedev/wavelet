@@ -674,6 +674,10 @@ function independently certifies. A receipt for one must fail against
 each of the others in both directions. Invalid variants read the
 element at `depth`, which may be one past the end, or reverse the
 subtraction in a slice. Both must fail to certify in every view.
+The same gate replays both generated clamped callers from each view,
+with an independent declaration of the copy in the same input.
+A renamed copy must pass. A changed threshold, a helper that simply
+returns the accumulator, or a swapped take and drop receipt must fail.
 The distinct update gate checks both orders on all five element types. It includes
 thirteen negative controls on vector results and eight on scalar reads
 for bounds, empty guards, index identity, unrelated vectors, unsupported

@@ -48,6 +48,22 @@ sed 's/Levels_get(old, Levels_len(acc))/Levels_get(old, depth)/' \
         sed 's/lawCopy_List_Int32/trim/g;s/List_Int32/Levels/g'
 } > "$tmp/src/range.rs.wvl"
 sed 's/stop - i/i - stop/' "$tmp/src/range.rs.wvl" > "$tmp/src/backward.rs.wvl"
+# Callers use the same operation label, vector alias and signature.
+# The converted module must include its actual proof-bearing callee.
+for op in take drop; do
+    {
+        printf 'module Lexer\nexport trim\ntype Levels = Vec<Int>\n'
+        sed -n '/^fn lawCopy_List_Int32(/,/^}/p' "$tmp/model.rs.wvl" |
+            sed 's/lawCopy_List_Int32/part/g;s/List_Int32/Levels/g'
+        sed -n "/^fn lawSlice_${op}List_Int32(/,/^}/p" "$tmp/model.rs.wvl" |
+            sed "s/lawSlice_${op}List_Int32/trim/g;s/lawCopy_List_Int32/part/g;s/List_Int32/Levels/g"
+    } > "$tmp/src/$op.rs.wvl"
+done
+sed 's/part(/slicePart(/g' "$tmp/src/take.rs.wvl" > "$tmp/src/rename.rs.wvl"
+sed 's/let n = if count < 0/let n = if count < 2/' \
+    "$tmp/src/take.rs.wvl" > "$tmp/src/modified.rs.wvl"
+sed '/^fn part(/,/^}/d' "$tmp/src/take.rs.wvl" > "$tmp/src/stub.rs.wvl"
+echo 'fn part(xs:Levels,i:Int,stop:Int,out:Levels)->Levels {out}' >> "$tmp/src/stub.rs.wvl"
 cd "$tmp"
 sed 's/!denied/denied/' src/flag.rs.wvl >src/false.rs.wvl
 sed 's/result == (left && !right)/result == left/;s/!denied/left/' src/flag.rs.wvl >src/changed.rs.wvl
@@ -85,6 +101,12 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/backward.$view.wvl" 1 range
     check C "$view" "$view/trim.$view.wvl" 2 range
     check C "$view" "$view/concat.$view.wvl" 2 range
+    check C "$view" "$view/take.$view.wvl" 42 take
+    check C "$view" "$view/drop.$view.wvl" 42 drop
+    check C "$view" "$view/drop.$view.wvl" 2 take
+    check C "$view" "$view/rename.$view.wvl" 42 take
+    check C "$view" "$view/modified.$view.wvl" 1 take
+    check C "$view" "$view/stub.$view.wvl" 1 take
     echo "$view replayed Boolean, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1
