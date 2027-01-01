@@ -33,6 +33,9 @@ for suffix in .law.wvl .wvl; do
     cmp preferred "$file"
     "$wvl" format --check "$file"
     test "$("$wvl" run "$file")" = 42
+    sed 's/first/in/g' old >"$file"
+    test "$("$wvl" run "$file")" = 42
+    "$wvl" format --check "$file"
     sed -e 's/second =/first =/' -e 's/second \*/first */' preferred >"$file"
     if "$wvl" run "$file" >log 2>&1; then exit 1; fi
     grep -q 'shadowed' log

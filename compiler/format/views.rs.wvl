@@ -298,7 +298,7 @@ fn padding(line: Line, depth: Int) -> Int
     let d = Line_dialect(line);
     let local = d == "law" && raw(Line_items(line), Line_start(line) + 1) ==\
 | "=";
-    let root = !local
+    let root = !local && (d != "law" || depth == 0)
         && (heading(Line_items(line), Line_start(line), d) || meta(k));
     let close = !local
         && (
@@ -470,11 +470,30 @@ fn endOfLine(t: Tokens, i: Int, hi: Int) -> Int
 // Migrate contiguous one-line declarations only when a single body row
 // follows and each old closing pair occupies its own line. Neither a
 // comment nor a blank line between bindings may be crossed.
+// The delimiters may also be ordinary identifiers. Keep the older
+// nesting whenever a name inside a declaration could look like a marker.
+fn unambiguous(t: Tokens, i: Int, end: Int) -> Bool
+{
+    let mid = (i + end) / 2;
+    if end - i > 32
+    {
+        unambiguous(t, i, mid) && unambiguous(t, mid, end)
+    }
+    else
+    {
+        i >= end
+            || (
+            raw(t, i) != "let" && raw(t, i) != "in"
+                && unambiguous(t, i + 1, end)
+        )
+    }
+}
+
 fn oldBinding(t: Tokens, i: Int, stop: Int) -> Bool
 {
     i + 4 < stop && raw(t, i) == "let" && word(raw(t, i + 1))
         && raw(t, i + 2) == "=" && raw(t, stop - 1) == "in"
-        && row(t, stop) == row(t, i) + 1
+        && row(t, stop) == row(t, i) + 1 && unambiguous(t, i + 1, stop - 1)
 }
 
 fn afterBindings(t: Tokens, i: Int) -> Int
