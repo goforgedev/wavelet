@@ -55,7 +55,7 @@ cd "$bundle"
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {calculation, verifiedCalculation} from './public/scalar.mjs'
+import {calculation, verifiedCalculation, calculationSet} from './public/scalar.mjs'
 const bytes = fs.readFileSync('./public/symbols.wasm')
 const mod = new WebAssembly.Module(bytes)
 const record = JSON.parse(fs.readFileSync('../original'))
@@ -71,6 +71,16 @@ await assert.rejects(verifiedCalculation(bytes, digest, 'Wrong.name',
   options[1]), /export/)
 await assert.rejects(verifiedCalculation(bytes, digest, options[0],
   'Int Bool Int Int'), /signature/)
+const item = {expected: digest, name: options[0], signature: options[1], bytes}
+const find = await calculationSet([item])
+assert.equal(find('0'.repeat(64)), undefined)
+assert.equal(find(options[0]), undefined)
+find(digest).bytes.fill(0)
+assert.deepEqual(Buffer.from(find(digest).bytes), bytes)
+assert.equal(find(digest).call(true, 'β', 'b'), 'β')
+await assert.rejects(calculationSet([item, item]), /duplicate/)
+await assert.rejects(calculationSet([{...item, bytes: changed}]), /digest/)
+await assert.rejects(calculationSet([{...item, signature: 'Int'}]), /signature/)
 const choose = calculation(mod, 'Symbols.choose', 'Char Bool Char Char')
 assert.equal(choose(true, '🐢', 'β'), '🐢')
 assert.equal(choose(false, '🐢', 'β'), 'β')

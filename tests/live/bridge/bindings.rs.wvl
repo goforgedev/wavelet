@@ -1,11 +1,13 @@
 module Bindings
 
 import ReplyLink (
+    word,
     permit,
     window
 )
 
 export
+    bind_word,
     bind_allowed,
     bind_window
 
@@ -34,4 +36,9 @@ fn bind_window(
 ) -> Bool
 {
     window(op, true, 1, 1, latest, serial, held, remaining, used, limit)
+}
+
+fn bind_word(tag: Int, value: Int) -> Bool
+{
+    word(tag, value)
 }

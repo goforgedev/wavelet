@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs'
 import {MessageChannel, receiveMessageOnPort} from 'node:worker_threads'
 import {openCalculationPool} from './workers.mjs'
-import {calculation} from './scalar.mjs'
+import {calculation, calculationSet} from './scalar.mjs'
 import {runHandler} from 'wavelet-node/endpoint.mjs'
 import {deliver} from './delivery.mjs'
 
@@ -13,16 +13,39 @@ if (capacity < 1n || capacity > 8n) throw Error('invalid local capacity')
 const policy = new WebAssembly.Module(readFileSync('link.wasm'))
 const allowed = calculation(policy, 'ReplyLink.window',
   'Bool Int Bool Int Int Int Int Int Int Int Int')
-const fit = readFileSync('fit.wasm')
+const word = calculation(new WebAssembly.Module(readFileSync('word.wasm')),
+  'ReplyLink.word','Bool Int Int')
+// Trusted deployment inputs. Packets never supply the manifest, path,
+// signature or module. A miss must fail before admission consumes a serial.
+const resolve = await calculationSet(process.argv.slice(4).map(dir => {
+  const {files,entry,signature} = JSON.parse(readFileSync(dir + '/manifest.json'))
+  const file = 'public/' + dir + '.wasm'
+  const expected = files.find(f => f.file === file).sha256
+  return {expected, name:entry, signature, bytes:readFileSync(dir + '/' + file)}
+}))
+
+function decode(data, signature) {
+  const types = signature.split(' ').slice(1)
+  if (types.length > 255 || data.length !== 57 + types.length * 8) return
+  const args = []
+  for (const [i,type] of types.entries()) {
+    const v = data.readBigInt64BE(57 + i * 8)
+    const tag = {Int:0n, Bool:1n, Char:2n}[type]
+    if (!word(tag,v)) return
+    args.push(type === 'Int' ? v : type === 'Bool' ? v === 1n :
+      String.fromCodePoint(Number(v)))
+  }
+  return args
+}
 // A cancelled calculation permanently retires its worker slot. Each
 // grant owns its own capacity, and we join before admitting a successor.
-async function compute(input,budget,cancel) {
-  const pool = await openCalculationPool(fit,
-    'Fastener.fits','Bool Int Int Int Int Int Int')
+async function compute({bytes,name,signature},input,budget,cancel) {
+  const pool = await openCalculationPool(bytes,name,signature)
   try {
     const value = await pool.submit(input,
       {timeoutMs:Number(budget),signal:cancel.signal})
-    return value ? 1n : 0n
+    if (typeof value === 'string') return BigInt(value.codePointAt(0))
+    return BigInt(value)
   } finally {
     await pool.close()
   }
@@ -54,7 +77,7 @@ function release(job) {
   job.grant.address.close()
 }
 
-function open(serial, budget, input) {
+function open(serial, budget, target, input) {
   const {port1,port2} = new MessageChannel()
   const grant = {address:port1,state:new Int32Array(new SharedArrayBuffer(4))}
   const cancel = new AbortController()
@@ -62,13 +85,12 @@ function open(serial, budget, input) {
   pending.set(serial,job)
   last = serial
   job.timer = setTimeout(() => release(job), Number(budget))
-  job.answer = compute(input,budget,cancel).catch(() => undefined)
+  job.answer = compute(target,input,budget,cancel).catch(() => undefined)
 }
 
 // The sender can cancel between admission and delivery. Treat completion
 // as provisional until both endpoint owners allow a commit.
 async function packet(data) {
-  if (data.length !== 73) throw Error('invalid request size')
   const op = BigInt(data[0])
   const incoming = data.readBigInt64BE(1)
   const serial = data.readBigInt64BE(9)
@@ -78,12 +100,14 @@ async function packet(data) {
     pending.get(serial)?.serial ?? 0n,
     op === 1n ? budget : (job?.until ?? 0n)-tick(),
     BigInt(pending.size), capacity)
-  if (!valid()) return reply(0,serial)
+  if (!valid() || (op !== 1n && data.length !== 25)) return reply(0,serial)
   if (op === 1n) {
     if (budget > 60000n) return reply(0,serial)
-    const input = Array.from({length:6}, (_,i) => data.readBigInt64BE(25+8*i))
+    const target = resolve(data.subarray(25,57).toString('hex'))
+    const input = target && decode(data,target.signature)
+    if (!input) return reply(0,serial)
     await Promise.all(joining)
-    open(serial,budget,input)
+    open(serial,budget,target,input)
     return reply(1,serial)
   }
   if (op === 3n) {
@@ -108,10 +132,11 @@ try {
   for await (const part of process.stdin) {
     buffer = Buffer.concat([buffer, part])
     while (buffer.length >= 2) {
-      if (buffer.readUInt16BE(0) !== 73) throw Error('invalid frame')
-      if (buffer.length < 75) break
-      await packet(buffer.subarray(2,75))
-      buffer = buffer.subarray(75)
+      const size = buffer.readUInt16BE(0)
+      if (size < 25 || size > 57 + 255 * 8) throw Error('invalid frame')
+      if (buffer.length < size+2) break
+      await packet(buffer.subarray(2,size+2))
+      buffer = buffer.subarray(size+2)
     }
   }
   if (buffer.length) throw Error('truncated frame')

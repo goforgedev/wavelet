@@ -63,3 +63,21 @@ export async function verifiedCalculation(bytes, expected, name, signature) {
   if (actual !== expected) throw Error('Wavelet calculation digest mismatch')
   return calculation(await WebAssembly.compile(copy), name, signature)
 }
+
+// Register a fixed set of trusted deployment records before opening a
+// channel. A caller supplies only the digest, never a URL or code.
+// A lookup returns a fresh byte copy for transfer to a worker.
+export async function calculationSet(entries) {
+  const registered = new Map()
+  for (const {expected, name, signature, bytes} of entries) {
+    if (registered.has(expected)) throw TypeError('duplicate calculation')
+    if (!(bytes instanceof Uint8Array) || bytes.length > 8 * 1024 * 1024)
+      throw TypeError('expected at most 8 MiB of calculation bytes')
+    const copy = new Uint8Array(bytes)
+    const call = await verifiedCalculation(copy, expected, name, signature)
+    registered.set(expected, () => ({
+      name, signature, call, bytes: copy.slice()
+    }))
+  }
+  return digest => registered.get(digest)?.()
+}

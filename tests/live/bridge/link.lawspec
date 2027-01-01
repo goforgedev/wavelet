@@ -1,5 +1,6 @@
 unit live.link
 
+word of type Int32 -> Int32 -> Bool
 allowed of type Int32 -> Bool -> Bool -> Int32 -> Int32 -> Int32 -> Int32 ->
   Int32 -> Bool
 window of type Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 -> Int32 ->
@@ -80,6 +81,24 @@ law "|Reordering preserves outstanding earlier rights| is
     window 2 9 7 7 1 2 2 and window 3 9 7 7 0 2 2 and not (window 1 9 10 7 1 1 2
       ) and not (window 2 9 7 7 0 2 2) and not (window 2 9 7 7 1 0 2) and not (
       window 2 9 7 7 1 3 2)
+  end definition
+end law
+
+law "|Only exact scalar words travel to a typed calculation| is
+  definition:
+    for all (value :: Int32) =>
+      word 0 value and word 1 value = (value = 0 or value = 1) and word 2 value
+        = (value >= 0 and value <= 1114111 and (value < 55296 or value > 57343))
+        and not (word 3 value)
+    end for all
+  end definition
+end law
+
+law "|Wire words include the Unicode edges and exclude both surrogate edges| is
+  definition:
+    word 2 55295 and not (word 2 55296) and not (word 2 57343) and word 2 57344
+      and word 2 1114111 and not (word 2 1114112) and word 1 0 and word 1 1 and
+      not (word 1 2)
   end definition
 end law
 

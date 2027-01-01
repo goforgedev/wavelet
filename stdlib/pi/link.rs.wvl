@@ -1,6 +1,7 @@
 module ReplyLink
 
 export
+    word,
     permit,
     window
 
@@ -88,4 +89,15 @@ fn window(
             )
         }
     }
+}
+
+// The checked signature supplies the tag. The pipe contributes only an
+// exact signed 64-bit word. Never coerce an unknown tag or a surrogate.
+fn word(tag: Int, value: Int) -> Bool
+{
+    tag == 0 || (tag == 1 && (value == 0 || value == 1))
+        || (
+        tag == 2 && value >= 0 && value <= 1114111
+            && (value < 55296 || value > 57343)
+    )
 }

@@ -74,7 +74,10 @@ leave recorded project values and linked references open.
   to block receipt cleanup before killing the writer after commit.
 * The [LiveView deployment check](../beta13/live.md) changes both artifacts,
   revokes the former tab's preview and restores the last committed address
-  after reload. The placement comparison with Unison covers named pure work.
+  after reload. [The local Erlang port](../beta13/live.md#passing-a-reply-between-runtimes)
+  selects a checked scalar computation by digest. Two jobs with different
+  types return in reverse order through one-use reply addresses. The
+  comparison with Unison covers named, compiled pure calculations.
 * The [kernel command](../check.md) checks shipped JSON, UTF-8 and ZIP
   classifiers, including the negative JSON hex sentinel. The Idris 2 and
   Lean 4 comparison concerns specific proof rules, with arbitrary dependent

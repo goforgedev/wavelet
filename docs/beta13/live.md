@@ -288,8 +288,8 @@ calculation in the test. The JS hook still handles DOM and socket effects.
 
 Run `bash tests/live/bridge/check.sh /absolute/path/to/wvl` with Node 26
 and OTP. The [driver](../../tests/live/bridge/bridge_test.erl) sends
-the same public fastener query to a separate local Node service. A
-calculation process receives six integers. It has no file, network or
+the public fastener query and two other scalar calculations to a separate
+local Node service. A calculation process has no file, network or
 reply authority. Its answer remains provisional until the bridge commits.
 
 1. The client opens a reply alias in OTP. Moving the right to the
@@ -313,14 +313,33 @@ reply authority. Its answer remains provisional until the bridge commits.
    answer even when the port owner was suspended. Losing either the port
    owner or Node reports failure through the owner monitor.
 
-The two-byte packet prefix frames exactly 73 request bytes or 25 reply
-bytes. Each has a one-byte operation and signed 64-bit big-endian
-opening and serial. Requests add a millisecond budget and six arguments.
-Replies carry one integer. The [tests](../../tests/live/bridge/check.sh)
-cover cancelled, late, duplicate, reordered and stale messages, a killed
-owner, forced Node exit during a call, and a fresh connection. Nine laws
-include explicit examples at the exact deadline. Seven incorrect policies
-must fail.
+The deployer registers a fixed set of manifests with
+[`calculationSet`](../../tools/targets/scalar.mjs) before opening the
+connection. Registration checks each Wasm digest, signature and export
+against those trusted records. A caller names one of those calculations
+by digest. It cannot choose a path, URL, signature or body. This is the
+Unison-inspired part of placement. A digest names compiled code for a
+given ABI. It grants no authority on its own.
+
+| Field | Representation |
+| --- | --- |
+| Frame size | Two bytes, unsigned big-endian |
+| Command or reply | One byte |
+| Opening and serial | Two signed 64-bit big-endian words |
+| Budget or answer | One signed 64-bit word |
+| Open only | 32 digest bytes followed by 0–255 signed 64-bit words |
+
+A control or response occupies 25 bytes before framing. The trusted
+signature fixes the argument count and how to interpret each word.
+[`ReplyLink.word`](../../stdlib/pi/link.rs.wvl) accepts the exact Int
+range, zero and one for Bool, and Unicode scalar values for Char.
+An unknown digest, extra argument or invalid scalar consumes no slot or
+serial. A calculation failure after admission cannot commit a reply.
+The [tests](../../tests/live/bridge/check.sh) use a Boolean fastener
+filter, an integer scaling operation and a Unicode character choice.
+The last two run concurrently and return in reverse order. Their answers
+must equal the paired BEAM functions. Eleven laws cover scalar boundaries
+and the deadline. Ten incorrect policies must fail.
 
 One port can have multiple calculations in flight. The default is one.
 `bridge:start(2)` admits two, with a configured maximum of eight.

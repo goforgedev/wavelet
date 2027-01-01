@@ -2236,5 +2236,18 @@
     "done": true,
     "note": "Check every input but ship only reachable procedures in first-use order. Keep shared or recursive callees once.",
     "evidence": "tests/targets/live/closure.sh compares byte-identical builds after declaration reordering, renaming a helper and adding private and public functions. Changed logic invalidates the digest. Both BEAM and Wasm execute the recursive closure."
+  },
+  {
+    "group": "Wavelet",
+    "key": "digestJobs",
+    "title": "Choose registered scalar computations by verified content",
+    "needs": [
+      "liveClosure",
+      "replyWindow",
+      "workerIsolation"
+    ],
+    "done": true,
+    "note": "Select a public calculation by digest. Preserve exact input arity and scalar types, independent one-use replies and denial before slot allocation.",
+    "evidence": "tests/live/bridge/check.sh checks three paired functions on a private port, reply reordering, wrong digest, wrong arity, invalid Char and Bool, 11 laws and ten negative controls. Only trusted local records."
   }
 ]

@@ -168,6 +168,41 @@ wire_window() ->
     true = port_close(P),
     ok.
 
+digest(Name) ->
+    {ok,Bytes} = file:read_file(Name ++ "/manifest.json"),
+    #{<<"files">> := Files} = json:decode(Bytes),
+    Path = list_to_binary("public/" ++ Name ++ ".wasm"),
+    [Hex] = [H || #{<<"file">> := F, <<"sha256">> := H} <- Files, F =:= Path],
+    binary:decode_hex(Hex).
+
+catalog(S) ->
+    B = bridge:start(2),
+    {ok,T} = reply_port:start_link(self()),
+    receive {ready,T} -> ok end,
+    Choose = digest("choice"),
+    Twice = digest("scale"),
+    %% Misses and malformed words consume neither a slot nor a serial.
+    lists:foreach(fun(Bad) ->
+        {denied,Rejected} = reserve(S,B,Bad,8000),
+        abandoned = outcome(Rejected)
+    end,[{<<0:256>>,[21]},{<<0:248>>,[21]},{Twice,[0,0]},
+         {Twice,[]},{Twice,[1 bsl 63]},{Choose,[2,65,66]},
+         {Choose,[1,16#dfff,65]},{Choose,[0,65,16#110000]}]),
+    {{opened,1},First} = reserve(S,B,{Choose,[1,16#1f422,16#3b2]},8000),
+    {{opened,2},Second} = reserve(T,B,{Twice,[21]},8000),
+    sent = bridge:call(B,{collect,2}),
+    {ok,42} = outcome(Second),
+    42 = scale:call(21),
+    sent = bridge:call(B,{collect,1}),
+    {ok,16#1f422} = outcome(First),
+    <<16#1f422/utf8>> = choice:call(true,<<16#1f422/utf8>>,<<16#3b2/utf8>>),
+    true = word_policy:call(2,16#10ffff),
+    false = word_policy:call(2,16#d800),
+    bridge:stop(B),
+    gen_server:stop(T),
+    quiet(),
+    io:format("Digest-selected typed calculations matched BEAM in reverse order~n").
+
 run() ->
     {ok,S} = reply_port:start_link(self()),
     receive {ready,S} -> ok end,
@@ -176,6 +211,7 @@ run() ->
     late(S),
     replay(),
     concurrent(S),
+    catalog(S),
     wire_window(),
     gen_server:stop(S),
     ok.

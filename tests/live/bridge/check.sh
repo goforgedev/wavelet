@@ -21,6 +21,9 @@ mutate() {
     fi
     grep -F 'failed law' "$tmp/log"
 }
+mutate 's/tag == 1/tag == 4/'
+mutate 's/tag == 0/tag >= 0/'
+mutate 's/1114111/65535/'
 mutate 's/epoch != incoming/epoch != epoch/'
 mutate 's/!peer/false/'
 mutate 's/serial > latest/serial >= latest/'
@@ -32,10 +35,22 @@ mutate 's/used > 0/used >= 0/'
 cp "$tmp/link_policy/link_policy.erl" "$tmp/"
 cp "$tmp/link_policy/public/link_policy.wasm" "$tmp/link.wasm"
 cp "$tmp/link_policy/public/scalar.mjs" tools/targets/isolate.mjs "$tmp/"
+"$wvl" build --target live --entry ReplyLink.word "$src" -o "$tmp/word_policy"
+cp "$tmp/word_policy/word_policy.erl" "$tmp/"
+cp "$tmp/word_policy/public/word_policy.wasm" "$tmp/word.wasm"
 "$wvl" build --target beam-lib --entry ReplyAuthority.decision \
     stdlib/pi/reply.rs.wvl -o "$tmp/wavelet_program.erl"
-"$wvl" build --target wasm-lib --entry Fastener.fits \
-    examples/live/fit.rs.wvl -o "$tmp/fit.wasm"
+# The local deployer controls the allowlist. Only a digest travels on the pipe.
+"$wvl" build --target live --entry Fastener.fits \
+    examples/live/fit.rs.wvl -o "$tmp/fit"
+"$wvl" build --target live --entry Symbols.choose \
+    tests/targets/wasm_library/scalar.rs.wvl -o "$tmp/choice"
+"$wvl" build --target live --entry Symbols.scale \
+    tests/targets/wasm_library/scalar.rs.wvl -o "$tmp/scale"
+for bundle in fit choice scale; do
+    node tools/targets/verify-live.mjs "$tmp/$bundle" "$tmp/$bundle/manifest.json"
+    cp "$tmp/$bundle/$bundle.erl" "$tmp/"
+done
 "$wvl" run stdlib/node/workers.rs.wvl > "$tmp/workers.mjs"
 "$wvl" web WorkerGrants stdlib/resources/worker_grants.rs.wvl -o "$tmp/grants.mjs"
 "$wvl" web DeliveryGate stdlib/resources/delivery_gate.rs.wvl -o "$tmp/gate.mjs"

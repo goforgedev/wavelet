@@ -21,7 +21,8 @@ connect(Epoch) -> connect(Epoch,1).
 connect(Epoch,Cap) ->
     open_port({spawn_executable,os:find_executable("node")},
               [binary,{packet,2},exit_status,use_stdio,
-               {args,["adapter.mjs",integer_to_list(Epoch),integer_to_list(Cap)]}]).
+               {args,["adapter.mjs",integer_to_list(Epoch),integer_to_list(Cap),
+                     "fit","choice","scale"]}]).
 
 call({Pid,Token}, Command) ->
     Ref = monitor(process,Pid),
@@ -62,9 +63,14 @@ action(P,E,N,Cap,Slots,{held,S,K},{open,Values,Budget})
     case link_policy:call(1,true,E,E,N,Serial,0,Budget,map_size(Slots),Cap) of
         true ->
             Until = now_ms()+Budget,
-            {1,0} = exchange(P,1,E,Serial,Budget,Values),
-            Id = case Cap of 1 -> opened; _ -> {opened,Serial} end,
-            {Id,Serial,Slots#{Serial => {S,K,Until}},idle};
+            case exchange(P,1,E,Serial,Budget,Values) of
+                {1,0} ->
+                    Id = case Cap of 1 -> opened; _ -> {opened,Serial} end,
+                    {Id,Serial,Slots#{Serial => {S,K,Until}},idle};
+                {0,0} ->
+                    abandon(S,K),
+                    {denied,N,Slots,idle}
+            end;
         false ->
             abandon(S,K),
             {denied,N,Slots,idle}
@@ -102,14 +108,29 @@ abandon(S,K) ->
     State = gen_server:call(S,{abandon,K}),
     true = (State =:= denied orelse State =:= abandoned).
 
-exchange(Port,Op,Epoch,N,Budget,Values) ->
-    Words = case Values of
-        [] -> <<0:384>>;
-        [_,_,_,_,_,_] ->
-            true = lists:all(fun(X) -> is_integer(X) andalso
-                X >= -(1 bsl 63) andalso X < (1 bsl 63) end,Values),
-            << <<X:64/signed>> || X <- Values >>
-    end,
+%% Local deployment files are trusted. A remote name cannot select a file.
+default_ref() ->
+    {ok,Bytes} = file:read_file("fit/manifest.json"),
+    #{<<"files">> := Files} = json:decode(Bytes),
+    [Hex] = [H || #{<<"file">> := <<"public/fit.wasm">>, <<"sha256">> := H} <- Files],
+    binary:decode_hex(Hex).
+
+exchange(Port,1,Epoch,N,Budget,Values) when is_list(Values) ->
+    exchange(Port,1,Epoch,N,Budget,{default_ref(),Values});
+exchange(Port,1,Epoch,N,Budget,{Id,Values})
+  when is_binary(Id), byte_size(Id) =:= 32, is_list(Values), length(Values) =< 255 ->
+    case lists:all(fun(X) -> is_integer(X) andalso
+        X >= -(1 bsl 63) andalso X < (1 bsl 63) end,Values) of
+        true ->
+            Args = << <<X:64/signed>> || X <- Values >>,
+            frame(Port,1,Epoch,N,Budget,<<Id/binary,Args/binary>>);
+        false -> {0,0}
+    end;
+exchange(Port,Op,Epoch,N,Budget,[]) when Op =:= 2; Op =:= 3 ->
+    frame(Port,Op,Epoch,N,Budget,<<>>);
+exchange(_,_,_,_,_,_) -> {0,0}.
+
+frame(Port,Op,Epoch,N,Budget,Words) ->
     true = port_command(Port, <<Op,Epoch:64,N:64,Budget:64,Words/binary>>),
     receive
         {Port,{data,<<Status,Epoch:64,N:64,Value:64/signed>>}} -> {Status,Value};
