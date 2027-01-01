@@ -52,7 +52,14 @@ fn vectorCase(tag: Int) -> VectorCase
         }
         else
         {
-            VectorCase("Payload", "replace", "Items")
+            if tag == 79
+            {
+                VectorCase("Octets", "at", "Bytes")
+            }
+            else
+            {
+                VectorCase("Payload", "replace", "Items")
+            }
         }
     }
 }
@@ -143,7 +150,7 @@ fn compareProof(base: Bytes, data: Bytes, view: Text, tag: Int) -> Int needs {
     }
 }
 
-// Byte tag (B Boolean, V vector, R scalar, C copy), view name, NUL,
+// Byte tag (B Boolean, V vector, R scalar, C copy, O byte), view name, NUL,
 // rs reference source, NUL, candidate source.
 fn main() -> Int needs { State, Streams }
 {
@@ -155,7 +162,7 @@ fn main() -> Int needs { State, Streams }
     if k >= byte_len(b) || end >= byte_len(b)
         || (
         byte_at(b, 0) != 66 && byte_at(b, 0) != 67 && byte_at(b, 0) != 82
-            && byte_at(b, 0) != 86
+            && byte_at(b, 0) != 86 && byte_at(b, 0) != 79
     )
     {
         0

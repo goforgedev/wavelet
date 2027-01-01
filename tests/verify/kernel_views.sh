@@ -16,6 +16,16 @@ export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
     tests/verify/kernel_views.rs.wvl -o "$tmp/check.cjs"
 mkdir "$tmp/src"
 cp tests/verify/{flag,vector_values,other_index}.rs.wvl "$tmp/src/"
+# Use the same checked Octets.at declaration as the runtime gate.
+{
+    echo 'module Octets'
+    echo 'export at'
+    sed -n '/^fn at(/,/^}/p' stdlib/compiler/bytes.rs.wvl |
+        awk -f tests/verify/octets.awk
+} > "$tmp/src/octet.rs.wvl"
+"$wvl" format "$tmp/src/octet.rs.wvl"
+sed 's/i < byte_len/i <= byte_len/' "$tmp/src/octet.rs.wvl" > "$tmp/src/overrun.rs.wvl"
+sed 's/result == -1/result == 0/' "$tmp/src/octet.rs.wvl" > "$tmp/src/wrongmissing.rs.wvl"
 # Express all three checked recursive loops under the very same
 # module, operation, vector alias and element type. Each proves a
 # different length law, so the kernel must refuse a swapped receipt.
@@ -77,6 +87,7 @@ echo '{"version":1,"readers":{"input":"pair"}}' >allow.json
 check() {
     local base=flag result
     if [[ $1 == C ]]; then base=${5:-trim}; fi
+    if [[ $1 == O ]]; then base=octet; fi
     if [[ $1 == V ]]; then base=vector_values; fi
     if [[ $1 == R ]]; then base=other_index; fi
     { printf '%s%s\0' "$1" "$2"; cat "src/$base.rs.wvl"; printf '\0'; cat "$3"; } >pair
@@ -91,6 +102,9 @@ for view in rs py ml ex lisp law logo; do
     check V "$view" "$view/wrong.$view.wvl" 1
     check B "$view" "$view/changed.$view.wvl" 2
     check V "$view" "$view/other.$view.wvl" 2
+    check O "$view" "$view/octet.$view.wvl" 42
+    check O "$view" "$view/overrun.$view.wvl" 1
+    check O "$view" "$view/wrongmissing.$view.wvl" 1
     check R "$view" "$view/other_index.$view.wvl" 42
     check R "$view" "$view/touched.$view.wvl" 1
     check R "$view" "$view/ordered.$view.wvl" 2
@@ -107,7 +121,7 @@ for view in rs py ml ex lisp law logo; do
     check C "$view" "$view/rename.$view.wvl" 42 take
     check C "$view" "$view/modified.$view.wvl" 1 take
     check C "$view" "$view/stub.$view.wvl" 1 take
-    echo "$view replayed Boolean, vector, scalar and copy claims, caught errors and drift"
+    echo "$view replayed Boolean, byte, vector, scalar and copy claims, caught errors and drift"
 done
 check B unknown src/flag.rs.wvl 1
 check V unknown src/vector_values.rs.wvl 1

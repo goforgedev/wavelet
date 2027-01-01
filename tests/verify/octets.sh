@@ -8,11 +8,7 @@ trap 'rm -rf "$tmp"' EXIT
 export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$tmp/disabled"
 # The bootstrap reader predates this proof rule. Insert only the
 # contract into the real library, then use it as the parser's reader.
-awk '{print}
-    /^fn at\(src: Bytes, i: Int\)/ {
-        print "    proves { if i < 0 || i >= byte_len(src) { result == -1 }"
-        print "        else { result == byte_at(src, i) } }"
-    }' stdlib/compiler/bytes.rs.wvl > "$tmp/full.rs.wvl"
+awk -f tests/verify/octets.awk stdlib/compiler/bytes.rs.wvl > "$tmp/full.rs.wvl"
 "$wvl" compile OctetCheck.main "$tmp/full.rs.wvl" stdlib/compiler/tokens.rs.wvl \
     compiler/parser/*.rs.wvl compiler/kernel/{term,reduce,infer,replay,vector}.rs.wvl \
     tests/verify/octets_receipt.rs.wvl -o "$tmp/check.cjs"

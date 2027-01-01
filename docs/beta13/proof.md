@@ -775,7 +775,9 @@ multiple postconditions. It also checks that rejection emits no file.
 The next two scripts cover the existing [scalar and Boolean
 checks](../finite-proofs.md). The view gate replays the same receipts
 in both directions for all seven views. It covers Boolean, vector
-and scalar results. It rejects false declarations and checks that
+and scalar results, including the standard byte reader. Every view
+must reject both a read past the end and a postcondition confusing
+a missing byte with a zero byte. The gate checks that
 independently valid changes invalidate old receipts. In particular,
 replacing `i != j` with `i < j` proves a new scalar read claim with
 a narrower domain. The view gate also presents all three recursive copies
