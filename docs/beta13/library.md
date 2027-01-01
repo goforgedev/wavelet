@@ -35,6 +35,8 @@ byte strings are outside the portable Text interface.
 | compare | [Go Compare](https://github.com/golang/go/blob/go1.26.5/src/strings/compare_test.go#L37-L49) | Returns −1, 0 or 1. Scalar order agrees with UTF-8 lexical order on valid text. |
 | hasPrefix, hasSuffix, trimPrefix, trimSuffix | [Go strings](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | A trim removes at most one matching affix. |
 | trim, trimLeft, trimRight, trimSpace | [Go trim tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L888-L980) | Cutsets contain scalars. trimSpace uses Unicode White_Space and preserves U+200B and U+FEFF. |
+| [TextReplace](../../stdlib/text/replace.rs.wvl) count, replace, replaceAll | [Go replacement tests](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1446-L1495) and [Count](https://github.com/golang/go/blob/go1.26.5/src/strings/strings_test.go#L1779-L1806) | Matches consume the full pattern, left to right. Empty patterns match every scalar boundary. A negative limit means all matches. |
+| repeat | [Go Repeat](https://github.com/golang/go/blob/go1.26.5/src/strings/strings.go) | Contracts reject negative counts and overflowing scalar lengths. Callers must still budget for host allocation and byte limits. |
 
 The balanced search avoids one call frame per character. Comparison and
 substring search allocate intermediate slices. Repetitive long patterns
@@ -59,7 +61,8 @@ shorter local iteration.
 | Module | LawSpec tests | Negative control | Direct comparisons |
 | --- | --- | --- | --- |
 | TextSearch | [5 laws](../../tests/library/text/search.lawspec) | Treat a four-byte scalar as three bytes | [18,158](../../tests/library/oracle/search.go) |
+| TextReplace | [5 laws](../../tests/library/text/replace.lawspec) | Append one extra replacement when the quota ends before the last boundary | [6,672](../../tests/library/oracle/replace.go) |
 
 Still open are byte-oriented search, locale and casing, collection methods,
-number conversions, replacement, quoting and wider package coverage.
+number conversions, quoting and wider package coverage.
 The [Go target bindings](../go.md) provide additional Go-only calls.

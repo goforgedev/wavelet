@@ -1,0 +1,53 @@
+unit library.replace
+
+copies of type Text -> Int32 -> Text
+occurs of type Text -> Text -> Int32
+change of type Text -> Text -> Text -> Int32 -> Text
+all of type Text -> Text -> Text -> Text
+length of type Text -> Int32
+
+law "|Empty patterns include the final boundary| is
+  definition:
+    occurs "" "" = 1 and occurs "a🐢b" "" = 4 and all "🐢" "" "x" = "x🐢x" and all
+      "" "" "x" = "x" and change "🐢λ" "" "_" 2 = "_🐢_λ"
+  end definition
+end law
+
+law "|Matches consume the entire old pattern| is
+  definition:
+    occurs "11111" "11" = 2 and change "banana" "ana" "X" 1 = "bXna" and all
+      "aaaa" "aa" "aaa" = "aaaaaa" and change "abc" "x" "y" 4 = "abc"
+  end definition
+end law
+
+law "|A match limit of zero is an identity| is
+  definition:
+    for all (s of type Text) (old of type Text) (new of type Text) =>
+      change s old new 0 = s and all s old old = s and change s old new -2 = all
+        s old new
+    end for all
+  end definition
+end law
+
+law "|Counting empty matches counts boundaries| is
+  definition:
+    for all (s of type Text) =>
+      occurs s "" = length s + 1 and length (all s "" "🐢") = length s + length s
+        + 1
+    end for all
+  end definition
+end law
+
+law "|Repeating a nonempty pattern makes a known number of matches| is
+  definition:
+    for all (s of type Text) (amount of type UInt8) =>
+      let n = Int32 amount in
+        let pattern = s ++ "!" in
+          occurs (copies pattern n) pattern = n
+        end let
+      end let
+    end for all
+  end definition
+end law
+
+end unit

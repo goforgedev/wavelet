@@ -40,3 +40,14 @@ verify() {
 }
 verify text search TextSearch 's/code < 65536/code < 200000/' \
     'The UTF-8 boundary map rejects continuation bytes'
+verify text replace TextReplace 's/k > text_len(s)/k >= text_len(s)/' \
+    'Empty patterns include the final boundary' stdlib/text/search.rs.wvl
+for entry in negative overflow; do
+    if "$wvl" run --target js --entry "ReplaceChecks.$entry" \
+        stdlib/text/{search,replace}.rs.wvl "$d/text/replace.rs.wvl" \
+        >"$work/failed" 2>&1; then
+        echo "Unexpected success for $entry" >&2
+        exit 1
+    fi
+    grep -q 'requires failed' "$work/failed" || { cat "$work/failed" >&2; exit 1; }
+done

@@ -1,0 +1,215 @@
+module TextReplace
+
+import TextSearch (
+    index
+)
+
+export
+    count,
+    replace,
+    replaceAll,
+    repeat
+
+fn repeat(s: Text, n: Int) -> Text
+    requires
+    {
+        n >= 0 && (n == 0 || text_len(s) <= 9223372036854775807 / n)
+    }
+{
+    let half = if n < 2 || s == ""
+    {
+        ""
+    }
+    else
+    {
+        repeat(s, n / 2)
+    };
+    let both = text_concat(half, half);
+    if n % 2 == 0
+    {
+        both
+    }
+    else
+    {
+        text_concat(both, s)
+    }
+}
+
+fn advanceOne(s: Text, part: Text, pos: Int) -> Int
+{
+    let w = text_len(part);
+    let n = text_len(s);
+    let next = if pos + w <= n && text_slice(s, pos, pos + w) == part
+    {
+        0
+    }
+    else
+    {
+        index(text_slice(s, pos, n), part)
+    };
+    if next < 0
+    {
+        -1
+    }
+    else
+    {
+        pos + next + w
+    }
+}
+
+// Return the position after k matches. If fewer remain, return the
+// complement of the number found. Divide the quota to bound stack depth.
+fn advance(s: Text, part: Text, pos: Int, k: Int) -> Int
+{
+    let half = k / 2;
+    let left = if k == 1
+    {
+        advanceOne(s, part, pos)
+    }
+    else
+    {
+        advance(s, part, pos, half)
+    };
+    let right = if left < 0 || k == 1
+    {
+        left
+    }
+    else
+    {
+        advance(s, part, left, k - half)
+    };
+    if left >= 0 && right < 0
+    {
+        right - half
+    }
+    else
+    {
+        right
+    }
+}
+
+fn count(s: Text, part: Text) -> Int
+{
+    let n = text_len(s);
+    let w = text_len(part);
+    if w == 0
+    {
+        n + 1
+    }
+    else
+    {
+        -1 - advance(s, part, 0, n / w + 1)
+    }
+}
+
+// Each scalar owns the boundary immediately before it.
+fn insertBefore(s: Text, value: Text, k: Int) -> Text
+{
+    let n = text_len(s);
+    let middle = n / 2;
+    if k <= 0 || n == 0
+    {
+        s
+    }
+    else
+    {
+        if n == 1
+        {
+            text_concat(value, s)
+        }
+        else
+        {
+            text_concat(
+                insertBefore(text_slice(s, 0, middle), value, k),
+                insertBefore(text_slice(s, middle, n), value, k - middle)
+            )
+        }
+    }
+}
+
+fn insert(s: Text, value: Text, k: Int) -> Text
+{
+    let body = insertBefore(s, value, k);
+    if k > text_len(s)
+    {
+        text_concat(body, value)
+    }
+    else
+    {
+        body
+    }
+}
+
+// Nonempty pattern, with at least k confirmed non-overlapping matches.
+fn rewrite(s: Text, part: Text, value: Text, k: Int) -> Text
+{
+    let half = k / 2;
+    let pivot = advance(
+        s,
+        part,
+        0,
+        if k == 1
+        {
+            1
+        }
+        else
+        {
+            half
+        }
+    );
+    let tail = text_slice(s, pivot, text_len(s));
+    if k == 1
+    {
+        text_concat(
+            text_slice(s, 0, pivot - text_len(part)),
+            text_concat(value, tail)
+        )
+    }
+    else
+    {
+        text_concat(
+            rewrite(text_slice(s, 0, pivot), part, value, half),
+            rewrite(tail, part, value, k - half)
+        )
+    }
+}
+
+fn replace(s: Text, part: Text, value: Text, n: Int) -> Text
+{
+    let total = if n == 0 || part == value
+    {
+        0
+    }
+    else
+    {
+        count(s, part)
+    };
+    let amount = if n < 0 || n > total
+    {
+        total
+    }
+    else
+    {
+        n
+    };
+    if amount == 0
+    {
+        s
+    }
+    else
+    {
+        if part == ""
+        {
+            insert(s, value, amount)
+        }
+        else
+        {
+            rewrite(s, part, value, amount)
+        }
+    }
+}
+
+fn replaceAll(s: Text, part: Text, value: Text) -> Text
+{
+    replace(s, part, value, -1)
+}

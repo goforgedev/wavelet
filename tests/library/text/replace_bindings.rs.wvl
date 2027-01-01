@@ -1,0 +1,40 @@
+module Bindings
+
+import TextReplace (
+    count,
+    replace,
+    replaceAll,
+    repeat
+)
+
+export
+    bind_copies,
+    bind_occurs,
+    bind_change,
+    bind_all,
+    bind_length
+
+fn bind_copies(s: Text, n: Int) -> Text
+{
+    repeat(s, n)
+}
+
+fn bind_occurs(s: Text, t: Text) -> Int
+{
+    count(s, t)
+}
+
+fn bind_change(s: Text, t: Text, u: Text, n: Int) -> Text
+{
+    replace(s, t, u, n)
+}
+
+fn bind_all(s: Text, t: Text, u: Text) -> Text
+{
+    replaceAll(s, t, u)
+}
+
+fn bind_length(s: Text) -> Int
+{
+    text_len(s)
+}

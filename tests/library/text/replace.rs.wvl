@@ -1,0 +1,44 @@
+module ReplaceChecks
+
+import TextReplace (
+    count,
+    replace,
+    replaceAll,
+    repeat
+)
+
+export
+    main,
+    negative,
+    overflow
+
+fn negative() -> Text
+{
+    repeat("x", -1)
+}
+
+fn overflow() -> Text
+{
+    repeat("xy", 9223372036854775807)
+}
+
+fn main() -> Int
+{
+    if count("aaaaa", "aa") == 2 && count("", "") == 1 && count("🐢界", "") == 3
+        && count("banana", "ana") == 1
+        && replace("banana", "a", "🐢", 1) == "b🐢nana"
+        && replaceAll("banana", "an", "X") == "bXXa"
+        && replaceAll("banana", "ana", "X") == "bXna"
+        && replaceAll("🐢λ", "", "-") == "-🐢-λ-"
+        && replace("🐢λ", "", "-", 2) == "-🐢-λ"
+        && replace("ab", "b", "", 0) == "ab" && repeat("abc", 3) == "abcabcabc"
+        && repeat("x", 0) == "" && repeat("", 9223372036854775807) == ""
+        && replaceAll(repeat("a", 512), "aa", "b") == repeat("b", 256)
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
