@@ -414,7 +414,22 @@ fn width(c: Cursor) -> Int
     }
 }
 
-fn expand(v: View, i: Int, n: Int, acc: Int) -> Int
+// A legal four-byte sequence contributes at most 15 prefix bits
+// before the final six bits. width checks continuation tags first.
+fn appendPayload(prefix: Int, payload: Int) -> Int
+    requires
+    {
+        (0 <= prefix && prefix <= 32767) && (0 <= payload && payload <= 63)
+    }
+    proves
+    {
+        0 <= result && result <= 2097151
+    }
+{
+    prefix * 64 + payload
+}
+
+fn expand(v: Bytes, i: Int, n: Int, acc: Int) -> Int
 {
     if n == 0
     {
@@ -422,15 +437,28 @@ fn expand(v: View, i: Int, n: Int, acc: Int) -> Int
     }
     else
     {
-        expand(v, i + 1, n - 1, acc * 64 + octet(v, i) - 128)
+        expand(v, i + 1, n - 1, appendPayload(acc, byte_at(v, i) - 128))
     }
 }
-// -1 marks the end. -2 reports malformed UTF-8 or an invalid cursor.
-fn scalar(c: Cursor) -> Int
+
+// Reuse the width guard's validated window. The postcondition checks
+// the complete scalar, including canonical length and surrogate exclusion.
+fn expanded(v: View, i: Int, n: Int) -> Int
+    requires
+    {
+        2 <= n && n <= 4 && available(v, i, n)
+    }
+    ensures
+    {
+        (n == 2 && 128 <= result && result <= 2047)
+            || (
+            n == 3 && 2048 <= result && result <= 65535
+                && (result < 55296 || result > 57343)
+        ) || (n == 4 && 65536 <= result && result <= 1114111)
+    }
 {
-    let n = width(c);
-    let v = Cursor_view(c);
-    let i = Cursor_offset(c);
+    let data = View_bytes(v);
+    let pos = View_start(v) + i;
     let mask = if n == 2
     {
         32
@@ -446,6 +474,15 @@ fn scalar(c: Cursor) -> Int
             8
         }
     };
+    expand(data, pos + 1, n - 1, byte_at(data, pos) % mask)
+}
+
+// -1 marks the end. -2 reports malformed UTF-8 or an invalid cursor.
+fn scalar(c: Cursor) -> Int
+{
+    let n = width(c);
+    let v = Cursor_view(c);
+    let i = Cursor_offset(c);
     if n == 0
     {
         if valid(v) && i == View_length(v)
@@ -465,7 +502,7 @@ fn scalar(c: Cursor) -> Int
         }
         else
         {
-            expand(v, i + 1, n - 1, octet(v, i) % mask)
+            expanded(v, i, n)
         }
     }
 }

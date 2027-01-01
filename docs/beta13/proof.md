@@ -708,13 +708,14 @@ unbounded arithmetic.
 
 ### Contracts on the shipped encoding library
 
-Seven private functions carry their contracts in the library itself.
+Eight private functions carry their contracts in the library itself.
 The normal project builds check them before running the callers.
 
 | Function | Checked result | Public use |
 | --- | --- | --- |
 | [ByteView.continuation](../../stdlib/encoding/byte_view.rs.wvl) | 128 through 191 inclusive | The second byte of a two-byte UTF-8 sequence |
 | [ByteView.appendByte](../../stdlib/encoding/byte_view.rs.wvl) | A 55-bit prefix and one octet fit in a nonnegative signed word | Both byte orders and both signs |
+| [ByteView.appendPayload](../../stdlib/encoding/byte_view.rs.wvl) | A 15-bit prefix and six bits fit in 21 bits | UTF-8 continuation bytes |
 | [JsonStream.digit](../../stdlib/encoding/json_stream.rs.wvl) | 48 through 57 inclusive | A one-byte JSON number |
 | [JsonStream.hex](../../stdlib/encoding/json_stream.rs.wvl) | Hexadecimal digit 0 through 15, or −1 | Each digit of a JSON Unicode escape |
 | [JsonStream.appendHex](../../stdlib/encoding/json_stream.rs.wvl) | Twelve bits followed by four bits fit in one UTF-16 unit | Default hexadecimal fold |
@@ -722,9 +723,9 @@ The normal project builds check them before running the callers.
 | [Archive.safe](../../stdlib/encoding/archive.rs.wvl) | ASCII digits and letters, hyphen, dot and underscore | An octet within a ZIP member segment |
 
 Use a matching compiler and library. Beta.12 can bootstrap the new
-compiler, but cannot itself check all seven proofs.
+compiler, but cannot itself check all eight proofs.
 The parser, number grammar and complete path policy remain outside
-these seven claims. In particular, the archive reader treats slash as
+these eight claims. In particular, the archive reader treats slash as
 a separator before it calls `safe`.
 
 ```sh
@@ -886,6 +887,25 @@ The tests check both byte orders against JavaScript DataView
 encodings. Three mutations change an octet complement, omit the
 window check and break the final sign restoration. Each must trip
 a precondition or postcondition.
+
+### UTF-8 continuation payloads
+
+The [scalar reader](../../stdlib/encoding/byte_view.rs.wvl) checks the
+width before folding continuation bytes. Removing the continuation
+tag leaves a six-bit value. The most prefix bits available before the
+last step are three from the first octet and six from each of two
+continuations. The 15+6 proof applies the same radix rule and yields
+a 21-bit bound. This alone would allow surrogate code points and
+values above the Unicode maximum.
+
+The caller checks its window and validates the result against the
+canonical range for the declared length at runtime. This includes
+surrogate exclusion. The [scalar tests](../../tests/verify/utf8.sh)
+compare all 1,112,064 Unicode scalars with a web TextEncoder. The
+malformed cases compare the first scalar with a fatal streaming
+decoder because later trailing bytes are outside this read. Mutations
+to the payload adjustment, overlong guard, surrogate guard and upper
+limit each trigger a failed contract.
 
 ### Operator pairs and comment markers
 
@@ -1380,7 +1400,7 @@ modules. The [caller](../../tests/verify/encoding.rs.wvl) tries all 256
 octets in each of five public cases, including the final byte of JSON
 Unicode escapes with prefixes `000` and `FFF`. Independent replay
 checks the same files and normalizes all 1,024 table entries plus
-the hexadecimal accumulation witness. The 34 negative controls
+the hexadecimal accumulation witness. The 36 negative controls
 include stripping each proof, changing a digit value, leaving a
 hole in an interval and returning zero for invalid input. Even
 matching edits to both sides must fail for unguarded subtraction

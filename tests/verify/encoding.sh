@@ -24,6 +24,7 @@ check() {
 }
 check U "$bytes" 42
 check W "$bytes" 42
+check F "$bytes" 42
 check J "$json" 42
 check H "$json" 42
 check R "$json" 42
@@ -55,6 +56,9 @@ reject U ByteView continuation "$bytes" 's/b < 192/b <= 192/' "proof failed for 
 reject J JsonStream digit "$json" 's/b <= 57/b <= 58/' "proof failed for b=58" "$bytes"
 reject Z Archive safe "$zip" 's/c == 95 || c == 45/c == 94 || c == 45/' "proof failed for c=94" "$bytes"
 stripped U continuation "$bytes"
+stripped F appendPayload "$bytes"
+reject F ByteView appendPayload "$bytes" 's/2097151/2097150/' \
+    'proof failed for prefix=32767, payload=63'
 stripped W appendByte "$bytes"
 reject W ByteView appendByte "$bytes" 's/5807/5806/' \
     'proof failed for acc=36028797018963967, b=255'
@@ -169,5 +173,6 @@ for change in 's/x >= 56320/x >= 56321/' 's/b < 56320/b < 56319/'; do
     grep -Fq 'requires failed' "$tmp/log" || { cat "$tmp/log"; exit 1; }
 done
 echo '1,280 public byte cases, 1,024 table entries and 2,048 valid surrogate pairs passed'
-echo '34 negative proof controls and two broken caller guards rejected'
+echo '36 negative proof controls and two broken caller guards rejected'
 bash tests/verify/words.sh "$wvl"
+bash tests/verify/utf8.sh "$wvl"

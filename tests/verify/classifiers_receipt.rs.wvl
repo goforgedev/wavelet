@@ -340,10 +340,20 @@ fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
     State }
 {
     let f = Receipt_proof(r);
-    if tag == 87
+    if tag == 87 || tag == 70
     {
-        appended(f, 55, 8, 36028797018963967, 255, 9223372036854775807)
-            && appended(f, 55, 8, 1, 0, 256) && appended(f, 55, 8, 0, 255, 255)
+        if tag == 70
+        {
+            appended(f, 15, 6, 32767, 63, 2097151)
+                && appended(f, 15, 6, 17407, 63, 1114111)
+                && appended(f, 15, 6, 2, 0, 128)
+        }
+        else
+        {
+            appended(f, 55, 8, 36028797018963967, 255, 9223372036854775807)
+                && appended(f, 55, 8, 1, 0, 256)
+                && appended(f, 55, 8, 0, 255, 255)
+        }
     }
     else
     {
@@ -376,7 +386,7 @@ fn observations(r: Receipt, src: Bytes, owner: Text, tag: Int) -> Bool needs {
 
 fn sourceName(tag: Int) -> Text
 {
-    if tag == 85 || tag == 87
+    if tag == 85 || tag == 87 || tag == 70
     {
         "ByteView"
     }
@@ -402,7 +412,7 @@ fn sourceName(tag: Int) -> Text
 
 fn sourceKey(tag: Int) -> Text
 {
-    if tag == 85 || tag == 87
+    if tag == 85 || tag == 87 || tag == 70
     {
         if tag == 85
         {
@@ -410,7 +420,14 @@ fn sourceKey(tag: Int) -> Text
         }
         else
         {
-            "appendByte"
+            if tag == 70
+            {
+                "appendPayload"
+            }
+            else
+            {
+                "appendByte"
+            }
         }
     }
     else
