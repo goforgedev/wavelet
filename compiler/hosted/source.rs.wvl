@@ -6,6 +6,10 @@ import TypeData (
     FlagsByName
 )
 import IRData (
+    Ops,
+    Op,
+    Regs,
+    tailSelf,
     Block,
     Root,
     Roots
@@ -15,7 +19,8 @@ import WasmProfile (
     Procedures,
     inspect,
     inspectHosted,
-    targets
+    targets,
+    loops
 )
 import HostedExpressions (
     Body,
@@ -262,7 +267,160 @@ fn body(c: Body, roots: Roots, i: Int, out: Text) -> Text
     }
 }
 
+// Use separate statements to stage every argument before rebinding any
+// parameter. The temporary namespace is disjoint from user variables.
+fn stage(c: Body, args: Regs, i: Int, out: Text) -> Text
+{
+    if i == Regs_len(args)
+    {
+        out
+    }
+    else
+    {
+        stage(c, args, i + 1, cat(out, staged(c, args, i)))
+    }
+}
+
+fn staged(c: Body, args: Regs, i: Int) -> Text
+{
+    let t = Body_target(c);
+    let ty = Names_get(Procedure_signature(Body_procedure(c)), i);
+    let x = expression(c, Regs_get(args, i));
+    let name = cat("next", decimal(i));
+    let decl = if managed(t)
+    {
+        join(scalar(t, ty), " ", name)
+    }
+    else
+    {
+        if t == "go"
+        {
+            join("var ", name, cat(" ", scalar(t, ty)))
+        }
+        else
+        {
+            cat("const ", name)
+        }
+    };
+    join(decl, " = ", cat(x, ";\n"))
+}
+
+fn rebind(t: Text, names: Names, i: Int, out: Text) -> Text
+{
+    if i == Names_len(names)
+    {
+        cat(out, "continue;\n")
+    }
+    else
+    {
+        rebind(
+            t,
+            names,
+            i + 1,
+            join(
+                out,
+                local(t, Names_get(names, i)),
+                join(" = next", decimal(i), ";\n")
+            )
+        )
+    }
+}
+
+fn terminal(c: Body, r: Int) -> Text
+{
+    let b = Procedure_block(Body_procedure(c));
+    let op = Ops_get(Block_code(b), r);
+    let k = Op_code(op);
+    let args = Op_inputs(op);
+    if tailSelf(b, op)
+    {
+        rebind(Body_target(c), Block_params(b), 0, stage(c, args, 0, ""))
+    }
+    else
+    {
+        if k == "if" || k == "or" || k == "and"
+        {
+            tailChoice(c, k, args)
+        }
+        else
+        {
+            join("return ", expression(c, r), ";\n")
+        }
+    }
+}
+
+fn tailChoice(c: Body, k: Text, args: Regs) -> Text
+{
+    let yes = if k == "or"
+    {
+        "return true;"
+    }
+    else
+    {
+        terminal(c, Regs_get(args, 1))
+    };
+    let index = if k == "if"
+    {
+        2
+    }
+    else
+    {
+        1
+    };
+    let no = if k == "and"
+    {
+        "return false;"
+    }
+    else
+    {
+        terminal(c, Regs_get(args, index))
+    };
+    let cond = expression(c, Regs_get(args, 0));
+    join(join("if (", cond, ") {\n"), join(yes, "} else {\n", no), "}\n")
+}
+
+fn looping(c: Body) -> Bool
+{
+    // Erlang already performs proper tail calls.
+    Body_target(c) != "beam" && loops(Body_procedure(c))
+}
+
+fn start(c: Body, p: Procedure, t: Text) -> Text
+{
+    let sig = head(c, p, t);
+    if looping(c)
+    {
+        cat(
+            sig,
+            if t == "go"
+            {
+                "for {\n"
+            }
+            else
+            {
+                "for (;;) {\n"
+            }
+        )
+    }
+    else
+    {
+        sig
+    }
+}
+
 fn statement(c: Body, roots: Roots, i: Int, out: Text, item: Root) -> Text
+{
+    if i + 1 == Roots_len(roots) && looping(c)
+    {
+        join(out, terminal(c, Root_register(item)), "}\n}\n")
+    }
+    else
+    {
+        ordinary(c, roots, i, out, item)
+    }
+}
+
+fn ordinary(c: Body, roots: Roots, i: Int, out: Text, item: Root) -> Text
 {
     let last = i + 1 == Roots_len(roots);
     let t = Body_target(c);
@@ -317,7 +475,7 @@ fn definition(
     }
     else
     {
-        body(c, Block_roots(Procedure_block(p)), 0, head(c, p, t))
+        body(c, Block_roots(Procedure_block(p)), 0, start(c, p, t))
     };
     definitions(t, fs, table, i + 1, join(out, "\n", source), bindings)
 }

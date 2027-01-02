@@ -3,6 +3,11 @@ set -euo pipefail
 base=$(cd "$(dirname "$0")" && pwd)
 compiler=$1
 shift
+tail_mode=0
+if [[ ${1:-} == --tail ]]; then
+    tail_mode=1
+    shift
+fi
 if (($# == 0)); then
     set -- js ts go beam jvm clr wasm arm64-macos x86_64-linux
 fi
@@ -32,6 +37,11 @@ for target do
             ;;
         *) echo "Unknown target $target" >&2; exit 1 ;;
     esac
+    if ((tail_mode)); then
+        input="$work/scalar/tail.rs.wvl"
+        entry=Tail.main
+        printf '%s\n' 1 2 4 0 4 2 42 >"$work/expected"
+    fi
     dir="$work/$target"
     mkdir "$dir"
     "$compiler" build --target "$target" --entry "$entry" "$input" -o "$dir/$name"
@@ -44,11 +54,18 @@ for target do
     cmp "$work/original" "$dir/$name"
     (
         cd "$dir"
+        export WVL_ENTRY="$entry"
+        nodeopts= javaopts=
+        if ((tail_mode)); then
+            # Bound the executable stack independently from the compiler.
+            nodeopts=--stack-size=512
+            javaopts=-Xss512k
+        fi
         case "$target" in
-            js) node main.cjs ;;
+            js) node ${nodeopts:+"$nodeopts"} main.cjs ;;
             ts)
                 tsc --target ES2020 --module commonjs --skipLibCheck main.ts
-                node main.js
+                node ${nodeopts:+"$nodeopts"} main.js
                 ;;
             go)
                 go build -trimpath -o demo main.go
@@ -61,7 +78,7 @@ for target do
             jvm)
                 javac WaveletMain.java
                 jar --create --file demo.jar --main-class WaveletMain WaveletMain.class
-                java -jar demo.jar
+                java ${javaopts:+"$javaopts"} -jar demo.jar
                 ;;
             clr)
                 cat >NuGet.Config <<'CONFIG'
@@ -81,16 +98,19 @@ PROJECT
                 dotnet publish/Demo.dll
                 ;;
             wasm)
-                node <<'NODE'
+                node ${nodeopts:+"$nodeopts"} <<'NODE'
 const file = require('node:fs').readFileSync('demo.wasm')
 const moduleObject = new WebAssembly.Module(file)
 const machine = new WebAssembly.Instance(moduleObject, {
   wavelet: {print: n => console.log(String(n))}
 })
-console.log(String(machine.exports['Edges.main']()))
+console.log(String(machine.exports[process.env.WVL_ENTRY]()))
 NODE
                 ;;
-            arm64-macos) ./demo ;;
+            arm64-macos)
+                if ((tail_mode)); then ulimit -s 1024; fi
+                ./demo
+                ;;
             x86_64-linux)
                 if [[ $(uname -sm) == "Linux x86_64" ]]; then
                     ./demo

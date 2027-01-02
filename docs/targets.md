@@ -85,6 +85,37 @@ These print 42, 🐢 and Ωé🐢 respectively. The original beta.7 binary reje
 
 Wasm and native targets reject Text and direct Char entry results before writing output. Return `char_code(value)` as Int for these targets. The [scalar example](../tests/targets/char/points.rs.wvl) handles an astral character and both sides of the surrogate interval. Collections and much of the standard library still rely on the broader JS backend. The tests below establish the listed subset, with rich LawSpec projects and compiler self-hosting on other targets still open.
 
+### Direct tail calls
+
+When a function returns its own fully applied call, the packaged targets
+can reuse the current frame. This includes both result arms of an `if`
+and the right side of a short-circuit Boolean operation. The test, the
+left operand and arguments are ordinary expressions. Arguments run once,
+in order, before any parameter changes. Each iteration rechecks the
+preconditions and evaluates local bindings again.
+
+JS, TS, Go, the JVM and .NET use a loop. Wasm uses a structured loop with
+a branch to its header. Native code jumps past the prologue and argument
+saves after copying the evaluated expressions into parameter slots. BEAM
+uses its own tail calls. No runtime stack setting is required.
+
+Postconditions and JS stream cleanup need their original frame. These
+paths, recursive calls inside pattern matches, partial applications,
+mutual recursion and calls followed by more work have no bounded stack
+guarantee here. A call under addition still returns to the addition.
+
+Run [the tail checks](../tests/targets/tail.sh) with a rebuilt compiler.
+The [program](../tests/targets/scalar/tail.rs.wvl) crosses the calling
+convention's register boundary, rotates arguments 1,000,001 times and
+tests a million short-circuit iterations. The ordered trace checks side
+effects. Three negative entries check a later precondition, an earlier
+frame's postcondition and checked overflow. Saved artifacts also run
+independently. Supply target names to limit the selection.
+
+```sh
+bash tests/targets/tail.sh "$(command -v wvl)" js wasm go
+```
+
 ## Checking the compiler
 
 Use a matching installed compiler or a [rebuilt compiler](release.md). If your seed is beta.12, use the [bootstrap script](../tools/convert/from-beta12.sh) to add the new compiler inputs and refresh the target help. For a current seed, replace the script invocation with `wvl rebuild -o "$out/wvl"`. Point the source build at this checkout's standard library and compare the second stage.

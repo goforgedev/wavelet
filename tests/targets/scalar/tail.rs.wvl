@@ -1,0 +1,149 @@
+module Tail
+
+export
+    main,
+    pre,
+    post,
+    overflow
+
+fn mark(n: Int) -> Int needs { Console }
+{
+    let logged = print(n);
+    n
+}
+
+fn trace(n: Int, a: Int, b: Int) -> Int needs { Console }
+{
+    let slot = n - 1;
+    if n > 0
+    {
+        trace(mark(slot), mark(b), mark(a))
+    }
+    else
+    {
+        a * 10 + b
+    }
+}
+
+fn rotate(
+    n: Int,
+    a: Int,
+    b: Int,
+    c: Int,
+    d: Int,
+    e: Int,
+    f: Int,
+    g: Int,
+    h: Int
+) -> Int
+    requires
+    {
+        n >= 0
+    }
+{
+    if n == 0
+    {
+        a * 100 + b * 10 + h
+    }
+    else
+    {
+        if n == 1
+        {
+            rotate(0, b, c, d, e, f, g, h, a)
+        }
+        else
+        {
+            rotate(n - 1, b, c, d, e, f, g, h, a)
+        }
+    }
+}
+
+fn every(n: Int) -> Bool
+{
+    n == 0 || (n > 0 && every(n - 1))
+}
+
+fn sum(n: Int) -> Int
+{
+    if n == 0
+    {
+        0
+    }
+    else
+    {
+        n + sum(n - 1)
+    }
+}
+
+fn checked(n: Int) -> Int
+    requires
+    {
+        n >= 0
+    }
+{
+    if n < 0
+    {
+        42
+    }
+    else
+    {
+        checked(n - 1)
+    }
+}
+
+fn pre() -> Int
+{
+    checked(2)
+}
+
+fn after(n: Int) -> Int
+    ensures
+    {
+        n != 1
+    }
+{
+    if n == 0
+    {
+        42
+    }
+    else
+    {
+        after(n - 1)
+    }
+}
+
+fn post() -> Int
+{
+    after(2)
+}
+
+fn grow(n: Int, x: Int) -> Int
+{
+    if n == 0
+    {
+        x
+    }
+    else
+    {
+        grow(n - 1, x + 1)
+    }
+}
+
+fn overflow() -> Int
+{
+    grow(2, 9223372036854775806)
+}
+
+fn main() -> Int needs { Console }
+{
+    let order = trace(2, 4, 2);
+    let wide = rotate(1000001, 1, 2, 3, 4, 5, 6, 7, 8);
+    if wide == 231 && every(1000000) && sum(10) == 55
+    {
+        order
+    }
+    else
+    {
+        0
+    }
+}
