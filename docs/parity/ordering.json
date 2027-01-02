@@ -1,0 +1,56 @@
+{
+  "compiler": "a04cd9f46faeb6c1b4ae6109c4fb123cbd8014cb05da6ecfc4e94a586a72f13c",
+  "corpus": "1263b404b73f1eca6654a4395ff90a808a95de7c5f7dc04bc1abb03177757cf3",
+  "counts": {
+    "cmp.Compare": 225,
+    "cmp.Less": 225,
+    "sort.Find": 650,
+    "sort.Ints": 130,
+    "sort.IntsAreSorted": 130,
+    "sort.Search": 650,
+    "sort.SearchInts": 650,
+    "sort.SearchStrings": 1950,
+    "sort.SliceStable": 130,
+    "sort.Strings": 130,
+    "sort.StringsAreSorted": 130
+  },
+  "exports": [
+    "cmp.Compare",
+    "cmp.Less",
+    "cmp.Or",
+    "sort.Find",
+    "sort.Float64s",
+    "sort.Float64sAreSorted",
+    "sort.Ints",
+    "sort.IntsAreSorted",
+    "sort.IsSorted",
+    "sort.Reverse",
+    "sort.Search",
+    "sort.SearchFloat64s",
+    "sort.SearchInts",
+    "sort.SearchStrings",
+    "sort.Slice",
+    "sort.SliceIsSorted",
+    "sort.SliceStable",
+    "sort.Sort",
+    "sort.Stable",
+    "sort.Strings",
+    "sort.StringsAreSorted"
+  ],
+  "go": [
+    "golang/go",
+    "c19862e5f8415b4f24b189d065ed739517c548ba"
+  ],
+  "sources": {
+    "stdlib/math/int_order.rs.wvl": "b8b73a494dcfd0f265d7111978fdcd8fdaa25caf4218099094b7363d565f9939",
+    "stdlib/text/list.rs.wvl": "2b16ee987b34f58736a888f82f6b18c6d413629881bdfe6c41149b4aab43a5cc",
+    "stdlib/text/order.rs.wvl": "c96b0b499add8b7279b2e114b73337c1d236af12b1ade9c6d73dae8d0c9929b2",
+    "stdlib/text/parts.rs.wvl": "c117d45cab4a38ed436161061763aa2424e83daf65514c6709e907282d487c66",
+    "stdlib/text/replace.rs.wvl": "4ee7acf746222d75da2778ef2fb45da3a08677b783d68641c544e17258e7b6a4",
+    "stdlib/text/search.rs.wvl": "e6169beb75fa00e4345fcbde7dbb2485bd7dfd5b35d0a76a4fd6e3ff28c84854",
+    "tools/parity/ordering.py": "b85e576295a9980629c68196df142be35cdfbe7d85f9ecd01249a29df18d59fd",
+    "tools/parity/ordering/compare.mjs": "fc96387c81b5d6acc0137c6bdeb921fe4abbc5166f1607251470332d9e4e261c",
+    "tools/parity/ordering/oracle.go": "7c397906f459f9f208127d7d9d74941ddae9071e2d3b3982fcb35e7ae5b13210"
+  },
+  "version": "go1.26.5"
+}

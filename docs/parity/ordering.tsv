@@ -1,0 +1,22 @@
+package	operation	disposition	wavelet	target	checks	bounds
+cmp	Compare	partial	TextSearch.compare	web-js	225	Scalar Text only. No invalid UTF-8 or float ordering.
+cmp	Less	partial	TextSearch.compare < 0	web-js	225	Derived from the comparison sign on scalar Text.
+cmp	Or	missing	-	-	0	First nonzero choice is outside the comparison profile.
+sort	Find	partial	IntOrder.binarySearch	web-js	650	Ascending signed Int index only. No arbitrary comparator.
+sort	Float64s	missing	-	-	0	No float vector or NaN ordering in this profile.
+sort	Float64sAreSorted	missing	-	-	0	No float vector or NaN ordering in this profile.
+sort	Ints	partial	IntOrder.sorted	web-js	130	Returns an immutable vector. Go sorts its input in place.
+sort	IntsAreSorted	partial	IntOrder.isSorted	web-js	130	Signed Int vectors. Empty vectors accepted.
+sort	IsSorted	missing	-	-	0	No sort.Interface adapter in this profile.
+sort	Reverse	missing	-	-	0	No sort.Interface adapter in this profile.
+sort	Search	partial	IntOrder.upperBound	web-js	650	Ascending signed Int only, predicate xs[i] > target.
+sort	SearchFloat64s	missing	-	-	0	No float vector or NaN ordering in this profile.
+sort	SearchInts	partial	IntOrder.lowerBound	web-js	650	Checked ascending 64-bit index. First duplicate.
+sort	SearchStrings	partial	TextOrder.lowerBound	web-js	1950	Checked ascending scalar Text index. First tie.
+sort	Slice	missing	-	-	0	No reflected arbitrary-slice adapter in this profile.
+sort	SliceIsSorted	missing	-	-	0	No reflected arbitrary-slice adapter in this profile.
+sort	SliceStable	partial	TextOrder.sortedStableFunc	web-js	130	Immutable Text result. Ties by scalar count only.
+sort	Sort	missing	-	-	0	No sort.Interface adapter in this profile.
+sort	Stable	missing	-	-	0	No sort.Interface adapter in this profile.
+sort	Strings	partial	TextOrder.sorted	web-js	130	Returns a new value. Go sorts its input in place.
+sort	StringsAreSorted	partial	TextOrder.isSorted	web-js	130	Scalar Text vectors. Empty vectors accepted.

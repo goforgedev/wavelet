@@ -7,7 +7,42 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from tools.parity import library
+from tools.parity import library, ordering
+
+
+class OrderEvidence(unittest.TestCase):
+    def test_published_rows(self):
+        saved = ordering.check()
+        self.assertEqual(sum(saved['counts'].values()), 5000)
+        self.assertEqual(len(saved['exports']), 21)
+        self.assertEqual(len(saved['counts']), 11)
+
+    def test_stale_pin_and_inputs(self):
+        changed = deepcopy(ordering.check())
+        changed['go'][1] = 'stale'
+        with self.assertRaisesRegex(ValueError, 'pin'):
+            ordering.render(changed)
+        stale = deepcopy(ordering.check())
+        stale['sources'].pop('stdlib/math/int_order.rs.wvl')
+        with self.assertRaisesRegex(ValueError, 'inputs'):
+            ordering.render(stale)
+
+    def test_missing_and_repeated_exports(self):
+        for delta in [-1, 1]:
+            changed = deepcopy(ordering.check())
+            if delta == 1:
+                changed['exports'].append('cmp.Compare')
+            else:
+                changed['exports'].remove('cmp.Or')
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                ordering.render(changed)
+
+    def test_missing_or_unearned_comparisons(self):
+        for name in ('sort.SearchInts', 'cmp.Or'):
+            changed = deepcopy(ordering.check())
+            changed['counts'][name] = 1
+            with self.assertRaisesRegex(ValueError, 'measurements'):
+                ordering.render(changed)
 
 
 class Evidence(unittest.TestCase):
@@ -66,4 +101,7 @@ class Evidence(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    # With no compiler argument, check the saved evidence only.
+    if len(sys.argv) == 2 and not sys.argv[1].startswith('-'):
+        ordering.replay(Path(sys.argv[1]))
     unittest.main(argv=[sys.argv[0]])
