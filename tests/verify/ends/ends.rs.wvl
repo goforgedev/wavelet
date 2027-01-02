@@ -1,0 +1,106 @@
+module Ends
+
+export
+    first,
+    last,
+    firstOr,
+    lastOr,
+    append
+
+type Items = Vec<Int>
+
+fn first(xs: Items) -> Int
+    requires
+    {
+        Items_len(xs) > 0
+    }
+    proves
+    {
+        result == Items_get(xs, 0)
+    }
+{
+    Items_get(xs, 0)
+}
+
+fn last(xs: Items) -> Int
+    requires
+    {
+        0 < Items_len(xs)
+    }
+    proves
+    {
+        result == Items_get(xs, Items_len(xs) - 1)
+    }
+{
+    Items_get(xs, Items_len(xs) - 1)
+}
+
+fn firstOr(xs: Items, otherwise: Int) -> Int
+    proves
+    {
+        result == (
+            if Items_len(xs) > 0
+            {
+                Items_get(xs, 0)
+            }
+            else
+            {
+                otherwise
+            }
+        )
+    }
+{
+    if Items_len(xs) == 0
+    {
+        otherwise
+    }
+    else
+    {
+        Items_get(xs, 0)
+    }
+}
+
+fn lastOr(xs: Items, otherwise: Int) -> Int
+    proves
+    {
+        result == (
+            if Items_len(xs) == 0
+            {
+                otherwise
+            }
+            else
+            {
+                Items_get(xs, Items_len(xs) - 1)
+            }
+        )
+    }
+{
+    if Items_len(xs) > 0
+    {
+        Items_get(xs, Items_len(xs) - 1)
+    }
+    else
+    {
+        otherwise
+    }
+}
+
+fn append(dst: Items, src: Items, i: Int) -> Items
+    requires
+    {
+        i >= 0 && i <= Items_len(src)
+    }
+    proves
+    {
+        Items_len(result) == Items_len(dst) + (Items_len(src) - i)
+    }
+{
+    if i == Items_len(src)
+    {
+        dst
+    }
+    else
+    {
+        append(Items_push(dst, Items_get(src, i)), src, i + 1)
+    }
+}

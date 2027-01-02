@@ -195,3 +195,50 @@ and `first || !extra` across all seven views. It compares actual vector
 contents, changes the branch condition without changing the length claim
 and replays an outdated witness. This extends the indexed-vector fragment.
 General user-defined dependent families remain open.
+
+## Checked endpoints of an indexed vector
+
+[Ends](../tests/verify/ends/ends.rs.wvl) demonstrates two ways to read a
+vector. A caller can establish that the length is positive, or the function
+can supply a fallback for the empty case. For example, with
+`type Items = Vec<Int>` the following reads the first item.
+
+```rust
+fn first(xs: Items) -> Int
+    requires { Items_len(xs) > 0 }
+    proves { result == Items_get(xs, 0) }
+{
+    Items_get(xs, 0)
+}
+```
+
+The guarded form accepts `len > 0` and `0 < len`. The total form takes a
+second parameter of the element type. Both the claim and the body must
+return that parameter exactly when the length is zero, and read the same
+endpoint otherwise. Use `len == 0` or the positive test in either place.
+The supported endpoints are index zero and length minus one. A length
+minus two can underflow on a singleton. Even if both expressions agree,
+that proof fails.
+
+The source checker verifies the receiver, bounds and selected branches.
+The kernel reader independently reconstructs the cases. It orients the
+input from the selected end and includes that orientation in the receipt
+identity. For a guarded read it quantifies over an arbitrary selected
+value and tail. A dependent eliminator returns Bool at length zero and
+the element type at successor lengths, so the zero case needs no invented
+value of that type. For a total read, vector induction proves projection
+with a fallback agrees with testing the length first. This covers direct
+endpoint expressions over Bool, Int, UInt, Char and Text. General indexed
+pattern matching and arbitrary user-supplied motives remain open.
+
+With a compiler rebuilt from this tree, run from the repository root.
+
+```sh
+wvl verify --entry Ends.first --vector Items tests/verify/ends/ends.rs.wvl
+wvl verify --entry Ends.lastOr --vector Items tests/verify/ends/ends.rs.wvl
+python3 -B tests/verify/ends/check.py wvl
+```
+
+The tests also exercise the existing bounded append recursion. They
+check a decreasing cursor, equivalent Python syntax, changed receipt
+identity, invalid reads and runtime behavior on empty and nonempty inputs.

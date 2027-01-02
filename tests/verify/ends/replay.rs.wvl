@@ -1,0 +1,44 @@
+module EndReplay
+
+import Octets (
+    read_source
+)
+import VectorEvidence (
+    certify,
+    recheck
+)
+import KernelReplay (
+    Receipt
+)
+
+export
+    main
+
+fn checked(src: Bytes, name: Text) -> Int needs { State }
+{
+    let r = certify(src, "Ends", name, "Items");
+    let ok = recheck(r, src, "Ends", name, "Items", 500000);
+    if Receipt_trust(r) == "kernel-checked" && ok
+    {
+        2
+    }
+    else
+    {
+        if Receipt_trust(r) == "rejected" && !ok
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn main() -> Int needs { State, Input }
+{
+    let src = read_source(buffer_new());
+    let a = checked(src, "first") * 10 + checked(src, "last");
+    let b = checked(src, "firstOr") * 10 + checked(src, "lastOr");
+    a * 1000 + b * 10 + checked(src, "append")
+}

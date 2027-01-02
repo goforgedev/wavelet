@@ -2209,6 +2209,265 @@ fn role(n: Node, i: Int, kind: Text) -> Text
     }
 }
 
+// Endpoint reads use the input in traversal order, from the requested
+// end. The only admissible indices are zero and length minus one. No
+// other expression can observe the orientation of the remaining tail.
+fn fromEnd(s: Scope, pos: Node, xs: Text) -> Bool
+{
+    Node_tag(pos) == "-" && count(pos) == 2 && lengthIs(s, arg(pos, 0), xs)
+        && Node_tag(arg(pos, 1)) == "literal" && Node_value(arg(pos, 1)) == "1"
+}
+
+fn endpoint(s: Scope, readTerm: Node, xs: Text) -> Text
+{
+    if isGet(s, readTerm) && sameVar(arg(readTerm, 0), xs)
+    {
+        if exactZero(arg(readTerm, 1))
+        {
+            "/first"
+        }
+        else
+        {
+            if fromEnd(s, arg(readTerm, 1), xs)
+            {
+                "/last"
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+    else
+    {
+        ""
+    }
+}
+
+fn positiveLength(s: Scope, guard: Node, xs: Text) -> Bool
+{
+    count(guard) == 2
+        && (
+        (
+            Node_tag(guard) == ">" && lengthIs(s, arg(guard, 0), xs)
+                && exactZero(arg(guard, 1))
+        )
+            || (
+            Node_tag(guard) == "<" && exactZero(arg(guard, 0))
+                && lengthIs(s, arg(guard, 1), xs)
+        )
+    )
+}
+
+fn totalEnd(s: Scope, n: Node, xs: Text, other: Text) -> Text
+{
+    if count(n) == 3 && Node_tag(n) == "if"
+    {
+        if equals(arg(n, 0)) && lengthIs(s, arg(arg(n, 0), 0), xs)
+            && exactZero(arg(arg(n, 0), 1)) && sameVar(arg(n, 1), other)
+        {
+            endpoint(s, arg(n, 2), xs)
+        }
+        else
+        {
+            if positiveLength(s, arg(n, 0), xs) && sameVar(arg(n, 2), other)
+            {
+                endpoint(s, arg(n, 1), xs)
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+    else
+    {
+        ""
+    }
+}
+
+// A nonempty read requires no fabricated inhabitant of the element
+// type. The result family is Bool at zero and A at every successor.
+// Applying the eliminator at succ n rules out the Bool branch by type.
+fn resultAt(a: Term, k: Term) -> Term
+{
+    let nat = atom("Nat");
+    let step = lam(nat, lam(universe(0), raiseIndex(a, 2)));
+    four("natElim", lam(nat, universe(0)), bit(), step, k)
+}
+
+fn guaranteedRead(a: Term, k: Term, x: Term, xs: Term) -> Term
+{
+    let nat = atom("Nat");
+    let v = family(raiseIndex(a, 1), variable(0));
+    let motive = lam(nat, lam(v, resultAt(raiseIndex(a, 2), variable(1))));
+    let ih = resultAt(raiseIndex(a, 3), variable(2));
+    let step = lam(
+        nat,
+        lam(
+            raiseIndex(a, 1),
+            lam(family(raiseIndex(a, 2), variable(1)), lam(ih, variable(2)))
+        )
+    );
+    let input = four("cons", a, k, x, xs);
+    six("vecElim", a, motive, atom("false"), step, successor(k), input)
+}
+
+fn nonemptyRead(a: Term) -> Derivation
+{
+    let t = raiseIndex(a, 3);
+    let readTerm = guaranteedRead(t, variable(2), variable(1), variable(0));
+    let claim = three("Eq", t, readTerm, variable(1));
+    let eq = derived(two("refl", t, variable(1)), claim);
+    let tail = family(raiseIndex(a, 2), variable(1));
+    quantify(atom("Nat"), quantify(raiseIndex(a, 1), quantify(tail, eq)))
+}
+
+// A total read must prove the empty case as well. Induction shows
+// projection with a fallback agrees with testing the length first.
+fn totalClaim(a: Term, k: Term, xs: Term, other: Term) -> Term
+{
+    let nat = atom("Nat");
+    let step = lam(nat, lam(bit(), atom("true")));
+    let some = four("natElim", lam(nat, bit()), atom("false"), step, k);
+    let value = projection(a, other, xs, k, 1);
+    let wanted = four(
+        "boolElim",
+        lam(bit(), raiseIndex(a, 1)),
+        other,
+        value,
+        some
+    );
+    three("Eq", a, value, wanted)
+}
+
+fn allRead(a: Term) -> Derivation
+{
+    let nat = atom("Nat");
+    let v = family(raiseIndex(a, 1), variable(0));
+    let claim = totalClaim(
+        raiseIndex(a, 2),
+        variable(1),
+        variable(0),
+        variable(2)
+    );
+    // Under the length and vector binders, fallback is variable 2.
+    let t = raiseIndex(a, 2);
+    let vec = family(raiseIndex(t, 1), variable(0));
+    let target = totalClaim(
+        raiseIndex(t, 2),
+        variable(1),
+        variable(0),
+        variable(4)
+    );
+    let motive = lam(nat, lam(vec, target));
+    let ih = totalClaim(raiseIndex(t, 3), variable(2), variable(0),\
+| variable(5));
+    let refl = two("refl", raiseIndex(t, 4), variable(2));
+    let step = lam(
+        nat,
+        lam(
+            raiseIndex(t, 1),
+            lam(family(raiseIndex(t, 2), variable(1)), lam(ih, refl))
+        )
+    );
+    let zero = two("refl", t, variable(2));
+    let proof = six("vecElim", t, motive, zero, step, variable(1), variable(0));
+    quantify(nat, quantify(v, derived(proof, claim)))
+}
+
+fn readFrom(s: Scope, n: Node, other: Text, e: Node) -> Text
+{
+    let xs = Node_value(arg(n, 0));
+    if other == ""
+    {
+        endpoint(s, e, xs)
+    }
+    else
+    {
+        totalEnd(s, e, xs, other)
+    }
+}
+
+fn deriveEnd(s: Scope, n: Node, other: Text, claim: Node, value: Node) ->
+    Derivation
+{
+    let actual = readFrom(s, n, other, value);
+    let a = if Scope_payload(s) == "Bool"
+    {
+        bit()
+    }
+    else
+    {
+        variable(0)
+    };
+    if actual != "" && equals(claim) && sameVar(arg(claim, 0), "result")
+        && readFrom(s, n, other, arg(claim, 1)) == actual
+    {
+        with_Derivation_payload(
+            asFamily(
+                Scope_payload(s),
+                if other == ""
+                {
+                    nonemptyRead(a)
+                }
+                else
+                {
+                    quantify(a, allRead(raiseIndex(a, 1)))
+                }
+            ),
+            text_concat(Scope_payload(s), actual)
+        )
+    }
+    else
+    {
+        invalid()
+    }
+}
+
+fn endDeclaration(s: Scope, n: Node) -> Derivation
+{
+    let xs = Node_value(arg(n, 0));
+    let field = arg(n, 1);
+    let other = Node_value(field);
+    let part = arg(n, 2);
+    let t = Scope_payload(s);
+    let goal = arg(arg(n, 3), 0);
+    let run = arg(arg(n, 4), 0);
+    if Node_tag(field) == "result" && other == t && Node_tag(part) == "requires"
+        && count(part) == 1 && positiveLength(s, arg(part, 0), xs)
+    {
+        deriveEnd(s, n, "", goal, run)
+    }
+    else
+    {
+        if hasType(field, t) && fresh(s, other) && other != xs
+            && Node_tag(part) == "result" && Node_value(part) == t
+        {
+            deriveEnd(s, n, other, goal, run)
+        }
+        else
+        {
+            invalid()
+        }
+    }
+}
+
+fn endCandidate(s: Scope, n: Node) -> Bool
+{
+    count(n) == 5 && supported(Scope_payload(s))
+        && hasType(arg(n, 0), Scope_alias(s)) && fresh(s, Node_value(arg(n, 0)))
+        && Node_tag(arg(n, 3)) == "proves" && count(arg(n, 3)) == 1
+        && Node_tag(arg(n, 4)) == "body" && count(arg(n, 4)) == 1
+        && (
+        Node_tag(arg(n, 2)) == "requires"
+            || (
+            Node_tag(arg(n, 2)) == "result"
+                && Node_value(arg(n, 2)) == Scope_payload(s)
+        )
+    )
+}
+
 fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
 {
     let primary = point(n, 0, "");
@@ -2228,6 +2487,18 @@ fn specialize(alias: Text, kind: Text, n: Node) -> Derivation
             1
         }
     );
+    if endCandidate(s, n)
+    {
+        endDeclaration(s, n)
+    }
+    else
+    {
+        plainVector(s, n, kind)
+    }
+}
+
+fn plainVector(s: Scope, n: Node, kind: Text) -> Derivation
+{
     let d = declaration(s, n, 0);
     with_Derivation_payload(
         if kind == "Bool"
