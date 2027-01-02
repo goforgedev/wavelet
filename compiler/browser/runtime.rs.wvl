@@ -20,7 +20,8 @@ import JSCodegen (
 )
 import DOMTarget (
     emit,
-    emitStorage
+    emitStorage,
+    emitFiles
 )
 import GLTarget (
     emit_gl
@@ -155,7 +156,7 @@ fn adapters() -> Text
         "function $link(pkg,id,bindings){for(const [key,type] of\
 | bindings){if(!Object.hasOwn(pkg,key))throw TypeError('missing package export\
 | '+key);B['external_'+id+'_'+key]=foreign(pkg[key],type)}}\n";
-    cat(check, install)
+    join("let $domEvent=null;\n", check, install)
 }
 
 fn runtime(linked: Bool) -> Text
@@ -376,6 +377,7 @@ fn loadPackage(s: Host, ps: Packages, p: Package) -> Host
         Package_provider(p),
         DocumentHost(), declare(next, alias, emit()),
         StorageProvider(), declare(next, alias, emitStorage()),
+        FilesProvider(), declare(next, alias, emitFiles()),
         GraphicsHost(), declare(
             next,
             alias,

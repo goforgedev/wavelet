@@ -86,6 +86,7 @@ enum Provider
 {
     DocumentHost,
     StorageProvider,
+    FilesProvider,
     GraphicsHost,
     AssetsHost,
     PackedHost,
@@ -403,7 +404,14 @@ fn provider(pkg: Text) -> Provider
     }
     else
     {
-        otherProvider(pkg)
+        if pkg == "wavelet:files"
+        {
+            FilesProvider()
+        }
+        else
+        {
+            otherProvider(pkg)
+        }
     }
 }
 
@@ -896,15 +904,16 @@ fn selectPackages(ps: Packages, used: NameSet, i: Int, out: Packages) ->
     }
 }
 
-// App authors may declare a subset of the storage provider. Check each
+// App authors may declare a subset of the storage or file provider. Check each
 // signature at its source site before generating any host calls.
 fn checkProvider(s: Linked, pkg: Text, path: Text, sites: Locations) -> Linked
 {
     let packages = Linked_packages(s);
-    if pkg == "wavelet:storage"
+    if pkg == "wavelet:storage" || pkg == "wavelet:files"
     {
-        checkStorage(
+        checkBuiltin(
             s,
+            pkg,
             path,
             sites,
             Package_bindings(Packages_get(packages, Packages_len(packages) -\
@@ -918,8 +927,9 @@ fn checkProvider(s: Linked, pkg: Text, path: Text, sites: Locations) -> Linked
     }
 }
 
-fn checkStorage(
+fn checkBuiltin(
     s: Linked,
+    pkg: Text,
     path: Text,
     sites: Locations,
     bindings: Bindings,
@@ -932,9 +942,9 @@ fn checkStorage(
     }
     else
     {
-        if validStorage(Bindings_get(bindings, i))
+        if validBuiltin(pkg, Bindings_get(bindings, i))
         {
-            checkStorage(s, path, sites, bindings, i + 1)
+            checkBuiltin(s, pkg, path, sites, bindings, i + 1)
         }
         else
         {
@@ -945,13 +955,52 @@ fn checkStorage(
                     Location_line(Locations_get(sites, i)) + 1,
                     Location_column(Locations_get(sites, i)) + 1,
                     cat(
-                        "invalid wavelet:storage binding ",
+                        join("invalid ", pkg, " binding "),
                         Binding_member(Bindings_get(bindings, i))
                     )
                 )
             )
         }
     }
+}
+
+fn validBuiltin(pkg: Text, b: Binding) -> Bool
+{
+    if pkg == "wavelet:files"
+    {
+        validFiles(b)
+    }
+    else
+    {
+        validStorage(b)
+    }
+}
+
+fn validFiles(b: Binding) -> Bool
+{
+    let key = Binding_member(b);
+    let args = Binding_parameters(b);
+    let result = Binding_result(b);
+    let size = Names_len(args);
+    let pair = size == 2 && Names_get(args, 1) == "Int";
+    let triple = size == 3 && Names_get(args, 1) == "Text"
+        && Names_get(args, 2) == "Text";
+    size > 0 && Names_get(args, 0) == "Text"
+        && (
+        (key == "fileCurrent" && size == 1 && result == "Int")
+            || (key == "fileChoose" && pair && result == "Int")
+            || (
+            (key == "filePng" || key == "fileSave") && triple && result == "Int"
+        )
+            || (
+            (key == "fileState" || key == "fileName" || key == "fileContents")
+                && pair && result == "Text"
+        )
+            || (
+            (key == "fileRelease" || key == "fileCancel") && pair
+                && result == "Bool"
+        )
+    )
 }
 
 fn validStorage(b: Binding) -> Bool

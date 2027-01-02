@@ -59,6 +59,17 @@ import DOMHost (
     domPathArc,
     domPathClose
 )
+import BrowserFileHost (
+    fileChoose,
+    fileSave,
+    filePng,
+    fileCurrent,
+    fileState,
+    fileName,
+    fileContents,
+    fileCancel,
+    fileRelease
+)
 import GLHost (
     claimGL,
     closeGL
@@ -137,6 +148,15 @@ fn field(root: Int) -> Bool
         && domRemove(e) && !domSetValue(e, "stale")
 }
 
+fn noGesture() -> Bool
+{
+    fileChoose("slot", 8) == -1 && fileSave("slot", "text.txt", "") == -1
+        && filePng("slot", "image.png", "app") == -1 && fileCurrent("slot") == 0
+        && fileState("slot", 1) == "stale" && fileName("slot", 1) == ""
+        && fileContents("slot", 1) == "" && !fileCancel("slot", 1)
+        && !fileRelease("slot", 1)
+}
+
 fn missing() -> Bool
 {
     let x = f(1);
@@ -202,7 +222,7 @@ fn main() -> Bool
                 }
                 else
                 {
-                    if !missing() || !uniforms(root)
+                    if !missing() || !uniforms(root) || !noGesture()
                     {
                         "missing"
                     }

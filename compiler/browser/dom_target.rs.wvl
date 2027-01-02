@@ -7,7 +7,8 @@ import InterfaceIndex (
 
 export
     emit,
-    emitStorage
+    emitStorage,
+    emitFiles
 
 // Every emitted module owns a private handle table. Lookup is stable while
 // retained. A released identity is never recycled for another object.
@@ -202,9 +203,9 @@ fn api() -> Text
 fn dispatch() -> Text
 {
     let a =
-        "let active=null;const captures=new Map();function relay(ev,k,id,x,y,v)\
-|{const save=active;active=ev;try{if(route(k,id,x,y,v)===true&&ev?.cancelable)e\
-|v.preventDefault()}finally{active=save}}\n";
+        "const captures=new Map();function relay(ev,k,id,x,y,v){const\
+| save=$domEvent;$domEvent=ev;try{if(route(k,id,x,y,v)===true&&ev?.cancelable)e\
+|v.preventDefault()}finally{$domEvent=save}}\n";
     let b =
         "function dropCaptures(e){for(const [i,el] of captures)if(el===e){captu\
 |res.delete(i);if(e.hasPointerCapture(i))e.releasePointerCapture(i)}}\n";
@@ -234,13 +235,14 @@ fn eventsApi() -> Text
         "domCapture,domObserve,domMotion,domCaptured:(h,n)=>nodes.get(h)?.hasPo\
 |interCapture(Number(n))??false,";
     let b =
-        "domEventInt:k=>Number.isSafeInteger(active?.[k])?BigInt(active[k]):0n,\
-|domEventReal:k=>Number.isFinite(active?.[k])?active[k]:0,domEventFlag:k=>activ\
-|e?.[k]===true,domEventText:k=>typeof active?.[k]==='string'?active[k]:'',";
+        "domEventInt:k=>Number.isSafeInteger($domEvent?.[k])?BigInt($domEvent[k\
+|]):0n,domEventReal:k=>Number.isFinite($domEvent?.[k])?$domEvent[k]:0,domEventF\
+|lag:k=>$domEvent?.[k]===true,domEventText:k=>typeof $domEvent?.[k]==='string'?\
+|$domEvent[k]:'',";
     let c =
-        "domPrevent:()=>{if(!active?.cancelable)return false;active.preventDefa\
-|ult();return active.defaultPrevented},domStop:()=>{if(!active)return\
-| false;active.stopPropagation();return true},\n";
+        "domPrevent:()=>{if(!$domEvent?.cancelable)return false;$domEvent.preve\
+|ntDefault();return $domEvent.defaultPrevented},domStop:()=>{if(!$domEvent)retu\
+|rn false;$domEvent.stopPropagation();return true},\n";
     join(a, b, c)
 }
 
@@ -484,4 +486,145 @@ fn emitStorage() -> Text
         "return {storageReadInt,storageWriteInt,storageReadText,storageWriteTex\
 |t,storageRemove:(s,k)=>put(s,k,null)}})()";
     join(storageKeys(), storageInts(), cat(storageTexts(), api))
+}
+
+// File operations share the DOM event of the current mount. Keep the
+// adapter out of programs that do not request any file operations.
+fn fileStart() -> Text
+{
+    let s0 =
+        "(()=>{\nconst requests=new Map(),used=new WeakSet(),limit=16777216;\nl\
+|et next=1n,closed=false;\nconst find=(id,n)=>{const r=requests.get(id);return\
+| r?.n===n?r:null};\nconst live=r=>r&&r.state==='waiting'&&find(r.id,r.n)===r;\\
+|n";
+    let s1 = cat(
+        s0,
+        "function start(id,ok,run){\nconst e=$domEvent;\nif(closed||typeof\
+| route!=='function'||!e?.isTrusted||used.has(e)||\n!(e.type==='click'||e.type=\
+|=='keydown'&&!e.repeat&&['Enter',' '].includes(e.key))||\n"
+    );
+    let s2 = cat(
+        s1,
+        "!navigator.userActivation?.isActive)return -1n;\nif(!ok||!id||id.lengt\
+|h>128)return -2n;\nif(!requests.has(id)&&requests.size>=8)return\
+| -3n;\nused.add(e);\nconst prior=requests.get(id);\nif(prior)drop(prior);\n"
+    );
+    let s3 = cat(
+        s2,
+        "const r={id,n:next++,state:'waiting',name:'',text:''};\nrequests.set(i\
+|d,r);\ntry{run(r)}catch{finish(r,'denied')}\nreturn r.n\n}\n"
+    );
+    s3
+}
+
+fn fileLifetime() -> Text
+{
+    let s0 =
+        "function stop(r){\nif(r.input){r.input.onchange=r.input.oncancel=null;\
+|r.input.remove();r.input=null}\nif(r.reader){\nconst f=r.reader;r.reader=null;\
+|\nf.onload=f.onerror=f.onabort=null;\nif(f.readyState===1)f.abort()\n}\n}\n";
+    let s1 = cat(
+        s0,
+        "function revoke(r){\nif(r.url){clearTimeout(r.timer);URL.revokeObjectU\
+|RL(r.url);r.url=null}\n}\nfunction drop(r){\nif(!r)return false;\nrequests.del\
+|ete(r.id);stop(r);revoke(r);r.text=r.name='';return true\n}\n"
+    );
+    let s2 = cat(
+        s1,
+        "if(typeof $dispose==='function')$dispose(()=>{\nclosed=true;\nfor(cons\
+|t r of requests.values())drop(r)\n});\nfunction finish(r,state){\nif(!live(r))\
+|return false;\nr.state=state;stop(r);\n"
+    );
+    let s3 = cat(
+        s2,
+        "queueMicrotask(()=>{if(find(r.id,r.n)===r)route('file',r.id,0,0,state)\
+|});\nreturn true\n}\n"
+    );
+    s3
+}
+
+fn fileRead() -> Text
+{
+    let s0 =
+        "function read(r,max){\nif(!live(r)||!r.input)return;\nconst\
+| file=r.input.files?.[0];\nstop(r);\nif(!file)return finish(r,'cancelled');\ni\
+|f(file.size>max)return finish(r,'too-large');\ntry{\nconst f=r.reader=new\
+| FileReader();\n";
+    let s1 = cat(
+        s0,
+        "f.onerror=()=>finish(r,'read');\nf.onabort=()=>finish(r,'cancelled');\\
+|nf.onload=()=>{\nif(!live(r))return;\nif(f.result.byteLength>max)return\
+| finish(r,'too-large');\n"
+    );
+    let s2 = cat(
+        s1,
+        "try{r.text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode\
+|(f.result)}\ncatch{return finish(r,'utf8')}\nr.name=file.name;finish(r,'loaded\
+|')\n};\nf.readAsArrayBuffer(file)\n}catch{finish(r,'denied')}\n}\n"
+    );
+    let s3 = cat(
+        s2,
+        "function fileChoose(id,max){\nreturn start(id,max>0n&&max<=limit,r=>{\\
+|nconst input=r.input=document.createElement('input');\ninput.type='file';input\
+|.hidden=true;\ninput.oncancel=()=>finish(r,'cancelled');\n"
+    );
+    let s4 = cat(s3, "input.onchange=()=>read(r,max);\ninput.click()\n})\n}\n");
+    s4
+}
+
+fn fileDownload() -> Text
+{
+    let s0 =
+        "function validName(s){\nreturn !!s&&s.length<=255&&s.trim()===s&&!s.in\
+|cludes(String.fromCharCode(92))&&s!=='.'&&s!=='..'&&!/[\\/:\\x00-\\x1f\\x7f]/.\
+|test(s)\n}\nfunction download(r,name,blob){\nif(!live(r))return;\n";
+    let s1 = cat(
+        s0,
+        "if(!blob)return finish(r,'encode');\nif(blob.size>limit)return\
+| finish(r,'too-large');\nconst a=document.createElement('a');\ntry{\nr.url=URL\
+|.createObjectURL(blob);a.href=r.url;a.download=name;\nr.timer=setTimeout(()=>r\
+|evoke(r),1000);\n"
+    );
+    let s2 = cat(
+        s1,
+        "a.click();finish(r,'downloaded')\n}catch{revoke(r);finish(r,'denied')}\
+|\nfinally{a.remove()}\n}\nfunction fileSave(id,name,text){\nreturn\
+| start(id,validName(name),r=>{\nif(text.length>limit)return\
+| finish(r,'too-large');\n"
+    );
+    let s3 = cat(
+        s2,
+        "download(r,name,new Blob([text],{type:'text/plain;charset=utf-8'}))\n}\
+|)\n}\nfunction filePng(id,name,canvas){\nreturn start(id,validName(name),r=>{\\
+|nconst c=typeof $element==='function'?$element(canvas):document.getElementById\
+|(canvas);\n"
+    );
+    let s4 = cat(
+        s3,
+        "if(c?.localName!=='canvas'||!c.width||!c.height)return\
+| finish(r,'canvas');\nif(c.width*c.height>4194304)return finish(r,'too-large')\
+|;\nc.toBlob(blob=>download(r,name,blob),'image/png')\n})\n}\n"
+    );
+    s4
+}
+
+fn fileApi() -> Text
+{
+    let s0 =
+        "return Object.freeze({\nfileChoose,fileSave,filePng,fileCurrent:id=>re\
+|quests.get(id)?.n??0n,\nfileState:(id,n)=>n===-1n?'denied':n===-2n?'invalid':n\
+|===-3n?'capacity':find(id,n)?.state??'stale',\n";
+    let s1 = cat(
+        s0,
+        "fileName:(id,n)=>find(id,n)?.name??'',fileContents:(id,n)=>find(id,n)?\
+|.text??'',\nfileCancel:(id,n)=>finish(find(id,n),'cancelled'),\nfileRelease:(i\
+|d,n)=>drop(find(id,n))\n})})()\n"
+    );
+    s1
+}
+
+fn emitFiles() -> Text
+{
+    let run = join(fileStart(), fileLifetime(), fileRead());
+    join(run, fileDownload(), fileApi())
 }

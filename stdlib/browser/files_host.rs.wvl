@@ -1,0 +1,12 @@
+foreign BrowserFileHost "wavelet:files"
+{
+    fn fileChoose(Text, Int) -> Int
+    fn fileSave(Text, Text, Text) -> Int
+    fn filePng(Text, Text, Text) -> Int
+    fn fileCurrent(Text) -> Int
+    fn fileState(Text, Int) -> Text
+    fn fileName(Text, Int) -> Text
+    fn fileContents(Text, Int) -> Text
+    fn fileCancel(Text, Int) -> Bool
+    fn fileRelease(Text, Int) -> Bool
+}

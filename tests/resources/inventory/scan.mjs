@@ -46,6 +46,7 @@ const policy = seed.grantHeader.match(/fields\(policy,\s*(\[.*?\])\)/)
 for (const field of JSON.parse(policy[1])) add('grant-policy', 'field', field)
 const groups = {
   'wavelet:dom': 'page/events/canvas',
+  'wavelet:files': 'user-files',
   'wavelet:webgl2': 'GPU',
   'wavelet:assets': 'fetch/cache',
   'wavelet:storage': 'origin-storage',

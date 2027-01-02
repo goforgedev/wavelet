@@ -17,6 +17,57 @@ The page entry mounts automatically. An app module exports `mount(root, options)
 
 The driver installs each transition before interpreting its commands. Nested dispatch queues events. Drawing coalesces on the animation frame. A timer delivers a `timer` event and an effect callback reports `effect`. Reusing a timer ID replaces it. Disposal cancels timers, drops the model, disconnects subscriptions, releases resources and clears the root. Browser event details and cancellation are available during synchronous dispatch through [DOMEvents](../stdlib/browser/dom_events.rs.wvl).
 
+## Open a local document and export work
+
+[BrowserFiles](../stdlib/browser/files.rs.wvl) gives each mount eight named
+request slots. Start one operation in a trusted DOM click or non-repeating
+Enter or Space key handler. The browser must report active user activation.
+A timer, startup, replayed event or scripted click cannot grant access.
+A request can read only the file the user chooses in the system picker.
+
+| Start operation | Result on success |
+| --- | --- |
+| `chooseText("open", 65536)` | `Loaded(name, text)` with strict UTF-8 |
+| `saveText("save", "draft.txt", text)` | `Downloaded()` for a text Blob |
+| `savePng("save", "picture.png", "canvasId")` | `Downloaded()` for a PNG |
+
+Each call returns a `FileRequest`. Inspect `fileStatus(request)` immediately.
+If the start was rejected, `Failed(reason)` reports `denied`, `invalid` or
+`capacity`. No event follows a rejected start and the old slot is preserved.
+
+A successful start replaces any previous request for that ID. Pending work
+reports `Waiting()`. On a `file` event use `fileStatus(currentFile(id))`
+to inspect the result. The event value carries a status string only.
+Closing the picker without choosing a file reports `Cancelled()`. An empty
+file is a successful read. The byte limit is inclusive, from 1 byte to 16 MiB.
+Malformed UTF-8 fails with `utf8`. The decoder preserves a leading BOM.
+Read errors report `read` or `denied`.
+
+Use a nonempty ID of up to 128 UTF-16 units and a simple download name of
+up to 255 units without path separators. A canvas must be in this mount.
+PNG export allows up to 4,194,304 source pixels. A missing or zero-sized
+canvas reports `canvas`, blocked access reports `denied` and a failed
+encoder reports `encode`. All outputs are limited to 16 MiB. Excess size
+reports `too-large`. `Downloaded()` means the adapter submitted the browser
+download. The browser controls prompting and final storage on disk.
+
+`cancelFile(request)` cancels a pending operation once. A native picker may
+stay open, but its later result will be ignored. `releaseFile(request)`
+retires the slot immediately. Replaced and retired handles report `Stale()`.
+Object URLs expire after one second or earlier on release, replacement or
+disposal. Disposal aborts in-flight readers and drops all slots. The runtime
+enforces this boundary per mount. Application code in the same mount can
+look up a shared ID and retain copies of text.
+
+See the [working page](../tests/resources/files/files.rs.wvl). Run the
+[checks](../tests/resources/files/check.sh) with a rebuilt compiler and
+Playwright with Chromium and WebKit installed.
+
+```sh
+WVL_PLAYWRIGHT=/path/to/node_modules/playwright \
+  bash tests/resources/files/check.sh /path/to/wvl
+```
+
 ## Remember a reader's place
 
 [BrowserStorage](../stdlib/browser/storage.rs.wvl) saves small preferences across reloads using the browser's local storage. A divider can accept values from 10 through 90 and open at 50 when nothing usable was saved.
@@ -96,7 +147,7 @@ wvl page SharedDevice tests/browser/bindings/*.rs.wvl -o "$out/device.html"
 wvl test-page "$out/device.html" --expect "Shared device passed"
 ```
 
-The browser compiler resolves the built-in packages `wavelet:dom`, `wavelet:storage`, `wavelet:webgl2`, `wavelet:packed` and `wavelet:assets`. A Wavelet [foreign declaration](../examples/packages/path.rs.wvl) can also describe a synchronous ES module. Compile the [label example](../examples/packages/label.rs.wvl) against the Node path library.
+The browser compiler resolves the built-in packages `wavelet:dom`, `wavelet:files`, `wavelet:storage`, `wavelet:webgl2`, `wavelet:packed` and `wavelet:assets`. A Wavelet [foreign declaration](../examples/packages/path.rs.wvl) can also describe a synchronous ES module. Compile the [label example](../examples/packages/label.rs.wvl) against the Node path library.
 
 ```sh
 out=$(mktemp -d)

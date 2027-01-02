@@ -412,6 +412,15 @@ wavelet:dom	page/events/canvas	DOMHost.domViewportHeight	() -> Float64
 wavelet:dom	page/events/canvas	DOMHost.domViewportWidth	() -> Float64
 wavelet:dom	page/events/canvas	DOMHost.domWidth	(Int) -> Float64
 wavelet:dom	page/events/canvas	DOMHost.domWrite	(Int,Int,Int,Int,Int,U8Buffer) -> Bool
+wavelet:files	user-files	BrowserFileHost.fileCancel	(Text,Int) -> Bool
+wavelet:files	user-files	BrowserFileHost.fileChoose	(Text,Int) -> Int
+wavelet:files	user-files	BrowserFileHost.fileContents	(Text,Int) -> Text
+wavelet:files	user-files	BrowserFileHost.fileCurrent	(Text) -> Int
+wavelet:files	user-files	BrowserFileHost.fileName	(Text,Int) -> Text
+wavelet:files	user-files	BrowserFileHost.filePng	(Text,Text,Text) -> Int
+wavelet:files	user-files	BrowserFileHost.fileRelease	(Text,Int) -> Bool
+wavelet:files	user-files	BrowserFileHost.fileSave	(Text,Text,Text) -> Int
+wavelet:files	user-files	BrowserFileHost.fileState	(Text,Int) -> Text
 wavelet:packed	typed-memory	PackedHost.packClose	(Int,Bool) -> Bool
 wavelet:packed	typed-memory	PackedHost.packCopy	(Int,Int,Int) -> Bool
 wavelet:packed	typed-memory	PackedHost.packExport	(Int) -> Bytes

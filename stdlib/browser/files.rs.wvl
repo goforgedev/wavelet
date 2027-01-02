@@ -1,0 +1,122 @@
+module BrowserFiles
+
+import BrowserFileHost (
+    fileChoose,
+    fileSave,
+    filePng,
+    fileCurrent,
+    fileState,
+    fileName,
+    fileContents,
+    fileCancel,
+    fileRelease
+)
+
+export
+    FileRequest,
+    FileStatus,
+    chooseText,
+    saveText,
+    savePng,
+    currentFile,
+    fileStatus,
+    cancelFile,
+    releaseFile
+
+// One slot per id in each mount. Keep the request to detect supersession.
+// The file event only carries an id and status, never the file contents.
+struct FileRequest
+{
+    id: Text,
+    generation: Int
+}
+
+enum FileStatus
+{
+    Waiting,
+    Loaded(name: Text, text: Text),
+    Downloaded,
+    Cancelled,
+    Failed(reason: Text),
+    Stale
+}
+
+// Starts are allowed once per trusted click or key press. Inspect fileStatus
+// immediately for a rejected start. A rejection preserves the previous slot.
+fn chooseText(id: Text, maxBytes: Int) -> FileRequest
+{
+    FileRequest(id, fileChoose(id, maxBytes))
+}
+
+fn saveText(id: Text, name: Text, text: Text) -> FileRequest
+{
+    FileRequest(id, fileSave(id, name, text))
+}
+
+fn savePng(id: Text, name: Text, canvasId: Text) -> FileRequest
+{
+    FileRequest(id, filePng(id, name, canvasId))
+}
+
+fn currentFile(id: Text) -> FileRequest
+{
+    FileRequest(id, fileCurrent(id))
+}
+
+fn state(id: Text, n: Int, status: Text) -> FileStatus
+{
+    if status == "loaded"
+    {
+        Loaded(fileName(id, n), fileContents(id, n))
+    }
+    else
+    {
+        if status == "downloaded"
+        {
+            Downloaded()
+        }
+        else
+        {
+            if status == "cancelled"
+            {
+                Cancelled()
+            }
+            else
+            {
+                Failed(status)
+            }
+        }
+    }
+}
+
+fn fileStatus(r: FileRequest) -> FileStatus
+{
+    let id = FileRequest_id(r);
+    let n = FileRequest_generation(r);
+    let status = fileState(id, n);
+    if status == "stale"
+    {
+        Stale()
+    }
+    else
+    {
+        if status == "waiting"
+        {
+            Waiting()
+        }
+        else
+        {
+            state(id, n, status)
+        }
+    }
+}
+
+fn cancelFile(r: FileRequest) -> Bool
+{
+    fileCancel(FileRequest_id(r), FileRequest_generation(r))
+}
+
+fn releaseFile(r: FileRequest) -> Bool
+{
+    fileRelease(FileRequest_id(r), FileRequest_generation(r))
+}

@@ -1,0 +1,159 @@
+module FileChecks
+
+import Browser (
+    Float64,
+    f
+)
+import BrowserFiles (
+    FileRequest,
+    FileStatus,
+    chooseText,
+    saveText,
+    savePng,
+    currentFile,
+    fileStatus,
+    cancelFile,
+    releaseFile
+)
+import DOM (
+    find,
+    create,
+    append,
+    setAttr,
+    setText,
+    getInt,
+    setInt,
+    on,
+    subscribed,
+    canvas,
+    fit,
+    begin,
+    rect,
+    fill
+)
+
+export
+    main,
+    event
+
+fn label(r: FileRequest) -> Text
+{
+    cases(
+        fileStatus(r),
+        Waiting(), "waiting",
+        Loaded(name, text), text_concat(text_concat(name, "="), text),
+        Downloaded(), "downloaded",
+        Failed(reason), reason,
+        Cancelled(), "cancelled",
+        Stale(), "stale"
+    )
+}
+
+fn show(result: Text) -> Bool
+{
+    setText(find("status"), result)
+}
+
+fn picked(r: FileRequest) -> Bool
+{
+    let node = find("status");
+    let old = FileRequest("work", getInt(node, "prior", 0));
+    let n = FileRequest_generation(r);
+    let result = label(r);
+    if n > 0
+    {
+        setInt(node, "prior", n) && label(old) == "stale" && !releaseFile(old)
+            && !cancelFile(old) && label(chooseText("unused", 1)) == "denied"
+            && show(result)
+    }
+    else
+    {
+        show(result)
+    }
+}
+
+fn act(id: Text) -> Bool
+{
+    let r = currentFile("work");
+    if id == "cancel"
+    {
+        cancelFile(r) && !cancelFile(r)
+    }
+    else
+    {
+        if id == "release"
+        {
+            releaseFile(r) && !releaseFile(r) && label(r) == "stale"
+                && show(label(currentFile("work")))
+        }
+        else
+        {
+            show(label(r))
+        }
+    }
+}
+
+fn event(kind: Text, id: Text, x: Float64, y: Float64, value: Text) -> Bool
+{
+    if kind == "file"
+    {
+        show(text_concat("event:", label(currentFile(id))))
+    }
+    else
+    {
+        if id == "open"
+        {
+            picked(chooseText("work", 8))
+        }
+        else
+        {
+            if id == "text"
+            {
+                picked(saveText("work", "note.txt", "Hi 🐢"))
+            }
+            else
+            {
+                if id == "image"
+                {
+                    picked(savePng("work", "output.png", "pixels"))
+                }
+                else
+                {
+                    if id == "invalid"
+                    {
+                        show(label(saveText("work", "../unsafe", "")))
+                    }
+                    else
+                    {
+                        act(id)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn button(id: Text) -> Bool
+{
+    let e = create("button");
+    setAttr(e, "id", id) && setText(e, id) && append(find("app"), e)
+        && subscribed(on(e, "click")) && subscribed(on(e, "keydown"))
+}
+
+fn picture() -> Bool
+{
+    let e = create("canvas");
+    let c = canvas(e);
+    setAttr(e, "id", "pixels") && append(find("app"), e)
+        && fit(c, f(2), f(3), f(1)) && begin(c)
+        && rect(c, f(0), f(0), f(2), f(3)) && fill(c, "#1a45fb")
+}
+
+fn main() -> Bool
+{
+    let e = create("p");
+    setAttr(e, "id", "status") && append(find("app"), e) && button("open")
+        && button("cancel") && button("release") && button("text")
+        && button("image") && button("invalid") && button("inspect")
+        && picture() && show(label(chooseText("work", 8)))
+}
