@@ -1,0 +1,26 @@
+spec explore.interpreter:
+  # Index the scheduled trace from zero. A missing action reports -1.
+
+  turn: Text -> Int32 -> Int32 -> Int32
+  pen: Text -> Int32 -> Int32
+  accepts: Text -> Bool
+
+  property "A random turn is always inside the requested range":
+    check:
+      forall (seed: UInt8):
+        let angle = turn "right random 360" (Int32 seed) 0 in
+          angle >= 0 and angle < 360
+
+  property "Replay seed one without skipping the second draw":
+    check:
+      let walk = "repeat 2 [forward 14 right random 360]" in
+        turn walk 1 1 == 85 and turn walk 1 3 == 132
+
+  property "Together alternates turtles then restores the caller":
+    check:
+      let duo = "together [turtle 2 fd 1 fd 2] [turtle 3 fd 3] home" in
+        pen duo 0 == 2 and pen duo 1 == 3 and pen duo 2 == 2 and pen duo 3 == 1
+
+  property "A runaway word cannot finish successfully":
+    check:
+      not (accepts "to spin :x spin :x end spin 1")

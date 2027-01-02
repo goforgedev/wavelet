@@ -1,0 +1,61 @@
+module Bindings
+
+import LittleLogoRuntime (
+    language,
+    readProgram,
+    trace,
+    okay,
+    Trace,
+    Event,
+    Events
+)
+import Browser (
+    roundInt
+)
+
+export
+    bind_turn,
+    bind_pen,
+    bind_accepts
+
+fn run(s: Text, seed: Int) -> Trace
+{
+    trace(readProgram(language(), s), seed, 80000)
+}
+
+fn present(t: Trace, i: Int) -> Bool
+{
+    okay(t) && i >= 0 && i < Events_len(Trace_events(t))
+}
+
+fn bind_turn(s: Text, seed: Int, i: Int) -> Int
+{
+    let t = run(s, seed);
+    let xs = Trace_events(t);
+    if present(t, i) && Event_op(Events_get(xs, i)) == "right"
+    {
+        roundInt(Event_value(Events_get(xs, i)))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn bind_pen(s: Text, i: Int) -> Int
+{
+    let t = run(s, 1);
+    if present(t, i)
+    {
+        Event_id(Events_get(Trace_events(t), i))
+    }
+    else
+    {
+        -1
+    }
+}
+
+fn bind_accepts(s: Text) -> Bool
+{
+    okay(run(s, 1))
+}
