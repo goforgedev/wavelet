@@ -1,0 +1,111 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+        A00000000000000000000001 = {
+            isa = PBXProject;
+            attributes = {
+                TargetAttributes = { A00000000000000000000003 = { TestTargetID = A00000000000000000000002; }; };
+            };
+            buildConfigurationList = A00000000000000000000011;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            knownRegions = (en, Base);
+            mainGroup = A00000000000000000000004;
+            productRefGroup = A00000000000000000000005;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A00000000000000000000002, A00000000000000000000003);
+        };
+        A00000000000000000000002 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A00000000000000000000012;
+            buildPhases = (A00000000000000000000030, A00000000000000000000031);
+            buildRules = ();
+            dependencies = ();
+            name = Score;
+            productName = Score;
+            productReference = A00000000000000000000006;
+            productType = "com.apple.product-type.application";
+        };
+        A00000000000000000000003 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A00000000000000000000013;
+            buildPhases = (A00000000000000000000032, A00000000000000000000033);
+            buildRules = ();
+            dependencies = (A00000000000000000000020);
+            name = ScoreTests;
+            productName = ScoreTests;
+            productReference = A00000000000000000000007;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        A00000000000000000000004 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000008, A00000000000000000000009, A00000000000000000000010, A00000000000000000000005);
+            sourceTree = "<group>";
+        };
+        A00000000000000000000005 = {
+            isa = PBXGroup;
+            children = (A00000000000000000000006, A00000000000000000000007);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Score.app; sourceTree = BUILT_PRODUCTS_DIR; };
+        A00000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ScoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        A00000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Score.swift; sourceTree = "<group>"; };
+        A00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreTests.swift; sourceTree = "<group>"; };
+        A00000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = WaveletCore.xcframework; sourceTree = "<group>"; };
+        A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000014); defaultConfigurationName = Debug; };
+        A00000000000000000000012 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000015); defaultConfigurationName = Debug; };
+        A00000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000016); defaultConfigurationName = Debug; };
+        A00000000000000000000014 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ARCHS = arm64;
+                CLANG_ENABLE_MODULES = YES;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                SDKROOT = iphoneos;
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = 1;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+            };
+            name = Debug;
+        };
+        A00000000000000000000015 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                PRODUCT_BUNDLE_IDENTIFIER = dev.goforge.wavelet.score;
+                INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+                INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+            };
+            name = Debug;
+        };
+        A00000000000000000000016 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                PRODUCT_BUNDLE_IDENTIFIER = dev.goforge.wavelet.score.tests;
+                TEST_TARGET_NAME = Score;
+            };
+            name = Debug;
+        };
+        A00000000000000000000020 = {isa = PBXTargetDependency; target = A00000000000000000000002; targetProxy = A00000000000000000000021; };
+        A00000000000000000000021 = {
+            isa = PBXContainerItemProxy;
+            containerPortal = A00000000000000000000001;
+            proxyType = 1;
+            remoteGlobalIDString = A00000000000000000000002;
+            remoteInfo = Score;
+        };
+        A00000000000000000000030 = {isa = PBXSourcesBuildPhase; files = (A00000000000000000000040); };
+        A00000000000000000000031 = {isa = PBXFrameworksBuildPhase; files = (A00000000000000000000042); };
+        A00000000000000000000032 = {isa = PBXSourcesBuildPhase; files = (A00000000000000000000041); };
+        A00000000000000000000033 = {isa = PBXFrameworksBuildPhase; files = (); };
+        A00000000000000000000040 = {isa = PBXBuildFile; fileRef = A00000000000000000000008; };
+        A00000000000000000000041 = {isa = PBXBuildFile; fileRef = A00000000000000000000009; };
+        A00000000000000000000042 = {isa = PBXBuildFile; fileRef = A00000000000000000000010; };
+    };
+    rootObject = A00000000000000000000001;
+}

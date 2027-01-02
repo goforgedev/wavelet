@@ -54,6 +54,34 @@ precondition and overflow errors, recovery and a range of inputs.
 It also links the program for iPhone hardware. A device run still
 requires separate testing. No signing identity or account is configured.
 
+## Install and exercise a SwiftUI app
+
+From the source root, run the following on Apple Silicon with an installed
+iOS simulator runtime. The gate uses a new simulator and removes it on exit.
+It disables signing and parallel simulator clones.
+
+```sh
+bash tests/mobile/ios/check.sh "$WVL"
+```
+
+The [app](../tests/mobile/ios/Score.swift) is a SwiftUI host. Swift owns
+the fields, buttons, integer parsing, status messages and saved result.
+Wavelet owns the score calculation, its precondition and checked arithmetic.
+The [Xcode project](../tests/mobile/ios/Score.xcodeproj) links the freshly
+generated XCFramework. The app runs without Node. The gate checks for both
+the C entry point and the compiled implementation in the installed binary.
+
+The [UI test](../tests/mobile/ios/ScoreTests.swift) taps Calculate and
+enters numbers through the simulator keyboard. It checks the default score
+of 42, missing input, a negative adjustment and signed overflow. After those
+errors, scoring −7 with adjustment 2 produces −9. The test terminates the
+app, launches it again, reads the restored −9 and makes another call.
+A separate negative control changed the multiplier in a temporary copy
+of the Wavelet module from 3 to 4. Rebuilding that library and running
+the same UI test failed on the first calculation with 55 instead of 42.
+
+## Implementation and remaining limits
+
 The [Wavelet builder](../tools/mobile/library.rs.wvl) calls BuildGraph,
 Interfaces and BuildDriver. It checks the exported type before erasure,
 selects the reachable procedure graph and uses the compiler's native
@@ -67,5 +95,5 @@ The current scope is one `.rs.wvl` module per library, one fixed export,
 pure scalar code and a single copy of the static library per binary.
 The tool rejects private entries, incompatible signatures and effects.
 There is no `wvl build --target ios` entry yet. Strings, owned resources,
-callbacks, cancellation, native UI and physical device qualification
-remain open.
+callbacks, cancellation, Wavelet-authored native UI and physical device
+qualification remain open.
