@@ -1,0 +1,20 @@
+spec explore.server:
+
+  responseCode: Text -> Text -> Int32
+  contentType: Text -> Text -> Text
+  receipt: Int32 -> Int32
+
+  property "Each reply settles the request that owns it":
+    check:
+      forall (id: UInt16):
+        receipt (Int32 id) == Int32 id
+
+  property "The lesson and module have distinct media types":
+    check:
+      contentType "GET" "/logo" == "text/html; charset=utf-8" and contentType\
+| "GET" "/course.mjs" == "text/javascript; charset=utf-8"
+
+  property "Only registered lessons and methods are served":
+    check:
+      responseCode "HEAD" "/contention" == 200 and responseCode "GET"\
+| "/package.json" == 404 and responseCode "POST" "/logo" == 405

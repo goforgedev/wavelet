@@ -1,19 +1,19 @@
 # Wavelet Explore
 
-A separate local learning site. The installed package needs Node 22 or later.
+A separate local learning site. The installed package needs Node 26 or later.
 The browser runs the lessons locally. There are no runtime npm dependencies.
 
 ## Run a local build
 
-From this directory, use the matching Wavelet compiler and Python 3.
+From this directory, use Node 26 and the compiler rebuilt from this checkout.
 
 ~~~sh
 npm run build
 npm test
-node cli.mjs --serve --open
+node build/site_entry.mjs --serve --open
 ~~~
 
-If necessary, set WVL to the absolute path of a beta.15 compiler. The build
+If necessary, set WVL to the absolute path of the rebuilt compiler. The build
 compiles the Wavelet curriculum and the adjacent contention lesson before
 packaging. Run npm pack in this directory to produce an installable archive.
 
@@ -43,7 +43,10 @@ keep the same browser storage for drafts and completed challenges.
 The Logo editor and its JS and Wasm teaching engines are adapted from the
 Wavelet 0.23 Explorations page. The original embedded font licenses remain
 in site/turtle.html. Course text and action matching are compiled from
-course.rs.wvl. The static server and browser controls use JavaScript.
+course.rs.wvl. The argument parser, routes, trial state and server policies use Wavelet.
+The shared Node adapter binds sockets and reads packaged files. The
+browser still uses handwritten controls. Opening a browser requires
+`--open`.
 This package makes no change to the wvl command or its compiler package.
 
 ## Reference behavior

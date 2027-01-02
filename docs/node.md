@@ -134,3 +134,5 @@ with Node 26, the SQLite module and a local Go toolchain.
 ```sh
 WVL_LIBRARY_HTTP=1 bash tests/library/database/pages/check.sh /absolute/path/to/wvl
 ```
+
+See [local sites](local-sites.md) for typed asset responses and streams.

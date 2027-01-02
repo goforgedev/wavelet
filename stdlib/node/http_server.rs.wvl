@@ -1,0 +1,126 @@
+module HttpServer
+
+export
+    Method,
+    Request,
+    Response,
+    Mime,
+    Reply,
+    Handler,
+    dispatch,
+    asset,
+    plain,
+    refuse,
+    cancel,
+    mimeName
+
+enum Method
+{
+    Get,
+    Head,
+    Other(name: Text)
+}
+
+struct Request
+{
+    method: Method,
+    path: Text
+}
+
+enum Mime
+{
+    Html,
+    JavaScript,
+    Stylesheet,
+    Png,
+    Octets,
+    Plain
+}
+
+struct Response
+{
+    requestId: Int,
+    status: Int,
+    mime: Mime,
+    file: Bool,
+    value: Text,
+    allow: Text
+}
+
+enum Settle
+{
+    Close
+}
+
+type Ticket = linear Int
+type Reply = once fn(Settle) -> Int
+
+type Handler = fn(Request, Reply) -> Response
+
+fn mimeName(m: Mime) -> Text
+{
+    cases(
+        m,
+        Html(), "text/html; charset=utf-8",
+        JavaScript(), "text/javascript; charset=utf-8",
+        Stylesheet(), "text/css; charset=utf-8",
+        Png(), "image/png",
+        Octets(), "application/octet-stream",
+        Plain(), "text/plain; charset=utf-8"
+    )
+}
+
+fn finish(ticket: Ticket, how: Settle) -> Int
+{
+    consume(ticket)
+}
+
+fn parseMethod(name: Text) -> Method
+{
+    if name == "GET"
+    {
+        Get()
+    }
+    else
+    {
+        if name == "HEAD"
+        {
+            Head()
+        }
+        else
+        {
+            Other(name)
+        }
+    }
+}
+
+fn dispatch(id: Int, method: Text, path: Text, handler: Handler) -> Response
+{
+    handler(Request(parseMethod(method), path), bind(finish, linear(id)))
+}
+
+// Keys refer to operator-provided byte sources. A request cannot supply
+// a filesystem path to the adapter.
+fn asset(reply: Reply, m: Mime, key: Text) -> Response
+{
+    Response(invoke(reply, Close()), 200, m, true, key, "")
+}
+
+fn plain(reply: Reply, status: Int, value: Text) -> Response
+    requires
+    {
+        status >= 200 && status <= 599
+    }
+{
+    Response(invoke(reply, Close()), status, Plain(), false, value, "")
+}
+
+fn refuse(reply: Reply, message: Text) -> Response
+{
+    Response(invoke(reply, Close()), 405, Plain(), false, message, "GET, HEAD")
+}
+
+fn cancel(reply: Reply) -> Response
+{
+    plain(reply, 503, "Cancelled")
+}

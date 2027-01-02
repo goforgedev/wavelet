@@ -39,7 +39,7 @@ test('all 12 starting drafts differ from the goals in both engines',()=>{
 })
 
 test('serve the three pages and two modules on loopback only',async t=>{
-  const server = spawn(process.execPath,['cli.mjs','--serve','--port','0'])
+  const server = spawn(process.execPath,['build/site_entry.mjs','--serve','--port','0'])
   t.after(()=>server.kill())
   const [line] = await once(server.stdout,'data')
   const url = line.toString().trim()

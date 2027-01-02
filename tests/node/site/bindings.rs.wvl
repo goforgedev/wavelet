@@ -1,0 +1,29 @@
+module Bindings
+
+import ExploreRoutes (
+    serveRoute
+)
+import HttpServer (
+    Response,
+    mimeName
+)
+
+export
+    bind_responseCode,
+    bind_contentType,
+    bind_receipt
+
+fn bind_responseCode(method: Text, path: Text) -> Int
+{
+    Response_status(serveRoute(1, method, path))
+}
+
+fn bind_contentType(method: Text, path: Text) -> Text
+{
+    mimeName(Response_mime(serveRoute(1, method, path)))
+}
+
+fn bind_receipt(id: Int) -> Int
+{
+    Response_requestId(serveRoute(id, "GET", "/logo"))
+}

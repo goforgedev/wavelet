@@ -2,7 +2,7 @@
 
 The [ledger](../tests/resources/inventory/surfaces.tsv) records 51
 plain primitives, 24 extra grant primitives, effects, special forms, policy
-fields, 44 browser registrations, 293 standard-library foreign signatures,
+fields, 44 browser registrations, 297 standard-library foreign signatures,
 four bridge prefixes and selected host imports. Each row gives the surface,
 classification and name, followed by the signature and implementation reference
 where available. Grant rows are additions to the plain environment.
@@ -35,7 +35,7 @@ diff -u tests/resources/inventory/surfaces.tsv /tmp/next.tsv
 ```
 
 The scanner rejects unknown providers and duplicate foreign member names.
-The 476 ledger rows describe registration. Review changes to
+The 487 ledger rows describe registration. Review changes to
 registration syntax, dynamic imports and implementation permissions even
 when signatures stay the same.
 
@@ -50,11 +50,13 @@ with WebGL2 for the full gate.
 bash tests/resources/inventory/check.sh "$(command -v wvl)" --all
 ```
 
-The full gate exercises 293 library foreign signatures.
+The full gate exercises 297 library foreign signatures.
 
 | Members | Authority and flow | Runtime evidence and limits |
 | --- | --- | --- |
 | 185 browser | The page host supplies shared DOM, assets, graphics, packed memory, user files and origin storage. Raw handles are copyable. | [Eight offline pages](../tests/resources/inventory/browser.mjs) record completed returns at the compiler-generated foreign wrappers. The union must equal the ledger, including the [lifetime probe](../tests/resources/inventory/browser.rs.wvl). It cancels a scheduled frame, removes nodes, drops a path, exercises real shader uniforms and releases the program and context. Existing pages check packed release, stale asset generations and storage fallbacks. Refusal counts as a return. Missing-image reads, file requests without a gesture and out-of-event access exercise fallback behavior. |
+| 2 editor | Typed selection access to the active textarea. | [Editor browser tests](../tests/browser/editor/check.sh) exercise backward selections and refusal. |
+| 2 local launch | One opt-in launch on the listener origin. | [Launch tests](../tests/node/launch/check.py) use a controlled executable. |
 | 11 Node service | Three explicit provider modules are required. Named inputs are selected at startup. HTTP status and SQL results belong to the active request. Raw result IDs are integers. | [Compiled service](../tests/resources/inventory/requests.rs.wvl) and [loopback test](../tests/resources/inventory/requests.mjs) exercise every member. Omitting each provider fails compilation. The test fills 64 result slots, releases and reuses capacity, checks stale reads, rejected updates and request-local headers, then checks recovery from an invalid response. Invalid compressed database contents and normal shutdown both leave no SQL temporary directory. Concurrent requests share a synchronous server. |
 | 2 owned HTTP reply | `ReplyHost` requires the `HttpReply` effect. The Node host admits one response owner per request. | [Live replies](../tests/resources/reply/check.py) check stale owners, cancellation, raw setter conflicts and failed response recovery. |
 | 1 worker data | The compiler requires `TaskData` for reads. The supervisor authorizes a named snapshot for a particular worker and generation. Returned text can be copied. | [Worker tests](../tests/resources/workers/check.sh) check missing, invalid and revoked grants, concurrent isolation, cancellation, stale routes and termination. |

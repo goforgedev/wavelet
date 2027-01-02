@@ -53,6 +53,7 @@ const groups = {
   'wavelet:packed': 'typed-memory',
   'wavelet-node/launch.mjs': 'one-use-browser',
   'wavelet-node/worker-data.mjs': 'task-snapshot',
+  'wavelet-textarea': 'active-selection',
   'wavelet-node/endpoint.mjs': 'one-use-reply',
   'go:html': 'value',
   'go:net/url': 'value',
@@ -107,6 +108,7 @@ for (const [, scheme] of ffi.matchAll(/begins\(pkg,\s*"([a-z]+:)"\)/g))
   add('foreign', 'ambient', scheme)
 for (const [name, body] of [
   ['compiler', source], ['node-service', file(library + '/node/host.rs.wvl')],
+  ['node-site', file(library + '/node/site.mjs')],
   ['node-launch', file(library + '/node/launch.mjs')],
 ]) {
   const imports = new Set([...body.matchAll(/['"]node:([\w/-]+)/g)].map(m => m[1]))

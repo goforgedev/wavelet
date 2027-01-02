@@ -92,6 +92,9 @@ done
 bash "$base/requests.sh" "$compiler" "$work"
 python3 -B tests/resources/reply/check.py "$compiler"
 if test "${2:-}" = --all; then
+    python3 -B tests/node/launch/check.py "$compiler"
+    bash tests/resources/files/check.sh "$compiler"
+    bash tests/browser/editor/check.sh "$compiler"
     node "$base/go.mjs" "$compiler" "$work"
     bash tests/resources/workers/check.sh "$compiler"
     bash tests/live/worker/check.sh "$compiler"

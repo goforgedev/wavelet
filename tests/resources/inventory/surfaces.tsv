@@ -196,6 +196,10 @@ node-service	node-module	sqlite
 node-service	node-module	stream/promises
 node-service	node-module	url
 node-service	node-module	zlib
+node-site	node-module	fs
+node-site	node-module	http
+node-site	node-module	path
+node-site	node-module	stream/promises
 plain	Clock	now	() -> Int	clock
 plain	Console	print	(Int) -> Unit	output
 plain	Input	read_chunk	(Int) -> Bytes	B.read_chunk
@@ -294,6 +298,8 @@ wavelet-node/host.mjs	startup-files	FileHost.resource	(Text) -> Text
 wavelet-node/launch.mjs	one-use-browser	LaunchHost.claimLaunch	() -> Int needs { BrowserLaunch }
 wavelet-node/launch.mjs	one-use-browser	LaunchHost.submitLaunch	(Int,Text) -> Int needs { BrowserLaunch }
 wavelet-node/worker-data.mjs	task-snapshot	WorkerData.read	(Text,Text) -> Text needs { TaskData }
+wavelet-textarea	active-selection	EditorHost.editorPosition	(Text,Bool) -> Int
+wavelet-textarea	active-selection	EditorHost.editorSelection	(Text,Int,Int) -> Bool
 wavelet:assets	fetch/cache	AssetHost.assetAttempts	(Text,Int) -> Int
 wavelet:assets	fetch/cache	AssetHost.assetBytes	(Text,Int) -> Bytes
 wavelet:assets	fetch/cache	AssetHost.assetCached	(Text,Int) -> Bool

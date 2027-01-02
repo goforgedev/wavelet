@@ -10,10 +10,10 @@ What else must the pool remember?
 ## Try the interactive lesson
 
 [Open the local page](build/index.html) after building it once. From the
-repository root, use Python 3 and Wavelet beta.15 or a compatible compiler.
+repository root, use Node and Wavelet beta.15 or a compatible compiler.
 
 ```sh
-python3 lessons/contention/build.py /path/to/wvl
+node lessons/contention/build.mjs /path/to/wvl
 open lessons/contention/build/index.html
 ```
 

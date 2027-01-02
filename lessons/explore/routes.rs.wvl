@@ -1,0 +1,111 @@
+module ExploreRoutes
+
+import HttpServer (
+    Method,
+    Request,
+    Response,
+    Reply,
+    Mime,
+    dispatch,
+    asset,
+    plain,
+    refuse
+)
+
+export
+    serveRoute,
+    resourcePath
+
+fn resourcePath(i: Int) -> Text
+{
+    if i == 0
+    {
+        "site/index.html"
+    }
+    else
+    {
+        if i == 1
+        {
+            "site/turtle.html"
+        }
+        else
+        {
+            if i == 2
+            {
+                "site/logo.mjs"
+            }
+            else
+            {
+                if i == 3
+                {
+                    "build/course.mjs"
+                }
+                else
+                {
+                    if i == 4
+                    {
+                        "build/contention.html"
+                    }
+                    else
+                    {
+                        ""
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn route(req: Request, reply: Reply) -> Response
+{
+    let verb = Request_method(req);
+    let p = Request_path(req);
+    if cases(verb, Get(), false, Head(), false, Other(_), true)
+    {
+        refuse(reply, "Method not allowed")
+    }
+    else
+    {
+        if p == "/"
+        {
+            asset(reply, Html(), resourcePath(0))
+        }
+        else
+        {
+            if p == "/logo"
+            {
+                asset(reply, Html(), resourcePath(1))
+            }
+            else
+            {
+                if p == "/logo.mjs"
+                {
+                    asset(reply, JavaScript(), resourcePath(2))
+                }
+                else
+                {
+                    if p == "/course.mjs"
+                    {
+                        asset(reply, JavaScript(), resourcePath(3))
+                    }
+                    else
+                    {
+                        if p == "/contention"
+                        {
+                            asset(reply, Html(), resourcePath(4))
+                        }
+                        else
+                        {
+                            plain(reply, 404, "Lesson not found")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn serveRoute(id: Int, method: Text, path: Text) -> Response
+{
+    dispatch(id, method, path, route)
+}

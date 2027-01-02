@@ -1,0 +1,102 @@
+module HttpLifetime
+
+export
+    Listener,
+    Connection,
+    Stream,
+    bound,
+    accepted,
+    started,
+    shutdown,
+    disconnect,
+    complete,
+    interrupt
+
+// The adapter grants a different key for every live OS handle, even on
+// successive binds to the same port. Distinct private unlock types keep a
+// connection from being spent as a listener or a stream.
+enum Stop
+{
+    ReleaseListener
+}
+
+enum Disconnect
+{
+    ReleaseSocket
+}
+
+enum Done
+{
+    ReleaseStream,
+    AbortStream
+}
+
+type Key = linear Int
+type Listener = once fn(Stop) -> Int
+
+type Connection = once fn(Disconnect) -> Int
+
+type Stream = once fn(Done) -> Int
+
+fn listenerKey(key: Key, op: Stop) -> Int
+{
+    consume(key)
+}
+
+fn socketKey(key: Key, op: Disconnect) -> Int
+{
+    consume(key)
+}
+
+fn streamKey(key: Key, op: Done) -> Int
+{
+    let value = consume(key);
+    cases(op, ReleaseStream(), value, AbortStream(), 0 - value)
+}
+
+fn bound(id: Int) -> Listener
+    requires
+    {
+        id > 0
+    }
+{
+    bind(listenerKey, linear(id))
+}
+
+fn accepted(id: Int) -> Connection
+    requires
+    {
+        id > 0
+    }
+{
+    bind(socketKey, linear(id))
+}
+
+fn started(id: Int) -> Stream
+    requires
+    {
+        id > 0
+    }
+{
+    bind(streamKey, linear(id))
+}
+
+fn shutdown(owner: Listener) -> Int
+{
+    invoke(owner, ReleaseListener())
+}
+
+fn disconnect(owner: Connection) -> Int
+{
+    invoke(owner, ReleaseSocket())
+}
+
+fn complete(owner: Stream) -> Int
+{
+    invoke(owner, ReleaseStream())
+}
+
+fn interrupt(owner: Stream) -> Int
+{
+    invoke(owner, AbortStream())
+}

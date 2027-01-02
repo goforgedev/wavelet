@@ -1,0 +1,180 @@
+module Site
+
+import HttpServer (
+    Response,
+    mimeName
+)
+import ExploreRoutes (
+    serveRoute,
+    resourcePath
+)
+import LocalBrowser (
+    openLocal
+)
+
+export
+    Options,
+    initial,
+    argument,
+    usage,
+    launch,
+    serve,
+    code,
+    mime,
+    body,
+    isFile,
+    receipt,
+    allow,
+    resource
+
+struct Options
+{
+    port: Int,
+    opening: Bool,
+    state: Text
+}
+
+fn initial() -> Options
+{
+    Options(4173, false, "ready")
+}
+
+fn usage() -> Text
+{
+    "wvl-explore --serve [--port 4173] [--open]"
+}
+
+fn digit(s: Text, i: Int, n: Int, d: Int) -> Int
+{
+    let next = n * 10 + d;
+    if d < 0 || d > 9 || next > 65535
+    {
+        -1
+    }
+    else
+    {
+        number(s, i + 1, next)
+    }
+}
+
+fn number(s: Text, i: Int, n: Int) -> Int
+{
+    if i == text_len(s)
+    {
+        n
+    }
+    else
+    {
+        digit(s, i, n, char_code(text_at(s, i)) - 48)
+    }
+}
+
+fn portValue(opts: Options, s: Text) -> Options
+{
+    let n = if text_len(s) > 5
+    {
+        -1
+    }
+    else
+    {
+        number(s, 0, 0)
+    };
+    if n < 0 || s == ""
+    {
+        with_Options_state(opts, "error")
+    }
+    else
+    {
+        Options(n, Options_opening(opts), "ready")
+    }
+}
+
+fn argument(opts: Options, s: Text) -> Options
+{
+    let state = Options_state(opts);
+    let help = s == "--help" || s == "-h";
+    if state == "port"
+    {
+        portValue(opts, s)
+    }
+    else
+    {
+        if state != "ready" || s == "--serve"
+        {
+            opts
+        }
+        else
+        {
+            if s == "--open"
+            {
+                with_Options_opening(opts, true)
+            }
+            else
+            {
+                if s == "--port"
+                {
+                    with_Options_state(opts, "port")
+                }
+                else
+                {
+                    with_Options_state(
+                        opts,
+                        if help
+                        {
+                            "help"
+                        }
+                        else
+                        {
+                            "error"
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn launch(url: Text) -> Text needs { BrowserLaunch }
+{
+    openLocal(url)
+}
+
+fn resource(i: Int) -> Text
+{
+    resourcePath(i)
+}
+
+fn serve(id: Int, method: Text, path: Text) -> Response
+{
+    serveRoute(id, method, path)
+}
+
+fn code(r: Response) -> Int
+{
+    Response_status(r)
+}
+
+fn mime(r: Response) -> Text
+{
+    mimeName(Response_mime(r))
+}
+
+fn body(r: Response) -> Text
+{
+    Response_value(r)
+}
+
+fn allow(r: Response) -> Text
+{
+    Response_allow(r)
+}
+
+fn isFile(r: Response) -> Bool
+{
+    Response_file(r)
+}
+
+fn receipt(r: Response) -> Int
+{
+    Response_requestId(r)
+}
