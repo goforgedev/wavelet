@@ -4034,6 +4034,7 @@
     "done": true,
     "release": "1.0",
     "start": [
+      "tests/lawspec/dialects/python_let.py",
       "tests/lawspec/lets/check.py",
       "tests/views/grouped.sh",
       "tests/lawspec/lets/pool.sh"

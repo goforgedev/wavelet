@@ -68,8 +68,8 @@ Source conversion cannot expand the target's supported types or effects.
 ## Sequential bindings
 
 Use one indented row per binding, with the result indented under `in`.
-The right side of a row can use the earlier bindings. All rows share one
-`end let`. The formatter groups a nested chain when each inner binding is
+The right side of a row can use the earlier bindings. Canonical LawSpec closes
+the group with one `end let`. The formatter groups a nested chain when each inner binding is
 the entire remaining expression. In `let b = a in b end let + a`, moving
 the addition inside would change the scope, so that ending stays.
 
@@ -89,6 +89,24 @@ in
   and (runPlan guarded).held = 1
   and (runPlan (giveBack guarded (runPlan b).ticket)).held = 0
 end let
+```
+
+Python-style LawSpec closes the body at a dedent or the end of the file.
+The formatter accepts the older explicit `end let` and removes it. For
+example, this is the end of the same property in `.py.lawspec`.
+
+```text
+      forall (key: UInt16):
+        let
+          a = takeSlot (beginPool (Int32 key) 1) 0
+          old = (runPlan a).ticket
+          b = takeSlot (giveBack a old) 0
+          guarded = giveBack b old
+        in
+          generation (runPlan b).ticket == generation old + 1
+          and (runPlan guarded).status == "stale"
+          and (runPlan guarded).held == 1
+          and (runPlan (giveBack guarded (runPlan b).ticket)).held == 0
 ```
 
 All nine LawSpec views use this grouping. Compare the
