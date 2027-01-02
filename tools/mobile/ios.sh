@@ -41,6 +41,21 @@ xcodebuild -create-xcframework \
     -library "$PWD/iphoneos/libWaveletCore.a" -headers "$base/include" \
     -library "$PWD/iphonesimulator/libWaveletCore.a" -headers "$base/include" \
     -output "$PWD/WaveletCore.xcframework"
+# Xcode can enumerate otherwise identical device and simulator slices
+# in either order. Preserve every field and sort this unordered collection.
+python3 - WaveletCore.xcframework/Info.plist <<'PYTHON'
+import plistlib
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+info = plistlib.loads(p.read_bytes())
+slices = info['AvailableLibraries']
+ids = [item['LibraryIdentifier'] for item in slices]
+if sorted(ids) != ['ios-arm64', 'ios-arm64-simulator']:
+    sys.exit('Unexpected XCFramework slices: ' + repr(ids))
+slices.sort(key=lambda item: item['LibraryIdentifier'])
+p.write_bytes(plistlib.dumps(info, sort_keys=True))
+PYTHON
 if [[ -e $out || -L $out ]]; then echo "Output exists: $out" >&2; exit 1; fi
 mv -n WaveletCore.xcframework "$out"
 test ! -e WaveletCore.xcframework
