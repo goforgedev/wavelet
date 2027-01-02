@@ -1,0 +1,103 @@
+module Bindings
+
+import Course (
+    Trial,
+    startTrial,
+    observe
+)
+
+export
+    Data_Trial,
+    bind_start,
+    bind_seed,
+    bind_runs,
+    bind_step,
+    bind_verdict,
+    bind_pair,
+    bind_missing,
+    bind_extra,
+    bind_finish,
+    lawEqual_Trial
+
+struct Data_Trial
+{
+    value: Trial
+}
+
+fn bind_start(slug: Text) -> Data_Trial
+{
+    Data_Trial(startTrial(slug))
+}
+
+fn bind_seed(t: Data_Trial) -> Int
+{
+    Trial_seed(Data_Trial_value(t))
+}
+
+fn bind_runs(t: Data_Trial) -> Int
+{
+    Trial_total(Data_Trial_value(t))
+}
+
+fn bind_step(t: Data_Trial) -> Int
+{
+    Trial_step(Data_Trial_value(t))
+}
+
+fn bind_verdict(t: Data_Trial) -> Text
+{
+    Trial_status(Data_Trial_value(t))
+}
+
+fn lawEqual_Trial(a: Data_Trial, b: Data_Trial) -> Bool
+{
+    bind_seed(a) == bind_seed(b) && bind_runs(a) == bind_runs(b)
+        && bind_step(a) == bind_step(b) && bind_verdict(a) == bind_verdict(b)
+}
+
+fn bind_pair(
+    t: Data_Trial,
+    op: Text,
+    id: Int,
+    amount: Int,
+    goal: Text,
+    turtle: Int,
+    value: Int
+) -> Data_Trial
+{
+    Data_Trial(
+        observe(
+            Data_Trial_value(t),
+            true,
+            true,
+            op,
+            id,
+            amount,
+            goal,
+            turtle,
+            value
+        )
+    )
+}
+
+fn boundary(t: Data_Trial, actual: Bool, expected: Bool) -> Data_Trial
+{
+    Data_Trial(
+        observe(Data_Trial_value(t), actual, expected, "", 0, 0, "", 0, 0)
+    )
+}
+
+fn bind_missing(t: Data_Trial) -> Data_Trial
+{
+    boundary(t, false, true)
+}
+
+fn bind_extra(t: Data_Trial) -> Data_Trial
+{
+    boundary(t, true, false)
+}
+
+fn bind_finish(t: Data_Trial) -> Data_Trial
+{
+    boundary(t, false, false)
+}

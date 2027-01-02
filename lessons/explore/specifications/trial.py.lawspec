@@ -1,0 +1,107 @@
+spec explore.trial:
+
+  handle Trial
+  start: Text -> Trial
+  seed: Trial -> Int32
+  runs: Trial -> Int32
+  step: Trial -> Int32
+  verdict: Trial -> Text
+  pair: Trial -> Text -> Int32 -> Int32 -> Text -> Int32 -> Int32 -> Trial
+  missing: Trial -> Trial
+  extra: Trial -> Trial
+  finish: Trial -> Trial
+
+  property "A lesson starts checking its first action on seed one":
+    check:
+      forall (slug: Text):
+        let
+          t = start slug
+          total = runs t
+        in
+          verdict t == "checking"
+          and step t == 0
+          and seed t == 1
+          and (slug != "wander" implies total == 1)
+
+  property "Matching movement advances exactly one action":
+    check:
+      forall (op: Text, turtle: Int32, amount: Int32):
+        let
+          t = start "flower"
+          next = pair t op turtle amount op turtle amount
+          done = finish next
+        in
+          verdict next == "checking"
+          and step next == 1
+          and seed next == 1
+          and verdict done == "passed"
+          and step done == 1
+          and seed done == 1
+
+  property "A different operation fails at its position":
+    check:
+      forall (n: Int32):
+        let
+          s = start "flower"
+          t = pair s "forward" 1 n "forward" 1 n
+          bad = pair t "left" 1 n "right" 1 n
+        in
+          verdict bad == "different"
+          and step bad == 1
+          and seed bad == 1
+
+  property "A different turtle cannot earn credit for the same value":
+    check:
+      forall (amount: Int32):
+        let t = start "orchestra" in
+          verdict (pair t "right" 1 amount "right" 2 amount) == "different"
+
+  property "The action value participates in the verdict":
+    check:
+      forall (id: Int32, x: Int32, y: Int32):
+        let t = pair (start "home") "turn" id x "turn" id y in
+          x != y implies verdict t == "different"
+
+  property "Short and long traces retain the index of the first gap":
+    check:
+      let
+        t = start "flower"
+        next = pair t "forward" 1 80 "forward" 1 80
+      in
+        verdict (missing next) == "short"
+        and step (missing next) == 1
+        and verdict (extra next) == "long"
+        and step (extra next) == 1
+
+  property "Wander checks exactly four seeds and restarts the action index":
+    check:
+      let
+        a = start "wander"
+        b = finish (pair a "turn" 2 30 "turn" 2 30)
+        c = finish b
+        d = finish c
+        goal = finish d
+      in
+        runs a == 4
+        and seed b == 2
+        and step b == 0
+        and seed c == 3
+        and seed d == 4
+        and verdict d == "checking"
+        and verdict goal == "passed"
+        and seed goal == 4
+        and verdict (missing d) == "short"
+
+  property "Late observations cannot change a terminal trial":
+    check:
+      forall (amount: Int32):
+        let
+          a = start "flower"
+          good = finish (pair a "right" 1 amount "right" 1 amount)
+          bad = pair a "left" 1 amount "right" 1 amount
+        in
+          missing good == good
+          and finish bad == bad
+          and extra (missing a) == missing a
+          and finish (extra a) == extra a
+          and pair good "move" 2 amount "move" 2 amount == good
