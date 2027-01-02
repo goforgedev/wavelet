@@ -1,0 +1,5 @@
+foreign LaunchHost "wavelet-node/launch.mjs"
+{
+    fn claimLaunch() -> Int needs { BrowserLaunch }
+    fn submitLaunch(Int, Text) -> Int needs { BrowserLaunch }
+}

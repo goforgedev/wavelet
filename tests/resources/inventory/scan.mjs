@@ -50,6 +50,7 @@ const groups = {
   'wavelet:assets': 'fetch/cache',
   'wavelet:storage': 'origin-storage',
   'wavelet:packed': 'typed-memory',
+  'wavelet-node/launch.mjs': 'one-use-browser',
   'wavelet-node/worker-data.mjs': 'task-snapshot',
   'wavelet-node/endpoint.mjs': 'one-use-reply',
   'go:html': 'value',
@@ -103,7 +104,10 @@ if (count !== [...standard.matchAll(/\b(register|primitive)\s*\(/g)].length)
 const ffi = file(root + '/compiler/browser/foreign.rs.wvl')
 for (const [, scheme] of ffi.matchAll(/begins\(pkg,\s*"([a-z]+:)"\)/g))
   add('foreign', 'ambient', scheme)
-for (const [name, body] of [['compiler', source], ['node-service', file(library + '/node/host.rs.wvl')]]) {
+for (const [name, body] of [
+  ['compiler', source], ['node-service', file(library + '/node/host.rs.wvl')],
+  ['node-launch', file(library + '/node/launch.mjs')],
+]) {
   const imports = new Set([...body.matchAll(/['"]node:([\w/-]+)/g)].map(m => m[1]))
   for (const key of imports) add(name, 'node-module', key)
 }

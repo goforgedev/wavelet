@@ -185,6 +185,9 @@ grants	value	child_signal	(@grant.Child) -> Text	G.child_signal
 grants	value	child_status	(@grant.Child) -> Int	G.child_status
 grants	value	child_stderr	(@grant.Child) -> Bytes	G.child_stderr
 grants	value	child_stdout	(@grant.Child) -> Bytes	G.child_stdout
+node-launch	node-module	child_process
+node-launch	node-module	http
+node-launch	node-module	path
 node-service	node-module	fs
 node-service	node-module	http
 node-service	node-module	os
@@ -288,6 +291,8 @@ wavelet-node/host.mjs	request-SQL	SqlHost.releaseRows	(Int) -> Bool
 wavelet-node/host.mjs	request-SQL	SqlHost.rowCount	(Int) -> Int
 wavelet-node/host.mjs	request-SQL	SqlHost.selectRows	(Text,Text,Text) -> Int
 wavelet-node/host.mjs	startup-files	FileHost.resource	(Text) -> Text
+wavelet-node/launch.mjs	one-use-browser	LaunchHost.claimLaunch	() -> Int needs { BrowserLaunch }
+wavelet-node/launch.mjs	one-use-browser	LaunchHost.submitLaunch	(Int,Text) -> Int needs { BrowserLaunch }
 wavelet-node/worker-data.mjs	task-snapshot	WorkerData.read	(Text,Text) -> Text needs { TaskData }
 wavelet:assets	fetch/cache	AssetHost.assetAttempts	(Text,Int) -> Int
 wavelet:assets	fetch/cache	AssetHost.assetBytes	(Text,Int) -> Bytes

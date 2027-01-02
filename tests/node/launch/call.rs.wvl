@@ -1,0 +1,22 @@
+module Startup
+
+import LocalBrowser (
+    openLocal,
+    withLaunch,
+    status,
+    cancelLaunch
+)
+
+export
+    launch,
+    cancel
+
+fn launch(url: Text) -> Text needs { BrowserLaunch }
+{
+    openLocal(url)
+}
+
+fn cancel() -> Text needs { BrowserLaunch }
+{
+    status(withLaunch(cancelLaunch))
+}

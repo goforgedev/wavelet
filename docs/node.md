@@ -2,6 +2,9 @@
 
 Use Node 26 and the Wavelet CLI. The [Wavelet service](../tests/node/service.rs.wvl) owns routing, SQL, query arguments and the response. The [Node host](../stdlib/node/host.rs.wvl) owns local I/O. The commands below ran with Node 26.8.1 and the npm Wavelet 0.25.0-beta.5 compiler. Use the library sources in this checkout.
 
+For browser startup on a local site, see [LocalBrowser](browser-launch.md).
+It has its own host adapter and requires explicit permission.
+
 ## Build and run
 
 From the Wavelet root, create an output directory and emit the two ES modules. The three typed declarations import `wavelet-node/host.mjs`. Keep that path under the output directory so Node resolves the same module for the launcher and the service.
@@ -13,7 +16,8 @@ export WVL_REFERENCE="$out/missing"
 mkdir -p "$out/node_modules/wavelet-node"
 host="$out/node_modules/wavelet-node/host.mjs"
 wvl run stdlib/node/host.rs.wvl > "$host"
-wvl web NodeChecks stdlib/node/*_host.rs.wvl tests/node/service.rs.wvl -o "$out/service.mjs"
+wvl web NodeChecks stdlib/node/http_host.rs.wvl stdlib/node/file_host.rs.wvl \
+    stdlib/node/sql_host.rs.wvl tests/node/service.rs.wvl -o "$out/service.mjs"
 node "$host" "$out/service.mjs" --request GET /health
 ```
 

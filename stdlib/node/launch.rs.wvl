@@ -1,0 +1,127 @@
+module LocalBrowser
+
+import LaunchHost (
+    claimLaunch,
+    submitLaunch
+)
+
+export
+    LaunchOwner,
+    LaunchHandler,
+    LaunchResult,
+    withLaunch,
+    openOnce,
+    cancelLaunch,
+    status,
+    openLocal
+
+enum LaunchResult
+{
+    Opened,
+    Disabled,
+    Denied,
+    Unavailable,
+    Failed
+}
+
+enum ConsumeLaunch
+{
+    Open
+}
+
+type Ticket = linear Int
+type LaunchOwner = once fn(ConsumeLaunch) -> Int
+
+type LaunchHandler = fn(LaunchOwner) -> LaunchResult needs BrowserLaunch
+
+fn claim(id: Ticket, key: ConsumeLaunch) -> Int
+{
+    consume(id)
+}
+
+fn withLaunch(handler: LaunchHandler) -> LaunchResult needs { BrowserLaunch }
+{
+    let id = claimLaunch();
+    if id > 0
+    {
+        handler(bind(claim, linear(id)))
+    }
+    else
+    {
+        if id == -1
+        {
+            Disabled()
+        }
+        else
+        {
+            Denied()
+        }
+    }
+}
+
+fn result(code: Int) -> LaunchResult
+{
+    if code == 1
+    {
+        Opened()
+    }
+    else
+    {
+        if code == -1
+        {
+            Disabled()
+        }
+        else
+        {
+            if code == -2
+            {
+                Unavailable()
+            }
+            else
+            {
+                if code == 0
+                {
+                    Denied()
+                }
+                else
+                {
+                    Failed()
+                }
+            }
+        }
+    }
+}
+
+fn openOnce(owner: LaunchOwner, url: Text) -> LaunchResult needs {\
+| BrowserLaunch }
+{
+    result(submitLaunch(invoke(owner, Open()), url))
+}
+
+fn cancelLaunch(owner: LaunchOwner) -> LaunchResult needs { BrowserLaunch }
+{
+    result(submitLaunch(invoke(owner, Open()), ""))
+}
+
+fn attempt(url: Text, owner: LaunchOwner) -> LaunchResult needs { BrowserLaunch\
+| }
+{
+    openOnce(owner, url)
+}
+
+fn status(r: LaunchResult) -> Text
+{
+    cases(
+        r,
+        Opened(), "opened",
+        Disabled(), "disabled",
+        Denied(), "denied",
+        Unavailable(), "unavailable",
+        Failed(), "failed"
+    )
+}
+
+fn openLocal(url: Text) -> Text needs { BrowserLaunch }
+{
+    status(withLaunch(bind(attempt, url)))
+}

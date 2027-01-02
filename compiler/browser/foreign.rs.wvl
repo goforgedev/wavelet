@@ -140,7 +140,8 @@ fn syntax() -> Definition
     let signature_line =
         "rule binding { 'fn' \\s+ <name> \\s* '(' \\s* (<scalar> (\\s* ',' \\s*\
 | <scalar>)*)? \\s* ')' \\s* '->' \\s* <scalar> (\\s+ 'needs' \\s* '{' \\s*\
-| <task> \\s* '}')? } token task { 'TaskData' | 'HttpReply' } ";
+| <task> \\s* '}')? } token task { 'TaskData' | 'HttpReply' | 'BrowserLaunch' }\
+| ";
     let types =
         "token scalar { 'Int' | 'Bool' | 'Char' | 'Float64' | 'F64Buffer' |\
 | 'U8Buffer' | 'Text' | 'Bytes' } }";
@@ -199,9 +200,19 @@ fn replyWrite(p: Parse, n: Int) -> Bool
     piece(p, n, count(p, n) - 1) == "HttpReply"
 }
 
+fn opensBrowser(p: Parse, n: Int) -> Bool
+{
+    piece(p, n, count(p, n) - 1) == "BrowserLaunch"
+}
+
+fn effectful(p: Parse, n: Int) -> Bool
+{
+    taskRead(p, n) || replyWrite(p, n) || opensBrowser(p, n)
+}
+
 fn returnIndex(p: Parse, n: Int) -> Int
 {
-    if taskRead(p, n) || replyWrite(p, n)
+    if effectful(p, n)
     {
         count(p, n) - 2
     }
@@ -249,7 +260,7 @@ fn binding(s: UnitSource, p: Parse, n: Int, id: Text) -> UnitSource
     );
     let k = piece(p, n, 0);
     let t = piece(p, n, returnIndex(p, n));
-    let granted = taskRead(p, n) || replyWrite(p, n);
+    let granted = effectful(p, n);
     let effect = piece(p, n, count(p, n) - 1);
     let args = params(
         p,
@@ -485,7 +496,7 @@ fn checkedPackage(
         }
         else
         {
-            if !validReply(p, root(p), pkg)
+            if !validLaunch(p, root(p), pkg)
             {
                 with_Linked_problem(
                     s,
@@ -493,37 +504,85 @@ fn checkedPackage(
                         path,
                         1,
                         1,
-                        "invalid ReplyHost binding: expected HttpReply"
+                        "invalid LaunchHost binding: expected BrowserLaunch"
                     )
                 )
             }
             else
             {
-                if validTask(p, root(p), pkg)
-                {
-                    checkProvider(
-                        lower(s, p, root(p), id, sites),
-                        pkg,
-                        path,
-                        sites
-                    )
-                }
-                else
-                {
-                    with_Linked_problem(
-                        s,
-                        here(
-                            path,
-                            1,
-                            1,
-                            "invalid WorkerData binding: expected read(Text,\
-| Text) -> Text needs { TaskData }"
-                        )
-                    )
-                }
+                checkedEffects(s, p, path, id, sites, pkg)
             }
         }
     }
+}
+
+fn checkedEffects(
+    s: Linked,
+    p: Parse,
+    path: Text,
+    id: Text,
+    sites: Locations,
+    pkg: Text
+) -> Linked
+{
+    if !validReply(p, root(p), pkg)
+    {
+        with_Linked_problem(
+            s,
+            here(path, 1, 1, "invalid ReplyHost binding: expected HttpReply")
+        )
+    }
+    else
+    {
+        if validTask(p, root(p), pkg)
+        {
+            checkProvider(lower(s, p, root(p), id, sites), pkg, path, sites)
+        }
+        else
+        {
+            with_Linked_problem(
+                s,
+                here(
+                    path,
+                    1,
+                    1,
+                    "invalid WorkerData binding: expected read(Text, Text) ->\
+| Text needs { TaskData }"
+                )
+            )
+        }
+    }
+}
+
+// Only the runtime can create an opening grant. The Node-side
+// withBrowserLaunch operator is never an importable Wavelet function.
+fn validLaunch(p: Parse, n: Int, pkg: Text) -> Bool
+{
+    if piece(p, n, 0) == "LaunchHost" || pkg == "wavelet-node/launch.mjs"
+    {
+        piece(p, n, 0) == "LaunchHost" && pkg == "wavelet-node/launch.mjs"
+            && count(p, n) == 4
+            && launchSignatures(p, child(p, n, 2), child(p, n, 3))
+    }
+    else
+    {
+        !hostAlias(pkg, "/launch.mjs") && noLaunch(p, n, 2)
+    }
+}
+
+fn launchSignatures(p: Parse, a: Int, b: Int) -> Bool
+{
+    count(p, a) == 3 && piece(p, a, 0) == "claimLaunch"
+        && piece(p, a, 1) == "Int" && opensBrowser(p, a) && count(p, b) == 5
+        && piece(p, b, 0) == "submitLaunch" && piece(p, b, 1) == "Int"
+        && piece(p, b, 2) == "Text" && piece(p, b, 3) == "Int"
+        && opensBrowser(p, b)
+}
+
+fn noLaunch(p: Parse, n: Int, i: Int) -> Bool
+{
+    i == count(p, n)
+        || (!opensBrowser(p, child(p, n, i)) && noLaunch(p, n, i + 1))
 }
 
 // The two claim/settle operations belong only to this host. A different
