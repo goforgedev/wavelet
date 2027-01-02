@@ -7,8 +7,8 @@ import assert from 'node:assert/strict'
 const W = await import(pathToFileURL(process.argv[2]))
 const read = file => readFileSync(file,'utf8')
 const page = read('lessons/explore/site/turtle.html')
-const start = page.indexOf('const library=')
-const end = page.indexOf('const lessons = [',start)
+const start = page.indexOf('const Browser =')
+const end = page.indexOf('const lessons =',start)
 assert(start > 0 && end > start)
 const source = page.slice(start,end) + '\nexport {Turtle}'
 const {Turtle} = await import('data:text/javascript;base64,' +

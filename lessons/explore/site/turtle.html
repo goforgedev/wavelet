@@ -198,8 +198,8 @@ function waveletTrace(source, seed) {
       v: runtime.value(e), line: Number(runtime.row(e))};
   });
 }
-import { goals, challenge, first } from "/logo.mjs";
-const library={"backpack": "to triangle :size\n  repeat 3 [\n    forward :size\n    right 120\n  ]\nend\n\neach :size [30 60 90 120 150] [\n  triangle :size\n  right 33\n]", "decision": "repeat 24 [\n  ifelse repcount % 2 = 0 [\n    color pink\n  ] [\n    color blue\n  ]\n  forward 120\n  back 120\n  right 15\n]", "family": "turtle 1\ncolor violet\nrepeat 6 [\n  forward 75\n  right 60\n]\n\nturtle 2\ncolor teal\nrepeat 6 [\n  forward 75\n  left 60\n]", "flower": "to square :size\n  repeat 4 [\n    forward :size\n    right 90\n  ]\nend\n\nrepeat 36 [\n  square 100\n  right 10\n]", "home": "to polygon :sides :size\n  requires :sides >= 3\n  ensures heading = old heading\n  ensures position = old position\n  repeat :sides [\n    forward :size\n    right 360 / :sides\n  ]\nend\n\npolygon 7 80", "orchestra": "together [\n  turtle 1\n  color pink\n  repeat 36 [\n    forward 16\n    right 10\n  ]\n] [\n  turtle 2\n  color blue\n  repeat 36 [\n    forward 16\n    left 10\n  ]\n]", "polygon": "to polygon :sides :size\n  repeat :sides [\n    forward :size\n    right 360 / :sides\n  ]\nend\n\nrepeat 6 [\n  polygon 6 60\n  right 60\n]", "spiral": "repeat 75 [\n  forward repcount * 3\n  right 91\n]", "star": "repeat 5 [\n  forward 170\n  right 144\n]", "tree": "to branch :size\n  if :size > 5 [\n    forward :size\n    left 28\n    branch (:size * 0.7)\n    right 56\n    branch (:size * 0.7)\n    left 28\n    back :size\n  ]\nend\n\npenup back 110 pendown\nbranch 78", "village": "to house :size\n  repeat 4 [\n    forward :size\n    right 90\n  ]\n  forward :size\n  right 30\n  repeat 3 [\n    forward :size\n    right 120\n  ]\n  left 30\n  back :size\nend\n\npenup left 90 forward 145 right 90\nrepeat 3 [\n  pendown house 75\n  penup right 90 forward 105 left 90\n]", "wander": "repeat 160 [\n  forward 14\n  right random 360\n]"},custom=null,initialTarget="wasm";
+import { goals, challenge, first, tour, idea } from "/logo.mjs";
+const library = Object.fromEntries(goals.map(g => [g.slug, g.example]));
 // Hiccup-style views. Only text children, explicit DOM properties and event listeners.
 const Browser = (() => {
   function node(view) {
@@ -902,131 +902,7 @@ const Turtle = (() => {
   return { trace, blank, scene, apply, paint, inks, rainbow };
 })();
 
-const lessons = [
-  [
-    "flower",
-    "Teaching the Turtle a New Word",
-    "Procedures and repetition",
-    "Change the last turn from 10 to 30. What happens to the flower?",
-    "A square needs four equal steps and four right turns. Teach the turtle this recipe, then use the name square whenever you like.",
-  ],
-  [
-    "polygon",
-    "A Garden of Polygons",
-    "Inputs and generalization",
-    "Turn a hexagon into a pentagon. Which 6 controls its number of sides?",
-    "The word polygon takes two inputs. The first counts the sides and the second sets their length. A full turn is 360 degrees. How much should the turtle turn at each corner?",
-  ],
-  [
-    "star",
-    "Stars and Spirals",
-    "Arithmetic and changing values",
-    "Can you draw a different star with 7 points? Try turning 720 / 7.",
-    "Walk around a star with your finger. Count how many full turns you make before reaching the start. Then try another number of points.",
-  ],
-  [
-    "village",
-    "Building a Village",
-    "Combining smaller ideas",
-    "Change the distance between two houses. Can you add a fourth?",
-    "Draw a house from a square and a triangle. Move without drawing using penup, then use pendown to draw again. Try writing a new word for just the roof.",
-  ],
-  [
-    "tree",
-    "A Forest of Trees",
-    "Recursion",
-    "Try making the branches grow at an angle of 40 degrees instead of 28.",
-    "A branch draws two smaller branches, then walks backwards to its starting point. Find the rule that stops it. Change both angles and remember to adjust the turn between them.",
-  ],
-  [
-    "backpack",
-    "The Turtle’s Backpack",
-    "Lists and collections",
-    "Put another size in the list. What does the turtle draw first?",
-    "A list keeps several numbers in order. Each time through the list, :size takes the next value. Try a list that gets smaller instead of bigger.",
-  ],
-  [
-    "decision",
-    "A Turtle That Makes Decisions",
-    "Conditions and Booleans",
-    "What changes if you replace the 2 after % with 3?",
-    "The % sign gives the remainder after dividing. An even number has remainder 0 when divided by 2. The turtle chooses a color by asking a question with a yes or no answer.",
-  ],
-  [
-    "wander",
-    "The Wandering Turtle",
-    "Randomness and simulation",
-    "Run it twice. Do the two paths end at the same place?",
-    "The turtle picks a new angle each time. Restrict the choices with random 90. Compare several walks. Does it move farther from home?",
-  ],
-  [
-    "family",
-    "A Family of Turtles",
-    "Independent state",
-    "Make the second turtle draw a bigger shape. Does the first one change?",
-    "Each numbered turtle remembers its own direction, position and pen. Switch back to turtle 1 at the end and give it another instruction.",
-  ],
-  [
-    "orchestra",
-    "Turtle Orchestra",
-    "Taking turns and synchronizing",
-    "Use Step. Which turtle moves first? Change the length of one part.",
-    "The two groups inside together take turns, one action at a time. Both must finish before the next instruction. Imagine two musicians waiting for each other.",
-  ],
-  [
-    "spiral",
-    "The Turtle Remembers",
-    "Files and persistence",
-    "Save your spiral as code, change the angle and open your saved copy.",
-    "A saved drawing is a picture. Saved code is a set of directions you can run again. Save both, then see which one you can change in the playground.",
-  ],
-  [
-    "home",
-    "Proving the Turtle Comes Home",
-    "Predictions and invariants",
-    "Try 3, 4, 7 and 12 sides. Watch the position and heading below.",
-    "Predict first. Equal steps with equal turns make a regular polygon. The directions cancel in a complete turn. Does a longer step matter? Change just one side and test again. The recipe checker recognizes equal steps with exactly 360 divided by the side count per turn. Each turn moves every direction to the next, so the total movement stays unchanged when rotated. Only zero movement can do that! The computer rounds the picture.",
-  ],
-];
-const tour = [
-  [
-    "Be the turtle",
-    "Ask a friend to be the turtle. Walk three steps, turn right a quarter turn, then do it again. Can you return to the start facing the same way?",
-    "",
-  ],
-  [
-    "Meet your turtle",
-    "The turtle starts at the center, looking up. Try this corner, then change 80 to 50 or 90 to 45. Press Run code after each change.",
-    "forward 80\nright 90\nforward 80",
-  ],
-  [
-    "Draw a square",
-    "Look for a pair of instructions that repeats. Use Step to follow them one at a time. Where will the turtle finish?",
-    "forward 80\nright 90\nforward 80\nright 90\nforward 80\nright 90\nforward 80\nright 90",
-  ],
-  [
-    "Discover repetition",
-    "Repeat does the same group of commands many times. Try the code and check your square. Can you explain why four turns bring you home?",
-    "repeat 4 [\n  forward 80\n  right 90\n]",
-  ],
-  [
-    "Teach a new word",
-    "The lines from to through end teach the turtle a word called square. Each time you use it, :size takes the number you give it. Add a square of your own.",
-    "to square :size\n  repeat 4 [\n    forward :size\n    right 90\n  ]\nend\n\nsquare 50\nsquare 100\nsquare 150",
-  ],
-  [
-    "Make something beautiful",
-    "You made a new word! Turn a little after each square. Play with the turn, size, line color and thickness. Save your favorite drawing.",
-    library.flower,
-  ],
-];
-const challenges = [
-  ["Change the last turn from ", "10", " to ", "30", ". What happens to the flower?"],
-  ["Try a smaller square. Change ", "square 100", " to ", "square 60", "."],
-  ["Can you make a triangle? Try ", "repeat 3", " with a turn of ", "120", "."],
-  ["What if you turn left? Replace ", "right 10", " with ", "left 10", "."],
-  ["Try a different pen color, then press Run code. What do you notice?"],
-];
+const lessons = goals.map(g => [g.slug, g.name, g.topic, g.detail]);
 const examples = [
   ["flower", "Rainbow bloom"],
   ["star", "A star"],
@@ -1184,14 +1060,10 @@ const bulb = [
 
 (() => {
   const n = first();
-  goals.forEach((g,i) => {
-    if (lessons[i][0] !== g.slug) throw Error("Lesson order changed");
-    g.start = i === 0 ? g.old : library[g.slug];
-  });
   const revisions = new Map();
-  const original = custom === null ? storage.snapshot(BigInt(n)) : "";
+  const original = storage.snapshot(BigInt(n));
   revisions.set(n, original);
-  const draft = storage.decodeSnapshot(BigInt(n), original, custom ?? goals[n].start);
+  const draft = storage.decodeSnapshot(BigInt(n), original, goals[n].start);
   const starter = storage.codeOf(draft);
   const init = {
     code: starter,
@@ -1206,7 +1078,7 @@ const bulb = [
     zoom: 1,
     mode: "ready",
     guided: false,
-    target: initialTarget,
+    target: "wasm",
   };
   let events = [],
     board = Turtle.blank(),
@@ -1234,7 +1106,6 @@ const bulb = [
     toastTimer = setTimeout(() => (toast.hidden = true), 2800);
   }
   function saveLocal() {
-    if (custom !== null) return;
     const { code, lesson, ink, width } = state();
     const index = BigInt(lesson);
     const next = storage.revision(index, code, BigInt(ink), BigInt(width));
@@ -1549,7 +1420,6 @@ const bulb = [
       playing ? "Pause" : m.mode === "paused" ? "Resume" : "Run code",
     );
     $("#title").textContent = goals[m.lesson].title;
-    $(".strip").hidden = !m.guided;
     $("#challenge").hidden = m.guided && guidePage !== 2 && guidePage !== 3;
     if (msg.patch?.code !== undefined) {
       $("#challenge").dispatchEvent(new Event("refresh"));
@@ -1581,14 +1451,6 @@ const bulb = [
       node(icon("menu", 15)),
     );
     $("#width").setAttribute("aria-label", "Line thickness " + m.width);
-    const hints =
-      m.lesson === 0
-        ? challenges
-        : [
-            [lessons[m.lesson][3]],
-            [lessons[m.lesson][4]],
-            ["Try changing the pen color and thickness. What do you notice?"],
-          ];
     $(".strip h3").textContent = m.guided
       ? "Step " + (guidePage + 1) + " of 6 · " + tour[guidePage][0]
       : "Try this!";
@@ -1604,7 +1466,7 @@ const bulb = [
       return;
     }
     $("#idea").replaceChildren(
-      ...hints[m.idea % hints.length].map((w, i) => (i % 2 ? node(["code", w]) : w)),
+      ...idea(m.lesson, m.idea).map((w, i) => (i % 2 ? node(["code", w]) : w)),
     );
     if (msg.patch?.zoom) draw();
   }
@@ -1806,7 +1668,7 @@ const bulb = [
     if (runNow) run(true, false);
   }
   function reset() {
-    load(custom ?? goals[state().lesson].start);
+    load(goals[state().lesson].start);
     message("Back to the starting code. Undo brings your work back.");
   }
   function modal(title, content) {
@@ -1914,7 +1776,7 @@ const bulb = [
   function guide(i) {
     const n = state().lesson;
     if (n !== 0) {
-      const [id, title, topic, , tip] = lessons[n];
+      const [id, title, topic, tip] = lessons[n];
       const question = goals[n].mission;
       modal("Lesson " + (n + 1) + " · " + topic, [
         ["h3", title],

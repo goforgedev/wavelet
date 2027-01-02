@@ -4,11 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import * as C from './build/course.mjs'
 const page = readFileSync(new URL('site/turtle.html',import.meta.url),'utf8')
-const start = page.indexOf('const library=')
-const end = page.indexOf('const lessons = [',start)
+const start = page.indexOf('const Browser =')
+const end = page.indexOf('const lessons =',start)
 assert(start > 0 && end > start)
-const source = page.slice(start,end) + '\nexport {library,Turtle}'
-const {library,Turtle} = await import('data:text/javascript;base64,' +
+const source = page.slice(start,end) + '\nexport {Turtle}'
+const {Turtle} = await import('data:text/javascript;base64,' +
   Buffer.from(source).toString('base64'))
 const units = n => Math.round(n * 1e6) || 0
 function render(program, seed, engine) {
@@ -26,8 +26,8 @@ const record = process.argv[2] === '--record'
 const storage = {}
 for (let i=0n; i<C.count(); i++) {
   const card = C.lesson(i), slug = C.Card_slug(card)
-  const draft = i === 0n ? C.Card_old(card) : library[slug]
-  const answer = draft.replace(C.Card_old(card),C.Card_replacement(card))
+  const draft = C.starter(card)
+  const answer = C.solution(card)
   const file = new URL('fixtures/'+slug+'.json',import.meta.url)
   const pairs = []
   for (const seed of slug === 'wander' ? [1,2,3,4] : [1]) {

@@ -7,12 +7,12 @@ import * as C from './build/course.mjs'
 
 // Use the same Logo implementations as the static playground.
 const page = readFileSync(new URL('./site/turtle.html',import.meta.url),'utf8')
-const start = page.indexOf('const library=')
-const end = page.indexOf('const lessons = [',start)
+const start = page.indexOf('const Browser =')
+const end = page.indexOf('const lessons =',start)
 assert(start > 0 && end > start)
-const code = page.slice(start,end) + '\nexport {library,Turtle}'
+const code = page.slice(start,end) + '\nexport {Turtle}'
 const engine = 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
-const {library,Turtle} = await import(engine)
+const {Turtle} = await import(engine)
 const fields = e => [e.op,BigInt(e.id), BigInt(Math.round(e.v * 1e6))]
 const same = (a,b) => a.length === b.length &&
   a.every((e,i) => C.matches(...fields(e), ...fields(b[i])))
@@ -22,8 +22,8 @@ test('all 12 starting drafts differ from the goals in both engines',()=>{
   for(let i=0n;i<C.count();i++){
     const card = C.lesson(i)
     const slug = C.Card_slug(card)
-    const draft = i === 0n ? C.Card_old(card) : library[slug]
-    const answer = draft.replace(C.Card_old(card),C.Card_replacement(card))
+    const draft = C.starter(card)
+    const answer = C.solution(card)
     for (const seed of [1,2,3,4]) {
       const a = Turtle.trace(answer,'wasm',seed)
       const b = Turtle.trace(answer,'js',seed)

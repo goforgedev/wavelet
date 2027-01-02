@@ -34,6 +34,7 @@ async function twoTabs(browser) {
     const first = await context.newPage()
     const second = await context.newPage()
     for (const page of [first,second]) {
+      page.on('pageerror', e => console.error(e.message))
       page.setDefaultTimeout(10000)
       await page.goto(base+'logo?lesson=flower')
       await page.waitForSelector('#code')
@@ -54,11 +55,41 @@ async function twoTabs(browser) {
   }
 }
 
+async function guide(browser, C) {
+  const page = await browser.newPage({viewport:{width:1440,height:960}})
+  try {
+    page.setDefaultTimeout(8000)
+    page.on('pageerror', e => console.error(e.message))
+    await page.goto(base+'logo?lesson=flower')
+    await page.waitForSelector('#code')
+    const idea = page.locator('#idea')
+    const start = await idea.textContent()
+    assert.match(start, /which way is the turtle facing/)
+    assert.deepEqual(await idea.locator('code').allTextContents(), ['forward 80','right 90'])
+    for (let i=0; i<5; i++) await page.click('.strip button')
+    assert.equal(await idea.textContent(),start)
+    await page.getByRole('button',{name:'Lesson guide'}).click()
+    for (let i=0n; i<6n; i++) {
+      const step = C.walkthrough(i)
+      assert.equal(await page.innerText('#modal h3'), C.StepCard_title(step))
+      if (i) assert.equal(await page.textContent('#modal pre'), C.StepCard_code(step))
+      if (i<5n) await page.getByRole('button',{name:'Next',exact:true}).click()
+    }
+    await page.getByRole('button',{name:'Try this step'}).click()
+    assert.equal(await page.inputValue('#code'),C.example(C.lesson(0n)))
+    await page.goto(base+'logo?lesson=star')
+    assert.equal(await idea.textContent(), C.Guide_question(C.Card_guide(C.lesson(2n))))
+    await page.click('.strip button')
+    assert.equal(await idea.textContent(), C.Guide_detail(C.Card_guide(C.lesson(2n))))
+  } finally { await page.close() }
+}
+
 async function run(name, C) {
   const browser = await pw[name].launch()
   try {
     await lab(browser)
     await twoTabs(browser)
+    await guide(browser, C)
     const legacy = await browser.newPage()
     const saved = require('../../lessons/explore/fixtures/progress.json')
     await legacy.addInitScript(values => {
@@ -129,6 +160,17 @@ async function run(name, C) {
           assert.equal(await page.isVisible('#next'), correct, label)
           assert.ok((await status.textContent()).length, label)
           assert.deepEqual(errors, [], label)
+        }
+        if (i === 0n) {
+          const manual = 'forward 80 right 90 '.repeat(4)
+          for (const variant of ['right 90 forward 80 '.repeat(4),
+                                 'turtle 2 '+manual, manual]) {
+            await code.fill(variant)
+            await page.click('#challenge .check')
+            assert.equal(await page.isVisible('#challenge.passed'),
+              variant === manual,label)
+          }
+          await code.fill(answer)
         }
         if (i === 0n) {
           const program = await download(page, 'Save code', 'my-turtle.logo.wvl')

@@ -70,6 +70,22 @@ for (let i=0n; i<C.count(); i++) {
   lessons.add(slug)
   const data = JSON.parse(readFileSync(join(fixtures,slug+'.json'),'utf8'))
   assert.equal(data.slug,slug)
+  const card = C.lesson(i)
+  assert.equal(C.starter(card),data.draft,slug)
+  assert.equal(C.solution(card),data.answer,slug)
+  assert.equal(C.example(card).trim(),
+    readFileSync(join(fixtures,'../../examples',slug+'.logo.wvl'),'utf8').trim())
+  const span = i === 0n ? 5n : 3n
+  const options = new Set()
+  for (let j=0n; j<span; j++) {
+    const prompt = C.idea(card,j)
+    const text = C.Prompt_lead(prompt)
+    assert.ok(text.length > 0)
+    assert.deepEqual(C.idea(card,j+span),prompt)
+    options.add(text)
+  }
+  assert.equal(BigInt(options.size),span)
+  if (i === 0n) assert.equal(C.StepCard_code(C.walkthrough(5n)),C.example(card))
   assert.equal(data.pairs.length,slug === 'wander' ? 4 : 1)
   replay(slug,data.pairs,-1)
   for (const index of data.pairs.keys()) replay(slug,data.pairs,index)

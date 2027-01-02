@@ -1,13 +1,33 @@
 module Course
 
 export
+    Guide,
     Card,
+    starter,
+    solution,
+    example,
+    StepCard,
+    walkthrough,
+    Prompt,
+    idea,
     lesson,
     count,
     matches,
     Trial,
     startTrial,
     observe
+
+// A starter and its answer differ at one intentional edit. The gallery
+// also has a full flower example for the end of the introductory tour.
+struct Guide
+{
+    name: Text,
+    topic: Text,
+    question: Text,
+    detail: Text,
+    before: Text,
+    after: Text
+}
 
 struct Card
 {
@@ -17,7 +37,8 @@ struct Card
     hint: Text,
     old: Text,
     replacement: Text,
-    insight: Text
+    insight: Text,
+    guide: Guide
 }
 
 // Keep challenge progression separate from animation timing. An observation
@@ -32,6 +53,27 @@ struct Trial
 
 type Cards = Vec<Card>
 
+struct StepCard
+{
+    title: Text,
+    detail: Text,
+    code: Text
+}
+
+type Walkthrough = Vec<StepCard>
+
+// Keep code fragments separate from prose for accessible inline rendering.
+struct Prompt
+{
+    lead: Text,
+    first: Text,
+    middle: Text,
+    second: Text,
+    tail: Text
+}
+
+type Prompts = Vec<Prompt>
+
 fn track() -> Cards
 {
     let start = Cards_empty();
@@ -44,7 +86,17 @@ fn track() -> Cards
             "Repeat the two commands four times. Put them inside repeat 4 [ ].",
             "forward 80\nright 90",
             "repeat 4 [ forward 80 right 90 ]",
-            "Four quarter turns make a full turn. Try a longer side next."
+            "Four quarter turns make a full turn. Try a longer side next.",
+            Guide(
+                "Teaching the Turtle a New Word",
+                "Procedures and repetition",
+                "Change the last turn from 10 to 30. What happens to the\
+| flower?",
+                "A square needs four equal steps and four right turns. Teach\
+| the turtle this recipe, then use the name square whenever you like.",
+                "",
+                ""
+            )
         )
     );
     let polygon = Cards_push(
@@ -56,7 +108,20 @@ fn track() -> Cards
             "The first input to polygon sets the side count. Keep the size 60.",
             "polygon 6 60",
             "polygon 5 60",
-            "A pentagon needs a 72-degree turn. How did the turtle work it out?"
+            "A pentagon needs a 72-degree turn. How did the turtle work it\
+| out?",
+            Guide(
+                "A Garden of Polygons",
+                "Inputs and generalization",
+                "Turn a hexagon into a pentagon. Which 6 controls its number of\
+| sides?",
+                "The word polygon takes two inputs. The first counts the sides\
+| and the second sets their length. A full turn is 360 degrees. How much should\
+| the turtle turn at each corner?",
+                "to polygon :sides :size\n  repeat :sides [\n    forward\
+| :size\n    right 360 / :sides\n  ]\nend\n\nrepeat 6 [\n  ",
+                "\n  right 60\n]"
+            )
         )
     );
     let star = Cards_push(
@@ -68,7 +133,17 @@ fn track() -> Cards
             "Repeat seven times and turn right by 720 / 7 after each line.",
             "repeat 5 [\n  forward 170\n  right 144\n]",
             "repeat 7 [ forward 170 right 720 / 7 ]",
-            "Two turns total 720 degrees. What would one full turn draw?"
+            "Two turns total 720 degrees. What would one full turn draw?",
+            Guide(
+                "Stars and Spirals",
+                "Arithmetic and changing values",
+                "Can you draw a different star with 7 points? Try turning 720 /\
+| 7.",
+                "Walk around a star with your finger. Count how many full turns\
+| you make before reaching the start. Then try another number of points.",
+                "",
+                ""
+            )
         )
     );
     let village = Cards_push(
@@ -80,7 +155,20 @@ fn track() -> Cards
             "Change the repeat around the house call. Leave the roof alone.",
             "repeat 3 [\n  pendown",
             "repeat 4 [\n  pendown",
-            "You reused a whole house. Could you give its roof a name too?"
+            "You reused a whole house. Could you give its roof a name too?",
+            Guide(
+                "Building a Village",
+                "Combining smaller ideas",
+                "Change the distance between two houses. Can you add a fourth?",
+                "Draw a house from a square and a triangle. Move without\
+| drawing using penup, then use pendown to draw again. Try writing a new word\
+| for just the roof.",
+                "to house :size\n  repeat 4 [\n    forward :size\n    right\
+| 90\n  ]\n  forward :size\n  right 30\n  repeat 3 [\n    forward :size\n   \
+| right 120\n  ]\n  left 30\n  back :size\nend\n\npenup left 90 forward 145\
+| right 90\n",
+                " house 75\n  penup right 90 forward 105 left 90\n]"
+            )
         )
     );
     let tree = Cards_push(
@@ -95,7 +183,19 @@ fn track() -> Cards
 | * 0.7)\n    left 28",
             "left 40\n    branch (:size * 0.7)\n    right 80\n    branch (:size\
 | * 0.7)\n    left 40",
-            "A branch calls itself with a smaller size. Find what stops it."
+            "A branch calls itself with a smaller size. Find what stops it.",
+            Guide(
+                "A Forest of Trees",
+                "Recursion",
+                "Try making the branches grow at an angle of 40 degrees instead\
+| of 28.",
+                "A branch draws two smaller branches, then walks backwards to\
+| its starting point. Find the rule that stops it. Change both angles and\
+| remember to adjust the turn between them.",
+                "to branch :size\n  if :size > 5 [\n    forward :size\n    ",
+                "\n    back :size\n  ]\nend\n\npenup back 110 pendown\nbranch\
+| 78"
+            )
         )
     );
     let backpack = Cards_push(
@@ -107,7 +207,19 @@ fn track() -> Cards
             "Reverse the order of the numbers inside the square brackets.",
             "[30 60 90 120 150]",
             "[150 120 90 60 30]",
-            "Each visit takes the next size. What if two sizes are equal?"
+            "Each visit takes the next size. What if two sizes are equal?",
+            Guide(
+                "The Turtle’s Backpack",
+                "Lists and collections",
+                "Put another size in the list. What does the turtle draw\
+| first?",
+                "A list keeps several numbers in order. Each time through the\
+| list, :size takes the next value. Try a list that gets smaller instead of\
+| bigger.",
+                "to triangle :size\n  repeat 3 [\n    forward :size\n    right\
+| 120\n  ]\nend\n\neach :size ",
+                " [\n  triangle :size\n  right 33\n]"
+            )
         )
     );
     let decision = Cards_push(
@@ -119,7 +231,18 @@ fn track() -> Cards
             "The remainder is zero on multiples of three. Try repcount % 3.",
             "repcount % 2",
             "repcount % 3",
-            "Eight of the 24 rays are pink. Which ray gets pink first?"
+            "Eight of the 24 rays are pink. Which ray gets pink first?",
+            Guide(
+                "A Turtle That Makes Decisions",
+                "Conditions and Booleans",
+                "What changes if you replace the 2 after % with 3?",
+                "The % sign gives the remainder after dividing. An even number\
+| has remainder 0 when divided by 2. The turtle chooses a color by asking a\
+| question with a yes or no answer.",
+                "repeat 24 [\n  ifelse ",
+                " = 0 [\n    color pink\n  ] [\n    color blue\n  ]\n  forward\
+| 120\n  back 120\n  right 15\n]"
+            )
         )
     );
     let wander = Cards_push(
@@ -131,7 +254,16 @@ fn track() -> Cards
             "random leaves out the top number. Which number comes after 89?",
             "random 360",
             "random 90",
-            "Run it again. We use a shared seed to compare two walks fairly."
+            "Run it again. We use a shared seed to compare two walks fairly.",
+            Guide(
+                "The Wandering Turtle",
+                "Randomness and simulation",
+                "Run it twice. Do the two paths end at the same place?",
+                "The turtle picks a new angle each time. Restrict the choices\
+| with random 90. Compare several walks. Does it move farther from home?",
+                "repeat 160 [\n  forward 14\n  right ",
+                "\n]"
+            )
         )
     );
     let family = Cards_push(
@@ -143,7 +275,18 @@ fn track() -> Cards
             "Find turtle 2 and change its forward distance from 75 to 150.",
             "forward 75\n  left",
             "forward 150\n  left",
-            "Each turtle remembers its own position. Try switching back to 1."
+            "Each turtle remembers its own position. Try switching back to 1.",
+            Guide(
+                "A Family of Turtles",
+                "Independent state",
+                "Make the second turtle draw a bigger shape. Does the first one\
+| change?",
+                "Each numbered turtle remembers its own direction, position and\
+| pen. Switch back to turtle 1 at the end and give it another instruction.",
+                "turtle 1\ncolor violet\nrepeat 6 [\n  forward 75\n  right\
+| 60\n]\n\nturtle 2\ncolor teal\nrepeat 6 [\n  ",
+                " 60\n]"
+            )
         )
     );
     let orchestra = Cards_push(
@@ -156,7 +299,19 @@ fn track() -> Cards
             "Only change the second repeat. Half of 36 turns is 18.",
             "color blue\n  repeat 36",
             "color blue\n  repeat 18",
-            "Use Step. When blue stops, pink can finish the remaining turns."
+            "Use Step. When blue stops, pink can finish the remaining turns.",
+            Guide(
+                "Turtle Orchestra",
+                "Taking turns and synchronizing",
+                "Use Step. Which turtle moves first? Change the length of one\
+| part.",
+                "The two groups inside together take turns, one action at a\
+| time. Both must finish before the next instruction. Imagine two musicians\
+| waiting for each other.",
+                "together [\n  turtle 1\n  color pink\n  repeat 36 [\n   \
+| forward 16\n    right 10\n  ]\n] [\n  turtle 2\n  ",
+                " [\n    forward 16\n    left 10\n  ]\n]"
+            )
         )
     );
     let spiral = Cards_push(
@@ -168,7 +323,18 @@ fn track() -> Cards
             "Change 91 to 90. Save your code and your picture separately.",
             "right 91",
             "right 90",
-            "Open the saved code. What can you change that a picture cannot?"
+            "Open the saved code. What can you change that a picture cannot?",
+            Guide(
+                "The Turtle Remembers",
+                "Files and persistence",
+                "Save your spiral as code, change the angle and open your saved\
+| copy.",
+                "A saved drawing is a picture. Saved code is a set of\
+| directions you can run again. Save both, then see which one you can change in\
+| the playground.",
+                "repeat 75 [\n  forward repcount * 3\n  ",
+                "\n]"
+            )
         )
     );
     Cards_push(
@@ -181,7 +347,24 @@ fn track() -> Cards
 | call.",
             "polygon 7 80",
             "polygon 12 80",
-            "Twelve equal turns make 360 degrees. Try explaining why it closes."
+            "Twelve equal turns make 360 degrees. Try explaining why it\
+| closes.",
+            Guide(
+                "Proving the Turtle Comes Home",
+                "Predictions and invariants",
+                "Try 3, 4, 7 and 12 sides. Watch the position and heading\
+| below.",
+                "Predict first. Equal steps with equal turns make a regular\
+| polygon. The directions cancel in a complete turn. Does a longer step matter?\
+| Change just one side and test again. The recipe checker recognizes equal\
+| steps with exactly 360 divided by the side count per turn. Each turn moves\
+| every direction to the next, so the total movement stays unchanged when\
+| rotated. Only zero movement can do that! The computer rounds the picture.",
+                "to polygon :sides :size\n  requires :sides >= 3\n  ensures\
+| heading = old heading\n  ensures position = old position\n  repeat :sides [\n\
+|    forward :size\n    right 360 / :sides\n  ]\nend\n\n",
+                ""
+            )
         )
     )
 }
@@ -194,6 +377,198 @@ fn count() -> Int
 fn lesson(i: Int) -> Card
 {
     Cards_get(track(), i)
+}
+
+fn fillGap(card: Card, edit: Text) -> Text
+{
+    let guide = Card_guide(card);
+    text_concat(Guide_before(guide), text_concat(edit, Guide_after(guide)))
+}
+
+fn starter(card: Card) -> Text
+{
+    fillGap(card, Card_old(card))
+}
+
+fn solution(card: Card) -> Text
+{
+    fillGap(card, Card_replacement(card))
+}
+
+fn flower() -> Text
+{
+    "to square :size\n  repeat 4 [\n    forward :size\n    right 90\n \
+| ]\nend\n\nrepeat 36 [\n  square 100\n  right 10\n]"
+}
+
+fn example(card: Card) -> Text
+{
+    if Card_slug(card) == "flower"
+    {
+        flower()
+    }
+    else
+    {
+        starter(card)
+    }
+}
+
+fn steps() -> Walkthrough
+{
+    let v0 = Walkthrough_empty();
+    let v1 = Walkthrough_push(
+        v0,
+        StepCard(
+            "Be the turtle",
+            "Ask a friend to be the turtle. Walk three steps, turn right a\
+| quarter turn, then do it again. Can you return to the start facing the same\
+| way?",
+            ""
+        )
+    );
+    let v2 = Walkthrough_push(
+        v1,
+        StepCard(
+            "Meet your turtle",
+            "The turtle starts at the center, looking up. Try this corner, then\
+| change 80 to 50 or 90 to 45. Press Run code after each change.",
+            "forward 80\nright 90\nforward 80"
+        )
+    );
+    let v3 = Walkthrough_push(
+        v2,
+        StepCard(
+            "Draw a square",
+            "Look for a pair of instructions that repeats. Use Step to follow\
+| them one at a time. Where will the turtle finish?",
+            "forward 80\nright 90\nforward 80\nright 90\nforward 80\nright\
+| 90\nforward 80\nright 90"
+        )
+    );
+    let v4 = Walkthrough_push(
+        v3,
+        StepCard(
+            "Discover repetition",
+            "Repeat does the same group of commands many times. Try the code\
+| and check your square. Can you explain why four turns bring you home?",
+            "repeat 4 [\n  forward 80\n  right 90\n]"
+        )
+    );
+    let v5 = Walkthrough_push(
+        v4,
+        StepCard(
+            "Teach a new word",
+            "The lines from to through end teach the turtle a word called\
+| square. Each time you use it, :size takes the number you give it. Add a\
+| square of your own.",
+            "to square :size\n  repeat 4 [\n    forward :size\n    right 90\n \
+| ]\nend\n\nsquare 50\nsquare 100\nsquare 150"
+        )
+    );
+    Walkthrough_push(
+        v5,
+        StepCard(
+            "Make something beautiful",
+            "You made a new word! Turn a little after each square. Play with\
+| the turn, size, line color and thickness. Save your favorite drawing.",
+            flower()
+        )
+    )
+}
+
+fn walkthrough(i: Int) -> StepCard
+{
+    Walkthrough_get(steps(), i)
+}
+
+fn flowerIdeas() -> Prompts
+{
+    let v0 = Prompts_empty();
+    let v1 = Prompts_push(
+        v0,
+        Prompt(
+            "Try Step twice. After ",
+            "forward 80",
+            " and ",
+            "right 90",
+            ", which way is the turtle facing?"
+        )
+    );
+    let v2 = Prompts_push(
+        v1,
+        Prompt(
+            "Try a smaller square. Change ",
+            "forward 80",
+            " to ",
+            "forward 60",
+            "."
+        )
+    );
+    let v3 = Prompts_push(
+        v2,
+        Prompt(
+            "Can you make a triangle? Try ",
+            "repeat 3",
+            " with a turn of ",
+            "120",
+            "."
+        )
+    );
+    let v4 = Prompts_push(
+        v3,
+        Prompt(
+            "What if you turn left? Replace ",
+            "right 90",
+            " with ",
+            "left 90",
+            "."
+        )
+    );
+    Prompts_push(
+        v4,
+        Prompt(
+            "Try a different pen color, then press Run code. What do you\
+| notice?",
+            "",
+            "",
+            "",
+            ""
+        )
+    )
+}
+
+fn otherIdeas(card: Card) -> Prompts
+{
+    let g = Card_guide(card);
+    let question = Prompt(Guide_question(g), "", "", "", "");
+    let detail = Prompt(Guide_detail(g), "", "", "", "");
+    let color = Prompt(
+        "Try changing the pen color and thickness. What do you notice?",
+        "",
+        "",
+        "",
+        ""
+    );
+    let x = Prompts_push(Prompts_empty(), question);
+    Prompts_push(Prompts_push(x, detail), color)
+}
+
+fn ideas(card: Card) -> Prompts
+{
+    if Card_slug(card) == "flower"
+    {
+        flowerIdeas()
+    }
+    else
+    {
+        otherIdeas(card)
+    }
+}
+
+fn idea(card: Card, index: Int) -> Prompt
+{
+    let options = ideas(card);
+    Prompts_get(options, index % Prompts_len(options))
 }
 
 // Compare emitted actions, not the spelling of the submitted program.
