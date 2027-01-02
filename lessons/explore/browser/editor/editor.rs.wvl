@@ -1,0 +1,232 @@
+module ExploreEditor
+
+import Editor (
+    State,
+    Snapshot,
+    start,
+    observe,
+    beginComposition,
+    endComposition,
+    replace,
+    undo,
+    redo,
+    indent
+)
+import TextSearch (
+    lastIndex,
+    trimLeft,
+    trimRight,
+    hasPrefix,
+    hasSuffix
+)
+
+export
+    Session,
+    openDraft,
+    update,
+    source,
+    anchor,
+    caret
+
+struct Session
+{
+    draft: State,
+    escapeTab: Bool,
+    action: Text
+}
+
+fn openDraft(value: Text) -> Session
+{
+    Session(start(value), false, "")
+}
+
+fn source(s: Session) -> Text
+{
+    Snapshot_source(State_page(Session_draft(s)))
+}
+
+fn anchor(s: Session) -> Int
+{
+    Snapshot_anchor(State_page(Session_draft(s)))
+}
+
+fn caret(s: Session) -> Int
+{
+    Snapshot_caret(State_page(Session_draft(s)))
+}
+
+// The existing Logo rule carries leading spaces onto the next line.
+// Unclosed blocks and procedure headers add one more indentation level.
+fn newline(s: State) -> Session
+{
+    let p = State_page(s);
+    let text = Snapshot_source(p);
+    let a = Snapshot_anchor(p);
+    let b = Snapshot_caret(p);
+    let i = if a < b
+    {
+        a
+    }
+    else
+    {
+        b
+    };
+    let line = text_slice(text, lastIndex(text_slice(text, 0, i), "\n") + 1, i);
+    let whitespace = " \t\n\r";
+    let trimmed = trimLeft(line, whitespace);
+    let header = hasPrefix(trimmed, "to ") || hasPrefix(trimmed, "to\t");
+    let block = hasSuffix(trimRight(line, whitespace), "[");
+    let added = if header || block
+    {
+        "  "
+    }
+    else
+    {
+        ""
+    };
+    let first = text_len(line) - text_len(trimLeft(line, " "));
+    let spaces = text_concat(text_slice(line, 0, first), added);
+    if spaces == ""
+    {
+        Session(s, false, "")
+    }
+    else
+    {
+        Session(replace(s, text_concat("\n", spaces)), false, "edit")
+    }
+}
+
+fn shortcut(s: State, key: Text, shift: Bool) -> Session
+{
+    if key == "Enter"
+    {
+        Session(s, false, "run")
+    }
+    else
+    {
+        if key == "z" || key == "Z"
+        {
+            Session(
+                if shift
+                {
+                    redo(s)
+                }
+                else
+                {
+                    undo(s)
+                },
+                false,
+                "edit"
+            )
+        }
+        else
+        {
+            if key == "y" || key == "Y"
+            {
+                Session(redo(s), false, "edit")
+            }
+            else
+            {
+                Session(s, false, "")
+            }
+        }
+    }
+}
+
+fn keydown(s: State, escape: Bool, key: Text, mod: Bool, shift: Bool) -> Session
+{
+    if mod
+    {
+        shortcut(s, key, shift)
+    }
+    else
+    {
+        if key == "Tab" && !escape
+        {
+            Session(indent(s, shift), false, "edit")
+        }
+        else
+        {
+            if key == "Enter" && !shift
+            {
+                newline(s)
+            }
+            else
+            {
+                Session(s, key == "Escape" || (escape && key == "Shift"), "")
+            }
+        }
+    }
+}
+
+fn command(
+    s: State,
+    escape: Bool,
+    kind: Text,
+    key: Text,
+    mod: Bool,
+    shift: Bool
+) -> Session
+{
+    if kind == "keydown"
+    {
+        keydown(s, escape, key, mod, shift)
+    }
+    else
+    {
+        if kind == "beforeinput" && key == "historyUndo"
+        {
+            Session(undo(s), false, "edit")
+        }
+        else
+        {
+            if kind == "beforeinput" && key == "historyRedo"
+            {
+                Session(redo(s), false, "edit")
+            }
+            else
+            {
+                Session(s, escape, "")
+            }
+        }
+    }
+}
+
+fn update(
+    old: Session,
+    value: Text,
+    a: Int,
+    b: Int,
+    kind: Text,
+    key: Text,
+    mod: Bool,
+    shift: Bool,
+    native: Bool
+) -> Session
+{
+    let prior = Session_draft(old);
+    let seen = observe(prior, value, a, b);
+    if kind == "compositionstart"
+    {
+        Session(beginComposition(seen), false, "")
+    }
+    else
+    {
+        if kind == "compositionend"
+        {
+            Session(endComposition(prior, value, a, b), false, "")
+        }
+        else
+        {
+            if State_composing(seen)
+                || (native && (kind == "keydown" || kind == "beforeinput"))
+            {
+                Session(seen, false, "")
+            }
+            else
+            {
+                command(seen, Session_escapeTab(old), kind, key, mod, shift)
+            }
+        }
+    }
+}
