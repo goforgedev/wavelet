@@ -1,0 +1,4 @@
+module WaveletCore {
+    header "WaveletCore.h"
+    export *
+}

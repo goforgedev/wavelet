@@ -1,0 +1,25 @@
+module Score
+
+export
+    apply
+
+fn weight(n: Int) -> Int
+{
+    n * 3
+}
+
+fn apply(value: Int, adjustment: Int) -> Int
+    requires
+    {
+        adjustment >= 0
+    }
+{
+    if value < 0
+    {
+        value - adjustment
+    }
+    else
+    {
+        weight(value) + adjustment
+    }
+}
