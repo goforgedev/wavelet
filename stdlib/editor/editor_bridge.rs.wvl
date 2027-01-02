@@ -1,0 +1,30 @@
+module EditorBridge
+
+export
+    main
+
+// Translate between browser UTF-16 offsets and Wavelet scalar offsets.
+// Only the focused, editable textarea can grant access. The Wavelet caller
+// also checks its actual DOM handle before reading or writing.
+fn main() -> Text
+{
+    let a =
+        "function active(id){const e=document.activeElement;return e instanceof\
+| HTMLTextAreaElement&&e.id===id&&!e.readOnly&&!e.disabled?e:null}\n";
+    let b =
+        "export function editorPosition(id,tip){const e=active(id);if(!e)return\
+| -1n;let p=(e.selectionDirection==='backward')!==tip?e.selectionEnd:e.selectio\
+|nStart;\n";
+    let c =
+        "if(p>0&&e.value.codePointAt(p-1)>65535)p--;return BigInt(Array.from(e.\
+|value.slice(0,p)).length)}\n";
+    let d =
+        "export function editorSelection(id,a,b){const e=active(id);if(!e)retur\
+|n false;const s=Array.from(e.value),offset=i=>s.slice(0,Number(i)).join('').le\
+|ngth;\n";
+    let f =
+        "if(a<0n||b<0n||a>s.length||b>s.length)return false;const\
+| x=offset(a),y=offset(b);e.setSelectionRange(Math.min(x,y),Math.max(x,y),a>b?'\
+|backward':'forward');return true}\n";
+    text_concat(text_concat(a, b), text_concat(c, text_concat(d, f)))
+}

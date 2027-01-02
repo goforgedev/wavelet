@@ -1,0 +1,349 @@
+module Editor
+
+import TextReplace (
+    replaceAll
+)
+import TextSearch (
+    lastIndex
+)
+import TextList (
+    Pieces,
+    splitAfter
+)
+
+export
+    State,
+    Snapshot,
+    History,
+    start,
+    select,
+    replace,
+    indent,
+    undo,
+    redo,
+    observe,
+    beginComposition,
+    endComposition
+
+// Positions are Unicode scalar offsets into LF text. The moving end is
+// the caret, which may precede the anchor. An edit saves both.
+struct Snapshot
+{
+    source: Text,
+    anchor: Int,
+    caret: Int
+}
+
+type History = Vec<Snapshot>
+
+struct State
+{
+    page: Snapshot,
+    past: History,
+    future: History,
+    composing: Bool
+}
+
+// A block edit accumulates the displacement of each endpoint, measured
+// against the original document. Deleting indentation clamps positions
+// inside that indentation to the start of the line.
+struct Block
+{
+    body: Text,
+    width: Int,
+    da: Int,
+    db: Int
+}
+
+fn normalize(s: Text) -> Text
+{
+    replaceAll(replaceAll(s, "\r\n", "\n"), "\r", "\n")
+}
+
+fn start(source: Text) -> State
+{
+    State(
+        Snapshot(normalize(source), 0, 0),
+        History_empty(),
+        History_empty(),
+        false
+    )
+}
+
+fn least(a: Int, b: Int) -> Int
+{
+    if a < b
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+fn greatest(a: Int, b: Int) -> Int
+{
+    if a > b
+    {
+        a
+    }
+    else
+    {
+        b
+    }
+}
+
+fn range(text: Text, a: Int, b: Int) -> Snapshot
+{
+    let n = text_len(text);
+    Snapshot(text, least(n, greatest(0, a)), least(n, greatest(0, b)))
+}
+
+fn select(s: State, a: Int, b: Int) -> State
+{
+    if State_composing(s)
+    {
+        s
+    }
+    else
+    {
+        with_State_page(s, range(Snapshot_source(State_page(s)), a, b))
+    }
+}
+
+// The most recent edit is at the front. Bound retained snapshots even
+// for a long session. Selection changes consume no history.
+fn copy(xs: History, i: Int, out: History) -> History
+{
+    if i == History_len(xs) || History_len(out) == 64
+    {
+        out
+    }
+    else
+    {
+        copy(xs, i + 1, History_push(out, History_get(xs, i)))
+    }
+}
+
+fn save(xs: History, p: Snapshot) -> History
+{
+    copy(xs, 0, History_push(History_empty(), p))
+}
+
+fn undo(s: State) -> State
+{
+    let prev = State_past(s);
+    if State_composing(s) || History_len(prev) == 0
+    {
+        s
+    }
+    else
+    {
+        State(
+            History_get(prev, 0),
+            copy(prev, 1, History_empty()),
+            save(State_future(s), State_page(s)),
+            false
+        )
+    }
+}
+
+fn redo(s: State) -> State
+{
+    let next = State_future(s);
+    if State_composing(s) || History_len(next) == 0
+    {
+        s
+    }
+    else
+    {
+        State(
+            History_get(next, 0),
+            save(State_past(s), State_page(s)),
+            copy(next, 1, History_empty()),
+            false
+        )
+    }
+}
+
+fn commit(s: State, page: Snapshot) -> State
+{
+    if State_composing(s)
+    {
+        s
+    }
+    else
+    {
+        if Snapshot_source(State_page(s)) == Snapshot_source(page)
+        {
+            with_State_page(s, page)
+        }
+        else
+        {
+            State(
+                page,
+                save(State_past(s), State_page(s)),
+                History_empty(),
+                false
+            )
+        }
+    }
+}
+
+// Browser textarea values are normalized to LF. Keep the last committed
+// selection while the IME owns its pre-edit buffer.
+fn observe(s: State, text: Text, a: Int, b: Int) -> State
+{
+    commit(s, range(text, a, b))
+}
+
+fn beginComposition(s: State) -> State
+{
+    with_State_composing(s, true)
+}
+
+fn endComposition(s: State, text: Text, a: Int, b: Int) -> State
+{
+    observe(with_State_composing(s, false), text, a, b)
+}
+
+fn replace(s: State, inserted: Text) -> State
+{
+    let p = State_page(s);
+    let text = Snapshot_source(p);
+    let a = least(Snapshot_anchor(p), Snapshot_caret(p));
+    let b = greatest(Snapshot_anchor(p), Snapshot_caret(p));
+    let paste = normalize(inserted);
+    let left = text_concat(text_slice(text, 0, a), paste);
+    let value = text_concat(left, text_slice(text, b, text_len(text)));
+    commit(s, Snapshot(value, text_len(left), text_len(left)))
+}
+
+fn spaces(t: Text) -> Int
+{
+    if text_len(t) > 1 && text_slice(t, 0, 2) == "  "
+    {
+        2
+    }
+    else
+    {
+        if text_len(t) > 0
+            && (char_code(text_at(t, 0)) == 9 || char_code(text_at(t, 0)) == 32)
+        {
+            1
+        }
+        else
+        {
+            0
+        }
+    }
+}
+
+fn shift(pos: Int, i: Int, delta: Int) -> Int
+{
+    if pos < i
+    {
+        0
+    }
+    else
+    {
+        greatest(i - pos, delta)
+    }
+}
+
+fn line(t: Text, offset: Int, p: Snapshot, out: Bool) -> Block
+{
+    let a = Snapshot_anchor(p);
+    let b = Snapshot_caret(p);
+    let n = text_len(t);
+    let removed = if out
+    {
+        spaces(t)
+    }
+    else
+    {
+        0
+    };
+    let prefix = if out
+    {
+        ""
+    }
+    else
+    {
+        "  "
+    };
+    let delta = text_len(prefix) - removed;
+    if offset >= greatest(a, b) && offset > least(a, b)
+    {
+        Block(t, n, 0, 0)
+    }
+    else
+    {
+        Block(
+            text_concat(prefix, text_slice(t, removed, n)),
+            n,
+            shift(a, offset, delta),
+            shift(b, offset, delta)
+        )
+    }
+}
+
+fn lines(xs: Pieces, lo: Int, hi: Int, offset: Int, p: Snapshot, out: Bool) ->
+    Block
+{
+    if lo == hi
+    {
+        Block("", 0, 0, 0)
+    }
+    else
+    {
+        if hi - lo == 1
+        {
+            line(Pieces_get(xs, lo), offset, p, out)
+        }
+        else
+        {
+            merge(xs, lo, hi, offset, p, out)
+        }
+    }
+}
+
+fn merge(xs: Pieces, lo: Int, hi: Int, offset: Int, p: Snapshot, out: Bool) ->
+    Block
+{
+    let mid = lo + (hi - lo) / 2;
+    let l = lines(xs, lo, mid, offset, p, out);
+    let r = lines(xs, mid, hi, offset + Block_width(l), p, out);
+    Block(
+        text_concat(Block_body(l), Block_body(r)),
+        Block_width(l) + Block_width(r),
+        Block_da(l) + Block_da(r),
+        Block_db(l) + Block_db(r)
+    )
+}
+
+fn indentBlock(s: State, out: Bool, p: Snapshot) -> State
+{
+    let t = Snapshot_source(p);
+    let a = Snapshot_anchor(p);
+    let b = Snapshot_caret(p);
+    let i = lastIndex(text_slice(t, 0, least(a, b)), "\n") + 1;
+    let xs = splitAfter(text_slice(t, i, text_len(t)), "\n");
+    let block = lines(xs, 0, Pieces_len(xs), i, p, out);
+    let text = text_concat(text_slice(t, 0, i), Block_body(block));
+    commit(s, Snapshot(text, a + Block_da(block), b + Block_db(block)))
+}
+
+fn indent(s: State, out: Bool) -> State
+{
+    let p = State_page(s);
+    if !out && Snapshot_anchor(p) == Snapshot_caret(p)
+    {
+        replace(s, "  ")
+    }
+    else
+    {
+        indentBlock(s, out, p)
+    }
+}

@@ -1,0 +1,257 @@
+module EditorDOM
+
+import Editor (
+    State,
+    Snapshot,
+    start,
+    observe,
+    indent,
+    undo,
+    redo,
+    beginComposition,
+    endComposition
+)
+import EditorHost (
+    editorPosition,
+    editorSelection
+)
+import DOM (
+    Element,
+    find,
+    value,
+    setValue,
+    on,
+    subscribed
+)
+import DOMPage (
+    focused,
+    scrollTop,
+    setScrollTop
+)
+import DOMHost (
+    domEventFlag,
+    domEventText,
+    domPrevent
+)
+
+export
+    Session,
+    openEditor,
+    attach,
+    handle
+
+struct Session
+{
+    document: State,
+    escapeTab: Bool
+}
+
+fn openEditor(text: Text) -> Session
+{
+    Session(start(text), false)
+}
+
+fn attach(id: Text, s: Session) -> Bool
+{
+    let e = find(id);
+    setValue(e, Snapshot_source(State_page(Session_document(s))))
+        && subscribed(on(e, "keydown")) && subscribed(on(e, "keyup"))
+        && subscribed(on(e, "beforeinput")) && subscribed(on(e, "input"))
+        && subscribed(on(e, "select")) && subscribed(on(e, "pointerup"))
+        && subscribed(on(e, "compositionstart"))
+        && subscribed(on(e, "compositionend"))
+}
+
+fn paint(e: Element, id: Text, s: State) -> Bool
+{
+    let p = State_page(s);
+    let top = scrollTop(e);
+    setValue(e, Snapshot_source(p))
+        && editorSelection(id, Snapshot_anchor(p), Snapshot_caret(p))
+        && setScrollTop(e, top)
+}
+
+// Leave the native caret, clipboard, grapheme and word navigation alone.
+// Escape then Tab transfers focus instead of trapping keyboard users.
+fn keyAction(key: Text, escape: Bool) -> Text
+{
+    let mod = domEventFlag("ctrlKey") || domEventFlag("metaKey");
+    let shift = domEventFlag("shiftKey");
+    if domEventFlag("altKey") || domEventFlag("isComposing")
+    {
+        ""
+    }
+    else
+    {
+        if mod
+        {
+            if key == "z" || key == "Z"
+            {
+                if shift
+                {
+                    "redo"
+                }
+                else
+                {
+                    "undo"
+                }
+            }
+            else
+            {
+                if key == "y" || key == "Y"
+                {
+                    "redo"
+                }
+                else
+                {
+                    ""
+                }
+            }
+        }
+        else
+        {
+            if key == "Tab" && !escape
+            {
+                if shift
+                {
+                    "outdent"
+                }
+                else
+                {
+                    "indent"
+                }
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn action(kind: Text, key: Text, escape: Bool) -> Text
+{
+    let input = domEventText("inputType");
+    if kind == "keydown"
+    {
+        keyAction(key, escape)
+    }
+    else
+    {
+        if kind == "beforeinput" && input == "historyUndo"
+        {
+            "undo"
+        }
+        else
+        {
+            if kind == "beforeinput" && input == "historyRedo"
+            {
+                "redo"
+            }
+            else
+            {
+                ""
+            }
+        }
+    }
+}
+
+fn command(s: State, op: Text) -> State
+{
+    if op == "undo"
+    {
+        undo(s)
+    }
+    else
+    {
+        if op == "redo"
+        {
+            redo(s)
+        }
+        else
+        {
+            indent(s, op == "outdent")
+        }
+    }
+}
+
+fn dispatch(e: Element, id: Text, s: State, op: Text) -> State
+{
+    let next = command(s, op);
+    if paint(e, id, next)
+    {
+        next
+    }
+    else
+    {
+        s
+    }
+}
+
+fn live(s: Session, e: Element, id: Text, kind: Text, key: Text, a: Int, b: Int)
+    -> Session
+{
+    let prior = Session_document(s);
+    let seen = observe(prior, value(e), a, b);
+    let op = action(kind, key, Session_escapeTab(s));
+    let escape = if kind == "keydown" && key != "Shift"
+    {
+        key == "Escape"
+    }
+    else
+    {
+        Session_escapeTab(s)
+    };
+    if kind == "compositionend"
+    {
+        Session(endComposition(prior, value(e), a, b), false)
+    }
+    else
+    {
+        if kind == "compositionstart"
+        {
+            Session(beginComposition(seen), false)
+        }
+        else
+        {
+            if !State_composing(seen) && op != "" && domPrevent()
+            {
+                Session(dispatch(e, id, seen, op), false)
+            }
+            else
+            {
+                Session(seen, escape)
+            }
+        }
+    }
+}
+
+fn handle(s: Session, id: Text, kind: Text, key: Text) -> Session
+{
+    let e = find(id);
+    let owned = Element_handle(e) == Element_handle(focused());
+    let a = if owned
+    {
+        editorPosition(id, false)
+    }
+    else
+    {
+        -1
+    };
+    let b = if owned
+    {
+        editorPosition(id, true)
+    }
+    else
+    {
+        -1
+    };
+    if a < 0 || b < 0
+    {
+        s
+    }
+    else
+    {
+        live(s, e, id, kind, key, a, b)
+    }
+}

@@ -1,0 +1,126 @@
+module LessonEditor
+
+import Application (
+    Environment,
+    Event,
+    Commands,
+    none
+)
+import EditorDOM (
+    Session,
+    openEditor,
+    attach,
+    handle
+)
+import Editor (
+    State,
+    Snapshot
+)
+import DOM (
+    find,
+    exists
+)
+import UI (
+    Html,
+    h,
+    leaf,
+    props,
+    style,
+    attr,
+    three,
+    mount,
+    button,
+    child
+)
+
+export
+    init,
+    update,
+    render,
+    inspect
+
+struct Model
+{
+    draft: Session
+}
+
+struct Transition
+{
+    model: Model,
+    commands: Commands
+}
+
+fn starter() -> Session
+{
+    openEditor("repeat 4 [\n  forward 42\n  right 90\n]")
+}
+
+fn init(env: Environment) -> Transition
+{
+    Transition(Model(starter()), none())
+}
+
+fn update(m: Model, e: Event) -> Transition
+{
+    let next = if Event_id(e) == "draft"
+    {
+        handle(Model_draft(m), "draft", Event_kind(e), Event_value(e))
+    }
+    else
+    {
+        if Event_id(e) == "restore" && Event_kind(e) == "click"
+            && attach("draft", starter())
+        {
+            starter()
+        }
+        else
+        {
+            Model_draft(m)
+        }
+    };
+    Transition(Model(next), none())
+}
+
+fn field() -> Html
+{
+    let p = attr(attr(props(), "id", "draft"), "rows", "12");
+    let x = attr(attr(p, "aria-describedby", "help"), "spellcheck", "false");
+    let box = style(style(x, "width", "100%"), "box-sizing", "border-box");
+    let a = style(style(box, "padding", "1rem"), "border", "1px solid #658082");
+    let b = style(style(a, "background", "#10282d"), "color", "#d3f6ef");
+    leaf("textarea", style(b, "font", "18px/1.6 monospace"), "")
+}
+
+fn setup(m: Model) -> Bool
+{
+    let p = style(style(props(), "max-width", "44rem"), "margin", "6vh auto");
+    let shell = style(
+        style(p, "font", "16px/1.6 system-ui"),
+        "color",
+        "#163f43"
+    );
+    let label = attr(
+        style(props(), "font", "600 26px system-ui"),
+        "for",
+        "draft"
+    );
+    let h1 = leaf("label", label, "Draw a square");
+    let note =
+        "Tab indents. Shift + Tab outdents. Press Escape then Tab to leave the\
+| editor.";
+    let help = leaf("p", attr(props(), "id", "help"), note);
+    let action = button("restore", props(), "Restore starter");
+    let nodes = child(three(h1, help, field()), action);
+    mount(find("app"), h("section", shell, nodes))
+        && attach("draft", Model_draft(m))
+}
+
+fn render(m: Model) -> Bool
+{
+    exists(find("draft")) || setup(m)
+}
+
+fn inspect(m: Model) -> Text
+{
+    Snapshot_source(State_page(Session_document(Model_draft(m))))
+}

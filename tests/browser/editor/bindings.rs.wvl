@@ -1,0 +1,68 @@
+module Bindings
+
+import Editor (
+    Snapshot,
+    State,
+    start,
+    select,
+    replace,
+    indent,
+    undo,
+    redo
+)
+
+export
+    Data_Draft,
+    bind_draft,
+    bind_paste,
+    bind_indent,
+    bind_undo,
+    bind_redo,
+    bind_body,
+    bind_anchor,
+    bind_caret
+
+struct Data_Draft
+{
+    value: State
+}
+
+fn bind_draft(t: Text, a: Int, b: Int) -> Data_Draft
+{
+    Data_Draft(select(start(t), a, b))
+}
+
+fn bind_paste(d: Data_Draft, t: Text) -> Data_Draft
+{
+    Data_Draft(replace(Data_Draft_value(d), t))
+}
+
+fn bind_indent(d: Data_Draft) -> Data_Draft
+{
+    Data_Draft(indent(Data_Draft_value(d), false))
+}
+
+fn bind_undo(d: Data_Draft) -> Data_Draft
+{
+    Data_Draft(undo(Data_Draft_value(d)))
+}
+
+fn bind_redo(d: Data_Draft) -> Data_Draft
+{
+    Data_Draft(redo(Data_Draft_value(d)))
+}
+
+fn bind_body(d: Data_Draft) -> Text
+{
+    Snapshot_source(State_page(Data_Draft_value(d)))
+}
+
+fn bind_anchor(d: Data_Draft) -> Int
+{
+    Snapshot_anchor(State_page(Data_Draft_value(d)))
+}
+
+fn bind_caret(d: Data_Draft) -> Int
+{
+    Snapshot_caret(State_page(Data_Draft_value(d)))
+}

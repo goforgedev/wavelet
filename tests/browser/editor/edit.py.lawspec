@@ -1,0 +1,53 @@
+spec explore.edit:
+
+  handle Draft
+  draft: Text -> UInt16 -> UInt16 -> Draft
+  paste: Draft -> Text -> Draft
+  indent: Draft -> Draft
+  undo: Draft -> Draft
+  redo: Draft -> Draft
+  body: Draft -> Text
+  anchor: Draft -> Int32
+  caret: Draft -> Int32
+
+  property "Undo restores both ends of an indented selection":
+    check:
+      forall (t: Text, a: UInt16, b: UInt16):
+        let
+          old = draft t a b
+          back = undo (indent old)
+        in
+          body back == body old
+          and anchor back == anchor old
+          and caret back == caret old
+
+  property "Pasted text leaves a single caret and replays exactly":
+    check:
+      forall (t: Text, a: UInt16, b: UInt16, value: Text):
+        let
+          edit = paste (draft t a b) value
+          replay = redo (undo edit)
+        in
+          anchor edit == caret edit
+          and body replay == body edit
+          and anchor replay == anchor edit
+          and caret replay == caret edit
+
+  property "Indent preserves backward selection and skips the closing line":
+    check:
+      let b = indent (draft "A🚀\né\nOak" 6 1) in
+        body b == "  A🚀\n  é\nOak" and anchor b == 10 and caret b == 3
+
+  property "CRLF and CR count as one break each after paste":
+    check:
+      let p = paste (draft "abc" 2 1) "🐢\r\nx\r" in
+        body p == "a🐢\nx\nc" and caret p == 5 and anchor p == 5
+
+  property "A fresh edit discards the forward history":
+    check:
+      let
+        initial = draft "hello" 1 3
+        old = paste initial "!"
+        branch = paste (undo old) "?"
+      in
+        body (redo branch) == "h?lo"

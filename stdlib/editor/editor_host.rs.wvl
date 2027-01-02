@@ -1,0 +1,5 @@
+foreign EditorHost "wavelet-textarea"
+{
+    fn editorPosition(Text, Bool) -> Int
+    fn editorSelection(Text, Int, Int) -> Bool
+}
