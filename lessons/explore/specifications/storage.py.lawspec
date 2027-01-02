@@ -1,5 +1,6 @@
 spec explore.storage:
 
+  fresh: Text -> Text -> Text -> Bool
   saved: Int32 -> Text -> Text
   opened: Int32 -> Text -> Text -> Text
   done: Text -> Bool
@@ -36,3 +37,12 @@ spec explore.storage:
   property "A corrupt record cannot erase starter code":
     check:
       opened 0 "{" "starter" == "starter" and done "yes" and not (done "true")
+
+  property "A stale page cannot replace another edit":
+    check:
+      forall (base: Text, current: Text, desired: Text):
+        fresh base current desired == (current == base or desired == current)
+
+  property "A matching peer is safe but a divergent tab is not":
+    check:
+      fresh "old" "new" "new" and not (fresh "old" "peer" "other")

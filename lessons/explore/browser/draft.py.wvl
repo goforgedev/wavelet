@@ -25,7 +25,8 @@ export
     restored,
     encodeDraft,
     validStyle,
-    completed
+    completed,
+    freshWrite
 
 struct Draft
 {
@@ -70,3 +71,7 @@ def encodeDraft(index: Int, draft: Draft) -> Text:
     width = text_concat(",\"width\":", decimal(Draft_width(draft)))
     fields = text_concat(text_concat(code, lesson), text_concat(ink, width))
     return text_concat(fields, "}")
+
+# Accept an identical peer save. Never replace a different observed edit.
+def freshWrite(base: Text, current: Text, next: Text) -> Bool:
+    return current == base or next == current

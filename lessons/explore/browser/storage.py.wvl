@@ -10,7 +10,8 @@ import ExploreDraft (
     restored,
     encodeDraft,
     validStyle,
-    completed
+    completed,
+    freshWrite
 )
 import RawStorage (
     readRawText,
@@ -27,7 +28,11 @@ export
     saveDraft,
     isDone,
     markDone,
-    totalDone
+    totalDone,
+    snapshot,
+    decodeSnapshot,
+    revision,
+    saveRevision
 
 def inCourse(index: Int) -> Bool:
     return ((index >= 0) and (index < count()))
@@ -78,3 +83,21 @@ def progress(i: Int, total: Int) -> Int:
 
 def totalDone() -> Int:
     return progress(0, 0)
+
+def snapshot(index: Int) -> Text:
+    return readRawText(draftKey(index), "") if inCourse(index) else ""
+
+def decodeSnapshot(index: Int, raw: Text, starter: Text) -> Draft:
+    return restored(raw, index, starter)
+
+def revision(index: Int, code: Text, ink: Int, width: Int) -> Text:
+    return encodeDraft(index, Draft(code, ink, width)) if inCourse(index) and\
+| validStyle(ink, width) else ""
+
+def commit(index: Int, base: Text, current: Text, desired: Text) -> Text:
+    return ("conflict" if not freshWrite(base, current, desired) else ("saved"\
+| if current == desired or save(index, desired) else "denied"))
+
+def saveRevision(index: Int, base: Text, desired: Text) -> Text:
+    return (commit(index, base, snapshot(index), desired) if inCourse(index)\
+| and desired != "" else "denied")

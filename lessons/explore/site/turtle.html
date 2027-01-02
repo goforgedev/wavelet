@@ -1188,7 +1188,10 @@ const bulb = [
     if (lessons[i][0] !== g.slug) throw Error("Lesson order changed");
     g.start = i === 0 ? g.old : library[g.slug];
   });
-  const draft = storage.openDraft(BigInt(n), custom ?? goals[n].start, custom !== null);
+  const revisions = new Map();
+  const original = custom === null ? storage.snapshot(BigInt(n)) : "";
+  revisions.set(n, original);
+  const draft = storage.decodeSnapshot(BigInt(n), original, custom ?? goals[n].start);
   const starter = storage.codeOf(draft);
   const init = {
     code: starter,
@@ -1233,7 +1236,14 @@ const bulb = [
   function saveLocal() {
     if (custom !== null) return;
     const { code, lesson, ink, width } = state();
-    storage.saveDraft(BigInt(lesson), code, BigInt(ink), BigInt(width), false);
+    const index = BigInt(lesson);
+    const next = storage.revision(index, code, BigInt(ink), BigInt(width));
+    if (!revisions.has(lesson)) revisions.set(lesson, storage.snapshot(index));
+    const status = storage.saveRevision(index, revisions.get(lesson), next);
+    if (status === "saved") revisions.set(lesson, next);
+    else message(status === "conflict" ?
+      "Another tab changed this lesson. Save your code to a file before reloading." :
+      "Draft not saved. Use Save to keep a copy.");
   }
   function colorCode(current = 0, error = false) {
     const field = $("#code"),

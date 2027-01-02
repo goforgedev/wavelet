@@ -45,6 +45,10 @@ It compiles to JavaScript and accepts up to 2,048 code points per program.
 The older JavaScript and WebAssembly engines remain available. Tab and
 Shift+Tab change indentation. Escape followed by Tab leaves the editor.
 Drafts and completed challenges reuse the original same-origin keys.
+If another tab has saved a different draft, the editor keeps your text
+and shows a warning. Use Save to download a copy before reloading.
+The check detects observed changes. Browser storage cannot make the
+final comparison and write atomic across all tabs.
 
 The Logo editor and its JS and Wasm teaching engines are adapted from the
 Wavelet 0.23 Explorations page. The original embedded font licenses remain

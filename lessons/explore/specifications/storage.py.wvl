@@ -5,14 +5,16 @@ import ExploreDraft (
     restored,
     encodeDraft,
     validStyle,
-    completed
+    completed,
+    freshWrite
 )
 
 export
     bind_saved,
     bind_opened,
     bind_done,
-    bind_pen
+    bind_pen,
+    bind_fresh
 
 def bind_saved(index: Int, code: Text) -> Text:
     return encodeDraft(index, Draft(code, 9, 5))
@@ -25,3 +27,6 @@ def bind_done(raw: Text) -> Bool:
 
 def bind_pen(ink: Int, size: Int) -> Bool:
     return validStyle(ink, size)
+
+def bind_fresh(base: Text, current: Text, desired: Text) -> Bool:
+    return freshWrite(base, current, desired)

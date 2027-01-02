@@ -41,3 +41,8 @@ trial "$spec.py.lawspec" "$draft"
 reject "$spec.py.lawspec" "Opening a saved lesson restores the exact code"
 trial "$spec-replay.py.lawspec" "$draft"
 reject "$spec-replay.py.lawspec" "A deliberately blank Flower draft stays blank"
+
+# Simulate the old unconditional overwrite. The failure must come from the
+# stale-save law, not from malformed code or a type error.
+sed 's/return current == base or next == current/return True/' "$draft" >"$work/mutant.py.wvl"
+reject "$spec.py.lawspec" "A stale page cannot replace another edit"

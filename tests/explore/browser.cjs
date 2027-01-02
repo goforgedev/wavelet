@@ -28,10 +28,37 @@ async function lab(browser) {
   await page.close()
 }
 
+async function twoTabs(browser) {
+  const context = await browser.newContext()
+  try {
+    const first = await context.newPage()
+    const second = await context.newPage()
+    for (const page of [first,second]) {
+      page.setDefaultTimeout(10000)
+      await page.goto(base+'logo?lesson=flower')
+      await page.waitForSelector('#code')
+    }
+    await first.fill('#code','forward 11')
+    await second.fill('#code','forward 22')
+    assert.match(await second.innerText('#toast'), /Another tab changed/)
+    assert.equal(await second.inputValue('#code'),'forward 22')
+    await second.reload()
+    assert.equal(await second.inputValue('#code'),'forward 11')
+    await first.fill('#code','forward 33')
+    await second.fill('#code','forward 33')
+    await second.fill('#code','forward 44')
+    await first.reload()
+    assert.equal(await first.inputValue('#code'),'forward 44')
+  } finally {
+    await context.close()
+  }
+}
+
 async function run(name, C) {
   const browser = await pw[name].launch()
   try {
     await lab(browser)
+    await twoTabs(browser)
     const legacy = await browser.newPage()
     const saved = require('../../lessons/explore/fixtures/progress.json')
     await legacy.addInitScript(values => {
