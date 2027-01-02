@@ -1,0 +1,76 @@
+--- a/compiler/native/body.rs.wvl
++++ b/compiler/native/body.rs.wvl
+@@ -355,7 +355,7 @@
+     let k = Op_code(op);
+     if tailSelf(b, op)
+     {
+-        rebind(evaluate_args(out, frame, args, 0), Frame_base(frame), args, 0)
++        renew(out, frame, args)
+     }
+     else
+     {
+@@ -462,6 +462,33 @@
+     }
+ }
+
++// Register re-entry applies only where all arguments fit the ABI.
++// Wider calls need the original slot-to-slot back edge.
++fn fitsRegisters(arm: Bool, count: Int) -> Bool
++{
++    if arm
++    {
++        count <= 8
++    }
++    else
++    {
++        count <= 6
++    }
++}
++
++fn renew(out: Image, frame: Frame, args: Regs) -> Image needs { State }
++{
++    let ready = evaluate_args(out, frame, args, 0);
++    if fitsRegisters(Image_arm(out), Regs_len(args))
++    {
++        reload(ready, Frame_base(frame), args, 0)
++    }
++    else
++    {
++        rebind(ready, Frame_base(frame), args, 0)
++    }
++}
++
+ fn compile_function(p: Procedure, table: FlagsByName, arm: Bool) -> Image needs
+     { State }
+ {
+@@ -470,12 +497,28 @@
+     let count = Names_len(names);
+     let frame = Frame(p, table, count, locals(names, 0, FlagsByName_empty()));
+     let start = begin_frame(arm, count + Ops_len(Block_code(block)));
+-    let saved = save_args(start, 0, count);
++    let registers = loops(p) && fitsRegisters(arm, count);
++    let saved = if registers
++    {
++        start
++    }
++    else
++    {
++        save_args(start, 0, count)
++    };
++    let entry = if registers
++    {
++        save_args(empty_image(arm), 0, count)
++    }
++    else
++    {
++        empty_image(arm)
++    };
+     if loops(p)
+     {
+         join_image(
+             saved,
+-            restart(sequence(empty_image(arm), frame, Block_roots(block), 0))
++            restart(sequence(entry, frame, Block_roots(block), 0))
+         )
+     }
+     else

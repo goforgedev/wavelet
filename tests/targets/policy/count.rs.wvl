@@ -1,0 +1,21 @@
+module Count
+
+export
+    main
+
+fn step(n: Int, i: Int) -> Int
+{
+    if i == n
+    {
+        i
+    }
+    else
+    {
+        step(n, i + 1)
+    }
+}
+
+fn main() -> Int
+{
+    step(20000000, 0)
+}

@@ -121,6 +121,11 @@ bash tests/targets/tail.sh "$(command -v wvl)" js wasm go
 bash tests/targets/tail-owner.sh "$(command -v wvl)" js wasm go
 ```
 
+The [native comparison](../tests/targets/policy/README.md) measures
+direct slot reuse and register re-entry on the same workloads. Select
+the experiment in the benchmark runner. The distributed CLI retains
+direct slot reuse.
+
 ## Checking the compiler
 
 Use a matching installed compiler or a [rebuilt compiler](release.md). If your seed is beta.12, use the [bootstrap script](../tools/convert/from-beta12.sh) to add the new compiler inputs and refresh the target help. For a current seed, replace the script invocation with `wvl rebuild -o "$out/wvl"`. Point the source build at this checkout's standard library and compare the second stage.

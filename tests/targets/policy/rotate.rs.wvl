@@ -1,0 +1,21 @@
+module Rotate
+
+export
+    main
+
+fn spin(n: Int, a: Int, b: Int, c: Int, d: Int, e: Int) -> Int
+{
+    if n == 0
+    {
+        a * 10000 + b * 1000 + c * 100 + d * 10 + e
+    }
+    else
+    {
+        spin(n - 1, b, c, d, e, a)
+    }
+}
+
+fn main() -> Int
+{
+    spin(20000001, 1, 2, 3, 4, 5)
+}
