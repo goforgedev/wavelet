@@ -1,0 +1,78 @@
+module AndroidLibrary
+grants
+
+import MobileEntry (
+    Selection,
+    selectModule
+)
+import TypeData (
+    NamesByOp,
+    FlagsByName
+)
+import WasmProfile (
+    Procedures,
+    targets
+)
+import HostedSource (
+    Artifact,
+    emitProgram
+)
+import HostedRuntime (
+    jvmHelpers
+)
+import HostedExpressions (
+    Body,
+    function_id,
+    join,
+    cat
+)
+
+export
+    main
+
+// emitProgram uses the same table order for generated methods.
+// Derive the root identifier, including the reserved runtime slots.
+fn entry(s: Selection) -> Text
+{
+    let fs = Selection_procedures(s);
+    let ids = targets(fs, 0, 0, FlagsByName_empty());
+    let context = Body("jvm", Procedures_get(fs, 0), ids);
+    let name = function_id(context, Selection_entry(s));
+    join(
+        "public static long apply(long a,long b){return ",
+        name,
+        "(a,b);}\n}\n"
+    )
+}
+
+fn library(s: Selection) -> Text
+{
+    let code = emitProgram("jvm", Selection_procedures(s), NamesByOp_empty());
+    let header =
+        "package dev.goforge.wavelet;\npublic final class WaveletCore {\n";
+    let start = cat(header, "private WaveletCore(){}\n");
+    if Artifact_error(code) == ""
+    {
+        join(cat(start, jvmHelpers()), Artifact_definitions(code), entry(s))
+    }
+    else
+    {
+        Artifact_error(code)
+    }
+}
+
+fn main() -> Text needs { Streams, State }
+{
+    let input = reader("input");
+    let bytes = read_all_bytes(input);
+    let done = close_reader(input);
+    let selected = selectModule(bytes);
+    if Selection_error(selected) == ""
+    {
+        library(selected)
+    }
+    else
+    {
+        Selection_error(selected)
+    }
+}

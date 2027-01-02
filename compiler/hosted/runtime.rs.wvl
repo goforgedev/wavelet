@@ -30,7 +30,8 @@ import WasmProfile (
 
 export
     application,
-    beamLibrary
+    beamLibrary,
+    jvmHelpers
 
 fn tsRuntime() -> Text
 {
@@ -202,12 +203,14 @@ fn beamPrelude(name: Text, exports: Text) -> Text
 
 fn jvmRuntime() -> Text
 {
-    let line0 = "public class WaveletMain {\n";
-    let line1 = cat(
-        line0,
+    cat("public class WaveletMain {\n", jvmHelpers())
+}
+
+fn jvmHelpers() -> Text
+{
+    let line1 =
         "static void w_check(boolean ok){if(!ok)throw new ArithmeticException(\\
-|"Wavelet trap\");}\n"
-    );
+|"Wavelet trap\");}\n";
     let line2 = cat(
         line1,
         "static long w_add(long a,long b){return Math.addExact(a,b);}\n"
