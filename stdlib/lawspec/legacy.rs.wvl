@@ -120,7 +120,7 @@ fn names(t: Tokens, i: Int, phrases: Bool) -> Int
     }
 }
 
-fn digits(x: Text, i: Int, n: Int) -> Int
+fn decimalAt(x: Text, i: Int, n: Int, limit: Int) -> Int
 {
     let a = if i < text_len(x)
     {
@@ -130,7 +130,7 @@ fn digits(x: Text, i: Int, n: Int) -> Int
     {
         -1
     };
-    if i > 9 || i == 0 && x == ""
+    if i > limit || i == 0 && x == ""
     {
         -1
     }
@@ -148,10 +148,15 @@ fn digits(x: Text, i: Int, n: Int) -> Int
             }
             else
             {
-                digits(x, i + 1, n * 10 + a)
+                decimalAt(x, i + 1, n * 10 + a, limit)
             }
         }
     }
+}
+
+fn digits(x: Text, i: Int, n: Int) -> Int
+{
+    decimalAt(x, i, n, 9)
 }
 
 fn harnessHead(t: Tokens, i: Int) -> Int
@@ -486,7 +491,9 @@ fn frequency(t: Tokens, i: Int, stop: Text, depth: Int) -> Int
             -1
         }
     };
-    if digits(raw(t, i), 0, 0) < 1 || next <= i
+    // Frequency accepts all positive Int32 weights. The typed harness
+    // checks the upper bound before reducing the weights.
+    if decimalAt(raw(t, i), 0, 0, 10) < 1 || next <= i
     {
         -1
     }
