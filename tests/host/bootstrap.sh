@@ -36,10 +36,12 @@ echo 'Wavelet 0.25.0-beta.12'
 BAD
 chmod +x "$d/seed"
 export WVL_BOOTSTRAP_MARKER=$d/ran
-if bash tools/convert/from-beta12.sh "$d/seed" "$d/bad" >"$d/log" 2>&1; then
-    exit 1
-fi
-grep -Fq 'expected the published @goforgedev/wavelet' "$d/log"
-test ! -e "$d/ran"
-test ! -e "$d/bad"
+for version in 12 15; do
+    if bash tools/convert/from-beta"$version".sh "$d/seed" "$d/bad" >"$d/log" 2>&1; then
+        exit 1
+    fi
+    grep -Fq 'expected the published @goforgedev/wavelet' "$d/log"
+    test ! -e "$d/ran"
+    test ! -e "$d/bad"
+done
 echo 'Seed and inherited runtime checks passed'

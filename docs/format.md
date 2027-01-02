@@ -13,6 +13,14 @@ even when later type checking fails. Formatting errors stop compilation.
 Automatic formatting is silent on success. Installed package sources stay
 read-only. Use `wvl spec fmt` separately for LawSpec syntax.
 
+Concurrent runs, builds and projects may read the same unformatted source.
+The loader formats the bytes used for import resolution. If another process
+has already written exactly those formatted bytes, the loader accepts them.
+A different observed change stops the load, even a trailing space. Temporary
+files are renamed in the source directory after a final comparison. A rename
+is atomic, but the comparison and rename together cannot exclude a separate
+editor writing in between. Finish unrelated edits before compiling.
+
 All [nine development forms](dialects.md) use at most 80 Unicode code points per physical line.
 The printer prefers ordinary syntax breaks. If the syntax requires a single
 logical line, including inside a long literal or comment, a trailing backslash
@@ -38,7 +46,22 @@ are `wvl project . format`, `wvl project . views` and `wvl project . lisp`.
 
 ## Bootstrap from the previous npm release
 
-Use Node 26, npm and Bash at the repository root. The script updates
+Use Node 26, npm and Bash at the repository root. If the installed seed
+is beta.15, use this route to include the file and browser host fixes.
+Plain rebuilds keep the seed's host unchanged.
+
+```sh
+work=$(mktemp -d)
+npm install --prefix "$work" --ignore-scripts @goforgedev/wavelet@0.25.0-beta.15
+bash tools/convert/from-beta15.sh "$work/node_modules/.bin/wvl" "$work/wvl"
+python3 -B tests/host/loading.py "$work/wvl"
+```
+
+The last check uses a local Chrome or Chromium installation. It injects
+concurrent edits to an imported module, builds projects in parallel and
+checks startup failures before running a real browser page.
+
+For a beta.12 seed use the following route. The script updates
 the previous host to use Wavelet's typed Hegel domain check and the
 native list and record generator, source inspection, proof replay and paired
 calculation builds. The first rebuild also takes the kernel modules,
@@ -68,6 +91,11 @@ beta.12 `wvl.cjs` bytes, identified by SHA-256
 The registry package and the GitHub release tarball gave this same value.
 The script copies the verified bytes to private scratch space before
 running them. It rejects a version-reporting replacement without invoking it.
+
+The alternative beta.15 route pins the complete executable to SHA-256
+`a5b94f482e8388b0ff7c6b37b802bdd7d6188dc3cbe2797982c891152a3f0c37`.
+Both paths apply [the same host update](../tools/host/loading.cjs) and
+verify the final transport identity.
 
 A rebuild replaces the code between the two Wavelet section markers.
 The primitive definitions, runtime prefix and host transport lie outside

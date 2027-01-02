@@ -58,6 +58,11 @@ Import `specTest` from Project. Call `specTest(name, unit, profile, bindings)` w
 
 ## Drive a browser
 
+If Chrome exits while starting, `test-page` reports the exit status or
+signal and a bounded excerpt of browser stderr when available. A closed
+debugging pipe rejects outstanding commands. Inspect startup diagnostics
+for missing libraries before retrying the page.
+
 Use the [root manifest](../wavelet.rs.wvl) for focused checks. Everything after `--` goes to the browser runner.
 
 ```sh

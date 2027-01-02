@@ -79,6 +79,7 @@ updated=updated.replace(lint, '  wvl build --target TARGET [--entry Module.main]
 updated=updated.replace('All source reads and artifact writes use H8 grants.',
     'The Node transport has direct host filesystem access.')
 updated=require('./tools/convert/plain.cjs')(updated)
+updated=require('./tools/host/loading.cjs')(updated)
 fs.writeFileSync(process.argv[3], updated,
     {flag:'wx', mode:0o755})
 JS

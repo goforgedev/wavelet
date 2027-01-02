@@ -5,12 +5,13 @@ const {createHash} = require('node:crypto')
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const [operation, source, out] = process.argv.slice(2)
 const seed = 'b6c750c0d2baf0e9c8653342a84f7da1e7ca7cff7f1ac099f6c605144cda331e'
+const beta15 = 'a5b94f482e8388b0ff7c6b37b802bdd7d6188dc3cbe2797982c891152a3f0c37'
 const prefix = '08403d1685e6fa0db40200ca2ae3f938ec6810c3139d7bce78aebfb02efaad59'
 const abi = 'dcb8a64f4b66f16d4a94723ff39a8684dbf8b2fa53866eb1b747d39cb4156c82'
 // The seed has its own full-file identity. Current self-rebuilds may
 // replace generated Wavelet only. Pin the entire Node transport, including
 // the code outside the SEED declaration that implements process and file I/O.
-const transport = '123f212ab059cf6c687bd9e47b9fe6cc2841ea298c5a9a8560e5688ea728dd78'
+const transport = '748db2822eff8b26b1d101fa7456209208e4215ddac135fa33d45c6162613ac4'
 function frame(bytes, current) {
   const text = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes)
   const [head, rest, extra] = text.split('\n// WAVELET-BEGIN\n')
@@ -30,6 +31,12 @@ if (operation === 'stage-beta12' && out) {
     throw Error('expected the published @goforgedev/wavelet@0.25.0-beta.12 executable')
   frame(bytes, false)
   fs.writeFileSync(out, bytes, {mode:0o700, flag:'wx'})
+} else if (operation === 'stage-beta15' && out) {
+  if (digest(bytes) !== beta15)
+    throw Error('expected the published @goforgedev/wavelet@0.25.0-beta.15 executable')
+  const upgraded = Buffer.from(require('./loading.cjs')(bytes.toString('utf8')))
+  frame(upgraded, true)
+  fs.writeFileSync(out, upgraded, {mode:0o700, flag:'wx'})
 } else if (operation === 'inspect' && !out) {
   console.log(JSON.stringify(frame(bytes, true)))
-} else throw Error('expected stage-beta12 FILE NEWFILE or inspect FILE')
+} else throw Error('expected stage-beta12 or stage-beta15 FILE NEWFILE or inspect FILE')

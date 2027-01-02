@@ -66,6 +66,7 @@ jobs:
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
           export WVL_CHROME="$(command -v google-chrome)"
           "$WVL_CHROME" --version
+          python3 -B tests/host/loading.py "$RUNNER_TEMP/wvl"
           bash tests/lawspec/singleton/check.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/page/check.sh "$RUNNER_TEMP/wvl"
           bash tests/resources/gpu/boundary.sh "$RUNNER_TEMP/wvl"
