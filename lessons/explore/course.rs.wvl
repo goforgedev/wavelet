@@ -4,7 +4,10 @@ export
     Card,
     lesson,
     count,
-    matches
+    matches,
+    Trial,
+    startTrial,
+    observe
 
 struct Card
 {
@@ -15,6 +18,16 @@ struct Card
     old: Text,
     replacement: Text,
     insight: Text
+}
+
+// Keep challenge progression separate from animation timing. An observation
+// advances exactly one action. A seed ends only when both traces are exhausted.
+struct Trial
+{
+    seed: Int,
+    total: Int,
+    step: Int,
+    status: Text
 }
 
 type Cards = Vec<Card>
@@ -194,4 +207,79 @@ fn matches(
 ) -> Bool
 {
     op == goalOp && turtle == goalTurtle && value == goalValue
+}
+
+fn startTrial(slug: Text) -> Trial
+{
+    let runs = if slug == "wander"
+    {
+        4
+    }
+    else
+    {
+        1
+    };
+    Trial(1, runs, 0, "checking")
+}
+
+fn finishSeed(t: Trial) -> Trial
+{
+    if Trial_seed(t) == Trial_total(t)
+    {
+        with_Trial_status(t, "passed")
+    }
+    else
+    {
+        Trial(Trial_seed(t) + 1, Trial_total(t), 0, "checking")
+    }
+}
+
+fn observe(
+    t: Trial,
+    actual: Bool,
+    expected: Bool,
+    op: Text,
+    id: Int,
+    value: Int,
+    wanted: Text,
+    turtle: Int,
+    goal: Int
+) -> Trial
+{
+    if Trial_status(t) != "checking"
+    {
+        t
+    }
+    else
+    {
+        if !actual
+        {
+            if expected
+            {
+                with_Trial_status(t, "short")
+            }
+            else
+            {
+                finishSeed(t)
+            }
+        }
+        else
+        {
+            if !expected
+            {
+                with_Trial_status(t, "long")
+            }
+            else
+            {
+                if matches(op, id, value, wanted, turtle, goal)
+                {
+                    with_Trial_step(t, Trial_step(t) + 1)
+                }
+                else
+                {
+                    with_Trial_status(t, "different")
+                }
+            }
+        }
+    }
 }

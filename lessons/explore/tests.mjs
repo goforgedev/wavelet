@@ -52,3 +52,38 @@ test('serve the three pages and two modules on loopback only',async t=>{
   assert.equal((await fetch(url+'package.json')).status,404)
   assert.equal((await fetch(url,{method:'POST'})).status,405)
 })
+
+test('Wavelet keeps failures terminal and checks all required seeds',()=>{
+  const values = e => e ? fields(e) : ['',0n,0n]
+  function verdict(slug, attempt) {
+    let t = C.startTrial(slug)
+    const seen = []
+    const {answer} = JSON.parse(readFileSync(
+      new URL('fixtures/'+slug+'.json',import.meta.url)))
+    while (C.Trial_status(t) === 'checking') {
+      const seed = Number(C.Trial_seed(t))
+      assert.equal(seed, seen.length+1)
+      assert(seed <= 4)
+      seen.push(seed)
+      const b = Turtle.trace(answer, 'js',seed)
+      const a = attempt(structuredClone(b),seed)
+      for(let i=0; i<=Math.max(a.length,b.length); i++) {
+        assert.equal(C.Trial_step(t),BigInt(i))
+        t = C.observe(t,!!a[i],!!b[i],...values(a[i]),...values(b[i]))
+        if(C.Trial_status(t)!=='checking')break
+      }
+    }
+    const status = C.Trial_status(t)
+    assert.equal(C.Trial_status(C.observe(t,false,false,'',0n,0n,'',0n,0n)),status)
+    return [status,seen.length]
+  }
+  assert.deepEqual(verdict('flower',()=>Turtle.trace(
+    'forward 80 right 90 '.repeat(4))),['passed',1])
+  assert.deepEqual(verdict('flower',a=>a.slice(1)),['different',1])
+  assert.deepEqual(verdict('flower',a=>a.slice(0,-1)),['short',1])
+  assert.deepEqual(verdict('flower',a=>a.concat(a[0])),['long',1])
+  assert.deepEqual(verdict('flower',a=>[a[1],a[0],...a.slice(2)]),['different',1])
+  assert.deepEqual(verdict('orchestra',a=>{a[0].id++;return a}),['different',1])
+  assert.deepEqual(verdict('wander',a=>a),['passed',4])
+  assert.deepEqual(verdict('wander',(a,n)=>n===4?[]:a),['short',4])
+})

@@ -55,9 +55,9 @@ export function challenge({state, run, problems, Turtle}) {
     const goal = goals[lesson]
     const answer = goal.start.replace(goal.old, goal.replacement)
     if (answer === goal.start) throw Error('No goal for ' + goal.slug)
-    // Compare the same random walks in both engines. Run code still varies.
-    const seeds = goal.slug === 'wander' ? [1, 2, 3, 4] : [1]
-    for (const seed of seeds) {
+    let trial = C.startTrial(goal.slug)
+    while (C.Trial_status(trial) === 'checking') {
+      const seed = Number(C.Trial_seed(trial))
       const wanted = Turtle.trace(answer, target, seed)
       let actual
       try {
@@ -67,18 +67,30 @@ export function challenge({state, run, problems, Turtle}) {
         response.textContent = error.message
         return
       }
-      for (let i = 0; i < Math.max(wanted.length,actual.length); i++) {
+      const values = e => e ? fields(e) : ['',0n,0n]
+      while (C.Trial_status(trial) === 'checking' &&
+             C.Trial_seed(trial) === BigInt(seed)) {
+        const i = Number(C.Trial_step(trial))
         const a = actual[i], b = wanted[i]
-        if (!a || !b || !C.matches(...fields(a), ...fields(b))) {
-          response.textContent = !a
-            ? 'You stopped after ' + i + ' actions. Try ' + describe(b) + ' next.'
-            : !b ? 'You finished in ' + i + ' actions. Can you stop there?'
-            : 'Look at line ' + a.line + '. At action ' + (i+1) + ' the goal ' +
-              'uses ' + describe(b) + ' with turtle ' + b.id + '. Try Step.'
+        trial = C.observe(trial, !!a, !!b, ...values(a), ...values(b))
+        const status = C.Trial_status(trial)
+        if (status === 'short') {
+          response.textContent = 'You stopped after ' + i +
+            ' actions. Try ' + describe(b) + ' next.'
+          return
+        }
+        if (status === 'long') {
+          response.textContent = 'You finished in ' + i + ' actions. Can you stop there?'
+          return
+        }
+        if (status === 'different') {
+          response.textContent = 'Look at line ' + a.line + '. At action ' +
+            (i+1) + ' the goal uses ' + describe(b) + ' with turtle ' + b.id + '. Try Step.'
           return
         }
       }
     }
+    if (C.Trial_status(trial) !== 'passed') throw Error('Unknown challenge result')
     run(true)
     box.classList.add('passed')
     box.querySelector('strong').textContent = 'You did it!'
