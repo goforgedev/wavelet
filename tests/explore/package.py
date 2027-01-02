@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as folder:
         shutil.copytree(src.parent / name, lessons / name,
                         ignore=shutil.ignore_patterns(
                             "node_modules", "build", "dist", ".git"))
-    for rel in ("stdlib/resources", "stdlib/node", "tests/resources/pool"):
+    for rel in ("stdlib", "tests/resources/pool"):
         shutil.copytree(repo / rel, root / rel)
     env = dict(os.environ, WVL=str(wvl), WVL_STDLIB=str(repo / "stdlib"),
                WVL_REFERENCE=str(root / "disabled"))
@@ -152,5 +152,9 @@ with tempfile.TemporaryDirectory() as folder:
             if child.poll() is None:
                 child.kill()
                 child.wait()
+    if os.environ.get("WVL_EXPLORE_ARCHIVE"):
+        output = Path(os.environ["WVL_EXPLORE_ARCHIVE"])
+        with output.open("xb") as f:
+            f.write(archive.read_bytes())
     print("Explore", pkg["version"], archive.stat().st_size,
           "bytes, clean install, CLI, loopback, launch and rebind passed")

@@ -1,3 +1,4 @@
+import * as progress from '/storage.mjs'
 import * as C from '/course.mjs'
 
 export const goals = Array.from({length:Number(C.count())}, (_, i) => {
@@ -14,8 +15,7 @@ export function first() {
   return Math.max(0, goals.findIndex(g => g.slug === slug))
 }
 export function done(g) {
-  try {return localStorage.getItem('explore.done.' + g.slug) === 'yes'}
-  catch {return false}
+  return progress.isDone(BigInt(goals.indexOf(g)))
 }
 
 export function challenge({state, run, problems, Turtle}) {
@@ -96,7 +96,8 @@ export function challenge({state, run, problems, Turtle}) {
     box.querySelector('strong').textContent = 'You did it!'
     response.textContent = goal.insight
     next.hidden = false
-    try {localStorage.setItem('explore.done.' + goal.slug,'yes')}
-    catch {response.textContent += ' Progress is only available on this page.'}
+    if (!progress.markDone(BigInt(lesson))) {
+      response.textContent += ' Progress is only available on this page.'
+    }
   }
 }

@@ -40,6 +40,12 @@ keep the same browser storage for drafts and completed challenges.
   Its three compiled LawSpec properties cover 256 slot numbers each.
 - Computer science is planned.
 
+Choose **Wavelet (preview)** in the editor to try the new interpreter.
+It compiles to JavaScript and accepts up to 2,048 code points per program.
+The older JavaScript and WebAssembly engines remain available. Tab and
+Shift+Tab change indentation. Escape followed by Tab leaves the editor.
+Drafts and completed challenges reuse the original same-origin keys.
+
 The Logo editor and its JS and Wasm teaching engines are adapted from the
 Wavelet 0.23 Explorations page. The original embedded font licenses remain
 in site/turtle.html. Course text and action matching are compiled from

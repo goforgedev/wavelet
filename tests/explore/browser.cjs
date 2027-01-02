@@ -45,7 +45,7 @@ async function run(name, C) {
       JSON.parse(saved['explore.draft.flower']).code)
     await legacy.close()
     let firstDrawing
-    for (const target of ['js', 'wasm']) {
+    for (const target of ['js', 'wasm', 'wavelet']) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })
       page.setDefaultTimeout(8000)
       const errors = []
@@ -68,10 +68,27 @@ async function run(name, C) {
         await page.goto(base + 'logo?lesson=' + encodeURIComponent(slug))
         const code = page.locator('#code')
         const draft = await code.inputValue()
+        if (i === 0n) {
+          await code.focus()
+          await code.press('ControlOrMeta+a')
+          await code.press('Tab')
+          assert.equal(await code.inputValue(),
+            draft.split('\n').map(s => '  ' + s).join('\n'), label)
+          await code.press('Shift+Tab')
+          assert.equal(await code.inputValue(),draft,label)
+        }
         const answer = draft.replace(C.Card_old(card), C.Card_replacement(card))
         assert.notEqual(draft, answer, label)
         await page.selectOption('#engine', target)
         assert.equal(await page.inputValue('#engine'), target, label)
+        if (target === 'wavelet' && i === 0n) {
+          // The JS and Wasm pilots accept this long whitespace prefix.
+          // A distinct Wavelet diagnostic proves the selection took effect.
+          await code.fill(' '.repeat(2049) + answer)
+          await page.click('#challenge .check')
+          assert.match(await page.innerText('#problem'), /source exceeds 2048/)
+          await code.fill(draft)
+        }
         await page.click('#hint')
         const status = page.locator('#challenge [role=status]')
         assert.equal(await status.textContent(), C.Card_hint(card), label)

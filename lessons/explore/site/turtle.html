@@ -178,6 +178,26 @@ dialog .examples{display:grid;grid-template-columns:1fr 1fr;gap:15px}
 <body><div id="app"></div>
 <noscript>Turn on JavaScript to run Wavelet Explorations locally.</noscript>
 <script type="module">
+import { connectEditor } from '/hook.mjs';
+import * as storage from '/storage.mjs';
+import * as runtime from '/runtime.mjs';
+let grammar;
+function waveletTrace(source, seed) {
+  grammar ??= runtime.grammar();
+  const out = runtime.execute(grammar, source, BigInt(seed), 80000n);
+  const problem = runtime.error(out);
+  if (problem) {
+    const prefix = Array.from(source).slice(0, Number(runtime.at(out))).join('');
+    const error = new Error(problem);
+    error.line = prefix.split('\n').length;
+    throw error;
+  }
+  return Array.from({length: Number(runtime.length(out))}, (_, i) => {
+    const e = runtime.event(out, BigInt(i));
+    return {op: runtime.op(e), id: Number(runtime.id(e)),
+      v: runtime.value(e), line: Number(runtime.row(e))};
+  });
+}
 import { goals, challenge, first } from "/logo.mjs";
 const library={"backpack": "to triangle :size\n  repeat 3 [\n    forward :size\n    right 120\n  ]\nend\n\neach :size [30 60 90 120 150] [\n  triangle :size\n  right 33\n]", "decision": "repeat 24 [\n  ifelse repcount % 2 = 0 [\n    color pink\n  ] [\n    color blue\n  ]\n  forward 120\n  back 120\n  right 15\n]", "family": "turtle 1\ncolor violet\nrepeat 6 [\n  forward 75\n  right 60\n]\n\nturtle 2\ncolor teal\nrepeat 6 [\n  forward 75\n  left 60\n]", "flower": "to square :size\n  repeat 4 [\n    forward :size\n    right 90\n  ]\nend\n\nrepeat 36 [\n  square 100\n  right 10\n]", "home": "to polygon :sides :size\n  requires :sides >= 3\n  ensures heading = old heading\n  ensures position = old position\n  repeat :sides [\n    forward :size\n    right 360 / :sides\n  ]\nend\n\npolygon 7 80", "orchestra": "together [\n  turtle 1\n  color pink\n  repeat 36 [\n    forward 16\n    right 10\n  ]\n] [\n  turtle 2\n  color blue\n  repeat 36 [\n    forward 16\n    left 10\n  ]\n]", "polygon": "to polygon :sides :size\n  repeat :sides [\n    forward :size\n    right 360 / :sides\n  ]\nend\n\nrepeat 6 [\n  polygon 6 60\n  right 60\n]", "spiral": "repeat 75 [\n  forward repcount * 3\n  right 91\n]", "star": "repeat 5 [\n  forward 170\n  right 144\n]", "tree": "to branch :size\n  if :size > 5 [\n    forward :size\n    left 28\n    branch (:size * 0.7)\n    right 56\n    branch (:size * 0.7)\n    left 28\n    back :size\n  ]\nend\n\npenup back 110 pendown\nbranch 78", "village": "to house :size\n  repeat 4 [\n    forward :size\n    right 90\n  ]\n  forward :size\n  right 30\n  repeat 3 [\n    forward :size\n    right 120\n  ]\n  left 30\n  back :size\nend\n\npenup left 90 forward 145 right 90\nrepeat 3 [\n  pendown house 75\n  penup right 90 forward 105 left 90\n]", "wander": "repeat 160 [\n  forward 14\n  right random 360\n]"},custom=null,initialTarget="wasm";
 // Hiccup-style views. Only text children, explicit DOM properties and event listeners.
@@ -792,11 +812,12 @@ const Turtle = (() => {
     return out;
   }
   function trace(input, target = "js", seed = 1) {
+    if (target === "wavelet") return waveletTrace(input, seed);
     const h = Logo.host(seed);
     if (target === "wasm")
       TurtleWasm.run(input instanceof Uint8Array ? input : TurtleWasm.compile(Logo.parse(input)), h);
     else if (target === "js") Logo.js(typeof input === "string" ? Logo.parse(input) : input, h);
-    else throw Error("Choose js or wasm");
+    else throw Error("Choose js, wasm or wavelet");
     return schedule(h.events);
   }
   function blank(ink = 0, width = 3) {
@@ -1163,25 +1184,17 @@ const bulb = [
 
 (() => {
   const n = first();
-  const key = i => "explore.draft." + goals[i].slug;
   goals.forEach((g,i) => {
     if (lessons[i][0] !== g.slug) throw Error("Lesson order changed");
     g.start = i === 0 ? g.old : library[g.slug];
   });
-  let storage;
-  try {
-    storage = JSON.parse(localStorage.getItem(key(n)));
-  } catch {}
-  const saved =
-    storage && typeof storage.code === "string" && !custom && storage.lesson === n
-      ? storage
-      : null;
-  const starter = custom ?? saved?.code ?? goals[n].start;
+  const draft = storage.openDraft(BigInt(n), custom ?? goals[n].start, custom !== null);
+  const starter = storage.codeOf(draft);
   const init = {
     code: starter,
     lesson: n,
-    ink: saved?.ink ?? 0,
-    width: saved?.width ?? 3,
+    ink: Number(storage.inkOf(draft)),
+    width: Number(storage.widthOf(draft)),
     speed: 1,
     guide: 0,
     idea: 0,
@@ -1220,9 +1233,7 @@ const bulb = [
   function saveLocal() {
     if (custom !== null) return;
     const { code, lesson, ink, width } = state();
-    try {
-      localStorage.setItem(key(lesson), JSON.stringify({ code, lesson, ink, width }));
-    } catch {}
+    storage.saveDraft(BigInt(lesson), code, BigInt(ink), BigInt(width), false);
   }
   function colorCode(current = 0, error = false) {
     const field = $("#code"),
@@ -1301,27 +1312,7 @@ const bulb = [
     problems();
     saveLocal();
   }
-  function shortcut(e) {
-    const input = $("#code");
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      run();
-      return;
-    }
-    if (e.key === "Tab" && !e.shiftKey) {
-      e.preventDefault();
-      input.setRangeText("  ", input.selectionStart, input.selectionEnd, "end");
-      editorInput();
-    } else if (e.key === "Enter" && !e.shiftKey) {
-      const line = input.value.slice(0, input.selectionStart).split("\n").at(-1);
-      const spaces = line.match(/^ */)[0] + (/\[\s*$|^\s*to\s/.test(line) ? "  " : "");
-      if (spaces) {
-        e.preventDefault();
-        input.setRangeText("\n" + spaces, input.selectionStart, input.selectionEnd, "end");
-        editorInput();
-      }
-    }
-  }
+  let editor;
   function build() {
     const openFile = () => $("#file").click();
     mount(root, [
@@ -1395,13 +1386,15 @@ const bulb = [
                 {
                   id: "code",
                   "aria-label": "Turtle code",
+                  "aria-description": "Tab indents. Escape then Tab leaves the editor.",
+                  title: "Tab indents. Escape then Tab leaves the editor.",
                   spellcheck: "false",
                   wrap: "off",
                   autocomplete: "off",
                   autocorrect: "off",
                   autocapitalize: "off",
                   maxlength: 32000,
-                  on: { input: editorInput, scroll: align, keydown: shortcut },
+                  on: { scroll: align },
                 },
               ],
               ["div", { id: "problem", role: "alert", hidden: true }],
@@ -1517,6 +1510,7 @@ const bulb = [
               { id: "engine", "aria-label": "Execution engine", on: { change: chooseEngine } },
               ["option", { value: "js" }, "JavaScript"],
               ["option", { value: "wasm" }, "WebAssembly"],
+              ["option", { value: "wavelet" }, "Wavelet (preview)"],
             ],
           ],
         ],
@@ -1534,6 +1528,7 @@ const bulb = [
       ["dialog", { id: "modal", "aria-labelledby": "modalTitle" }],
       ["div", { id: "toast", hidden: true, role: "status" }],
     ]);
+    editor = connectEditor($("#code"), editorInput, run);
   }
   function render(root, m, send, msg) {
     if (msg.type === "init") build();
@@ -1554,6 +1549,7 @@ const bulb = [
     $("#engine").value = m.target;
     if ($("#code").value !== m.code) {
       $("#code").value = m.code;
+      editor.reset();
       $("#code").scrollTop = 0;
       colorCode();
     }
