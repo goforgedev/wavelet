@@ -44,6 +44,8 @@ jobs:
           bash tests/targets/tail.sh "$RUNNER_TEMP/wvl" js wasm
           bash tests/targets/tail-owner.sh "$RUNNER_TEMP/wvl" js wasm
           bash tests/explore/logo.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/node/site/check.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/explore/package.py "$RUNNER_TEMP/wvl"
           python3 -B tests/verify/ends/check.py "$RUNNER_TEMP/wvl"
           python3 -B tests/verify/flow/check.py "$RUNNER_TEMP/wvl"
           bash tests/host/bootstrap.sh "$RUNNER_TEMP/wvl"

@@ -1030,7 +1030,7 @@
     "start": [
       "tools/targets/qualify-linux.sh"
     ],
-    "evidence": "The native preflight refuses this Arm64 Mac. No self-hosted GitHub runner was registered. Attach physical machine provenance with the Linux output."
+    "evidence": "The native preflight refuses this Arm64 Mac. No self-hosted GitHub runner was registered. Attach physical machine provenance with the Linux output. Physical Linux runner refused the macOS machine as required. No independent hardware attestation was available."
   },
   {
     "group": "Atlas",
@@ -1539,7 +1539,7 @@
     ],
     "note": "Audit every foreign primitive and host resource. Require declared capability, affine or linear ownership, flow checks, cleanup and failure evidence.",
     "done": false,
-    "evidence": "9cfef39 and 8eefafe. The Node ReplyHost requires HttpReply and the owned sender consumes its claim. Checked 38 requests, 23 refusals and a cleanup mutation. The expanded inventory indexes 284 signatures. inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check. WorkerData.read requires TaskData. Direct and indirect calls, the primitive, callbacks and 17 refusal controls run under tests/resources/effects/check.sh. Arbitrary foreign code remains trusted.",
+    "evidence": "9cfef39 and 8eefafe. The Node ReplyHost requires HttpReply and the owned sender consumes its claim. Checked 38 requests, 23 refusals and a cleanup mutation. The expanded inventory indexes 284 signatures. inventory/check.sh --all exercises all 282 indexed library signatures (176 browser, 90 Go, 11 Node and five worker), all 24 named grant additions and six omitted effects. Browser wrapper returns include denied operations. Resource cleanup, invalidation and refusal tests pass for selected flows. Mandatory ownership on raw browser, Node and arbitrary foreign calls remains open. Checked SqlRows.withOwner consumes live results through finishRows or discardRows. Nine rejection probes and two missing-release mutations passed. Raw integer imports still require manual release. OwnedPacked checked scoped browser writes, sealing, reading and discard in Chrome. Four cleanup mutants and twelve compiler negatives were detected. Generated page exceptions now trigger cleanup. OwnedGL covers exclusive contexts and transient indexed meshes in one runtime. External scripts and arbitrary foreign calls remain outside this ownership check. WorkerData.read requires TaskData. Direct and indirect calls, the primitive, callbacks and 17 refusal controls run under tests/resources/effects/check.sh. Arbitrary foreign code remains trusted. The integrated inventory records browser file, selection, launch and site surfaces. Runtime capability checks still need wider static ownership and failure proofs.",
     "stage": 0,
     "start": [
       "tests/resources/inventory/check.sh",
@@ -3893,7 +3893,7 @@
     ],
     "note": "Classify every pinned language topic, library and method as supported with evidence, partial, missing or deliberately different with rationale. Record tests and diagnostic behavior by backend. Reassess on each upstream pin change. Inventory counts cannot pass this gate.",
     "done": false,
-    "evidence": "88cc1eb. Header comparisons extend the inventory to 61 modules, 195 target programs and 721,872 comparisons. The reference ledgers retain unmapped items. Previously 59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv. 1015e75 adds a separate verified UTF-8 comparison supplement. Combined coverage now records 706,874 comparisons for 60 modules, 87 partial references and 7,782 outside the report.",
+    "evidence": "88cc1eb. Header comparisons extend the inventory to 61 modules, 195 target programs and 721,872 comparisons. The reference ledgers retain unmapped items. Previously 59 modules, 193 target programs and 668,021 Go comparisons feed 87 partial mappings. Another 7,782 pinned entries are outside this report. See docs/roadmap/reference/library-coverage.tsv. 1015e75 adds a separate verified UTF-8 comparison supplement. Combined coverage now records 706,874 comparisons for 60 modules, 87 partial references and 7,782 outside the report. 3b2434a. The additional Go ordering profile passed 5000 comparisons and detected a duplicate-search mutation. Of 21 functions, 11 have partial matches and 10 are missing from the profile. See docs/parity/ordering.md.",
     "start": [
       "tests/frontier.py",
       "tests/library/evidence.py"
@@ -4322,9 +4322,10 @@
     "note": "Build a Wavelet XCFramework consumed by a clean Swift app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
     "done": false,
     "start": [
-      "tests/mobile/check.sh"
+      "tests/mobile/check.sh",
+      "tests/mobile/ios/check.sh"
     ],
-    "evidence": "npm beta.15 rejects build --target ios. 5691f79 and 0ba4479. Reproducible two-slice ARM64 XCFramework. A Swift simulator client passed 205 calls. Physical iOS, additional signatures, callbacks and cancellation remain open."
+    "evidence": "npm beta.15 rejects build --target ios. 5691f79 and 0ba4479. Reproducible two-slice ARM64 XCFramework. A Swift simulator client passed 205 calls. Physical iOS, additional signatures, callbacks and cancellation remain open. a10cf4a. Reproduced intermittent Info.plist ordering differences. Canonicalized the device and simulator identifiers, compared two builds and reran Swift on the simulator. c7d2f60. A SwiftUI consumer passed input, recovery and restoration on the iOS simulator. A changed Wavelet multiplier failed the test."
   },
   {
     "group": "Wavelet",
@@ -4338,7 +4339,7 @@
     "start": [
       "tests/field/ios.sh"
     ],
-    "evidence": ""
+    "evidence": "The simulator consumer uses SwiftUI. Direct wvl build --target ios still fails."
   },
   {
     "group": "Wavelet",
@@ -4350,9 +4351,10 @@
     "note": "Build a Wavelet AAR consumed by a clean Kotlin app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
     "done": false,
     "start": [
-      "tests/mobile/android.sh"
+      "tests/mobile/android.sh",
+      "tests/mobile/android-app/check.sh"
     ],
-    "evidence": "npm beta.15 rejects build --target android. 882841d. Reproducible AAR with manifest and classes.jar. Kotlin/JVM called the generated API and a replacement, including traps and recovery. Android dexing, emulator, device and broader signatures remain open."
+    "evidence": "npm beta.15 rejects build --target android. 882841d. Reproducible AAR with manifest and classes.jar. Kotlin/JVM called the generated API and a replacement, including traps and recovery. Android emulator, device and broader signatures remain open. dd5317c. Kotlin app with a Wavelet AAR passed JVM execution. Android API 36 build tools produced identical DEX twice, rejected a missing AAR and verified the test-signed APK."
   },
   {
     "group": "Wavelet",
@@ -4366,7 +4368,7 @@
     "start": [
       "tests/field/android.sh"
     ],
-    "evidence": ""
+    "evidence": "The APK uses Kotlin controls. Direct wvl build --target android still fails."
   },
   {
     "group": "Explore",
@@ -4375,12 +4377,12 @@
     "needs": [
       "beta"
     ],
-    "note": "Rebuild the external pilot, run both engine controls and test an offline npm installation without a compiler on PATH.",
+    "note": "Rebuild the teaching package separately, run engine controls and test an offline npm installation with only Node on PATH.",
     "done": true,
     "start": [
       "tests/explore/package.py"
     ],
-    "evidence": "Local 0.1.0-local.1 rebuilt to 150889 bytes after the selector fix. Node tests checked the drafts and goals of 12 lessons in JS and Wasm for four seeds. Five loopback routes, GET, HEAD, 404 and 405 passed. See explore.md for the separate external source requirement."
+    "evidence": "Local pilot compatibility baseline at a1fd752. The in-tree build now defaults to lessons/explore and no longer requires a sibling checkout."
   },
   {
     "group": "Wavelet",
@@ -4390,11 +4392,11 @@
       "frameOwner"
     ],
     "note": "Typed selection, bounded UTF-8 reads, text downloads, canvas image export and cancellation. Test empty selection, denied access, malformed input, explicit activation and cleanup of handles and object URLs.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/resources/page/check.sh"
+      "tests/resources/files/check.sh"
     ],
-    "evidence": "",
+    "evidence": "238da05. Chromium and WebKit passed trusted chooser, cancellation, bounded Unicode, empty and malformed input, stale and denied operations, URL disposal, downloaded bytes and PNG pixel checks. Authority is checked at the event boundary. File request values remain copyable.",
     "release": "1.0"
   },
   {
@@ -4405,11 +4407,11 @@
       "web"
     ],
     "note": "Implement cursor and range edits, indentation, undo and redo, composition, keyboard navigation and accessible selection. Test emoji, combining characters, backward selections, paste and CRLF through the browser boundary.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/resources/page/check.sh"
+      "tests/browser/editor/check.sh"
     ],
-    "evidence": "",
+    "evidence": "9221c10 and e5a694f. Chromium and WebKit exercised backward selection, Unicode, multiline indentation, undo, paste, composition and keyboard focus escape. Chromium used clipboard and IME protocol events. Five laws passed JS and browser at seed 42 with 512 trials. The swapped range mutant failed.",
     "release": "1.0"
   },
   {
@@ -4421,11 +4423,13 @@
       "problemReplies"
     ],
     "note": "Support typed method, path, MIME, status, byte bodies and streams with backpressure. Track listener, connection, response and stream ownership through cancellation, shutdown and disconnect. Prove no double send or use after close and test resource recovery.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/resources/reply/check.py"
+      "tests/node/site/check.py",
+      "tests/resources/reply/check.py",
+      "tests/explore/package.py"
     ],
-    "evidence": "",
+    "evidence": "bed11f2 and 2fd0ffb. HttpServer and HttpLifetime for loopback sites. Six lifetime and duplicate-send programs rejected. Three route laws passed including the MIME mutant control. Checked binary buffers, HEAD, failed grants, backpressure, disconnect, stale receipts, shutdown and rebind. The Node adapter owns OS handles and checks consumption of Wavelet owners. See docs/local-sites.md.",
     "release": "1.0"
   },
   {
@@ -4436,11 +4440,11 @@
       "beta"
     ],
     "note": "Grant local URL opening only for the bound loopback origin. Test refusal of a different host, scheme, port or credentials, failed launch and operation without a browser. No implicit launch or shell interpolation.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/host/loading.py"
+      "tests/node/launch/check.py"
     ],
-    "evidence": "",
+    "evidence": "e300194. A listener grants one opt-in launch of its own 127.0.0.1 origin. Two live listeners, controlled subprocess success, timeout, failure and no-launch behavior passed with 23 compiler refusals. Default launchers support macOS and Linux. No desktop was opened in automation.",
     "release": "1.0"
   },
   {
@@ -4453,9 +4457,10 @@
     "note": "Extend LittleLogo in the standard library. Parse the teaching corpus, definitions, lists, branching, recursion, seeded randomness, multiple turtles and home. Check source spans, bounded execution, cancellation, action order and equivalent traces on JS and Wasm.",
     "done": false,
     "start": [
-      "tests/explore/logo.sh"
+      "tests/explore/logo.sh",
+      "tests/explore/logo/laws/check.sh"
     ],
-    "evidence": "",
+    "evidence": "b89bc6e and 0eff18b. 42 runs matched 8921 scheduled actions, 4002 segments and 48 final pen states across Wavelet web output and both reference engines. Browser laws caught RNG and interleaving mutations. Cancellation and fuel checks passed. Native Wavelet Wasm still rejects host_f. See tests/explore/logo/README.md for syntax and size limits.",
     "release": "1.0"
   },
   {
@@ -4466,11 +4471,11 @@
       "exploreBaseline"
     ],
     "note": "Track the package and licensed assets with both lesson tracks, clean build recipe, canonical drawings, valid and invalid traces, browser fixtures and progress migration inputs. Keep the computer science track marked planned.",
-    "done": false,
+    "done": true,
     "start": [
       "tests/explore/package.py"
     ],
-    "evidence": ""
+    "evidence": "a9669de, 2fd0ffb and ee86feb. Versioned both tracks, MIT and embedded Nunito and JetBrains Mono licenses, 12 reference files with draft and answer traces and drawings, old progress keys and the clean build. The 211603-byte local.4 archive installed offline with a Node-only runtime. Computer science remains planned."
   },
   {
     "group": "Explore",
@@ -4483,9 +4488,10 @@
     "note": "Move all goals, hints, challenge state and seed handling into Wavelet. Verify all 12 drafts fail, solutions pass, equivalent code succeeds and altered order or turtle fails. Run the Alice and Bob contention lesson with its failing implementation.",
     "done": false,
     "start": [
+      "tests/explore/trials/check.sh",
       "tests/explore/package.py"
     ],
-    "evidence": ""
+    "evidence": "ef967ef, a824f10 and 2fd0ffb. Trial state and verdicts are Wavelet. 5319 observations, 108 late inputs, seven targeted mutations, 12 solutions and 15 failing seed positions tested. The industry lab passed 768 cases and caught its bug. ee86feb moved the walkthrough, prompts, programs and solution construction into Course. Chromium and WebKit accepted a manually expanded square and refused changed order and wrong turtles on all three engines. Invocation and trace adaptation remain in the browser script. Native Wavelet Wasm is still blocked by logoRuntime."
   },
   {
     "group": "Explore",
@@ -4500,9 +4506,10 @@
     "note": "Use Application, UI, DOM, DOMEvents, Canvas, animation frames and BrowserStorage. Preserve editing, drawing, animation, file round trips, progress, draft keys, denied storage, reload recovery and accessibility.",
     "done": false,
     "start": [
-      "tests/explore/package.py"
+      "tests/explore/storage/check.sh",
+      "tests/explore/browser.sh"
     ],
-    "evidence": ""
+    "evidence": "7b36b38, e5a694f and 2fd0ffb. Installed app uses the Wavelet editor and legacy draft/progress model with an origin adapter. Old snapshots, quota, denial, reload, real file round trips and selection tested. Migrate remaining DOM, animation, Canvas and file controls to the typed page application. 74c80ac. Chromium and WebKit checked stale peer edits and matching updates in two open tabs. The last comparison and save are separate storage operations."
   },
   {
     "group": "Explore",
@@ -4514,11 +4521,12 @@
       "browserLaunch"
     ],
     "note": "Implement wvl-explore --serve, --port including zero, and opt-in --open in Wavelet. Test usage, collisions, loopback isolation, static assets, MIME, HEAD, 404, 405, launch failures, cancellation, interruption and port reuse.",
-    "done": false,
+    "done": true,
     "start": [
+      "tests/node/site/check.py",
       "tests/explore/package.py"
     ],
-    "evidence": ""
+    "evidence": "bed11f2 and 2fd0ffb. Wavelet argument parser, site routes and launch policy with reusable Node adapters. Clean installation passed usage, bad flags, bad ports, ephemeral port, collision, opt-in launch, missing launcher, GET/HEAD, 404/405, SIGINT/SIGTERM and immediate reuse. Python build removed."
   },
   {
     "group": "Explore",
@@ -4533,9 +4541,12 @@
     "note": "Run .py.lawspec against production interpreter, controls, storage and HTTP lifetimes. Require counterexamples for broken solutions, leaked ownership, stale saves and incorrect MIME. Record seed and replay.",
     "done": false,
     "start": [
-      "tests/explore/package.py"
+      "tests/explore/trials/check.sh",
+      "tests/explore/storage/check.sh",
+      "tests/explore/logo/laws/check.sh",
+      "tests/node/site/check.py"
     ],
-    "evidence": ""
+    "evidence": "The production trial, interpreter, storage and server suites pass. Mutations include reversed turns, wrong RNG, lost draft, wrong MIME and duplicate reply. Seven storage laws caught lost blank text and stale replacement, with two-tab browser checks. Full controls and runtime lifetime laws remain open."
   },
   {
     "group": "Explore",
@@ -4549,7 +4560,7 @@
     "start": [
       "tests/explore/browser.sh"
     ],
-    "evidence": "Local external pilot only. tests/explore/browser.cjs caught a stale engine selection. After capturing the new selection before stop(), Chromium and WebKit each passed 12 JS and 12 Wasm challenges, rejected drafts, preserved progress, round-tripped the first program and matched its PNG. The contention lab passed 768 checks and caught the law 2 mutant. Repeat against the Wavelet port, including full drawing checks."
+    "evidence": "ee86feb. Chromium and WebKit ran all 12 lessons in JS, Wasm and Wavelet preview. All 72 combinations passed on a clean offline install of local.4. Tested wrong and right solutions, the walkthrough, hints, stale drafts, progress, restores and first drawing export. Preview uses generated JS and its distinct 2048-character diagnostic. Repeat after the complete port."
   },
   {
     "group": "Explore",
@@ -4563,6 +4574,6 @@
     "start": [
       "tests/explore/package.py"
     ],
-    "evidence": ""
+    "evidence": "Local offline installation and tests/explore/distribution.py passed on separate archives. The compiler and companion tarballs and kit ZIP exclude both teaching apps. Handwritten browser code remains. No public Explore release."
   }
 ]

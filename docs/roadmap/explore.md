@@ -6,57 +6,78 @@ A user installing the compiler or LawSpec should receive no Explore site,
 assets or runtime dependency. An Explore user should need only Node and a
 browser. Keep publishing and versioning separate.
 
-## What exists
+## What works in the checkout
 
-The local 0.1.0-local.1 pilot is in a separate checkout. The curriculum
-and action comparison use Wavelet. Browser controls, parts of the Logo
-engine and the HTTP service contain handwritten JavaScript. The contention
-lesson has a Python build step. The computer science track is planned.
-This repository change neither publishes the package nor imports that
-other checkout's work in progress.
+The [package](../../lessons/explore/README.md) builds from the tracked
+sources. Use a compiler rebuilt from this checkout. The published beta.15
+compiler predates the browser launch effect. Node 26 is the only runtime
+required outside the browser. The site has no runtime npm dependencies.
 
-To reproduce the [pilot check](../../tests/explore/package.py), point
-`WVL_EXPLORE` to the directory containing its package.json. The sibling
-`contention` directory is needed for the baseline build.
+| Part | Current implementation |
+| --- | --- |
+| Curriculum and checking | [Course](../../lessons/explore/course.rs.wvl) defines guides, hints, examples, starters, solutions, seed order, trial state and action verdicts. The UI still invokes the engines and adapts their traces. |
+| Logo | Choose **Wavelet (preview)** for [LittleLogoRuntime](../../stdlib/languages/logo.rs.wvl) compiled to JavaScript. The two pilot engines are available for comparison. The Wavelet Wasm backend still rejects the floating-point host primitive `host_f`. |
+| Drafts | [Storage](../../lessons/explore/browser/README.md) reads the original keys through an untagged origin adapter. The [editor](../../docs/editor.md) handles selections, history and composition. |
+| Site | [Server](../../lessons/explore/server.rs.wvl) and [routes](../../lessons/explore/routes.rs.wvl) use [HttpServer](../local-sites.md) and [LocalBrowser](../browser-launch.md). The Node adapter supplies sockets, file grants, stream transport and process signals. |
+| Industry | The [connection pool lab](../../lessons/contention/README.md) checks three properties on 256 slots and includes a broken return path. Its build no longer requires Python. |
+| Remaining UI | Some DOM, animation, drawing, file controls and lesson orchestration still use handwritten JavaScript. The new file capabilities have independent browser tests. Computer science remains planned. |
 
-```sh
-export WVL_EXPLORE=/path/to/checkout/lessons/explore
-python3 -B tools/frontier.py --wvl "$WVL" --start exploreBaseline
-bash tests/explore/logo.sh "$WVL"
-```
+## Reproduce the checks
 
-The corrected scratch build produced a 150,889-byte archive. The Node tests
-replayed twelve lesson drafts and answers on JS and Wasm at four seeds.
-An offline install with lifecycle scripts disabled served GET and HEAD
-requests on all five routes with only Node on PATH, rejected an unknown
-route and refused POST. The archive size is a comparison
-point for future builds.
-
-### Browser regression
-
-Set `WVL_PLAYWRIGHT` to an absolute Playwright module directory in the
-test environment. Playwright 1.63.0 with Chromium and WebKit was used here.
-It stays out of the installed package.
+Use an absolute compiler path and set `WVL_PLAYWRIGHT` to a Playwright
+module directory with Chromium and WebKit installed. The editor page
+test also needs an esbuild executable. These are test tools only.
+From the repository root, run the following commands.
 
 ```sh
+export WVL_STDLIB="$PWD/stdlib"
+export WVL=/absolute/path/to/rebuilt/wvl
 export WVL_PLAYWRIGHT=/path/to/node_modules/playwright
-python3 -B tools/frontier.py --wvl "$WVL" --start exploreBrowsers
+export WVL_ESBUILD=/path/to/esbuild
+python3 -B tools/frontier.py --wvl "$WVL" --start \
+  browserFiles editor httpServer browserLaunch logoRuntime \
+  exploreSource exploreLessons exploreServer exploreLaws
+python3 -B tests/explore/distribution.py .artifacts/$VERSION/release
 ```
 
-The [browser test](../../tests/explore/browser.cjs) caught a false positive
-in the pilot. Stopping animation rendered the old engine into the selector
-before the change handler read it. Selecting JavaScript left Wasm active.
-The local pilot now saves the selection before stopping animation. The
-test checks the selected value and counts actual WebAssembly instances
-during each verdict.
+The distribution check takes two local release tarballs and a kit ZIP.
+It rejects either teaching app in any of the three and checks that the
+compiler retains its own Logo examples. Set `WVL_EXPLORE_ARCHIVE` to an
+unused filename to retain the package from the [installation
+test](../../tests/explore/package.py). That test builds only scratch
+copies, installs offline and restricts the learner command to Node on PATH.
+The full browser runner requires `WVL_PLAYWRIGHT`.
 
-All 48 combinations rejected the draft and accepted the solution. Hints,
-saved code and progress survived the relevant checks. For the first
-lesson in each browser the two engines exported identical PNGs and the
-saved program reopened correctly. Each browser ran all 768 contention
-checks and detected the deliberately broken implementation in law 2.
-Repeat these tests against the Wavelet port. Full drawing parity, code
-provenance and public installation are still open.
+## Local evidence
+
+The tested 0.1.0-local.4 archive at ee86feb was 211,603 bytes compressed.
+It is a development artifact. No Explore release has been published.
+Its SHA-256 was
+`d2c940261634028fdd9e72ab221c09047b3a639d8f1b2d2e4a22e586d87b2fff`.
+
+The [browser test](../../tests/explore/browser.cjs) originally caught a
+selector resetting to Wasm when the user chose JavaScript. It now counts
+actual Wasm instances and checks a distinct Wavelet input limit diagnostic.
+Across 72 combinations, each browser and engine rejected the starting
+program and accepted the solution on every lesson. The checks also cover
+the six-step guide, hints, indentation, old saves, reloads, first-lesson program
+round trips, matching PNGs and both versions of the industry lab.
+
+A square written as eight commands passed on all three engines. Swapping
+the turn and movement or choosing the wrong turtle failed.
+
+A second tab refuses to overwrite a divergent draft it has observed.
+It keeps the user's text and reports a conflict. A matching save is safe
+to repeat. The final storage comparison and write are separate operations,
+so simultaneous writes can still race.
+
+The [interpreter comparison](../../tests/explore/logo/README.md) checked
+8,921 actions, 4,002 segments and 48 final pen states on 42 runs. The
+[application specs](../../lessons/explore/specifications) caught altered
+randomness, scheduling, verdicts, saved data and MIME selection. Compile
+failures separately exercise linear resource use. The application remains
+open until it can retire the handwritten application code and pass all
+gates on the port.
 
 ## Dependencies and exit tests
 
@@ -76,7 +97,7 @@ must use the same public libraries as other Wavelet applications.
 | `exploreControls` | Port controls, editor, Canvas drawing and animation with Application, UI, DOM, DOMEvents and BrowserStorage. Restore existing drafts and progress. |
 | `exploreServer` | Author CLI parsing, startup, routes and shutdown in Wavelet. Keep `--serve`, `--open`, `--port`, port zero and collision behavior. |
 | `exploreLaws` | Run Python-style LawSpec against application code. Mutate a solution, lifetime, saved value and response. Record counterexamples and replay them. |
-| `exploreBrowsers` | Run 12 lessons × 2 engines × 2 browsers, with positive and negative controls. Verify actual engine identity, visual output, file round trips, persistence and the separate industry lab. |
+| `exploreBrowsers` | Run 12 lessons × 3 engines × 2 browsers, with positive and negative controls. Verify actual engine identity, visual output, file round trips, persistence and the separate industry lab. |
 | `explorePackage` | Check generated artifacts against their Wavelet sources, test both compiler archives for exclusion, then repeat clean installation from the registry after publication. |
 
 Prefer Python-style modules for CLI, server, curriculum, browser and Logo

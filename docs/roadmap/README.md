@@ -4,7 +4,8 @@ See the [field report and proof, mobile and migration milestones](field-report.m
 and the [three-level follow-up](field-frontier.md).
 
 [Wavelet Explore](explore.md) tracks the separate teaching application and
-its reusable library requirements.
+its reusable library requirements. The [three-level report](explore-frontier.md)
+tracks every node reachable from a1fd752 through level three.
 
 Run `python3 tools/frontier.py` to validate the [dependency graph](frontier.json)
 and print all eligible work. The graph retains the earlier Wavelet and
