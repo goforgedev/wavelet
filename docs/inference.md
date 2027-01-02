@@ -40,7 +40,7 @@ if flag { n } else { 0 }
 [Local generalization](../compiler/driver/deduce.rs.wvl) is restricted to
 pure scalar families used in saturated direct calls. The binding can be
 a bare function name, a conditional selecting two such names, or a
-partial application fixing the first scalar argument.
+partial application fixing one or two leading scalar arguments.
 A second alias can refer to the first. This works in both explicitly typed
 and inferred function bodies. In an inferred body, aliases are local to
 one activation of the type checker. A recursive alias reuses the active
@@ -51,7 +51,7 @@ Escaped family names and effectful family aliases need explicit
 specialization. The alias pass conservatively declines
 functions containing contracts, pattern matching or conflicting binders.
 
-## Binding a first argument
+## Binding leading arguments
 
 The [partial example](../tests/inference/partial) imports the inferred
 `choose` above. The caller can select the first argument once, using
@@ -69,11 +69,31 @@ example, after `let p = project(a)` with `project<A,B>(a:A,b:B,c:A)->A`,
 `p(true, 9)` and `p(7, 12)` can use different types for `B`. Together
 they force `a` to be an integer. A further `p(3, true)` is invalid.
 
-Specialization leaves the expression at its binding and passes its
-scalar value to each complete call. The [capture test](../tests/inference/capture.rs.wvl)
+A [two-argument prefix](../tests/inference/prefix/main.rs.wvl) can fix
+two policy flags while keeping the payload polymorphic.
+
+```rust
+let pick = route(true, false);
+let keep = pick(true, false);
+let total = pick(42, 0);
+```
+
+Here [route](../tests/inference/prefix/ops.rs.wvl) infers the scheme
+`(Bool, Bool, T, T) -> T`. Each complete call gets a fresh `T`.
+A type variable shared with a captured argument keeps its original type
+across every call. For example, binding `f = second(false, 0)` for
+`second<A, B>(flag: Bool, x: A, y: B, z: A) -> A` fixes both `x`
+and `z` to Int but leaves `B` free.
+
+Specialization evaluates the leading expressions once in order at the
+binding and passes their scalar values to each complete call. A second
+capture uses a local named after the binding with suffix `_waveletSecond`.
+If that name already occurs in the function, even as an unresolved use,
+the compiler conservatively declines this specialization.
+The [capture test](../tests/inference/capture.rs.wvl)
 checks evaluation order and counts across targets. Only a direct call
-fixing one argument of a pure named family qualifies. It needs at least
-one use and every use must supply all remaining arguments. Bare uses,
+fixing one or two arguments of a pure named family qualifies.
+It needs at least one use and every use must supply all remaining arguments. Bare uses,
 discarded bindings and further partial applications are excluded from
 this rule. An explicitly effectful client can compute the scalar using
 its own effects. The [measured test](../tests/inference/measured.rs.wvl)
@@ -144,6 +164,7 @@ bash tests/inference/principal.sh /path/to/wvl
 bash tests/inference/imports.sh /path/to/wvl
 bash tests/inference/conditional.sh /path/to/wvl
 bash tests/inference/partial.sh /path/to/wvl
+bash tests/inference/prefix.sh /path/to/wvl
 ```
 
 The [provider](../tests/inference/principal/ops.rs.wvl) is checked alone

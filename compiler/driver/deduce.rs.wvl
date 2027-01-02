@@ -926,7 +926,7 @@ fn applyRule(n: Node, k: Text, rule: Rewrite) -> Node
     {
         if Node_tag(n) == "call" && Node_value(n) == k
         {
-            prefix(n, k, Rewrite_base(rule))
+            prefix(n, k, rule)
         }
         else
         {
@@ -939,12 +939,22 @@ fn applyRule(n: Node, k: Text, rule: Rewrite) -> Node
     }
 }
 
-fn prefix(n: Node, k: Text, base: Text) -> Node
+fn prefix(n: Node, k: Text, rule: Rewrite) -> Node
 {
     let ref = Node("var", k, Node_line(n), Node_column(n), Children_empty());
+    let first = Children_push(Children_empty(), ref);
+    let second = Rewrite_other(rule);
+    let inputs = if second == ""
+    {
+        first
+    }
+    else
+    {
+        Children_push(first, with_Node_value(ref, second))
+    };
     with_Node_children(
-        with_Node_value(n, base),
-        appendArgs(n, 0, Children_push(Children_empty(), ref))
+        with_Node_value(n, Rewrite_base(rule)),
+        appendArgs(n, 0, inputs)
     )
 }
 
@@ -1002,10 +1012,12 @@ fn partialLet(
     let k = Node_value(part);
     let base = Node_value(rhs);
     let width = schemeWidth(fs, base);
-    if width > 1 && k != "result" && !Table_has(ambient, text_concat("v:", k))
+    if width > shape(rhs) && k != "result"
+        && !Table_has(ambient, text_concat("v:", k))
         && !Table_has(ambient, text_concat("v:", base))
-        && freeIn(n, k, base, i, 0) && safeUse(n, k, width - 1, 0)
-        && checkedUse(n, k, i + 1, 0) > 0 && sameScheme(fs, base, base)
+        && freeIn(n, k, base, i, 0) && safeUse(n, k, width - shape(rhs), 0)
+        && prefixRoom(fs, ambient, n, rhs, k) && checkedUse(n, k, i + 1, 0) > 0
+        && sameScheme(fs, base, base)
     {
         capturedTail(fs, ambient, n, i + 1, out, part, rhs)
     }
@@ -1015,8 +1027,36 @@ fn partialLet(
     }
 }
 
-// The bound name now denotes the scalar. Evaluate its expression once at
-// the original let, before intervening operations or effectful arguments.
+// Never introduce a binder that hides an unresolved name, including
+// uses inside a nested expression. The original alias cannot occur in
+// the second argument since the first capture is now in scope there.
+fn mentions(n: Node, k: Text, i: Int) -> Bool
+{
+    Node_value(n) == k
+        || (
+        i < shape(n) && (mentions(child(n, i), k, 0) || mentions(n, k, i + 1))
+    )
+}
+
+fn secondName(k: Text) -> Text
+{
+    text_concat(k, "_waveletSecond")
+}
+
+fn prefixRoom(fs: Functions, ambient: Table, n: Node, rhs: Node, k: Text) ->
+    Bool
+{
+    let other = secondName(k);
+    shape(rhs) == 1
+        || (
+        !mentions(n, other, 0) && !mentions(rhs, k, 0)
+            && !Functions_has(fs, other)
+            && !Table_has(ambient, text_concat("v:", other))
+    )
+}
+
+// The original binding holds the first scalar. Evaluate any second
+// expression immediately afterwards, before the following statement.
 fn capturedTail(
     fs: Functions,
     ambient: Table,
@@ -1031,10 +1071,33 @@ fn capturedTail(
         part,
         Children_push(Children_empty(), child(rhs, 0))
     );
-    let prefixParts = Children_push(out, kept);
-    let rule = Rewrite(Node_value(rhs), "", true);
-    let next = rewriteTail(n, i, prefixParts, Node_value(part), rule);
-    schemes(fs, ambient, next, i, prefixParts)
+    let first = Children_push(out, kept);
+    let k = Node_value(part);
+    let other = if shape(rhs) == 2
+    {
+        secondName(k)
+    }
+    else
+    {
+        ""
+    };
+    let prefixParts = if other == ""
+    {
+        first
+    }
+    else
+    {
+        Children_push(
+            first,
+            with_Node_children(
+                with_Node_value(part, other),
+                Children_push(Children_empty(), child(rhs, 1))
+            )
+        )
+    };
+    let rule = Rewrite(Node_value(rhs), other, true);
+    let next = rewriteTail(n, i, prefixParts, k, rule);
+    schemes(fs, ambient, next, Children_len(prefixParts), prefixParts)
 }
 
 fn conditionalCall(n: Node, k: Text, a: Text, b: Text) -> Node
@@ -1188,7 +1251,7 @@ fn schemePart(
         {
             if Node_tag(part) == "let" && shape(part) == 1
                 && Node_tag(child(part, 0)) == "call"
-                && shape(child(part, 0)) == 1
+                && (shape(child(part, 0)) == 1 || shape(child(part, 0)) == 2)
             {
                 partialLet(fs, ambient, n, i, out, part, child(part, 0))
             }

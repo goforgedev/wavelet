@@ -1,0 +1,36 @@
+module PrefixOps
+
+export
+    route,
+    select
+
+fn route(active: _, reverse: _, x: _, y: _) -> _
+{
+    if active
+    {
+        if reverse
+        {
+            y
+        }
+        else
+        {
+            x
+        }
+    }
+    else
+    {
+        y
+    }
+}
+
+fn select<A, B>(fixed: A, left: Bool, item: B, other: A) -> A
+{
+    if left
+    {
+        fixed
+    }
+    else
+    {
+        other
+    }
+}

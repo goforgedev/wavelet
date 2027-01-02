@@ -1,0 +1,67 @@
+module PrefixUse
+
+import PrefixOps (
+    route,
+    select
+)
+
+export
+    main,
+    trace
+
+fn forward(active: _, reverse: _, x: _, y: _) -> _
+{
+    let pick = route(active, reverse);
+    let first = pick(true, false);
+    let both = pick(x, y);
+    if first
+    {
+        both
+    }
+    else
+    {
+        y
+    }
+}
+
+fn mixed(value: _, flag: _) -> _
+{
+    let bound = select(value, flag);
+    let other = bound(23, value);
+    bound(true, other)
+}
+
+fn main() -> Int
+{
+    let pick = route(true, false);
+    if pick(true, false) && pick("x", "y") == "x" && mixed(true, false)
+        && forward(false, true, 12, 23) == 23
+    {
+        pick(19, 23) + mixed(forward(true, false, 23, 0), true)
+    }
+    else
+    {
+        0
+    }
+}
+
+fn mark(n: Int) -> Bool needs { Console }
+{
+    let step = print(n);
+    n == 1
+}
+
+fn trace() -> Int needs { Console }
+{
+    let pick = route(mark(1), mark(2));
+    let next = mark(3);
+    let test = pick(true, mark(4));
+    if test && !next
+    {
+        pick(42, 0)
+    }
+    else
+    {
+        0
+    }
+}

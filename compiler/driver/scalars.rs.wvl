@@ -943,28 +943,53 @@ fn selectedScheme(rhs: Node, env: Search, s: Solver) -> Inferred
     }
 }
 
-// Retain the type of the first argument in this lexical frame. Each call
-// gets a fresh arrow but must unify its first field with this same term.
+// Capture each argument type in this lexical frame, in source order.
+// A use gets a fresh arrow, but unifies the same entire prefix.
 fn partial(rhs: Node, env: Search) -> Bool
 {
     let name = Node_value(rhs);
-    Node_tag(rhs) == "call" && shape(rhs) == 1
+    Node_tag(rhs) == "call" && (shape(rhs) == 1 || shape(rhs) == 2)
         && !Terms_has(Search_locals(env), name)
         && !Keys_has(Search_aliases(env), name)
         && !Definitions_has(Search_choices(env), name)
         && Definitions_has(Search_defs(env), name)
-        && hasSecondField(Definitions_get(Search_defs(env), name))
+        && remainingField(Definitions_get(Search_defs(env), name), shape(rhs))
 }
 
-fn hasSecondField(n: Node) -> Bool
+fn remainingField(n: Node, prefix: Int) -> Bool
 {
-    shape(n) >= 2 && Node_tag(child(n, 1)) == "field"
+    shape(n) > prefix && Node_tag(child(n, prefix)) == "field"
 }
 
-fn bindFirst(n: Node, env: Search, s: Solver, i: Int, k: Text, rhs: Node) ->
+fn captureTerms(rhs: Node, env: Search, s: Solver, i: Int, xs: Types) ->
     Inferred
 {
-    let v = synth(child(rhs, 0), env, s);
+    if i == shape(rhs) || Solver_error(s) != ""
+    {
+        Inferred(s, Mono("prefix", xs))
+    }
+    else
+    {
+        captureTerm(rhs, env, i, xs, synth(child(rhs, i), env, s))
+    }
+}
+
+fn captureTerm(rhs: Node, env: Search, i: Int, xs: Types, v: Inferred) ->
+    Inferred
+{
+    captureTerms(
+        rhs,
+        env,
+        Inferred_state(v),
+        i + 1,
+        Types_push(xs, Inferred_term(v))
+    )
+}
+
+fn bindPrefix(n: Node, env: Search, s: Solver, i: Int, k: Text, rhs: Node) ->
+    Inferred
+{
+    let v = captureTerms(rhs, env, s, 0, Types_empty());
     let captures = Terms_put(Search_captures(env), k, Inferred_term(v));
     let choices = Definitions_put(Search_choices(env), k, rhs);
     let next = with_Search_choices(env, choices);
@@ -1014,7 +1039,7 @@ fn inferLet(n: Node, env: Search, s: Solver, i: Int, binding: Node, rhs: Node)
                 if partial(rhs, env) && !Definitions_has(Search_defs(env), k)
                     && k != "result"
                 {
-                    bindFirst(n, env, s, i, k, rhs)
+                    bindPrefix(n, env, s, i, k, rhs)
                 }
                 else
                 {
@@ -1094,10 +1119,7 @@ fn synth(n: Node, env: Search, s: Solver) -> Inferred
                     env,
                     s,
                     0,
-                    Types_push(
-                        Types_empty(),
-                        Terms_get(Search_captures(env), x)
-                    )
+                    Mono_args(Terms_get(Search_captures(env), x))
                 )
             }
             else
