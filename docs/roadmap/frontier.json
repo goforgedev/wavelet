@@ -939,7 +939,9 @@
       "seedGuard",
       "kernelCommand",
       "explicitReference",
-      "typedArguments"
+      "typedArguments",
+      "parallelFormat",
+      "browserStartup"
     ],
     "note": "Audit the bootstrap transport and restore remaining compiler commands. Check the host authority boundary.",
     "done": false,
@@ -984,7 +986,10 @@
     "needs": [
       "views",
       "yearArithmetic",
-      "booleanAlgebraAudit"
+      "booleanAlgebraAudit",
+      "lawHaskell",
+      "lawRust",
+      "lawSwift"
     ],
     "note": "Migrate remaining syntax, prelude, adapters, reporting and regressions. Scalar laws already have positive and negative checks across nine targets.",
     "done": false,
@@ -1772,7 +1777,8 @@
       "commonLibrary",
       "operational1",
       "pairedProjects",
-      "sequentialLets"
+      "sequentialLets",
+      "lawOne"
     ],
     "note": "Require documented support bounds, public clean installs, regression gates, platform and host evidence. No inventory count closes this task. Language and library 1.0 both require every production dependency.",
     "evidence": "",
@@ -3909,7 +3915,10 @@
       "unisonPlacement",
       "referenceDisposition",
       "generalProof",
-      "ioCoverage"
+      "ioCoverage",
+      "tailTargets",
+      "sourceInduction",
+      "proofFlow"
     ],
     "note": "Check all views, targets, proofs, capabilities, concurrency, tool and interoperability contracts together on independently built programs. Publish residual assumptions and disagreements with references.",
     "done": false,
@@ -4040,5 +4049,306 @@
       "tests/lawspec/lets/pool.sh"
     ],
     "evidence": "tests/lawspec/lets/check.py passed 31 CLI invocations, including comparison operators, shadowing and leakage. All nine views passed five pool laws at seed 42 count 512 and rejected the stale-generation mutant. Fourteen specifications regenerated the same Wavelet bytes. Plain and .law.wvl program checks cover both layouts and reject forward and duplicate locals."
+  },
+  {
+    "group": "Wavelet",
+    "key": "fieldReplay",
+    "title": "Replay formatted laws and two-argument append",
+    "needs": [
+      "views"
+    ],
+    "note": "Reproduce reports 1 and 5. Require 42 from formatted, a quantified append pass, a failing mutation and rejection of non-decreasing recursion.",
+    "done": true,
+    "start": [
+      "tests/field/resolved.sh"
+    ],
+    "evidence": "npm beta.15 returned 42 and passed joinTo at seed 42 count 512 on JS. The wrong base case failed the law and the unchanged input failed descent. See field-report.md.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "parallelFormat",
+    "title": "Concurrent automatic formatting",
+    "needs": [
+      "views"
+    ],
+    "note": "For identical input and expected bytes, run, build and project all succeed and leave canonical source. At resolution and write, refuse unrelated edits, replacements and partial updates. Exercise mixed commands, imports, repeated races and injected intervening edits.",
+    "done": false,
+    "start": [
+      "tests/field/parallel.py"
+    ],
+    "evidence": "Report 3. npm beta.15 failed 13 of 32 runs, at both resolution and formatting.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "browserStartup",
+    "title": "Report browser startup failure",
+    "needs": [
+      "beta"
+    ],
+    "note": "Capture bounded browser stderr. Handle spawn, pipe failure, early exit and timeout with one prompt Wavelet diagnostic and cleanup. Preserve a successful real Chromium control.",
+    "done": false,
+    "start": [
+      "tests/field/browser.py"
+    ],
+    "evidence": "Report 4. npm beta.15 lost the sentinel and timed out on Target.createTarget on macOS. The original Linux EPIPE still needs a platform rerun.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "tailLowering",
+    "title": "Bounded stack for direct self tail calls",
+    "needs": [
+      "nativeArgs",
+      "framePages"
+    ],
+    "note": "Prove eligibility in checked IR. Lower direct calls in tail position without stack growth. Require simultaneous rebinding, ordered evaluation, contracts, checked arithmetic and intact resource lifetimes. Reject unsafe transformations and retain non-tail continuations.",
+    "done": false,
+    "start": [
+      "tests/field/tail.sh"
+    ],
+    "evidence": "Report 2. npm beta.15 overflows on JS and Wasm. Arm64 macOS and emulated x86-64 Linux faulted. Go returned 100000. See field-report.md.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "tailTargets",
+    "title": "Qualify bounded tail calls across the nine targets",
+    "needs": [
+      "tailLowering"
+    ],
+    "note": "Check run and saved artifacts under constrained stacks, including physical Linux. Compare traces, failure paths, argument swaps and one million steps with a reference. A larger runtime stack does not qualify.",
+    "done": false,
+    "start": [
+      "tests/field/tail.sh",
+      "tests/targets/stack.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "tailPolicy",
+    "title": "Compare loop lowering and frame reuse",
+    "needs": [
+      "tailLowering"
+    ],
+    "note": "Compare distinct supported implementations on identical workloads. Measure stack, speed, size and diagnostics. Require equivalent traces. Expose explicit choices only where meaningful and reject unsupported forced choices.",
+    "done": false,
+    "start": [
+      "tests/field/tail.sh"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Wavelet",
+    "key": "proofExamples",
+    "title": "Document packaged proof entry points",
+    "needs": [
+      "kernelCommand"
+    ],
+    "note": "Point both legacy example directories at runnable kernel and source checks with a false control. State the stream proof boundary.",
+    "done": true,
+    "start": [
+      "tests/field/proofs.sh"
+    ],
+    "evidence": "Report 6. npm beta.15 checked append, involution, CheckedFlag.pick and ReadOther.after. A false Boolean claim failed at left=false, right=true. The legacy grammar remains unsupported.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "indexedCoverage",
+    "title": "Check dependent matches and structural descent from source",
+    "needs": [
+      "generalProof",
+      "proofExamples"
+    ],
+    "note": "Accept indexed vector head and append with coverage and decreasing recursion. Reject reachable impossible arms, missing cases, holes, non-decreasing recursion and index underflow. Require source diagnostics through the packaged CLI.",
+    "done": false,
+    "start": [
+      "tests/verify/vector_audit.sh",
+      "tests/field/proofs.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "sourceInduction",
+    "title": "Author and replay induction over indexed data",
+    "needs": [
+      "indexedCoverage"
+    ],
+    "note": "Check equality, transport, motives, base and step from source. Recheck closed terms independently. Reject false steps, stale dependencies and undisclosed assumptions. Check proof erasure against runtime outputs and refuse erased data use.",
+    "done": false,
+    "start": [
+      "tests/verify/append.sh",
+      "tests/host/kernelcheck.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "proofFlow",
+    "title": "Verify flow, invariants and progress of resource code",
+    "needs": [
+      "generalProof"
+    ],
+    "note": "Derive obligations for initialization, effects, overflow, bounds and decreasing variants on one resource loop. Replay its proof against source and lowering. Reject missing guards, invalid invariants and paths that leak a lease. Expose all trusted assumptions and unresolved goals.",
+    "done": false,
+    "start": [
+      "tests/verify/affine.sh",
+      "tests/verify/conditional.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawHaskell",
+    "title": "Haskell standalone LawSpec migration",
+    "needs": [
+      "fieldReplay"
+    ],
+    "note": "Generate and execute the pinned standalone target corpus with Stack, Hspec and Hedgehog. Exercise bindings, tables, property generation, shrinking, replay, failures and all supported target-specific workflows. Compare against the 0.37.0 baseline and reconcile subsequent changes before cutover.",
+    "done": false,
+    "start": [
+      "tests/field/haskell.sh"
+    ],
+    "evidence": "npm beta.15 rejects spec generate --target haskell.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawRust",
+    "title": "Rust standalone LawSpec migration",
+    "needs": [
+      "fieldReplay"
+    ],
+    "note": "Generate and execute the pinned standalone target corpus with Cargo and Proptest. Exercise bindings, tables, property generation, shrinking, replay, failures and all supported target-specific workflows. Compare against the 0.37.0 baseline and reconcile subsequent changes before cutover.",
+    "done": false,
+    "start": [
+      "tests/field/rust.sh"
+    ],
+    "evidence": "npm beta.15 rejects spec generate --target rust. Direct Rust Hegel bindings cover a subset.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawSwift",
+    "title": "Swift standalone LawSpec migration",
+    "needs": [
+      "fieldReplay"
+    ],
+    "note": "Generate and execute the pinned standalone target corpus with SwiftPM and Swift Testing. Exercise bindings, tables, property generation, shrinking, replay, failures and all supported target-specific workflows. Compare against the 0.37.0 baseline and reconcile subsequent changes before cutover.",
+    "done": false,
+    "start": [
+      "tests/field/swift.sh"
+    ],
+    "evidence": "npm beta.15 rejects spec generate --target swift.",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawOne",
+    "title": "LawSpec 1.0 acceptance",
+    "needs": [
+      "law"
+    ],
+    "note": "Require L3 and all three native migrations before LawSpec 1.0. Verify clean paired installs, native workflows and the documented migration procedure.",
+    "done": false,
+    "start": [
+      "tests/field/resolved.sh",
+      "tests/host/doctor.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawMigration",
+    "title": "Verify standalone consumer migration",
+    "needs": [
+      "lawOne"
+    ],
+    "note": "Migrate consumers and automation. Compare replay files, diagnostics and exit codes. Verify rollback, clean installs and the absence of silent fallback.",
+    "done": false,
+    "start": [
+      "tests/field/resolved.sh",
+      "tests/host/doctor.sh"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Wavelet",
+    "key": "lawRetirement",
+    "title": "Retire standalone distribution after migration",
+    "needs": [
+      "lawMigration"
+    ],
+    "note": "Require migration evidence and a published transition notice before discontinuing distribution. Preserve the standalone source, history, reference corpus and versioned artifacts.",
+    "done": false,
+    "start": [
+      "tests/host/doctor.sh"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Wavelet",
+    "key": "iosLibrary",
+    "title": "iOS libraries callable from Swift",
+    "needs": [
+      "beta"
+    ],
+    "note": "Build a Wavelet XCFramework consumed by a clean Swift app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
+    "done": false,
+    "start": [
+      "tests/field/ios.sh"
+    ],
+    "evidence": "npm beta.15 rejects build --target ios."
+  },
+  {
+    "group": "Wavelet",
+    "key": "iosUI",
+    "title": "iOS applications with native Wavelet UI",
+    "needs": [
+      "iosLibrary"
+    ],
+    "note": "Build, install and run a complete Wavelet-authored native app. Verify navigation, input, accessibility, permissions, lifecycle, restoration and offline behavior on emulator or simulator and device. A WebView is insufficient.",
+    "done": false,
+    "start": [
+      "tests/field/ios.sh"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Wavelet",
+    "key": "androidLibrary",
+    "title": "Android libraries callable from Kotlin",
+    "needs": [
+      "beta"
+    ],
+    "note": "Build a Wavelet AAR consumed by a clean Kotlin app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
+    "done": false,
+    "start": [
+      "tests/field/android.sh"
+    ],
+    "evidence": "npm beta.15 rejects build --target android."
+  },
+  {
+    "group": "Wavelet",
+    "key": "androidUI",
+    "title": "Android applications with native Wavelet UI",
+    "needs": [
+      "androidLibrary"
+    ],
+    "note": "Build, install and run a complete Wavelet-authored native app. Verify navigation, input, accessibility, permissions, lifecycle, restoration and offline behavior on emulator or simulator and device. A WebView is insufficient.",
+    "done": false,
+    "start": [
+      "tests/field/android.sh"
+    ],
+    "evidence": ""
   }
 ]

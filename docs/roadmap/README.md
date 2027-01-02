@@ -1,5 +1,7 @@
 # Wavelet release graph
 
+See the [field report and proof, mobile and migration milestones](field-report.md).
+
 Run `python3 tools/frontier.py` to validate the [dependency graph](frontier.json)
 and print all eligible work. The graph retains the earlier Wavelet and
 Atlas nodes. A checked item records its stated scope. Each new stage

@@ -1,0 +1,18 @@
+unit sample.two
+
+function joinTo (a of type List Int32) (b of type List Int32) -> List Int32 is
+  first matching case of a:
+    when Nil then b
+    when Cons m r then Cons m (joinTo r b)
+  end case
+end function
+
+law "|Empty on the right changes nothing| is
+  definition:
+    for all (a of type List Int32) =>
+      joinTo a [] = a
+    end for all
+  end definition
+end law
+
+end unit

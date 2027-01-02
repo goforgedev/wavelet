@@ -25,7 +25,10 @@ required = set("""cloud1 language1 commonLibrary operational1
     infraLocal infraExport phaseEffects portableResources foreignWorkloads
     infraLifecycle infraAws infraGcp infraAzure lambdaCore principalTypes
     piCore otpElixir leanEvidence idrisQuantities bloodEffects rattleRefinement
-    unisonPlacement referenceDisposition""".split())
+    unisonPlacement referenceDisposition
+    parallelFormat browserStartup tailLowering tailTargets fieldReplay
+    proofExamples indexedCoverage sourceInduction proofFlow
+    lawHaskell lawRust lawSwift lawOne""".split())
 assert all(nodes[k].get("release") == "1.0" for k in required)
 reachable = {"prodEvidence"}
 while True:
@@ -34,6 +37,21 @@ while True:
         break
     reachable.update(extra)
 assert required <= reachable
+# The product requirements specify order, not just reachability.
+for key, parents in {
+    "host": {"parallelFormat", "browserStartup"},
+    "tailTargets": {"tailLowering"},
+    "tailPolicy": {"tailLowering"},
+    "sourceInduction": {"indexedCoverage"},
+    "language1": {"sourceInduction", "proofFlow", "tailTargets"},
+    "law": {"lawHaskell", "lawRust", "lawSwift"},
+    "lawOne": {"law"},
+    "lawMigration": {"lawOne"},
+    "lawRetirement": {"lawMigration"},
+    "iosUI": {"iosLibrary"},
+    "androidUI": {"androidLibrary"},
+}.items():
+    assert parents <= set(nodes[key]["needs"]), key
 blocked = {k for k in reachable if not nodes[k]["done"]}
 report = run("--release", status=int(bool(blocked)))
 assert {line.split("\t")[0] for line in report.splitlines() if "\t" in line} == blocked

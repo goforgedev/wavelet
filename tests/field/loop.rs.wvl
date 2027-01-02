@@ -1,0 +1,21 @@
+module Loop
+
+export
+    main
+
+fn go(i: Int, n: Int) -> Int
+{
+    if i == n
+    {
+        i
+    }
+    else
+    {
+        go(i + 1, n)
+    }
+}
+
+fn main() -> Int
+{
+    go(0, 100000)
+}
