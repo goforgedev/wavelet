@@ -70,7 +70,7 @@ and run `lawspec hegel FILE`. Choose `lawspec test FILE --engine standalone` for
 See [recursive conversion](docs/lawspec-convert.md) and the
 [dependency graph](docs/roadmap/README.md).
 
-This release includes [standalone LawSpec project checks](docs/lawspec.md#run-the-compiler-as-a-project), [typed property targets](docs/projects.md#run-a-property), [nine execution profiles](docs/targets.md), and [foreign calls and browser dependency bundling](docs/interop.md). Start with the [bootstrap from beta.12](docs/format.md#bootstrap-from-the-previous-npm-release). Read the [library coverage review](docs/library.md) for the Go baseline, evidence limits and remaining gaps. [Both published packages passed a clean installation](docs/roadmap/beta14.md). Install both GoForge packages together to use the matching standalone LawSpec command. The older unscoped lawspec package uses a separate CLI.
+This release includes [standalone LawSpec project checks](docs/lawspec.md#run-the-compiler-as-a-project), [typed property targets](docs/projects.md#run-a-property), [nine execution profiles](docs/targets.md), and [foreign calls and browser dependency bundling](docs/interop.md). Start with the [bootstrap from beta.12](docs/format.md#bootstrap-from-the-previous-npm-release). Read the [library coverage review](docs/library.md) for the Go baseline, evidence limits and remaining gaps. [Both published packages passed a clean installation](docs/roadmap/beta15.md). Install both GoForge packages together to use the matching standalone LawSpec command. The older unscoped lawspec package uses a separate CLI.
 
 ```sh
 npm install --save-dev @goforgedev/wavelet@0.25.0-beta.15 @goforgedev/lawspec@0.25.0-beta.15
