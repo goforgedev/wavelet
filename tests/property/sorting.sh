@@ -73,7 +73,7 @@ bad 's/bind y/bind x/' 'unique draw name'
 bad 's/from edge/from unknown/' 'preceding Int32 strategy'
 bad 's/from small/from rows/' 'preceding Int32 strategy'
 bad 's/\[x, x\]/[x, unknown]/' 'bound names'
-bad 's/\[x, x\]/[x,]/' 'bound names'
+bad 's/\[x, x\]/[x,]/' 'invalid harness or generator header'
 bad 's/use rows/use edge/' 'expected a quantified Int32 input'
 sed -e 's/for all (xs :: List Int32)/for all (xs :: Int32)/' \
     -e 's/ascending (sort xs) and sameItems xs (sort xs)/xs = xs/' \
