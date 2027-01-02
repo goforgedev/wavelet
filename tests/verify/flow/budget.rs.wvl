@@ -1,0 +1,33 @@
+module Budget
+
+export
+    decrease,
+    request
+
+// One initial request holds the only slot. Each subsequent handoff
+// consumes one unit of the finite budget and issues a fresh request.
+fn decrease(left: Int) -> Int
+    requires
+    {
+        left >= 1 && left <= 256
+    }
+    proves
+    {
+        result >= 0 && result < left && result + 1 == left
+    }
+{
+    left - 1
+}
+
+fn request(left: Int) -> Int
+    requires
+    {
+        left >= 1 && left <= 256
+    }
+    proves
+    {
+        result > 1 && result <= 257 && result + left == 258
+    }
+{
+    258 - left
+}

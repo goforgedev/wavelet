@@ -1,0 +1,89 @@
+module Drain
+
+import Budget (
+    decrease,
+    request
+)
+import ResourcePool (
+    Owner,
+    Task,
+    Dispatch,
+    openQueue,
+    submit,
+    claimTask,
+    complete,
+    inspectQueue,
+    finishQueue,
+    stopQueue
+)
+
+export
+    run,
+    main
+
+fn advance(left: Int, owner: Owner, event: Dispatch) -> Int needs { State }
+    requires
+    {
+        left >= 1 && left <= 256
+    }
+    requires
+    {
+        Dispatch_id(event) == request(left)
+    }
+    requires
+    {
+        Dispatch_status(event) == "granted" && Dispatch_held(event) == 1
+            && Dispatch_waiting(event) == 0
+    }
+{
+    claimTask(owner, worker(decrease(left)))
+}
+
+fn stop(owner: Owner) -> Int
+{
+    let event = finishQueue(stopQueue(owner));
+    if Dispatch_stopped(event) && Dispatch_held(event) == 0
+        && Dispatch_waiting(event) == 0 && Dispatch_status(event) == "closed"
+    {
+        42
+    }
+    else
+    {
+        0
+    }
+}
+
+// A request arrives while the current task still holds the slot.
+// Completion must hand that slot to the one waiting request.
+fn worker(left: Int, owner: Owner, task: Task) -> Int needs { State }
+    requires
+    {
+        left >= 0 && left <= 256
+    }
+{
+    if left == 0
+    {
+        stop(complete(owner, task, true))
+    }
+    else
+    {
+        inspectQueue(
+            complete(submit(owner, request(left)), task, true),
+            advance(left)
+        )
+    }
+}
+
+fn run(budget: Int) -> Int needs { State }
+    requires
+    {
+        budget >= 0 && budget <= 256
+    }
+{
+    claimTask(submit(openQueue(7, 1, 1), 1), worker(budget))
+}
+
+fn main() -> Int needs { State }
+{
+    run(256)
+}
