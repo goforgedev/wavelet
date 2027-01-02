@@ -9,7 +9,7 @@ trap 'rm -rf "$work"' EXIT
 export WVL="$wvl" WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$work/disabled"
 builder=$work/AppleLibrary.cjs
 lib=$work/WaveletCore.xcframework
-"$wvl" format --check tools/mobile/library.rs.wvl tests/mobile/score.rs.wvl
+"$wvl" format --check tools/mobile/{entry,library}.rs.wvl tests/mobile/score.rs.wvl
 bash tools/mobile/compile.sh "$wvl" "$builder"
 build() { bash tools/mobile/ios.sh "$builder" "$@"; }
 reject() {

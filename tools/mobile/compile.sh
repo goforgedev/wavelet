@@ -13,4 +13,4 @@ export WVL_STDLIB="$PWD/stdlib"
     compiler/driver/{deduce,driver,files,graph,links,scalars}.rs.wvl \
     compiler/verify/{affine,finite}.rs.wvl compiler/wasm/profile.rs.wvl \
     compiler/codegen/js.rs.wvl compiler/browser/profile.rs.wvl \
-    tools/mobile/library.rs.wvl -o "$out"
+    tools/mobile/{entry,library}.rs.wvl -o "$out"

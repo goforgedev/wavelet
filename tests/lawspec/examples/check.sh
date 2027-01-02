@@ -10,6 +10,8 @@ cp "$here/consumer.rs.wvl" "$tmp/"
 "$wvl" spec fmt --check "$file"
 "$wvl" spec check "$file" > "$tmp/count"
 grep -F '5 laws, 2 quantified' "$tmp/count"
+# The default may use Hegel. Check the deterministic standalone diagnostic
+# contract below separately from Hegel's lawCase and replay identifiers.
 "$wvl" spec test "$file" --seed 42 --count 12
 "$wvl" spec generate "$file" --target wavelet -o "$tmp/model.rs.wvl"
 test "$("$wvl" exec ExampleConsumer.main "$tmp/consumer.rs.wvl" \
@@ -17,7 +19,7 @@ test "$("$wvl" exec ExampleConsumer.main "$tmp/consumer.rs.wvl" \
 
 reject() {
     sed "$1" "$file" > "$tmp/bad.lawspec"
-    if "$wvl" spec test "$tmp/bad.lawspec" --count 12 --seed 42 \
+    if "$wvl" spec test "$tmp/bad.lawspec" --engine standalone --count 12 --seed 42 \
         > "$tmp/log" 2>&1; then
         echo "unexpected success for $1" >&2
         exit 1
@@ -53,7 +55,7 @@ test "$("$wvl" exec ExampleConsumer.main "$tmp/consumer.rs.wvl" \
 # column. The second law interleaves two tables with an inline example.
 file="$tmp/tables.lawspec"
 sed 's/row true, "1"/row   true,    "1"/' "$here/tables.lawspec" > "$file"
-"$wvl" spec test "$file" --seed 42 --count 12 > "$tmp/result"
+"$wvl" spec test "$file" --engine standalone --seed 42 --count 12 > "$tmp/result"
 grep -F '7 laws, 2 quantified' "$tmp/result"
 grep -F 'passed' "$tmp/result"
 cmp "$here/tables.lawspec" "$file"
@@ -78,7 +80,7 @@ reject 's/row true$/row true, false/' 'too many table cells'
 # An application has its own concrete rows and retains all quantified guards.
 file="$tmp/templates.lawspec"
 cp "$here/templates.lawspec" "$file"
-"$wvl" spec test "$file" --seed 42 --count 12 > "$tmp/result"
+"$wvl" spec test "$file" --engine standalone --seed 42 --count 12 > "$tmp/result"
 grep -F '3 laws, 1 quantified' "$tmp/result"
 grep -F 'passed' "$tmp/result"
 "$wvl" spec generate "$file" --target wavelet -o "$tmp/templates.rs.wvl"
@@ -102,12 +104,12 @@ file="$tmp/segments.lawspec"
 cp "$here/segments.lawspec" "$file"
 cp "$here/segments.rs.wvl" "$tmp/"
 "$wvl" spec fmt --check "$file"
-"$wvl" spec test "$file" --count 12 --seed 42 \
+"$wvl" spec test "$file" --engine standalone --count 12 --seed 42 \
     --bindings "$tmp/segments.rs.wvl" > "$tmp/result"
 grep -F '4 laws, 1 quantified, 1 external function' "$tmp/result"
 grep -F 'passed' "$tmp/result"
 sed 's/upto = 7/upto = 6/' "$file" > "$tmp/bad.lawspec"
-if "$wvl" spec test "$tmp/bad.lawspec" --count 12 --seed 42 \
+if "$wvl" spec test "$tmp/bad.lawspec" --engine standalone --count 12 --seed 42 \
     --bindings "$tmp/segments.rs.wvl" > "$tmp/log" 2>&1; then
     echo 'unexpected success on a shortened span' >&2
     exit 1

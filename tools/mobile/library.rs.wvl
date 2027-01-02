@@ -1,63 +1,16 @@
 module AppleLibrary
 grants
 
-import Formatter (
-    logical
-)
-import BuildLinks (
-    public,
-    item
-)
-import Syntax (
-    Node
-)
-import BuildGraph (
-    Graph,
-    graph
-)
 import BuildFiles (
-    Inputs,
-    Blobs,
     cat,
     join
 )
-import BrowserProfile (
-    Profile,
-    standard
-)
-import ResolveImports (
-    Source,
-    declarations,
-    Files,
-    unit_name
-)
-import Interfaces (
-    Project,
-    Interface,
-    Units,
-    interfaces
-)
-import BuildDriver (
-    Output,
-    collect
-)
-import TypeData (
-    Args,
-    FlagsByName,
-    Globals,
-    Names,
-    Ty,
-    World,
-    result_type
+import MobileEntry (
+    Selection,
+    selectModule
 )
 import WasmProfile (
-    Procedures,
-    Procedure,
-    targets,
-    publicClosure,
-    closedProgram,
-    has_identities,
-    has_console
+    closedProgram
 )
 import NativeBody (
     label
@@ -69,21 +22,6 @@ import NativeLink (
 
 export
     main
-
-// Check the declared function before native lowering erases wrappers.
-fn integer(t: Ty) -> Bool
-{
-    Ty_kind(t) == "name" && !Ty_once(t) && Ty_name(t) == "Int"
-        && Args_len(Ty_args(t)) == 0
-}
-
-fn matches(t: Ty) -> Bool
-{
-    let args = Ty_args(t);
-    Ty_kind(t) == "fn" && !Ty_once(t) && Names_len(Ty_needs(t)) == 0
-        && Args_len(args) == 2 && integer(Args_get(args, 0))
-        && integer(Args_get(args, 1)) && integer(result_type(t))
-}
 
 fn digit(n: Int) -> Text
 {
@@ -168,97 +106,24 @@ fn packageImage(image: NativeImage) -> Text
     }
 }
 
-fn emit(fs: Procedures, entry: Text) -> Text needs { State }
-{
-    let root = Procedures_get(fs, 0);
-    if !Procedure_visible(root) || Procedure_label(root) != entry
-        || has_console(fs, 0) || has_identities(fs, 0)
-    {
-        "expected an exported pure function"
-    }
-    else
-    {
-        packageImage(link(closedProgram("arm64-macos", fs), true, entry))
-    }
-}
-
-fn declared(src: Source, i: Int) -> Bool
-{
-    i < declarations(src)
-        && (
-        (Node_tag(item(src, i)) == "fn" && Node_value(item(src, i)) == "apply")
-            || declared(src, i + 1)
-    )
-}
-
-fn compileProject(files: Files, project: Project) -> Text needs { State }
-{
-    let source = Files_get(files, 0);
-    let entry = cat(unit_name(source), ".apply");
-    let out = collect(files, project, entry);
-    if Output_error(out) != ""
-    {
-        Output_error(out)
-    }
-    else
-    {
-        if !public(source, "apply", 0) || !declared(source, 0)
-        {
-            "expected an exported apply declaration"
-        }
-        else
-        {
-            checked(project, entry, out)
-        }
-    }
-}
-
-fn checked(project: Project, entry: Text, out: Output) -> Text needs { State }
-{
-    let fs = Output_procedures(out);
-    let functions = targets(fs, -3, 0, FlagsByName_empty());
-    let symbols = Interface_world(Units_get(Project_units(project), 0));
-    let globals = World_globals(symbols);
-    if !Globals_has(globals, "apply") || !matches(Globals_get(globals, "apply"))
-        || !FlagsByName_has(functions, entry)
-    {
-        "expected apply(Int, Int) -> Int without effects"
-    }
-    else
-    {
-        emit(publicClosure(fs, FlagsByName_get(functions, entry)), entry)
-    }
-}
-
 fn main() -> Text needs { Streams, State }
 {
     let input = reader("input");
     let bytes = read_all_bytes(input);
     let done = close_reader(input);
-    let src = logical(decode_utf8(bytes));
-    let names = Names_push(Names_empty(), "input.rs.wvl");
-    let files = Blobs_push(Blobs_empty(), utf8(src));
-    let inputs = Inputs("", "", names, files, "", "");
-    let profile = standard();
-    let sites = Profile_sites(profile);
-    let core = Profile_core(profile);
-    let g = graph(inputs, sites, sites);
-    if Graph_error(g) != ""
+    let s = selectModule(bytes);
+    if Selection_error(s) != ""
     {
-        Graph_error(g)
+        Selection_error(s)
     }
     else
     {
-        if Files_len(Graph_files(g)) != 1 || Graph_granted(g)
-        {
-            "expected one module without grants"
-        }
-        else
-        {
-            compileProject(
-                Graph_files(g),
-                interfaces(Graph_files(g), core, core)
+        packageImage(
+            link(
+                closedProgram("arm64-macos", Selection_procedures(s)),
+                true,
+                Selection_entry(s)
             )
-        }
+        )
     }
 }
