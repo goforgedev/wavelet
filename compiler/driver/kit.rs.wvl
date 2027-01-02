@@ -654,7 +654,10 @@ fn bootstrap() -> Names
     let list48 = Names_push(list47, "stdlib/lawspec/solver_smt.rs.wvl");
     let list49 = Names_push(list48, "stdlib/lawspec/solver.rs.wvl");
     let list50 = Names_push(list49, "stdlib/lawspec/portable.rs.wvl");
-    let list51 = Names_push(list50, "compiler/driver/lawspec.rs.wvl");
+    let list51 = Names_push(
+        Names_push(list50, "compiler/driver/native_laws.rs.wvl"),
+        "compiler/driver/lawspec.rs.wvl"
+    );
     let list52 = Names_push(list51, "stdlib/compiler/tokens.rs.wvl");
     let javaView = Names_push(list52, "stdlib/compiler/java.rs.wvl");
     let list53 = Names_push(javaView, "compiler/format/rust.rs.wvl");

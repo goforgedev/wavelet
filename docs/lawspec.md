@@ -29,6 +29,40 @@ done
 
 The dedicated solver checks below use separate process grants. The project does not require a solver. Use the [bootstrap script](format.md#bootstrap-from-the-previous-npm-release) for the first build from beta.7.
 
+## Generate native list models in the development compiler
+
+The [append law](../tests/field/two.lawspec) defines a recursive function
+and tests right identity. Generate a standalone source module and call
+its law directly from a native test framework.
+
+```sh
+wvl spec generate tests/field/two.lawspec --target haskell -o LawModel.hs
+wvl spec generate tests/field/two.lawspec --target rust -o model.rs
+wvl spec generate tests/field/two.lawspec --target swift -o LawModel.swift
+bash tests/field/frameworks.sh "$(command -v wvl)"
+```
+
+Each module exports `w_lawCase1` over a list of signed 32-bit integers
+and `w_spec_joinTo` for the model. Haskell uses tuple arguments. The
+verdict distinguishes success, failure and discard. The [native test
+projects](../tests/field/frameworks) supply the generators and runners.
+Stack runs Hspec and Hedgehog, Cargo runs Proptest, and SwiftPM runs
+Swift Testing over 33 deterministic lengths. Each must also report
+failure after changing the base case. The [CLI checks](../tests/field/models.py)
+include duplicate entries, both integer limits, a nonempty second list
+and the Python view.
+
+This first implementation projects closed list laws from the checked
+Wavelet model. Its inputs must be `List Int32`. It accepts a restricted
+expression subset with local functions, conditionals, list operations,
+integer indices and comparisons. It rejects unknown imports, external
+bindings and unsupported declarations. Sample these recursive models on
+small lists. Stack depth and copying grow with input size. Native runtime
+assertions on helper contracts carry no formal proof status. The generated
+files contain callable models. Full standalone project generation, native
+adapter parity, metadata and replay remain open in the [migration
+plan](roadmap/field-report.md).
+
 ## Write laws in any Wavelet view
 
 See [sequential bindings](dialects.md#sequential-bindings) for the indented

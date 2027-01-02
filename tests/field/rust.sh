@@ -1,2 +1,5 @@
 #!/usr/bin/env bash
-exec python3 -B "$(dirname "$0")/targets.py" "$1" rust
+set -euo pipefail
+here=$(dirname "$0")
+python3 -B "$here/models.py" "$1" rust
+bash "$here/frameworks.sh" "$1" rust

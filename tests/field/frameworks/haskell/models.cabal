@@ -1,0 +1,11 @@
+cabal-version: 2.4
+name: models
+version: 0.1.0.0
+build-type: Simple
+
+test-suite native-lists
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  other-modules: LawModel
+  default-language: Haskell2010
+  build-depends: base, hspec ^>= 2.11, hedgehog ^>= 1.5

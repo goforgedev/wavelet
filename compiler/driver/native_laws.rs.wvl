@@ -1,0 +1,628 @@
+module NativeLaws
+
+import Syntax (
+    Node,
+    Children
+)
+import Parser (
+    Report,
+    Errors,
+    parse_source
+)
+import FormatTokens (
+    cat,
+    join
+)
+import TypeData (
+    Names,
+    contains
+)
+
+export
+    nativeModel,
+    nativeTarget
+
+// Project the checked, closed model. Every declaration and expression must
+// have an encoding. This produces callable laws, not a generator or a proof.
+fn nativeTarget(d: Text) -> Bool
+{
+    d == "rust" || d == "swift" || d == "haskell"
+}
+
+fn pick(d: Text, rs: Text, sw: Text, hs: Text) -> Text
+{
+    if d == "rust"
+    {
+        rs
+    }
+    else
+    {
+        if d == "swift"
+        {
+            sw
+        }
+        else
+        {
+            hs
+        }
+    }
+}
+
+fn child(n: Node, i: Int) -> Node
+{
+    Children_get(Node_children(n), i)
+}
+
+fn size(n: Node) -> Int
+{
+    Children_len(Node_children(n))
+}
+
+fn value(n: Node, i: Int) -> Text
+{
+    Node_value(child(n, i))
+}
+
+fn bad() -> Text
+{
+    "#"
+}
+
+fn ty(d: Text, name: Text) -> Text
+{
+    if name == "List_Int32"
+    {
+        pick(d, "Vec<i32>", "[Int32]", "[Int32]")
+    }
+    else
+    {
+        if name == "Bool"
+        {
+            pick(d, "bool", "Bool", "Bool")
+        }
+        else
+        {
+            if name == "Int"
+            {
+                pick(d, "i64", "Int64", "Int64")
+            }
+            else
+            {
+                if name == "LawVerdict"
+                {
+                    "Verdict"
+                }
+                else
+                {
+                    bad()
+                }
+            }
+        }
+    }
+}
+
+fn prelude(d: Text) -> Text
+{
+    pick(
+        d,
+        "#[derive(PartialEq, Debug, Clone)]\npub enum Verdict { Holds, Fails,\
+| Discarded }\nfn size(x:Vec<i32>)->i64{x.len() as i64}\nfn at(x:Vec<i32>,i:i64\
+|)->i64{x[i as usize] as i64}\nfn push(mut x:Vec<i32>,v:i64)->Vec<i32>{x.push(i\
+|32::try_from(v).unwrap()); x}\n",
+        "enum Verdict { case holds, fails, discarded }\nfunc size(_\
+| x:[Int32])->Int64 { Int64(x.count) }\nfunc at(_ x:[Int32],_ i:Int64)->Int64 {\
+| Int64(x[Int(i)]) }\nfunc push(_ x:[Int32],_ v:Int64)->[Int32] { x +\
+| [Int32(v)] }\n",
+        "module LawModel where\nimport Data.Int (Int32, Int64)\ndata Verdict =\
+| Holds | Fails | Discarded deriving (Eq, Show)\nsize :: [Int32] -> Int64\nsize\
+| = fromIntegral . length\nat :: ([Int32], Int64) -> Int64\nat (xs,i) =\
+| fromIntegral (xs !! fromIntegral i)\npush :: ([Int32], Int64) ->\
+| [Int32]\npush (xs,x) | x >= -2147483648 && x <= 2147483647 = xs ++\
+| [fromIntegral x]\npush _ = error \"Int32 overflow\"\n"
+    )
+}
+
+fn digits(s: Text, i: Int) -> Bool
+{
+    i == text_len(s)
+        || (
+        char_code(text_at(s, i)) >= 48 && char_code(text_at(s, i)) <= 57
+            && digits(s, i + 1)
+    )
+}
+
+fn operator(d: Text, k: Text) -> Text
+{
+    if k == "and"
+    {
+        "&&"
+    }
+    else
+    {
+        if k == "or"
+        {
+            "||"
+        }
+        else
+        {
+            if k == "!="
+            {
+                pick(d, "!=", "!=", "/=")
+            }
+            else
+            {
+                if k == "==" || k == "<" || k == "<=" || k == ">" || k == ">="
+                    || k == "+" || k == "-"
+                {
+                    k
+                }
+                else
+                {
+                    bad()
+                }
+            }
+        }
+    }
+}
+
+fn arguments(d: Text, fs: Names, n: Node, i: Int) -> Text
+{
+    if i == size(n)
+    {
+        ""
+    }
+    else
+    {
+        join(
+            if i == 0
+            {
+                ""
+            }
+            else
+            {
+                ", "
+            },
+            expr(d, fs, child(n, i)),
+            arguments(d, fs, n, i + 1)
+        )
+    }
+}
+
+fn callee(fs: Names, s: Text) -> Text
+{
+    if s == "List_Int32_len"
+    {
+        "size"
+    }
+    else
+    {
+        if s == "List_Int32_get"
+        {
+            "at"
+        }
+        else
+        {
+            if s == "List_Int32_push"
+            {
+                "push"
+            }
+            else
+            {
+                if contains(fs, s, 0)
+                {
+                    cat("w_", s)
+                }
+                else
+                {
+                    bad()
+                }
+            }
+        }
+    }
+}
+
+fn constant(d: Text, s: Text) -> Text
+{
+    if s == "LawHolds"
+    {
+        pick(d, "Verdict::Holds", "Verdict.holds", "Holds")
+    }
+    else
+    {
+        if s == "LawFails"
+        {
+            pick(d, "Verdict::Fails", "Verdict.fails", "Fails")
+        }
+        else
+        {
+            if s == "LawDiscarded"
+            {
+                pick(d, "Verdict::Discarded", "Verdict.discarded", "Discarded")
+            }
+            else
+            {
+                if s == "List_Int32_empty"
+                {
+                    pick(d, "Vec::<i32>::new()", "[Int32]()", "[]")
+                }
+                else
+                {
+                    bad()
+                }
+            }
+        }
+    }
+}
+
+fn branch(d: Text, c: Text, x: Text, y: Text) -> Text
+{
+    pick(
+        d,
+        join(join("if ", c, " { "), x, join(" } else { ", y, " }")),
+        join(join("(", c, " ? "), x, join(" : ", y, ")")),
+        join(join("(if ", c, " then "), x, join(" else ", y, ")"))
+    )
+}
+
+fn expr(d: Text, fs: Names, n: Node) -> Text
+{
+    let k = Node_tag(n);
+    let s = Node_value(n);
+    if k == "call"
+    {
+        if size(n) == 0
+        {
+            constant(d, s)
+        }
+        else
+        {
+            join(join("(", callee(fs, s), "("), arguments(d, fs, n, 0), "))")
+        }
+    }
+    else
+    {
+        if k == "var"
+        {
+            join("v_", s, pick(d, ".clone()", "", ""))
+        }
+        else
+        {
+            if k == "literal" && text_len(s) > 0 && digits(s, 0)
+            {
+                pick(d, cat(s, "i64"), join("Int64(", s, ")"), s)
+            }
+            else
+            {
+                if k == "if" && size(n) == 3
+                {
+                    branch(
+                        d,
+                        expr(d, fs, child(n, 0)),
+                        expr(d, fs, child(n, 1)),
+                        expr(d, fs, child(n, 2))
+                    )
+                }
+                else
+                {
+                    if size(n) == 2
+                    {
+                        join(
+                            cat("(", expr(d, fs, child(n, 0))),
+                            join(" ", operator(d, k), " "),
+                            cat(expr(d, fs, child(n, 1)), ")")
+                        )
+                    }
+                    else
+                    {
+                        if k == "not" || k == "neg"
+                        {
+                            join(
+                                if k == "neg"
+                                {
+                                    "(-"
+                                }
+                                else
+                                {
+                                    pick(d, "(!", "(!", "(not ")
+                                },
+                                expr(d, fs, child(n, 0)),
+                                ")"
+                            )
+                        }
+                        else
+                        {
+                            bad()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn params(d: Text, n: Node, i: Int, types: Bool, onlyLists: Bool) -> Text
+{
+    let f = child(n, i);
+    if Node_tag(f) != "field"
+    {
+        ""
+    }
+    else
+    {
+        param(d, n, i, types, onlyLists, f)
+    }
+}
+
+fn param(d: Text, n: Node, i: Int, types: Bool, onlyLists: Bool, f: Node) ->
+    Text
+{
+    let t = value(f, 0);
+    let nameText = cat("v_", Node_value(f));
+    let arg = if onlyLists && t != "List_Int32"
+    {
+        bad()
+    }
+    else
+    {
+        if types
+        {
+            ty(d, t)
+        }
+        else
+        {
+            if d == "haskell"
+            {
+                nameText
+            }
+            else
+            {
+                join(pick(d, "", "_ ", ""), nameText, cat(": ", ty(d, t)))
+            }
+        }
+    };
+    join(
+        if i == 0
+        {
+            ""
+        }
+        else
+        {
+            ", "
+        },
+        arg,
+        params(d, n, i + 1, types, onlyLists)
+    )
+}
+
+fn statements(d: Text, fs: Names, n: Node, i: Int, post: Bool, suffix: Text) ->
+    Text
+{
+    if i == size(n)
+    {
+        suffix
+    }
+    else
+    {
+        statement(
+            d,
+            fs,
+            child(n, i),
+            post,
+            statements(d, fs, n, i + 1, post, suffix)
+        )
+    }
+}
+
+fn statement(d: Text, fs: Names, a: Node, post: Bool, rest: Text) -> Text
+{
+    let k = Node_tag(a);
+    let later = k == "proves" || k == "ensures";
+    if k != "body" && k != "requires" && k != "let" && !later
+    {
+        bad()
+    }
+    else
+    {
+        if post != later
+        {
+            rest
+        }
+        else
+        {
+            line(d, k, Node_value(a), expr(d, fs, child(a, 0)), rest)
+        }
+    }
+}
+
+fn line(d: Text, k: Text, nameText: Text, term: Text, rest: Text) -> Text
+{
+    let key = if k == "body"
+    {
+        "result"
+    }
+    else
+    {
+        nameText
+    };
+    if k == "body" || k == "let"
+    {
+        join(
+            join("let v_", key, " = "),
+            term,
+            cat(pick(d, ";\n", "\n", " in "), rest)
+        )
+    }
+    else
+    {
+        join(
+            pick(d, "assert!(", "precondition(", "if "),
+            term,
+            cat(
+                pick(d, ");\n", ")\n", " then "),
+                cat(rest, pick(d, "", "", " else error \"contract\""))
+            )
+        )
+    }
+}
+
+fn resultIndex(n: Node, i: Int) -> Int
+{
+    if i >= size(n) || Node_tag(child(n, i)) != "field"
+    {
+        i
+    }
+    else
+    {
+        resultIndex(n, i + 1)
+    }
+}
+
+fn definition(d: Text, fs: Names, n: Node) -> Text
+{
+    let i = resultIndex(n, 0);
+    if i == 0 || i + 1 >= size(n) || Node_tag(child(n, i)) != "result"
+    {
+        bad()
+    }
+    else
+    {
+        functionText(d, fs, n, i)
+    }
+}
+
+fn functionText(d: Text, fs: Names, n: Node, i: Int) -> Text
+{
+    let resultType = value(n, i);
+    let output = ty(d, resultType);
+    let law = resultType == "LawVerdict";
+    let paramsText = params(d, n, 0, false, law);
+    let nameText = cat("w_", Node_value(n));
+    let signature = join(nameText, "(", cat(paramsText, ")"));
+    let header = if d == "haskell"
+    {
+        join(
+            join(nameText, " :: (", params(d, n, 0, true, law)),
+            join(") -> ", output, "\n"),
+            cat(signature, " = ")
+        )
+    }
+    else
+    {
+        join(
+            pick(d, "pub fn ", "func ", ""),
+            signature,
+            join(" -> ", output, " {\n")
+        )
+    };
+    let finish = pick(d, "v_result", "return v_result", "v_result");
+    let after = statements(d, fs, n, i + 1, true, finish);
+    let before = statements(d, fs, n, i + 1, false, after);
+    join(header, before, pick(d, "\n}\n", "\n}\n", "\n"))
+}
+
+fn names(ds: Children, i: Int, fs: Names) -> Names
+{
+    if i == Children_len(ds)
+    {
+        fs
+    }
+    else
+    {
+        moreNames(ds, i, fs)
+    }
+}
+
+fn moreNames(ds: Children, i: Int, fs: Names) -> Names
+{
+    let n = Children_get(ds, i);
+    names(
+        ds,
+        i + 1,
+        if Node_tag(n) == "fn"
+        {
+            Names_push(fs, Node_value(n))
+        }
+        else
+        {
+            fs
+        }
+    )
+}
+
+fn declarations(d: Text, fs: Names, ds: Children, i: Int) -> Text
+{
+    if i == Children_len(ds)
+    {
+        ""
+    }
+    else
+    {
+        declarationText(d, fs, ds, i)
+    }
+}
+
+fn declarationText(d: Text, fs: Names, ds: Children, i: Int) -> Text
+{
+    let n = Children_get(ds, i);
+    let k = Node_tag(n);
+    let known = k == "module" || k == "export"
+        || (k == "enum" && Node_value(n) == "LawVerdict")
+        || (k == "type" && Node_value(n) == "List_Int32");
+    let here = if k == "fn"
+    {
+        definition(d, fs, n)
+    }
+    else
+    {
+        if known
+        {
+            ""
+        }
+        else
+        {
+            bad()
+        }
+    };
+    cat(here, declarations(d, fs, ds, i + 1))
+}
+
+fn invalid(s: Text, i: Int, end: Int) -> Bool
+{
+    let mid = i + (end - i) / 2;
+    if i + 1 >= end
+    {
+        i < end && char_code(text_at(s, i)) == 35
+    }
+    else
+    {
+        invalid(s, i, mid) || invalid(s, mid, end)
+    }
+}
+
+fn nativeModel(d: Text, code: Text) -> Text
+{
+    let parsed = parse_source(utf8(code));
+    let ds = Report_declarations(parsed);
+    let fs = names(ds, 0, Names_empty());
+    if Errors_len(Report_errors(parsed)) > 0 || !contains(fs, "lawCase1", 0)
+    {
+        ""
+    }
+    else
+    {
+        render(d, fs, ds)
+    }
+}
+
+fn render(d: Text, fs: Names, ds: Children) -> Text
+{
+    let body = declarations(d, fs, ds, 0);
+    if invalid(body, 0, text_len(body))
+    {
+        ""
+    }
+    else
+    {
+        cat(prelude(d), body)
+    }
+}

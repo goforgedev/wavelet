@@ -1,5 +1,9 @@
 module LawCommand
 
+import NativeLaws (
+    nativeModel,
+    nativeTarget
+)
 import LawDialects (
     projectSpec
 )
@@ -176,14 +180,14 @@ fn usage() -> Text
 | [--count N] [-o DIR]\nwvl spec graph DIR\nwvl spec test FILE --target browser\
 | [--bindings FILE.VIEW.wvl]...\nUse --units DIR with check, test, build, emit\
 | or generate to resolve imports by unit name.\nwvl spec generate FILE\
-| [--target wavelet] [--module LawModel] [-o FILE.rs.wvl]\nwvl spec\
-| check|test|prove|emit|build FILE [--entry Module.main] [--target TARGET]\
-| [--bindings FILE.VIEW.wvl]... [--view bindings|inventory|unit|rs|py|ml|logo|e\
-|x|lisp|law] [--seed 42] [--count 100] [-o FILE]\nwvl spec suite FILE...\
-| [--prove] [--seed N] [--count N] [-o REPORT]\nwvl spec fmt [--check]\
-| FILE...\nSupply a .VIEW.lawspec or .VIEW.wvl law file. A .rs.wvl model\
-| exports main() -> Text. Use --entry to override it or supply a LawSpec\
-| unit.\n"
+| [--target wavelet] [--module LawModel] [-o FILE.rs.wvl]\nwvl spec generate\
+| FILE --target haskell|rust|swift [-o FILE]\nwvl spec check|test|prove|emit|bu\
+|ild FILE [--entry Module.main] [--target TARGET] [--bindings FILE.VIEW.wvl]...\
+| [--view bindings|inventory|unit|rs|py|ml|logo|ex|lisp|law] [--seed 42]\
+| [--count 100] [-o FILE]\nwvl spec suite FILE... [--prove] [--seed N] [--count\
+| N] [-o REPORT]\nwvl spec fmt [--check] FILE...\nSupply a .VIEW.lawspec or\
+| .VIEW.wvl law file. A .rs.wvl model exports main() -> Text. Use --entry to\
+| override it or supply a LawSpec unit.\n"
     )
 }
 
@@ -580,17 +584,34 @@ fn planOutput(o: Options) -> Options
     {
         if k == "generate" || (k == "emit" && target == "wavelet")
         {
-            if (target != "" && target != "wavelet")
-                || (Options_view(o) != "" && !supported(Options_view(o)))
+            if k == "generate" && nativeTarget(target)
             {
-                with_Options_error(
-                    o,
-                    "generate requires --target wavelet and a Wavelet view"
-                )
+                if Options_moduleName(o) != "" || Options_view(o) != ""
+                {
+                    with_Options_error(
+                        o,
+                        "native generation does not take --module or --view"
+                    )
+                }
+                else
+                {
+                    with_Options_view(libraryOptions(o), target)
+                }
             }
             else
             {
-                libraryOptions(o)
+                if (target != "" && target != "wavelet")
+                    || (Options_view(o) != "" && !supported(Options_view(o)))
+                {
+                    with_Options_error(
+                        o,
+                        "generate requires --target wavelet and a Wavelet view"
+                    )
+                }
+                else
+                {
+                    libraryOptions(o)
+                }
             }
         }
         else
@@ -1689,13 +1710,38 @@ fn asUnit(input: Text, d: Text) -> Formatted needs { State }
 
 fn projectSource(j: Job, d: Text, code: Text) -> Job needs { State }
 {
-    if d == "" || d == "rs"
+    let generated = if nativeTarget(d)
     {
-        projected(j, "rs", code)
+        nativeModel(d, logical(code))
     }
     else
     {
-        rendered(j, convert(code, "rs", d, declare(code, "rs", initial())))
+        ""
+    };
+    if nativeTarget(d)
+    {
+        if generated == ""
+        {
+            failure(
+                j,
+                "native generation requires a closed model of List Int32 laws"
+            )
+        }
+        else
+        {
+            lower(j, generated)
+        }
+    }
+    else
+    {
+        if d == "" || d == "rs"
+        {
+            projected(j, "rs", code)
+        }
+        else
+        {
+            rendered(j, convert(code, "rs", d, declare(code, "rs", initial())))
+        }
     }
 }
 

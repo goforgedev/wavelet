@@ -12,7 +12,7 @@ node tools/host/bootstrap.cjs stage-beta12 "$seed" "$tmp/seed"
     compiler/kernel/{term,reduce,infer,replay,boolean,vector}.rs.wvl \
     compiler/kernel/{views,boolean_views,vector_views,command}.rs.wvl \
     stdlib/encoding/json_write.rs.wvl compiler/driver/arguments.rs.wvl \
-    stdlib/compiler/java.rs.wvl \
+    stdlib/compiler/java.rs.wvl compiler/driver/native_laws.rs.wvl \
     compiler/verify/affine.rs.wvl compiler/kernel/affine.rs.wvl \
     compiler/driver/scalars.rs.wvl compiler/driver/deduce.rs.wvl \
     stdlib/lawspec/structured/harness.rs.wvl compiler/driver/draws.rs.wvl \
