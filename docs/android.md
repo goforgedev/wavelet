@@ -63,6 +63,52 @@ links against an independently generated replacement implementation.
 Private entries, wrong arity, effects, wrong return types and an ill-typed
 body must all fail before packaging.
 
-These checks run on the host JVM. Android Gradle packaging, dexing,
-emulator and device execution, and native UI remain unverified. Use the
-scripts above. There is no `wvl build --target android` command yet.
+## Verify the library inside a test APK
+
+The [Kotlin Activity](../tests/mobile/android-app/MainActivity.kt) displays
+the result in a native TextView. Its
+[score function](../tests/mobile/android-app/Score.kt)
+checks signed 64-bit values, preconditions, checked arithmetic and recovery
+through the generated Wavelet class. It also has a command-line entry point
+so the build can exercise the same logic on the host JVM.
+
+Use an existing Android SDK with platform 36 and Build Tools 36.0.0.
+The tested combination was Kotlin 2.4.10, JDK 25 and D8 8.10.9-dev.
+The build selects Kotlin language level 2.2 because the installed D8
+rejects newer metadata when warnings are treated as errors. The script uses
+local SDK commands and needs no Gradle dependencies or network access.
+
+```sh
+export ANDROID_HOME=/path/to/android-sdk
+out=$(mktemp -d)
+bash tests/mobile/android-app/build.sh "$(command -v wvl)" "$out/score.apk"
+```
+
+The [build](../tests/mobile/android-app/build.sh) packages a fresh AAR,
+compiles the Activity against its classes and the Android platform, and
+runs the score function on the JVM. D8 emits Android bytecode for API 24.
+The script checks the DEX checksum, class definitions, method calls and
+checked multiplication. D8 can emit a call to a missing library, so a
+second build deliberately omits the AAR. The same inspection must reject it.
+
+The script uses AAPT2 to link the application manifest, then aligns and
+signs the APK using a temporary local test key. It verifies the signature,
+alignment, launcher, SDK levels, absence of requested permissions and
+packaged DEX contents. The key is discarded. Each APK is for a clean test
+installation and cannot update an APK signed with a previous test key.
+
+### Optional device check
+
+On a dedicated API 24 or newer test device or emulator, select its serial
+from `adb devices`. These commands install the test APK and start the Activity.
+
+```sh
+adb -s "$SERIAL" install "$out/score.apk"
+adb -s "$SERIAL" shell am start -W -n dev.goforge.score/.MainActivity
+```
+
+Expect the screen to show `Wavelet score 42`. The build script stops at
+APK verification. Actual ART execution, Activity startup, emulator and
+physical device runs remain unverified. The Activity uses Kotlin UI.
+Wavelet-authored UI, broader signatures and `wvl build --target android`
+remain open.
