@@ -1,0 +1,5 @@
+foreign RawStorage "wavelet-browser/raw-storage.mjs"
+{
+    fn readRawText(Text, Text) -> Text
+    fn writeRawText(Text, Text) -> Bool
+}

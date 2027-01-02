@@ -1,0 +1,10 @@
+# Reproduce a stored blank lesson turning into the constant "fixed".
+
+spec explore.savedReplay:
+
+  saved: Int32 -> Text -> Text
+  opened: Int32 -> Text -> Text -> Text
+
+  property "A deliberately blank Flower draft stays blank":
+    check:
+      opened 0 (saved 0 "") "starter" == ""

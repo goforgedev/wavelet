@@ -1,0 +1,80 @@
+module ExploreStorage
+
+import Course (
+    Card,
+    lesson,
+    count
+)
+import ExploreDraft (
+    Draft,
+    restored,
+    encodeDraft,
+    validStyle,
+    completed
+)
+import RawStorage (
+    readRawText,
+    writeRawText
+)
+
+export
+    draftKey,
+    doneKey,
+    openDraft,
+    codeOf,
+    inkOf,
+    widthOf,
+    saveDraft,
+    isDone,
+    markDone,
+    totalDone
+
+def inCourse(index: Int) -> Bool:
+    return ((index >= 0) and (index < count()))
+
+def key(prefix: Text, index: Int) -> Text:
+    return (text_concat(prefix, Card_slug(lesson(index))) if inCourse(index)\
+| else "")
+
+def draftKey(index: Int) -> Text:
+    return key("explore.draft.", index)
+
+def doneKey(index: Int) -> Text:
+    return key("explore.done.", index)
+
+# A custom program supplies its own starter and bypasses draft storage.
+def openDraft(index: Int, starter: Text, custom: Bool) -> Draft:
+    return (Draft(starter, 0, 3) if (custom or (not inCourse(index))) else\
+| restored(readRawText(draftKey(index), ""), index, starter))
+
+def codeOf(draft: Draft) -> Text:
+    return Draft_code(draft)
+
+def inkOf(draft: Draft) -> Int:
+    return Draft_ink(draft)
+
+def widthOf(draft: Draft) -> Int:
+    return Draft_width(draft)
+
+def save(index: Int, encoded: Text) -> Bool:
+    return ((byte_len(utf8(encoded)) <= 1048576) and writeRawText(draftKey(inde\
+|x), encoded))
+
+def saveDraft(index: Int, code: Text, ink: Int, width: Int, custom: Bool) ->\
+| Bool:
+    return (save(index, encodeDraft(index, Draft(code, ink, width))) if ((((not\
+| custom) and inCourse(index)) and validStyle(ink, width)) and\
+| (byte_len(utf8(code)) <= 1048576)) else False)
+
+def isDone(index: Int) -> Bool:
+    return (inCourse(index) and completed(readRawText(doneKey(index), "")))
+
+def markDone(index: Int) -> Bool:
+    return (inCourse(index) and writeRawText(doneKey(index), "yes"))
+
+def progress(i: Int, total: Int) -> Int:
+    return (total if (i == count()) else progress((i + 1), ((total + 1) if\
+| isDone(i) else total)))
+
+def totalDone() -> Int:
+    return progress(0, 0)

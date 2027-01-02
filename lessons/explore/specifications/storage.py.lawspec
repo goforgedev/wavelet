@@ -1,0 +1,38 @@
+spec explore.storage:
+
+  saved: Int32 -> Text -> Text
+  opened: Int32 -> Text -> Text -> Text
+  done: Text -> Bool
+  pen: Int32 -> Int32 -> Bool
+
+  property "Opening a saved lesson restores the exact code":
+    check:
+      forall (index: UInt8, code: Text):
+        let
+          lesson = Int32 index
+          raw = saved lesson code
+        in
+          opened lesson raw "starter" == code
+
+  property "Another lesson cannot overwrite this lesson's starter":
+    check:
+      forall (index: UInt8, code: Text):
+        let
+          lesson = Int32 index
+          raw = saved lesson code
+        in
+          opened (lesson + 1) raw "starter" == "starter"
+
+  property "Only the original yes marker means complete":
+    check:
+      forall (raw: Text):
+        done raw == (raw == "yes")
+
+  property "Every offered pen width can be saved":
+    check:
+      forall (ink :: Int32 where ink >= 0 and ink <= 9):
+        pen ink 1 and pen ink 2 and pen ink 3 and pen ink 5 and pen ink 8
+
+  property "A corrupt record cannot erase starter code":
+    check:
+      opened 0 "{" "starter" == "starter" and done "yes" and not (done "true")

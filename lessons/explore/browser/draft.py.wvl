@@ -1,0 +1,72 @@
+module ExploreDraft
+
+import ByteView (
+    view
+)
+import JsonObject (
+    ObjectIndex,
+    parseUnique,
+    issue,
+    lookup,
+    signedInteger
+)
+import JsonStream (
+    Integer,
+    textValue,
+    isString
+)
+import JsonWrite (
+    quote,
+    decimal
+)
+
+export
+    Draft,
+    restored,
+    encodeDraft,
+    validStyle,
+    completed
+
+struct Draft
+{
+    code: Text,
+    ink: Int,
+    width: Int
+}
+
+def completed(raw: Text) -> Bool:
+    return (raw == "yes")
+
+def validInk(ink: Int) -> Bool:
+    return ((ink >= 0) and (ink <= 9))
+
+def validWidth(width: Int) -> Bool:
+    return (((((width == 1) or (width == 2)) or (width == 3)) or (width == 5))\
+| or (width == 8))
+
+def validStyle(ink: Int, width: Int) -> Bool:
+    return (validInk(ink) and validWidth(width))
+
+def number(obj: ObjectIndex, key: Text, fallback: Int) -> Int:
+    field = signedInteger(obj, key)
+    return (Integer_value(field) if (Integer_error(field) == "") else fallback)
+
+def readDraft(obj: ObjectIndex, index: Int, starter: Text) -> Draft:
+    code = lookup(obj, "code")
+    ink = number(obj, "ink", 0)
+    width = number(obj, "width", 3)
+    return (Draft(textValue(code), (ink if validInk(ink) else 0), (width if\
+| validWidth(width) else 3)) if ((((issue(obj) == "") and (index >= 0)) and\
+| (number(obj, "lesson", (-1)) == index)) and isString(code)) else\
+| Draft(starter, 0, 3))
+
+def restored(raw: Text, index: Int, starter: Text) -> Draft:
+    return readDraft(parseUnique(view(utf8(raw)), 16), index, starter)
+
+def encodeDraft(index: Int, draft: Draft) -> Text:
+    code = text_concat("{\"code\":", quote(Draft_code(draft)))
+    lesson = text_concat(",\"lesson\":", decimal(index))
+    ink = text_concat(",\"ink\":", decimal(Draft_ink(draft)))
+    width = text_concat(",\"width\":", decimal(Draft_width(draft)))
+    fields = text_concat(text_concat(code, lesson), text_concat(ink, width))
+    return text_concat(fields, "}")
