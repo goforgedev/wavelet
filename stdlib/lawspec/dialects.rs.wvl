@@ -1027,6 +1027,7 @@ fn ordinaryOpening(x: Text, context: Text, d: Text) -> Text
             else
             {
                 if context == "definition" || context == "for all"
+                    || context == "let" || context == "letHeader"
                     || context == "exists" || context == "none"
                 {
                     quantifier(x, d)
@@ -1123,7 +1124,50 @@ fn pop(p: Page, d: Text) -> Page
     }
 }
 
-fn dedent(p: Page, n: Int) -> Page
+// Python headers and their bodies use the same scope stack as quantifiers.
+// Retain old explicit closers on input without inserting a second one.
+fn dedent(p: Page, n: Int, x: Text) -> Page
+{
+    let s = Page_scope(p);
+    let k = top(s);
+    if k == "letHeader" && n <= margin(s)
+    {
+        if n < margin(s) || x == ""
+        {
+            fail(p)
+        }
+        else
+        {
+            p
+        }
+    }
+    else
+    {
+        if k == "let" && n == margin(s) && explicitLet(x)
+        {
+            with_Page_scope(p, parent(s))
+        }
+        else
+        {
+            if k == "let" && n == margin(s) && starts(x, "}")
+            {
+                p
+            }
+            else
+            {
+                closeScope(p, n, x)
+            }
+        }
+    }
+}
+
+fn explicitLet(x: Text) -> Bool
+{
+    starts(x, "end") && raw(tokens(x, "law"), 1) == "let"
+        && raw(tokens(x, "law"), 0) == "end"
+}
+
+fn closeScope(p: Page, n: Int, x: Text) -> Page
 {
     if margin(Page_scope(p)) >= n
     {
@@ -1134,7 +1178,7 @@ fn dedent(p: Page, n: Int) -> Page
         }
         else
         {
-            dedent(pop(p, "canonical"), n)
+            dedent(pop(p, "canonical"), n, x)
         }
     }
     else
@@ -1196,9 +1240,9 @@ fn expression(r: Rewrite) -> Bool
     (
         !Rewrite_signature(r)
             && (
-            k == "definition" || k == "function" || k == "for all"
-                || k == "bindingRow" || k == "refinement" || k == "type"
-                || k == "wrapper" || k == "exists" || k == "none"
+            k == "definition" || k == "function" || k == "for all" || k == "let"
+                || k == "letHeader" || k == "bindingRow" || k == "refinement"
+                || k == "type" || k == "wrapper" || k == "exists" || k == "none"
         )
     ) || starts(Rewrite_line(r), "expect ")
 }
@@ -2362,7 +2406,11 @@ fn ordinary(p: Page, f: Flow, n: Int, x: Text) -> Page
     }
     else
     {
-        if k == "" || (Flow_read(f) && n <= margin(Page_scope(p)))
+        if k == ""
+            || (
+            Flow_read(f) && n <= margin(Page_scope(p)) && k != "letHeader"
+                && k != "let"
+        )
         {
             fail(p)
         }
@@ -2432,6 +2480,92 @@ fn trackLine(p: Page, f: Flow, n: Int, x: Text, key: Text, d: Text) -> Page
 // Nested expressions, including comparisons on the right, still use
 // the chosen dialect. The canonical reader handles scope and shadowing.
 fn bindingLine(p: Page, f: Flow, n: Int, x: Text) -> Page
+{
+    if target(f) == "py" && explicitLet(x)
+    {
+        if x == "end let"
+        {
+            p
+        }
+        else
+        {
+            standardLine(
+                p,
+                f,
+                n,
+                text_slice(x, first(utf8(x), 7, byte_len(utf8(x))), text_len(x))
+            )
+        }
+    }
+    else
+    {
+        if source(f) == "py" && !starts(x, "#")
+        {
+            pythonLets(standardLine(p, f, n, x), n, x)
+        }
+        else
+        {
+            bindingRows(p, f, n, x)
+        }
+    }
+}
+
+fn pythonLets(p: Page, n: Int, x: Text) -> Page
+{
+    let k = top(Page_scope(p));
+    if k == "definition" || k == "function" || k == "for all" || k == "exists"
+        || k == "none" || k == "let" || k == "letHeader" || k == "refinement"
+        || k == "wrapper"
+    {
+        with_Page_scope(p, letWords(Page_scope(p), n, tokens(x, "py"), 0))
+    }
+    else
+    {
+        p
+    }
+}
+
+fn letWords(s: Scope, n: Int, t: Tokens, i: Int) -> Scope
+{
+    let x = raw(t, i);
+    if i >= Tokens_size(t)
+    {
+        s
+    }
+    else
+    {
+        letWords(letWord(s, n, t, i, x), n, t, i + 1)
+    }
+}
+
+fn letWord(s: Scope, n: Int, t: Tokens, i: Int, x: Text) -> Scope
+{
+    if x == "let" && raw(t, i - 1) != "end"
+        && (i + 1 == Tokens_size(t) || raw(t, i + 2) == "=")
+    {
+        Inside("letHeader", n, s)
+    }
+    else
+    {
+        if x == "in" && top(s) == "letHeader"
+        {
+            Inside("let", margin(s), parent(s))
+        }
+        else
+        {
+            if x == "end" && raw(t, i + 1) == "let" && i > 0 && top(s) == "let"
+            {
+                parent(s)
+            }
+            else
+            {
+                s
+            }
+        }
+    }
+}
+
+fn bindingRows(p: Page, f: Flow, n: Int, x: Text) -> Page
 {
     let rows = Page_bindings(p);
     if Flow_read(f) || starts(x, mark(source(f)))
@@ -2679,7 +2813,7 @@ fn readLine(f: Flow, b: Bytes, c: Lines, i: Int) -> Lines
     };
     let a = if x != "" && source(f) == "py" && !literal
     {
-        dedent(p, n)
+        dedent(p, n, x)
     }
     else
     {
@@ -2768,7 +2902,7 @@ fn project(input: Text, f: Flow) -> Text
     );
     let result = if source(f) == "py"
     {
-        dedent(p, 0)
+        dedent(p, 0, "")
     }
     else
     {

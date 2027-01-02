@@ -50,7 +50,6 @@ spec transfer.admission:
           and resume i i i i a 0 i a
           and not (admit i i i i a 0 i a a)
           and not (resume i i i i a 0 i (a + 1))
-        end let
 
   property "Cleanup seals older keys but permits the next admission":
     check:
@@ -64,4 +63,3 @@ spec transfer.admission:
           and admit 2 2 1 (head + 1) amount head head 0 amount
           and not (admit 1 2 1 (head + 1) amount head head 0 amount)
           and not (admit 2 2 1 (head + 2) amount head head 0 amount)
-        end let

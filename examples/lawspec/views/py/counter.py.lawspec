@@ -14,7 +14,6 @@ spec example.counter:
       forall (amount: Int32):
         let counter = step amount (start ()) in
           read counter == amount
-        end let
 
   property "Only a zero step preserves the starting counter":
     check:

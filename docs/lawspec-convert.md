@@ -47,6 +47,11 @@ backslash followed by a line starting with a vertical bar continues the
 same logical line. Local inputs are formatted before validation, test,
 proof, generation, emission and build.
 
+In `.py.lawspec`, indent the result under `in`. A dedent or end of file
+closes the binding. `lawspec fmt` accepts an explicit `end let` and drops
+it on output. See the [pool example](../examples/lawspec/views/py/pool.py.lawspec).
+When you convert back to structured LawSpec, the closing markers return.
+
 Use [Wavelet conversion](convert.md) for `.py.wvl` and other programs.
 Earlier .VIEW.lawspec files containing actual Wavelet law declarations
 retain their separate execution path. Convert those as Wavelet programs

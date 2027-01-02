@@ -9,7 +9,6 @@ spec resources.worker_grants:
           mayRead True True True n n 0 98 and not (mayRead False True True n n\
 | 0 98) and not (mayRead True False True n n 0 98) and not (mayRead True True\
 | False n n 0 98) and not (mayRead True True True n (n + 1) 0 98)
-        end let
 
   property "A positive deadline cuts off access starting at that tick":
     check:
@@ -17,4 +16,3 @@ spec resources.worker_grants:
         let t = Int32 tick + 1 in
           mayRead True True True 1 1 t (t - 1) and not (mayRead True True True\
 | 1 1 t t) and not (mayRead True True True 1 1 t (t + 1))
-        end let
