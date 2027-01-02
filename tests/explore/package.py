@@ -89,6 +89,10 @@ with tempfile.TemporaryDirectory() as folder:
                 error.close()
             else:
                 sys.exit("unexpectedly served " + method + " " + path)
+        if os.environ.get("WVL_PLAYWRIGHT"):
+            test = repo / "tests/explore/browser.cjs"
+            module = modules / name / "build/course.mjs"
+            subprocess.run(["node", test, url, module], check=True, timeout=300)
         print("Explore", pkg["version"], archive.stat().st_size,
               "bytes, isolated npm install and loopback checks passed")
     finally:

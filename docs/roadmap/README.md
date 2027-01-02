@@ -1,6 +1,7 @@
 # Wavelet release graph
 
-See the [field report and proof, mobile and migration milestones](field-report.md).
+See the [field report and proof, mobile and migration milestones](field-report.md)
+and the [three-level follow-up](field-frontier.md).
 
 [Wavelet Explore](explore.md) tracks the separate teaching application and
 its reusable library requirements.

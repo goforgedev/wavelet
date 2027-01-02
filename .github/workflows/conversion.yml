@@ -39,6 +39,13 @@ jobs:
       - name: Check dependent proofs, replay and LawSpec workflows
         run: |
           export WVL_STDLIB="$PWD/stdlib" WVL_REFERENCE="$RUNNER_TEMP/disabled"
+          bash tests/field/resolved.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/field/parallel.py "$RUNNER_TEMP/wvl"
+          bash tests/targets/tail.sh "$RUNNER_TEMP/wvl" js wasm
+          bash tests/targets/tail-owner.sh "$RUNNER_TEMP/wvl" js wasm
+          bash tests/explore/logo.sh "$RUNNER_TEMP/wvl"
+          python3 -B tests/verify/ends/check.py "$RUNNER_TEMP/wvl"
+          python3 -B tests/verify/flow/check.py "$RUNNER_TEMP/wvl"
           bash tests/host/bootstrap.sh "$RUNNER_TEMP/wvl"
           bash tests/host/kernelcheck.sh "$RUNNER_TEMP/wvl"
           python3 -B tests/verify/box.py "$RUNNER_TEMP/wvl"

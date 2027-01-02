@@ -1003,7 +1003,7 @@
       "tests/lawspec/algebra/truth.sh",
       "tests/lawspec/singleton/check.sh"
     ],
-    "evidence": "99a65a5. Four quantified matching laws passed on JS and Chrome with four mutation controls and eight input refusals. 3ef8ba5, b5ace19 and 35b0db6. Projection covers grouped bindings, case arms, records and adjacent SQL strings. The pinned currying file passed 7 laws on JS and Chrome with three faulty implementations and eleven rejected applications. The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete. a964d5e. The standalone suite now shrinks only to concrete mismatches. Originally undefined cases remain incomplete. Tests cover zero and midpoint overflow and reject replay with a changed filter."
+    "evidence": "99a65a5. Four quantified matching laws passed on JS and Chrome with four mutation controls and eight input refusals. 3ef8ba5, b5ace19 and 35b0db6. Projection covers grouped bindings, case arms, records and adjacent SQL strings. The pinned currying file passed 7 laws on JS and Chrome with three faulty implementations and eleven rejected applications. The standalone example runner checks typed tables, named rows, variable binding, external functions and structured segments. Malformed columns, unbound names, a changed numeric bound and a shortened Unicode span all fail. Complete standalone prelude, effects, adapters and reporting parity is still open. Typed sequential workflows execute with shared Either errors. Ten order laws and three binding mutants check first failure, error preservation and pricing boundaries. The full pinned domain_modeling unit separately passes unchanged on JS and browser, 11 laws with 512 samples per quantified law. All eight views reject a forged quantity. Primitive wrappers and a single concrete specialization per list wrapper are supported. Parallel workflows and scheduling remain open. The pinned algebra unit and Boolean equation checks pass. Partial applications and higher-order templates remain open. The singleton constructor change passed positive and deliberately false payload laws on JS and Chrome. Six original Atlas summary laws passed on JS. Runtime parity is incomplete. a964d5e. The standalone suite now shrinks only to concrete mismatches. Originally undefined cases remain incomplete. Tests cover zero and midpoint overflow and reject replay with a changed filter. The default Hegel runner names failures by case. 0ba4479 checks the standalone example and table diagnostics with the standalone engine. The separate default run remains enabled."
   },
   {
     "group": "Wavelet",
@@ -3598,7 +3598,7 @@
     ],
     "note": "Compile independently deployable network, identity, object store, queue, topic, database, secret reference, schedule, HTTP endpoint, function and long-running service definitions. Exercise local persistence, retries, restart and explicit provider differences. No app image required for substrate provisioning.",
     "done": false,
-    "evidence": "Messaging persistence passed restart, deduplication, worker crash and atomic fan-out tests. Other independently provisioned resources remain open.",
+    "evidence": "Messaging persistence passed restart, deduplication, worker crash and atomic fan-out tests. Other independently provisioned resources remain open. 4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/check.py",
       "tests/cloud/state.py"
@@ -3633,7 +3633,7 @@
     ],
     "note": "Separate target, account and named environment. Support preview, direct deployment of the reviewed plan, isolated locked state, import, idempotent repeat, drift, partial failure recovery, rollback and scoped teardown. Refuse unexpected replacements and unapproved cost or deletion.",
     "done": false,
-    "evidence": "d516d79. The cloud-scope tool pins the destination and isolates local state. Six mock plans passed with 36 refusals. No apply or remote state. Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open. Reviewed local creation and additive changes now preserve pending orders, refuse stale plans and replacements, and roll back an injected failure between topology and receipt.",
+    "evidence": "d516d79. The cloud-scope tool pins the destination and isolates local state. Six mock plans passed with 36 refusals. No apply or remote state. Local exclusive state, rollback on partial delivery failure and retry passed. Remote planning, locking, import, rollback and cleanup remain open. Reviewed local creation and additive changes now preserve pending orders, refuse stale plans and replacements, and roll back an injected failure between topology and receipt. 4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/providers.sh",
       "tests/cloud/state.py",
@@ -3653,7 +3653,7 @@
     ],
     "note": "Provision ECS cluster and service placement plus EC2 instances and VM workloads. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
     "done": false,
-    "evidence": "",
+    "evidence": "4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/providers.sh"
     ],
@@ -3671,7 +3671,7 @@
     ],
     "note": "Provision Cloud Run and Compute Engine, with GKE for the Kubernetes path. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
     "done": false,
-    "evidence": "",
+    "evidence": "4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/providers.sh"
     ],
@@ -3689,7 +3689,7 @@
     ],
     "note": "Provision AKS clusters, workload identity and non-Wavelet containers. Verify an infrastructure-only environment first. Deploy a foreign executable independently, exercise positive and denied calls, compare exported and direct plans, rerun without changes, roll back and prove cleanup in an isolated account.",
     "done": false,
-    "evidence": "",
+    "evidence": "4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/providers.sh"
     ],
@@ -3707,7 +3707,7 @@
     ],
     "note": "Run one application-independent conformance suite locally and on each provider. Include capability grants, interruption, cancellation, persistent state, delivery semantics, cost bounds, no leaked resources and audited provider-specific extensions.",
     "done": false,
-    "evidence": "AWS, GCP and Azure exports passed scoped OpenTofu schema validation and mock plans. Live gates remain open.",
+    "evidence": "AWS, GCP and Azure exports passed scoped OpenTofu schema validation and mock plans. Live gates remain open. 4239d27 baseline. OpenTofu validated all three schemas and mock plans. Local SQLite recovery, rollback, worker restart and offline review checks passed. No live cloud changes or live qualification.",
     "start": [
       "tests/cloud/check.py"
     ],
@@ -3741,14 +3741,15 @@
     ],
     "note": "Implement principal schemes, unification with occurs check, let generalization, fresh instantiation, recursive groups and independent inference across module boundaries. Test polymorphic reuse, ambiguous constraints, value restriction for effects, ownership and annotations at dependent boundaries.",
     "done": false,
-    "evidence": "69daa8f. tests/inference/partial.sh checks residual scalar schemes across nine views and targets, capture order, consumption and 20 refusals. Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md. Runtime choices between matching pure scalar families now generalize at a local binding. Seven views, nine targets, one compiled mutation, evaluation order and 18 refusal checks passed.",
+    "evidence": "69daa8f. tests/inference/partial.sh checks residual scalar schemes across nine views and targets, capture order, consumption and 20 refusals. Seven views and nine targets passed principal scalar schemes and independent instantiation across three modules. Higher-order inference and general let polymorphism remain open. See docs/inference.md. Runtime choices between matching pure scalar families now generalize at a local binding. Seven views, nine targets, one compiled mutation, evaluation order and 18 refusal checks passed. 3161098 adds two ordered scalar captures of pure functions. Fresh instances, mixed payloads and effect order passed in nine views and nine targets with 17 refusal checks. Higher-order inference and general recursive groups remain open.",
     "start": [
       "tests/targets/scalars.sh",
       "tests/targets/constrained.sh",
       "tests/inference/check.sh",
       "tests/inference/principal.sh",
       "tests/inference/imports.sh",
-      "tests/inference/conditional.sh"
+      "tests/inference/conditional.sh",
+      "tests/inference/prefix.sh"
     ],
     "release": "1.0"
   },
@@ -4078,11 +4079,12 @@
       "views"
     ],
     "note": "For identical input and expected bytes, run, build and project all succeed and leave canonical source. At resolution and write, refuse unrelated edits, replacements and partial updates. Exercise mixed commands, imports, repeated races and injected intervening edits.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/field/parallel.py"
+      "tests/field/parallel.py",
+      "tests/host/loading.py"
     ],
-    "evidence": "Report 3. npm beta.15 failed 13 of 32 runs, at both resolution and formatting.",
+    "evidence": "Report 3. npm beta.15 failed 13 of 32 runs, at both resolution and formatting. fe1fd6d passed 32 concurrent runs, 32 mixed runs/builds, 12 project loads, deterministic same-byte peer writes, real edits and symlink replacement controls. As with normal atomic rename, a non-cooperating editor can still race the final comparison and replacement.",
     "release": "1.0"
   },
   {
@@ -4093,11 +4095,12 @@
       "beta"
     ],
     "note": "Capture bounded browser stderr. Handle spawn, pipe failure, early exit and timeout with one prompt Wavelet diagnostic and cleanup. Preserve a successful real Chromium control.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/field/browser.py"
+      "tests/field/browser.py",
+      "tests/host/loading.py"
     ],
-    "evidence": "Report 4. npm beta.15 lost the sentinel and timed out on Target.createTarget on macOS. The original Linux EPIPE still needs a platform rerun.",
+    "evidence": "Report 4. npm beta.15 lost the sentinel and timed out on Target.createTarget on macOS. The original Linux EPIPE still needs a platform rerun. fe1fd6d passed early exit with sentinel, flood, missing executable, EACCES, broken pipe, timeout and a real Chrome page on macOS. A Linux WSL2 rerun remains desirable.",
     "release": "1.0"
   },
   {
@@ -4109,11 +4112,13 @@
       "framePages"
     ],
     "note": "Prove eligibility in checked IR. Lower direct calls in tail position without stack growth. Require simultaneous rebinding, ordered evaluation, contracts, checked arithmetic and intact resource lifetimes. Reject unsafe transformations and retain non-tail continuations.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/field/tail.sh"
+      "tests/field/tail.sh",
+      "tests/targets/tail.sh",
+      "tests/targets/tail-owner.sh"
     ],
-    "evidence": "Report 2. npm beta.15 overflows on JS and Wasm. Arm64 macOS and emulated x86-64 Linux faulted. Go returned 100000. See field-report.md.",
+    "evidence": "Report 2. npm beta.15 overflows on JS and Wasm. Arm64 macOS and emulated x86-64 Linux faulted. Go returned 100000. See field-report.md. 4eab958 and 2a3d0af. Checked direct self calls use loops or a shared native frame. All nine targets passed million-step rotates, short-circuiting, effect order, pre/postcondition and overflow checks, standalone artifacts and 50224b2 linear transfer/refusal tests. Exclusions in docs/targets.md include pending postconditions and stream cleanup.",
     "release": "1.0"
   },
   {
@@ -4121,15 +4126,18 @@
     "key": "tailTargets",
     "title": "Qualify bounded tail calls across the nine targets",
     "needs": [
-      "tailLowering"
+      "tailLowering",
+      "hardware"
     ],
     "note": "Check run and saved artifacts under constrained stacks, including physical Linux. Compare traces, failure paths, argument swaps and one million steps with a reference. A larger runtime stack does not qualify.",
     "done": false,
     "start": [
       "tests/field/tail.sh",
-      "tests/targets/stack.sh"
+      "tests/targets/stack.sh",
+      "tests/targets/tail.sh",
+      "tests/targets/tail-owner.sh"
     ],
-    "evidence": "",
+    "evidence": "All nine targets passed the development rotation, artifact and ownership suite. Linux x86-64 used Podman emulation. Still require physical hardware and constrained-stack comparisons across runtimes. The Linux runner now includes 100,000-step and million-step cases, stack boundaries, linear ownership and a saved executable with a 1 MiB stack limit. Its emulated run passed.",
     "release": "1.0"
   },
   {
@@ -4140,11 +4148,12 @@
       "tailLowering"
     ],
     "note": "Compare distinct supported implementations on identical workloads. Measure stack, speed, size and diagnostics. Require equivalent traces. Expose explicit choices only where meaningful and reject unsupported forced choices.",
-    "done": false,
+    "done": true,
     "start": [
-      "tests/field/tail.sh"
+      "tests/field/tail.sh",
+      "tests/targets/policy/check.py"
     ],
-    "evidence": ""
+    "evidence": "5011a82. Both bounded variants passed Arm64 and emulated Linux checks. The M5 Max counter median was 60.20 ms with slots and 106.30 ms with register re-entry. The latter saved eight bytes. Retain slots as default. tests/targets/policy/check.py accepts --strategy slot, register or both for controlled experiments. No public CLI switch."
   },
   {
     "group": "Wavelet",
@@ -4173,9 +4182,10 @@
     "done": false,
     "start": [
       "tests/verify/vector_audit.sh",
-      "tests/field/proofs.sh"
+      "tests/field/proofs.sh",
+      "tests/verify/ends/check.py"
     ],
-    "evidence": "",
+    "evidence": "e31b336. First, last, empty-aware defaults and append passed source checking, Python replay and 25 independent receipts. Twelve mutations failed. General index-driven coverage and impossible clauses remain open.",
     "release": "1.0"
   },
   {
@@ -4189,9 +4199,10 @@
     "done": false,
     "start": [
       "tests/verify/append.sh",
-      "tests/host/kernelcheck.sh"
+      "tests/host/kernelcheck.sh",
+      "tests/verify/ends/check.py"
     ],
-    "evidence": "",
+    "evidence": "Existing compiled suffix proofs and the new guarded vector eliminators replayed. General user-written motives, induction and cross-module evidence remain open.",
     "release": "1.0"
   },
   {
@@ -4205,9 +4216,10 @@
     "done": false,
     "start": [
       "tests/verify/affine.sh",
-      "tests/verify/conditional.sh"
+      "tests/verify/conditional.sh",
+      "tests/verify/flow/check.py"
     ],
-    "evidence": "",
+    "evidence": "c923f6b. Kernel checked rank and ID arithmetic. Observed 32,896 live handoffs and 33,153 returns across all 257 bounded budgets. Eight source and two lowered mutations failed. Stateful caller induction is still pending.",
     "release": "1.0"
   },
   {
@@ -4222,7 +4234,7 @@
     "start": [
       "tests/field/haskell.sh"
     ],
-    "evidence": "npm beta.15 rejects spec generate --target haskell.",
+    "evidence": "npm beta.15 rejects spec generate --target haskell. 402bdb6. Generated append from canonical and Python sources compiled with Stack with Hspec and Hedgehog. The wrong base case failed natively. Only the closed List Int32 model subset is covered. Runtime project generation and standalone corpus parity remain open.",
     "release": "1.0"
   },
   {
@@ -4237,7 +4249,7 @@
     "start": [
       "tests/field/rust.sh"
     ],
-    "evidence": "npm beta.15 rejects spec generate --target rust. Direct Rust Hegel bindings cover a subset.",
+    "evidence": "npm beta.15 rejects spec generate --target rust. Direct Rust Hegel bindings cover a subset. 402bdb6. Generated append from canonical and Python sources compiled with Cargo with Proptest. The wrong base case failed natively. Only the closed List Int32 model subset is covered. Runtime project generation and standalone corpus parity remain open.",
     "release": "1.0"
   },
   {
@@ -4252,7 +4264,7 @@
     "start": [
       "tests/field/swift.sh"
     ],
-    "evidence": "npm beta.15 rejects spec generate --target swift.",
+    "evidence": "npm beta.15 rejects spec generate --target swift. 402bdb6. Generated append from canonical and Python sources compiled with SwiftPM with Swift Testing. The wrong base case failed natively. Only the closed List Int32 model subset is covered. Runtime project generation and standalone corpus parity remain open.",
     "release": "1.0"
   },
   {
@@ -4310,9 +4322,9 @@
     "note": "Build a Wavelet XCFramework consumed by a clean Swift app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
     "done": false,
     "start": [
-      "tests/field/ios.sh"
+      "tests/mobile/check.sh"
     ],
-    "evidence": "npm beta.15 rejects build --target ios."
+    "evidence": "npm beta.15 rejects build --target ios. 5691f79 and 0ba4479. Reproducible two-slice ARM64 XCFramework. A Swift simulator client passed 205 calls. Physical iOS, additional signatures, callbacks and cancellation remain open."
   },
   {
     "group": "Wavelet",
@@ -4338,9 +4350,9 @@
     "note": "Build a Wavelet AAR consumed by a clean Kotlin app. Check values, strings, ownership, errors, callbacks and cancellation on simulator or emulator and device without Node.",
     "done": false,
     "start": [
-      "tests/field/android.sh"
+      "tests/mobile/android.sh"
     ],
-    "evidence": "npm beta.15 rejects build --target android."
+    "evidence": "npm beta.15 rejects build --target android. 882841d. Reproducible AAR with manifest and classes.jar. Kotlin/JVM called the generated API and a replacement, including traps and recovery. Android dexing, emulator, device and broader signatures remain open."
   },
   {
     "group": "Wavelet",
@@ -4368,7 +4380,7 @@
     "start": [
       "tests/explore/package.py"
     ],
-    "evidence": "Local 0.1.0-local.1 rebuilt to 150850 bytes. Node tests checked the drafts and goals of 12 lessons in JS and Wasm for four seeds. Five loopback routes, GET, HEAD, 404 and 405 passed. See explore.md for the separate external source requirement."
+    "evidence": "Local 0.1.0-local.1 rebuilt to 150889 bytes after the selector fix. Node tests checked the drafts and goals of 12 lessons in JS and Wasm for four seeds. Five loopback routes, GET, HEAD, 404 and 405 passed. See explore.md for the separate external source requirement."
   },
   {
     "group": "Wavelet",
@@ -4535,9 +4547,9 @@
     "note": "On the installed site, run all twelve challenges in JS and Wasm on each browser. Compare traces, drawings, editing, hints, downloads and restored progress. Verify the industry lab separately. Refuse engine fallback or skipped browsers.",
     "done": false,
     "start": [
-      "tests/explore/package.py"
+      "tests/explore/browser.sh"
     ],
-    "evidence": ""
+    "evidence": "Local external pilot only. tests/explore/browser.cjs caught a stale engine selection. After capturing the new selection before stop(), Chromium and WebKit each passed 12 JS and 12 Wasm challenges, rejected drafts, preserved progress, round-tripped the first program and matched its PNG. The contention lab passed 768 checks and caught the law 2 mutant. Repeat against the Wavelet port, including full drawing checks."
   },
   {
     "group": "Explore",

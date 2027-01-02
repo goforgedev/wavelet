@@ -113,9 +113,14 @@ NODE
                 ;;
             x86_64-linux)
                 if [[ $(uname -sm) == "Linux x86_64" ]]; then
+                    if ((tail_mode)); then ulimit -s 1024; fi
                     ./demo
                 else
-                    podman run --rm --pull=never --network=none \
+                    options=(--rm --pull=never --network=none)
+                    if ((tail_mode)); then
+                        options+=(--ulimit stack=1048576:1048576)
+                    fi
+                    podman run "${options[@]}" \
                         --platform linux/amd64 -v "$dir:/work:ro" -w /work \
                         "$WVL_AMD64_IMAGE" ./demo
                 fi

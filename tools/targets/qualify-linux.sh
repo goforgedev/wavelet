@@ -26,7 +26,8 @@ node --version
 "$wvl" --version
 sha256sum "$wvl"
 "$wvl" targets check x86_64-linux
-for test in targets/artifacts targets/adversarial resources/portable/chains; do
+for test in targets/artifacts targets/adversarial resources/portable/chains \
+    field/tail targets/stack targets/tail targets/tail-owner; do
     bash "tests/$test.sh" "$wvl" x86_64-linux
 done
 echo "Native checks passed. Attach independent hardware provenance for review."

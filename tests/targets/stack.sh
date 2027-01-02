@@ -3,6 +3,8 @@
 set -euo pipefail
 wvl=$(command -v "${1:-wvl}")
 case "$wvl" in /*) ;; *) wvl="$PWD/$wvl";; esac
+if (( $# )); then shift; fi
+if (( ! $# )); then set -- js arm64-macos x86_64-linux; fi
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -49,7 +51,7 @@ for n in (10, 32, 61, 62):
         'module Frames\nexport main\n'+definition+'\n'+body+'\n')
 PY
 "$wvl" format wide.rs.wvl too.rs.wvl
-for target in js arm64-macos x86_64-linux; do
+for target do
     result=$("$wvl" run --target "$target" wide.rs.wvl)
     echo "$target $result"
     test "$result" = $'1\n7\n7\n42'

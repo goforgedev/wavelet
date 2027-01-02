@@ -25,13 +25,38 @@ python3 -B tools/frontier.py --wvl "$WVL" --start exploreBaseline
 bash tests/explore/logo.sh "$WVL"
 ```
 
-The clean scratch build produced a 150,850-byte archive. The Node tests
+The corrected scratch build produced a 150,889-byte archive. The Node tests
 replayed twelve lesson drafts and answers on JS and Wasm at four seeds.
 An offline install with lifecycle scripts disabled served GET and HEAD
 requests on all five routes with only Node on PATH, rejected an unknown
-route and refused POST. This measures the local pilot. Browser automation,
-implementation language and public installation are separate gates. The
-archive size is a comparison point for future builds.
+route and refused POST. The archive size is a comparison
+point for future builds.
+
+### Browser regression
+
+Set `WVL_PLAYWRIGHT` to an absolute Playwright module directory in the
+test environment. Playwright 1.63.0 with Chromium and WebKit was used here.
+It stays out of the installed package.
+
+```sh
+export WVL_PLAYWRIGHT=/path/to/node_modules/playwright
+python3 -B tools/frontier.py --wvl "$WVL" --start exploreBrowsers
+```
+
+The [browser test](../../tests/explore/browser.cjs) caught a false positive
+in the pilot. Stopping animation rendered the old engine into the selector
+before the change handler read it. Selecting JavaScript left Wasm active.
+The local pilot now saves the selection before stopping animation. The
+test checks the selected value and counts actual WebAssembly instances
+during each verdict.
+
+All 48 combinations rejected the draft and accepted the solution. Hints,
+saved code and progress survived the relevant checks. For the first
+lesson in each browser the two engines exported identical PNGs and the
+saved program reopened correctly. Each browser ran all 768 contention
+checks and detected the deliberately broken implementation in law 2.
+Repeat these tests against the Wavelet port. Full drawing parity, code
+provenance and public installation are still open.
 
 ## Dependencies and exit tests
 

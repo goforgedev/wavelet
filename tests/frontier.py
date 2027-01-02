@@ -50,7 +50,7 @@ for key, parents in {
     "exploreBrowsers": {"exploreLaws"},
     "explorePackage": {"exploreBrowsers"},
     "host": {"parallelFormat", "browserStartup"},
-    "tailTargets": {"tailLowering"},
+    "tailTargets": {"tailLowering", "hardware"},
     "tailPolicy": {"tailLowering"},
     "sourceInduction": {"indexedCoverage"},
     "language1": {"sourceInduction", "proofFlow", "tailTargets"},
