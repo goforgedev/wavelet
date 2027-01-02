@@ -1,0 +1,223 @@
+module LogoAPI
+
+import LittleLogoRuntime (
+    language,
+    readProgram,
+    Event,
+    Events,
+    Trace,
+    Cancellation,
+    controlled,
+    never
+)
+import Grammar (
+    Rules
+)
+import LogoDrawing (
+    Pen,
+    Pens,
+    Segment,
+    Segments,
+    Scene,
+    scene
+)
+import Browser (
+    f,
+    Float64
+)
+
+export
+    render,
+    hasPen,
+    pen,
+    segment,
+    lines,
+    px,
+    py,
+    heading,
+    down,
+    ink,
+    width,
+    sx,
+    sy,
+    ax,
+    ay,
+    color,
+    weight,
+    grammar,
+    execute,
+    executeUntil,
+    error,
+    at,
+    length,
+    event,
+    op,
+    id,
+    value,
+    row,
+    start,
+    endOffset
+
+fn grammar() -> Rules
+{
+    language()
+}
+
+fn execute(g: Rules, s: Text, seed: Int, limit: Int) -> Trace
+{
+    executeUntil(g, s, seed, limit, never)
+}
+
+fn executeUntil(
+    g: Rules,
+    s: Text,
+    seed: Int,
+    limit: Int,
+    cancelled: Cancellation
+) -> Trace
+{
+    let out = controlled(readProgram(g, s), seed, limit, cancelled);
+    if text_len(s) > 2048
+    {
+        with_Trace_problem(out, "source exceeds 2048 characters")
+    }
+    else
+    {
+        out
+    }
+}
+
+fn error(s: Trace) -> Text
+{
+    Trace_problem(s)
+}
+
+fn at(s: Trace) -> Int
+{
+    Trace_at(s)
+}
+
+fn length(s: Trace) -> Int
+{
+    Events_len(Trace_events(s))
+}
+
+fn event(s: Trace, i: Int) -> Event
+{
+    Events_get(Trace_events(s), i)
+}
+
+fn op(e: Event) -> Text
+{
+    Event_op(e)
+}
+
+fn id(e: Event) -> Int
+{
+    Event_id(e)
+}
+
+fn value(e: Event) -> Float64
+{
+    Event_value(e)
+}
+
+fn row(e: Event) -> Int
+{
+    Event_row(e)
+}
+
+fn start(e: Event) -> Int
+{
+    Event_start(e)
+}
+
+fn endOffset(e: Event) -> Int
+{
+    Event_end(e)
+}
+
+fn render(t: Trace) -> Scene
+{
+    scene(Trace_events(t), 0, f(3))
+}
+
+fn hasPen(s: Scene, i: Int) -> Bool
+{
+    Pens_has(Scene_pens(s), i)
+}
+
+fn pen(s: Scene, i: Int) -> Pen
+{
+    Pens_get(Scene_pens(s), i)
+}
+
+fn segment(s: Scene, i: Int) -> Segment
+{
+    Segments_get(Scene_segments(s), i)
+}
+
+fn lines(s: Scene) -> Int
+{
+    Segments_len(Scene_segments(s))
+}
+
+fn px(p: Pen) -> Float64
+{
+    Pen_x(p)
+}
+
+fn py(p: Pen) -> Float64
+{
+    Pen_y(p)
+}
+
+fn heading(p: Pen) -> Float64
+{
+    Pen_heading(p)
+}
+
+fn down(p: Pen) -> Bool
+{
+    Pen_down(p)
+}
+
+fn ink(p: Pen) -> Int
+{
+    Pen_ink(p)
+}
+
+fn width(p: Pen) -> Float64
+{
+    Pen_width(p)
+}
+
+fn sx(s: Segment) -> Float64
+{
+    Segment_x(s)
+}
+
+fn sy(s: Segment) -> Float64
+{
+    Segment_y(s)
+}
+
+fn ax(s: Segment) -> Float64
+{
+    Segment_a(s)
+}
+
+fn ay(s: Segment) -> Float64
+{
+    Segment_b(s)
+}
+
+fn color(s: Segment) -> Text
+{
+    Segment_color(s)
+}
+
+fn weight(s: Segment) -> Float64
+{
+    Segment_width(s)
+}

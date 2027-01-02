@@ -1,0 +1,1219 @@
+module LittleLogoRuntime
+
+import Browser (
+    Float64,
+    f,
+    floorInt,
+    lt,
+    le,
+    add,
+    sub,
+    mul,
+    div
+)
+import GrammarSource (
+    compile,
+    rules
+)
+import Grammar (
+    Rules,
+    Parse,
+    Node,
+    parse,
+    success,
+    offset,
+    expected,
+    line,
+    label,
+    node,
+    spelling,
+    root,
+    count,
+    child
+)
+
+export
+    language,
+    readProgram,
+    Event,
+    Events,
+    Trace,
+    trace,
+    Cancellation,
+    controlled,
+    never,
+    okay
+
+struct Event
+{
+    op: Text,
+    id: Int,
+    value: Float64,
+    start: Int,
+    end: Int,
+    row: Int
+}
+
+type Events = Vec<Event>
+type Vars = Map<Text,
+    Float64>
+type Words = Map<Text,
+    Int>
+type Cancellation = fn(Int) -> Bool
+
+struct Trace
+{
+    events: Events,
+    id: Int,
+    seed: Int,
+    fuel: Int,
+    words: Words,
+    problem: Text,
+    at: Int,
+    cancelled: Cancellation
+}
+
+struct Value
+{
+    state: Trace,
+    v: Float64
+}
+
+// A classroom grammar in the same parser library as the integer example.
+// Evaluation visits the selected parse only. Events retain half-open source
+// offsets and the one-based line of each command, including procedure calls.
+fn language() -> Rules
+{
+    let a =
+        "grammar LogoRuntime { rule TOP { \\s* <body> \\s* } rule body { <stmt>\
+| (\\s+ <stmt>)* } ";
+    let b =
+        "rule stmt { 'to' \\s+ <name> \\s+ <var> \\s+ <var> \\s+ 'requires'\
+| \\s+ <var> \\s* '>=' \\s* '3' \\s+ 'ensures' \\s+ 'heading' \\s* '=' \\s*\
+| 'old' \\s+ 'heading' \\s+ 'ensures' \\s+ 'position' \\s* '=' \\s* 'old' \\s+\
+| 'position' \\s+ <body> \\s+ 'end' => proved | 'to' \\s+ <name> (\\s+ <var>)*\
+| \\s+ <body> \\s+ 'end' => teach | 'repeat' \\s+ <expr> \\s* <group> => loop |\
+| 'each' \\s+ <var> \\s* '[' \\s* <expr> (\\s+ <expr>)* \\s* ']' \\s* <group>\
+| => each | 'ifelse' \\s+ <expr> \\s* <group> \\s* <group> => branch | 'if'\
+| \\s+ <expr> \\s* <group> => branch | 'together' \\s* <group> \\s* <group> =>\
+| pair | ('color' | 'colour') \\s+ <name> => ink | <name> (\\s+ <expr>)+ =>\
+| word | <bare> => word } rule group { '[' \\s* <body> \\s* ']' } ";
+    let c =
+        "rule expr { <sum> \\s* '<=' \\s* <sum> => le | <sum> \\s* '>=' \\s*\
+| <sum> => ge | <sum> \\s* '>' \\s* <sum> => gt | <sum> \\s* '<' \\s* <sum> =>\
+| lt | <sum> \\s* '=' \\s* <sum> => eq | <sum> => pass } rule sum { <sum> \\s*\
+| '+' \\s* <prod> => plus | <sum> \\s* '-' \\s* <prod> => minus | <prod> =>\
+| pass } ";
+    let d =
+        "rule prod { <prod> \\s* '*' \\s* <atom> => times | <prod> \\s* '/'\
+| \\s* <atom> => divide | <prod> \\s* '%' \\s* <atom> => mod | <atom> => pass }\
+| rule atom { [0-9]+ ('.' [0-9]+)? => number | <var> => arg | 'repcount' => rep\
+| | 'random' \\s+ <atom> => random | '-' \\s* <atom> => negate | '(' \\s*\
+| <expr> \\s* ')' => pass } token bare { 'penup' | 'pendown' | 'home' | 'clear'\
+| | 'pu' | 'pd' | 'cs' } token var { ':' [a-zA-Z_] [a-zA-Z_0-9]* } token name {\
+| [a-zA-Z_] [a-zA-Z_0-9]* } }";
+    rules(compile(text_concat(text_concat(a, b), text_concat(c, d))))
+}
+
+fn readProgram(g: Rules, s: Text) -> Parse
+{
+    if text_len(s) > 2048
+    {
+        parse(g, "")
+    }
+    else
+    {
+        parse(g, normalize(s, 0, false, ""))
+    }
+}
+
+// Source offsets remain valid across comments and ASCII case folding.
+fn normalize(s: Text, i: Int, comment: Bool, out: Text) -> Text
+{
+    if i == text_len(s)
+    {
+        out
+    }
+    else
+    {
+        nextChar(s, i, comment, out, char_code(text_at(s, i)))
+    }
+}
+
+fn nextChar(s: Text, i: Int, comment: Bool, out: Text, k: Int) -> Text
+{
+    let ignore = (comment || k == 59) && k != 10;
+    let code = if ignore
+    {
+        32
+    }
+    else
+    {
+        if k >= 65 && k <= 90
+        {
+            k + 32
+        }
+        else
+        {
+            k
+        }
+    };
+    normalize(s, i + 1, ignore, text_concat(out, char_text(char_of(code))))
+}
+
+fn never(remaining: Int) -> Bool
+{
+    false
+}
+
+fn okay(s: Trace) -> Bool
+{
+    Trace_problem(s) == ""
+}
+
+fn stop(s: Trace, p: Parse, n: Int, msg: Text) -> Trace
+{
+    if okay(s)
+    {
+        with_Trace_at(with_Trace_problem(s, msg), Node_start(node(p, n)))
+    }
+    else
+    {
+        s
+    }
+}
+
+fn step(s: Trace, p: Parse, n: Int) -> Trace
+{
+    if Trace_fuel(s) <= 0
+    {
+        stop(s, p, n, "step limit")
+    }
+    else
+    {
+        if invoke(Trace_cancelled(s), Trace_fuel(s))
+        {
+            stop(s, p, n, "cancelled")
+        }
+        else
+        {
+            with_Trace_fuel(s, Trace_fuel(s) - 1)
+        }
+    }
+}
+
+fn digits(t: Text, i: Int, x: Float64, scale: Float64) -> Float64
+{
+    let k = if i == text_len(t)
+    {
+        0
+    }
+    else
+    {
+        char_code(text_at(t, i))
+    };
+    if i == text_len(t)
+    {
+        if lt(scale, f(1))
+        {
+            x
+        }
+        else
+        {
+            div(x, scale)
+        }
+    }
+    else
+    {
+        if k == 46
+        {
+            digits(t, i + 1, x, f(1))
+        }
+        else
+        {
+            digits(t, i + 1, add(mul(x, f(10)), f(k - 48)), mul(scale, f(10)))
+        }
+    }
+}
+
+fn truth(b: Bool) -> Float64
+{
+    if b
+    {
+        f(1)
+    }
+    else
+    {
+        f(0)
+    }
+}
+
+fn equals(a: Float64, b: Float64) -> Bool
+{
+    le(a, b) && le(b, a)
+}
+
+fn whole(x: Float64, max: Int) -> Bool
+{
+    le(f(0), x) && le(x, f(max)) && equals(f(floorInt(x)), x)
+}
+
+fn finite(x: Float64) -> Bool
+{
+    le(f(-1000000000), x) && le(x, f(1000000000))
+}
+
+fn truncate(x: Float64) -> Float64
+{
+    if lt(x, f(0))
+    {
+        sub(f(0), f(floorInt(sub(f(0), x))))
+    }
+    else
+    {
+        f(floorInt(x))
+    }
+}
+
+fn math(k: Text, x: Float64, y: Float64) -> Float64
+{
+    if k == "le"
+    {
+        truth(le(x, y))
+    }
+    else
+    {
+        if k == "ge"
+        {
+            truth(le(y, x))
+        }
+        else
+        {
+            arithmetic(k, x, y)
+        }
+    }
+}
+
+fn arithmetic(k: Text, x: Float64, y: Float64) -> Float64
+{
+    if k == "plus"
+    {
+        add(x, y)
+    }
+    else
+    {
+        if k == "minus"
+        {
+            sub(x, y)
+        }
+        else
+        {
+            if k == "times"
+            {
+                mul(x, y)
+            }
+            else
+            {
+                if k == "divide"
+                {
+                    div(x, y)
+                }
+                else
+                {
+                    if k == "eq"
+                    {
+                        truth(equals(x, y))
+                    }
+                    else
+                    {
+                        if k == "lt"
+                        {
+                            truth(lt(x, y))
+                        }
+                        else
+                        {
+                            if k == "gt"
+                            {
+                                truth(lt(y, x))
+                            }
+                            else
+                            {
+                                sub(x, mul(y, truncate(div(x, y))))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn checked(s: Trace, p: Parse, n: Int, x: Float64) -> Value
+{
+    if finite(x)
+    {
+        Value(s, x)
+    }
+    else
+    {
+        Value(stop(s, p, n, "number out of bounds"), f(0))
+    }
+}
+
+fn binary(p: Parse, n: Int, k: Text, a: Value, b: Value) -> Value
+{
+    let x = Value_v(a);
+    let y = Value_v(b);
+    let s = Value_state(b);
+    if (k == "divide" || k == "mod") && equals(y, f(0))
+    {
+        Value(stop(s, p, n, "division by zero"), f(0))
+    }
+    else
+    {
+        if k == "mod" && !finite(div(x, y))
+        {
+            Value(stop(s, p, n, "remainder out of bounds"), f(0))
+        }
+        else
+        {
+            checked(s, p, n, math(k, x, y))
+        }
+    }
+}
+
+fn randomValue(p: Parse, n: Int, a: Value) -> Value
+{
+    let s = Value_state(a);
+    let x = Value_v(a);
+    let seed = (Trace_seed(s) * 1664525 + 1013904223) % 4294967296;
+    if whole(x, 10000)
+    {
+        Value(with_Trace_seed(s, seed), f(seed * floorInt(x) / 4294967296))
+    }
+    else
+    {
+        Value(stop(s, p, n, "invalid random range"), f(0))
+    }
+}
+
+fn variable(p: Parse, n: Int, s: Trace, env: Vars) -> Value
+{
+    let key = spelling(p, n);
+    if Vars_has(env, key)
+    {
+        Value(s, Vars_get(env, key))
+    }
+    else
+    {
+        Value(stop(s, p, n, text_concat("unknown input ", key)), f(0))
+    }
+}
+
+fn evaluate(p: Parse, n: Int, state: Trace, env: Vars) -> Value
+{
+    let s = step(state, p, n);
+    let k = label(p, n);
+    if !okay(s)
+    {
+        Value(s, f(0))
+    }
+    else
+    {
+        if k == "number"
+        {
+            checked(s, p, n, digits(spelling(p, n), 0, f(0), f(0)))
+        }
+        else
+        {
+            if k == "arg" || k == "rep"
+            {
+                variable(p, n, s, env)
+            }
+            else
+            {
+                nested(p, n, s, env, k)
+            }
+        }
+    }
+}
+
+fn nested(p: Parse, n: Int, s: Trace, env: Vars, k: Text) -> Value
+{
+    let a = evaluate(p, child(p, n, 0), s, env);
+    if k == "pass"
+    {
+        a
+    }
+    else
+    {
+        if k == "negate"
+        {
+            Value(Value_state(a), sub(f(0), Value_v(a)))
+        }
+        else
+        {
+            if k == "random"
+            {
+                randomValue(p, n, a)
+            }
+            else
+            {
+                binary(
+                    p,
+                    n,
+                    k,
+                    a,
+                    evaluate(p, child(p, n, 1), Value_state(a), env)
+                )
+            }
+        }
+    }
+}
+
+fn pigment(t: Text) -> Int
+{
+    if t == "rainbow"
+    {
+        0
+    }
+    else
+    {
+        if t == "violet"
+        {
+            1
+        }
+        else
+        {
+            if t == "blue"
+            {
+                2
+            }
+            else
+            {
+                if t == "teal"
+                {
+                    3
+                }
+                else
+                {
+                    if t == "green"
+                    {
+                        4
+                    }
+                    else
+                    {
+                        if t == "yellow"
+                        {
+                            5
+                        }
+                        else
+                        {
+                            if t == "orange"
+                            {
+                                6
+                            }
+                            else
+                            {
+                                if t == "pink"
+                                {
+                                    7
+                                }
+                                else
+                                {
+                                    if t == "red"
+                                    {
+                                        8
+                                    }
+                                    else
+                                    {
+                                        if t == "black"
+                                        {
+                                            9
+                                        }
+                                        else
+                                        {
+                                            -1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn alias(t: Text) -> Text
+{
+    if t == "pu"
+    {
+        "penup"
+    }
+    else
+    {
+        if t == "pd"
+        {
+            "pendown"
+        }
+        else
+        {
+            if t == "cs"
+            {
+                "clear"
+            }
+            else
+            {
+                if t == "lt"
+                {
+                    "left"
+                }
+                else
+                {
+                    if t == "rt"
+                    {
+                        "right"
+                    }
+                    else
+                    {
+                        if t == "fd"
+                        {
+                            "forward"
+                        }
+                        else
+                        {
+                            if t == "bk"
+                            {
+                                "back"
+                            }
+                            else
+                            {
+                                t
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn bare(k: Text) -> Bool
+{
+    k == "penup" || k == "pendown" || k == "home" || k == "clear"
+}
+
+fn movement(k: Text) -> Bool
+{
+    k == "forward" || k == "back" || k == "right" || k == "left" || k == "width"
+        || k == "turtle"
+}
+
+fn emit(p: Parse, n: Int, k: Text, a: Value) -> Trace
+{
+    let s = Value_state(a);
+    let x = Value_v(a);
+    let list = Trace_events(s);
+    let at = Node_start(node(p, n));
+    if !okay(s)
+    {
+        s
+    }
+    else
+    {
+        if !le(f(-1000000), x) || !le(x, f(1000000))
+        {
+            stop(s, p, n, "movement out of range")
+        }
+        else
+        {
+            if k == "turtle"
+            {
+                if whole(x, 8) && lt(f(0), x)
+                {
+                    with_Trace_id(s, floorInt(x))
+                }
+                else
+                {
+                    stop(s, p, n, "invalid turtle")
+                }
+            }
+            else
+            {
+                if k == "color" && lt(x, f(0))
+                {
+                    stop(s, p, n, "invalid color. Try blue, pink or rainbow.")
+                }
+                else
+                {
+                    if k == "width" && (lt(x, f(1)) || lt(f(20), x))
+                    {
+                        stop(s, p, n, "invalid width")
+                    }
+                    else
+                    {
+                        if Events_len(list) >= 20000
+                        {
+                            stop(s, p, n, "event limit")
+                        }
+                        else
+                        {
+                            with_Trace_events(
+                                s,
+                                Events_push(
+                                    list,
+                                    Event(
+                                        k,
+                                        Trace_id(s),
+                                        x,
+                                        at,
+                                        Node_end(node(p, n)),
+                                        line(with_Parse_offset(p, at))
+                                    )
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn at(p: Parse, n: Int, i: Int) -> Text
+{
+    spelling(p, child(p, n, i))
+}
+
+fn last(p: Parse, n: Int) -> Int
+{
+    child(p, n, count(p, n) - 1)
+}
+
+fn unbox(p: Parse, n: Int) -> Int
+{
+    if label(p, n) == "pass"
+    {
+        unbox(p, child(p, n, 0))
+    }
+    else
+    {
+        n
+    }
+}
+// Only certify the single regular polygon schema taught by the lesson.
+fn shape(p: Parse, g: Int, a: Text, b: Text) -> Bool
+{
+    let body = child(p, g, 0);
+    if count(p, body) != 2
+    {
+        false
+    }
+    else
+    {
+        steps(p, child(p, body, 0), child(p, body, 1), a, b)
+    }
+}
+
+fn steps(p: Parse, m: Int, t: Int, a: Text, b: Text) -> Bool
+{
+    label(p, m) == "word" && count(p, m) == 2 && alias(at(p, m, 0)) == "forward"
+        && spelling(p, unbox(p, child(p, m, 1))) == b && label(p, t) == "word"
+        && count(p, t) == 2
+        && (alias(at(p, t, 0)) == "right" || alias(at(p, t, 0)) == "left")
+        && turn(p, unbox(p, child(p, t, 1)), a)
+}
+
+fn turn(p: Parse, n: Int, a: Text) -> Bool
+{
+    label(p, n) == "divide" && spelling(p, unbox(p, child(p, n, 0))) == "360"
+        && spelling(p, unbox(p, child(p, n, 1))) == a
+}
+
+fn polygon(p: Parse, n: Int) -> Bool
+{
+    let a = at(p, n, 1);
+    let b = at(p, n, 2);
+    let body = last(p, n);
+    let loop = child(p, body, 0);
+    a != b && at(p, n, 3) == a && count(p, body) == 1
+        && label(p, loop) == "loop"
+        && spelling(p, unbox(p, child(p, loop, 0))) == a
+        && shape(p, child(p, loop, 1), a, b)
+}
+
+fn remember(p: Parse, n: Int, s: Trace) -> Trace
+{
+    let name = at(p, n, 0);
+    let words = Trace_words(s);
+    if Words_has(words, name) || bare(alias(name)) || movement(alias(name))
+    {
+        stop(s, p, n, "reserved or duplicate word")
+    }
+    else
+    {
+        if label(p, n) == "proved" && !polygon(p, n)
+        {
+            stop(s, p, n, "unsupported polygon contract")
+        }
+        else
+        {
+            with_Trace_words(s, Words_put(words, name, n))
+        }
+    }
+}
+
+fn teach(p: Parse, n: Int, i: Int, s: Trace) -> Trace
+{
+    if !okay(s) || i == count(p, n)
+    {
+        s
+    }
+    else
+    {
+        teach(p, n, i + 1, registerWord(p, child(p, n, i), s))
+    }
+}
+
+fn registerWord(p: Parse, n: Int, s: Trace) -> Trace
+{
+    if label(p, n) == "teach" || label(p, n) == "proved"
+    {
+        remember(p, n, s)
+    }
+    else
+    {
+        s
+    }
+}
+
+fn group(p: Parse, n: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    block(p, child(p, n, 0), 0, s, env, d)
+}
+
+fn block(p: Parse, n: Int, i: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    if !okay(s) || i == count(p, n)
+    {
+        s
+    }
+    else
+    {
+        block(p, n, i + 1, statement(p, child(p, n, i), s, env, d), env, d)
+    }
+}
+
+fn repeatBody(p: Parse, n: Int, s: Trace, env: Vars, d: Int, i: Int, end: Int)
+    -> Trace
+{
+    if !okay(s) || i > end
+    {
+        s
+    }
+    else
+    {
+        repeatBody(
+            p,
+            n,
+            group(p, n, s, Vars_put(env, "repcount", f(i)), d),
+            env,
+            d,
+            i + 1,
+            end
+        )
+    }
+}
+
+fn repeatTimes(p: Parse, n: Int, a: Value, env: Vars, d: Int) -> Trace
+{
+    let x = Value_v(a);
+    let s = Value_state(a);
+    if whole(x, 10000)
+    {
+        repeatBody(p, last(p, n), s, env, d, 1, floorInt(x))
+    }
+    else
+    {
+        stop(
+            s,
+            p,
+            n,
+            "invalid repeat count. Use a whole number from 0 to 10000."
+        )
+    }
+}
+
+fn choose(p: Parse, n: Int, a: Value, env: Vars, d: Int) -> Trace
+{
+    let s = Value_state(a);
+    if !equals(Value_v(a), f(0))
+    {
+        group(p, child(p, n, 1), s, env, d)
+    }
+    else
+    {
+        if count(p, n) == 3
+        {
+            group(p, last(p, n), s, env, d)
+        }
+        else
+        {
+            s
+        }
+    }
+}
+
+fn items(p: Parse, n: Int, i: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    if i == count(p, n) - 1 || !okay(s)
+    {
+        s
+    }
+    else
+    {
+        items(
+            p,
+            n,
+            i + 1,
+            oneItem(p, n, evaluate(p, child(p, n, i), s, env), env, d),
+            env,
+            d
+        )
+    }
+}
+
+fn oneItem(p: Parse, n: Int, a: Value, env: Vars, d: Int) -> Trace
+{
+    let name = at(p, n, 0);
+    let s = Value_state(a);
+    if Vars_has(env, name)
+    {
+        stop(s, p, n, "duplicate list binding")
+    }
+    else
+    {
+        group(p, last(p, n), s, Vars_put(env, name, Value_v(a)), d)
+    }
+}
+
+fn argumentsFor(
+    p: Parse,
+    n: Int,
+    w: Int,
+    i: Int,
+    s: Trace,
+    env: Vars,
+    locals: Vars,
+    d: Int
+) -> Trace
+{
+    if !okay(s)
+    {
+        s
+    }
+    else
+    {
+        if i == count(p, n)
+        {
+            block(p, last(p, w), 0, s, locals, d + 1)
+        }
+        else
+        {
+            argument(
+                p,
+                n,
+                w,
+                i,
+                evaluate(p, child(p, n, i), s, env),
+                env,
+                locals,
+                d
+            )
+        }
+    }
+}
+
+fn argument(
+    p: Parse,
+    n: Int,
+    w: Int,
+    i: Int,
+    a: Value,
+    env: Vars,
+    locals: Vars,
+    d: Int
+) -> Trace
+{
+    let name = at(p, w, i);
+    let x = Value_v(a);
+    let s = Value_state(a);
+    if Vars_has(locals, name)
+    {
+        stop(s, p, n, "duplicate parameter")
+    }
+    else
+    {
+        if i == 1 && label(p, w) == "proved"
+            && (!whole(x, 10000) || lt(x, f(3)))
+        {
+            stop(s, p, n, "polygon needs at least three whole sides")
+        }
+        else
+        {
+            argumentsFor(p, n, w, i + 1, s, env, Vars_put(locals, name, x), d)
+        }
+    }
+}
+
+fn callWord(p: Parse, n: Int, w: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    let expectedArgs = if label(p, w) == "proved"
+    {
+        2
+    }
+    else
+    {
+        count(p, w) - 2
+    };
+    if count(p, n) - 1 != expectedArgs
+    {
+        stop(s, p, n, "wrong argument count")
+    }
+    else
+    {
+        argumentsFor(p, n, w, 1, s, env, Vars_empty(), d)
+    }
+}
+
+fn word(p: Parse, n: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    let name = alias(at(p, n, 0));
+    let words = Trace_words(s);
+    if bare(name) && count(p, n) == 1
+    {
+        emit(p, n, name, Value(s, f(0)))
+    }
+    else
+    {
+        if movement(name) && count(p, n) == 2
+        {
+            emit(p, n, name, evaluate(p, child(p, n, 1), s, env))
+        }
+        else
+        {
+            if Words_has(words, name)
+            {
+                callWord(p, n, Words_get(words, name), s, env, d)
+            }
+            else
+            {
+                stop(
+                    s,
+                    p,
+                    n,
+                    text_concat(
+                        "unknown word or arity ",
+                        text_concat(name, ". Try forward 100 or right 90.")
+                    )
+                )
+            }
+        }
+    }
+}
+
+fn push(out: Events, xs: Events, i: Int) -> Events
+{
+    if i < Events_len(xs)
+    {
+        Events_push(out, Events_get(xs, i))
+    }
+    else
+    {
+        out
+    }
+}
+
+fn weave(out: Events, a: Events, b: Events, i: Int) -> Events
+{
+    if i >= Events_len(a) && i >= Events_len(b)
+    {
+        out
+    }
+    else
+    {
+        weave(push(push(out, a, i), b, i), a, b, i + 1)
+    }
+}
+
+// Run both branches from the same turtle. Seed and fuel advance in
+// evaluation order. Only their emitted actions alternate. Restore the
+// incoming turtle after the join, even for unequal branch lengths.
+fn together(p: Parse, n: Int, s: Trace, env: Vars, d: Int) -> Trace
+{
+    let a = group(
+        p,
+        child(p, n, 0),
+        with_Trace_events(s, Events_empty()),
+        env,
+        d
+    );
+    let b = group(
+        p,
+        child(p, n, 1),
+        with_Trace_events(with_Trace_id(a, Trace_id(s)), Events_empty()),
+        env,
+        d
+    );
+    let total = Events_len(Trace_events(s)) + Events_len(Trace_events(a)) +
+        Events_len(Trace_events(b));
+    if total > 20000
+    {
+        stop(b, p, n, "event limit")
+    }
+    else
+    {
+        with_Trace_id(
+            with_Trace_events(
+                b,
+                weave(Trace_events(s), Trace_events(a), Trace_events(b), 0)
+            ),
+            Trace_id(s)
+        )
+    }
+}
+
+fn statement(p: Parse, n: Int, state: Trace, env: Vars, d: Int) -> Trace
+{
+    let s = step(state, p, n);
+    let k = label(p, n);
+    if !okay(s)
+    {
+        s
+    }
+    else
+    {
+        if d > 96
+        {
+            stop(s, p, n, "recursion limit. Give this word a stopping rule.")
+        }
+        else
+        {
+            if k == "word"
+            {
+                word(p, n, s, env, d)
+            }
+            else
+            {
+                if k == "ink"
+                {
+                    emit(p, n, "color", Value(s, f(pigment(at(p, n, 0)))))
+                }
+                else
+                {
+                    if k == "loop"
+                    {
+                        repeatTimes(
+                            p,
+                            n,
+                            evaluate(p, child(p, n, 0), s, env),
+                            env,
+                            d
+                        )
+                    }
+                    else
+                    {
+                        if k == "each"
+                        {
+                            items(p, n, 1, s, env, d)
+                        }
+                        else
+                        {
+                            if k == "branch"
+                            {
+                                choose(
+                                    p,
+                                    n,
+                                    evaluate(p, child(p, n, 0), s, env),
+                                    env,
+                                    d
+                                )
+                            }
+                            else
+                            {
+                                if k == "pair"
+                                {
+                                    together(p, n, s, env, d)
+                                }
+                                else
+                                {
+                                    if (k == "teach" || k == "proved")
+                                        && Words_has(
+                                        Trace_words(s),
+                                        at(p, n, 0)
+                                    )
+                                        && Words_get(
+                                        Trace_words(s),
+                                        at(p, n, 0)
+                                    ) == n
+                                    {
+                                        s
+                                    }
+                                    else
+                                    {
+                                        stop(s, p, n, "nested definition")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn start(p: Parse, n: Int, s: Trace) -> Trace
+{
+    block(p, n, 0, teach(p, n, 0, s), Vars_empty(), 0)
+}
+
+fn trace(p: Parse, seed: Int, budget: Int) -> Trace
+{
+    controlled(p, seed, budget, never)
+}
+
+// The caller may cancel between expression and statement evaluations.
+// Stop at the first error. A failed trace retains only the emitted prefix.
+fn controlled(p: Parse, seed: Int, budget: Int, cancelled: Cancellation) ->
+    Trace
+{
+    let fuel = if budget > 80000
+    {
+        80000
+    }
+    else
+    {
+        budget
+    };
+    let s = Trace(
+        Events_empty(),
+        1,
+        ((seed % 4294967296) + 4294967296) % 4294967296,
+        fuel,
+        Words_empty(),
+        "",
+        0,
+        cancelled
+    );
+    if success(p)
+    {
+        start(p, child(p, root(p), 0), s)
+    }
+    else
+    {
+        with_Trace_problem(with_Trace_at(s, offset(p)), expected(p))
+    }
+}

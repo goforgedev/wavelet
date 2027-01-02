@@ -1,0 +1,426 @@
+module LogoDrawing
+
+import Browser (
+    Float64,
+    f,
+    pi,
+    roundInt,
+    floorInt,
+    lt,
+    le,
+    sin,
+    cos,
+    add,
+    sub,
+    mul,
+    div
+)
+import LittleLogoRuntime (
+    Event,
+    Events
+)
+
+export
+    Pen,
+    Pens,
+    Segment,
+    Segments,
+    Scene,
+    blank,
+    apply,
+    scene,
+    rainbow
+
+struct Pen
+{
+    x: Float64,
+    y: Float64,
+    heading: Float64,
+    down: Bool,
+    ink: Int,
+    width: Float64
+}
+
+type Pens = Map<Int,
+    Pen>
+
+struct Segment
+{
+    x: Float64,
+    y: Float64,
+    a: Float64,
+    b: Float64,
+    color: Text,
+    width: Float64
+}
+
+type Segments = Vec<Segment>
+
+struct Scene
+{
+    pens: Pens,
+    segments: Segments,
+    ink: Int,
+    width: Float64,
+    extent: Float64
+}
+
+fn pen(ink: Int, width: Float64) -> Pen
+{
+    Pen(f(0), f(0), f(0), true, ink, width)
+}
+
+fn blank(ink: Int, width: Float64) -> Scene
+{
+    Scene(
+        Pens_put(Pens_empty(), 1, pen(ink, width)),
+        Segments_empty(),
+        ink,
+        width,
+        f(0)
+    )
+}
+
+fn spectrum(i: Int) -> Int
+{
+    if i == 0
+    {
+        8409579
+    }
+    else
+    {
+        if i == 1
+        {
+            5659370
+        }
+        else
+        {
+            if i == 2
+            {
+                3769855
+            }
+            else
+            {
+                if i == 3
+                {
+                    1621469
+                }
+                else
+                {
+                    if i == 4
+                    {
+                        47517
+                    }
+                    else
+                    {
+                        if i == 5
+                        {
+                            7259470
+                        }
+                        else
+                        {
+                            if i == 6
+                            {
+                                16761643
+                            }
+                            else
+                            {
+                                if i == 7
+                                {
+                                    16749111
+                                }
+                                else
+                                {
+                                    if i == 8
+                                    {
+                                        16734318
+                                    }
+                                    else
+                                    {
+                                        if i == 9
+                                        {
+                                            15551656
+                                        }
+                                        else
+                                        {
+                                            11358693
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn hex(i: Int) -> Text
+{
+    text_slice("0123456789abcdef", i, i + 1)
+}
+
+fn channel(a: Int, b: Int, s: Int, k: Float64) -> Text
+{
+    let x = f((a / s) % 256);
+    let y = f((b / s) % 256);
+    let v = roundInt(add(mul(x, sub(f(1), k)), mul(y, k)));
+    text_concat(hex(v / 16), hex(v % 16))
+}
+
+fn rainbow(index: Int) -> Text
+{
+    let t = mul(div(f(index % 144), f(144)), f(11));
+    let i = floorInt(t);
+    let a = spectrum(i);
+    let b = spectrum((i + 1) % 11);
+    let k = sub(t, f(i));
+    let r = channel(a, b, 65536, k);
+    let g = channel(a, b, 256, k);
+    let blue = channel(a, b, 1, k);
+    text_concat("#", text_concat(r, text_concat(g, blue)))
+}
+
+fn ink(i: Int, moves: Int) -> Text
+{
+    if i == 1
+    {
+        "#754cde"
+    }
+    else
+    {
+        if i == 2
+        {
+            "#2879f5"
+        }
+        else
+        {
+            if i == 3
+            {
+                "#00ada9"
+            }
+            else
+            {
+                if i == 4
+                {
+                    "#56ac4b"
+                }
+                else
+                {
+                    if i == 5
+                    {
+                        "#f9bb29"
+                    }
+                    else
+                    {
+                        if i == 6
+                        {
+                            "#ff7c3d"
+                        }
+                        else
+                        {
+                            if i == 7
+                            {
+                                "#ef498b"
+                            }
+                            else
+                            {
+                                if i == 8
+                                {
+                                    "#e14848"
+                                }
+                                else
+                                {
+                                    if i == 9
+                                    {
+                                        "#233455"
+                                    }
+                                    else
+                                    {
+                                        rainbow(moves)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn store(s: Scene, id: Int, p: Pen) -> Scene
+{
+    with_Scene_pens(s, Pens_put(Scene_pens(s), id, p))
+}
+
+fn abs(x: Float64) -> Float64
+{
+    if lt(x, f(0))
+    {
+        sub(f(0), x)
+    }
+    else
+    {
+        x
+    }
+}
+
+fn max(a: Float64, b: Float64) -> Float64
+{
+    if lt(a, b)
+    {
+        b
+    }
+    else
+    {
+        a
+    }
+}
+
+fn move(s: Scene, id: Int, p: Pen, d: Float64) -> Scene
+{
+    let radians = div(mul(Pen_heading(p), pi()), f(180));
+    let x = add(Pen_x(p), mul(sin(radians), d));
+    let y = sub(Pen_y(p), mul(cos(radians), d));
+    let a = store(s, id, with_Pen_y(with_Pen_x(p, x), y));
+    let b = with_Scene_extent(a, max(Scene_extent(a), max(abs(x), abs(y))));
+    let lines = Scene_segments(s);
+    let color = ink(Pen_ink(p), Segments_len(lines));
+    let seg = Segment(Pen_x(p), Pen_y(p), x, y, color, Pen_width(p));
+    if Pen_down(p)
+    {
+        with_Scene_segments(b, Segments_push(lines, seg))
+    }
+    else
+    {
+        b
+    }
+}
+
+fn rem(x: Float64) -> Float64
+{
+    let m = floorInt(div(abs(x), f(360)));
+    sub(
+        x,
+        mul(
+            f(360),
+            if lt(x, f(0))
+            {
+                f(-1 * m)
+            }
+            else
+            {
+                f(m)
+            }
+        )
+    )
+}
+
+fn rotate(p: Pen, x: Float64) -> Pen
+{
+    let d = rem(add(Pen_heading(p), x));
+    with_Pen_heading(p, rem(add(d, f(360))))
+}
+
+fn advance(p: Pen, op: Text, v: Float64) -> Pen
+{
+    if op == "home"
+    {
+        with_Pen_heading(with_Pen_x(with_Pen_y(p, f(0)), f(0)), f(0))
+    }
+    else
+    {
+        if op == "penup" || op == "pendown"
+        {
+            with_Pen_down(p, op == "pendown")
+        }
+        else
+        {
+            if op == "color"
+            {
+                with_Pen_ink(p, floorInt(v))
+            }
+            else
+            {
+                if op == "width"
+                {
+                    with_Pen_width(p, v)
+                }
+                else
+                {
+                    rotate(
+                        p,
+                        if op == "left"
+                        {
+                            sub(f(0), v)
+                        }
+                        else
+                        {
+                            v
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn apply(s: Scene, e: Event) -> Scene
+{
+    let id = Event_id(e);
+    let ps = Scene_pens(s);
+    let p = if Pens_has(ps, id)
+    {
+        Pens_get(ps, id)
+    }
+    else
+    {
+        pen(Scene_ink(s), Scene_width(s))
+    };
+    let op = Event_op(e);
+    let v = Event_value(e);
+    if op == "forward"
+    {
+        move(s, id, p, v)
+    }
+    else
+    {
+        if op == "back"
+        {
+            move(s, id, p, sub(f(0), v))
+        }
+        else
+        {
+            if op == "clear"
+            {
+                with_Scene_extent(
+                    with_Scene_segments(store(s, id, p), Segments_empty()),
+                    f(0)
+                )
+            }
+            else
+            {
+                store(s, id, advance(p, op, v))
+            }
+        }
+    }
+}
+
+fn draw(s: Scene, xs: Events, i: Int) -> Scene
+{
+    if i == Events_len(xs)
+    {
+        s
+    }
+    else
+    {
+        draw(apply(s, Events_get(xs, i)), xs, i + 1)
+    }
+}
+
+fn scene(xs: Events, pigment: Int, width: Float64) -> Scene
+{
+    draw(blank(pigment, width), xs, 0)
+}
