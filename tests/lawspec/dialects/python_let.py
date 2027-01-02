@@ -151,6 +151,30 @@ def main():
         false.write_text(changed)
         report = run('test', false, *args, fails=True)
         assert 'failed law Nested checks' in report, report
+        block = """spec layout.breaks:
+
+  property "Bind values":
+    check:
+      let
+        saved = True
+        inverse = not saved
+      in
+        saved and not inverse
+"""
+        probe = root / 'block.py.lawspec'
+        probe.write_text(block)
+        run('check', probe)
+        for broken in (
+            block.replace('        saved and', '      saved and'),
+            block.replace('      in\n', ''),
+            block.replace('        inverse =', '    inverse ='),
+            block.replace('        saved and not inverse\n', ''),
+        ):
+            assert broken != block
+            probe.write_text(broken)
+            report = run('check', probe, fails=True)
+            assert 'invalid or incomplete LawSpec view' in report, report
+            assert probe.read_text() == broken
         print('Python let dedent, old spelling, round trip and mutation passed')
 
 
