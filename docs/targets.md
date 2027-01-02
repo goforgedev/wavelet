@@ -110,10 +110,15 @@ convention's register boundary, rotates arguments 1,000,001 times and
 tests a million short-circuit iterations. The ordered trace checks side
 effects. Three negative entries check a later precondition, an earlier
 frame's postcondition and checked overflow. Saved artifacts also run
-independently. Supply target names to limit the selection.
+independently. The [ownership test](../tests/targets/tail-owner.sh)
+passes a linear resource identity one million times across recursive
+calls, observes the same identity at the destination and rejects an
+attempt to use the original owner again. Both scripts accept a list
+of target names to limit the selection.
 
 ```sh
 bash tests/targets/tail.sh "$(command -v wvl)" js wasm go
+bash tests/targets/tail-owner.sh "$(command -v wvl)" js wasm go
 ```
 
 ## Checking the compiler
