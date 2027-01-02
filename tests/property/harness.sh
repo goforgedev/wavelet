@@ -87,6 +87,7 @@ weight_bad() {
     reject "$2" spec convert bad-plan.lawspec --to py -o bad-result
     test ! -e bad-result
 }
+weight_bad 's/3 usual/2147483648 usual/' 'positive Int32'
 weight_bad 's/3 usual/0 usual/' 'positive Int32'
 weight_bad 's/3 usual/-1 usual/' 'positive Int32'
 weight_bad 's/3 usual/32 usual/' 'more than 32'

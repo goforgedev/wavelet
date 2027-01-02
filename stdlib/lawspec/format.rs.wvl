@@ -2463,7 +2463,20 @@ fn harnessHeader(d: Draft, t: Tokens, i: Int, k: Text) -> Draft
     };
     if n <= i || (k != "harness" && !generatorBody(t, n))
     {
-        rejected(d, t, i, "invalid harness or generator header")
+        if n > i && k == "strategy" && raw(t, n) == "frequency"
+        {
+            rejected(
+                d,
+                t,
+                n,
+                "frequency requires a positive Int32 weight and an earlier\
+| named strategy or parenthesized generator per branch"
+            )
+        }
+        else
+        {
+            rejected(d, t, i, "invalid harness or generator header")
+        }
     }
     else
     {
