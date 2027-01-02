@@ -1,0 +1,75 @@
+spec lesson.contention:
+
+  handle Plan
+  handle Receipt
+
+  type Result:
+    a record {
+      status: Text
+      held: Int32
+      stopped: Bool
+      ticket: Receipt
+    }
+  generation: Receipt -> Int32
+  beginPool: Int32 -> Int32 -> Plan
+  takeSlot: Plan -> Int32 -> Plan
+  giveBack: Plan -> Receipt -> Plan
+  probe: Plan -> Receipt -> Plan
+  shut: Plan -> Plan
+  runPlan: Plan -> Result
+
+  property "Bob cannot take the slot while Alice holds it":
+    check:
+      forall (slot: UInt8):
+        let
+          index = Int32 slot
+          pool = beginPool 17 (index + 1)
+          alice = takeSlot pool index
+          ticket = (runPlan alice).ticket
+          bob = takeSlot alice index
+        in
+          (runPlan alice).status == "granted"
+          and (runPlan bob).status == "busy"
+          and (runPlan bob).held == 1
+          and (runPlan (probe bob ticket)).status == "live"
+
+  property "A delayed return from Alice cannot evict Bob":
+    check:
+      forall (slot: UInt8):
+        let
+          index = Int32 slot
+          pool = beginPool 17 (index + 1)
+          alice = takeSlot pool index
+          old = (runPlan alice).ticket
+          busy = takeSlot alice index
+          free = giveBack busy old
+          bob = takeSlot free index
+          current = (runPlan bob).ticket
+          late = giveBack bob old
+        in
+          (runPlan free).status == "returned"
+          and (runPlan bob).status == "granted"
+          and generation current == generation old + 1
+          and (runPlan late).status == "stale"
+          and (runPlan late).held == 1
+          and (runPlan (probe late current)).status == "live"
+          and (runPlan (giveBack late current)).held == 0
+
+  property "Shutdown lets Bob finish but will not admit Alice again":
+    check:
+      forall (slot: UInt8):
+        let
+          index = Int32 slot
+          pool = beginPool 17 (index + 1)
+          bob = takeSlot pool index
+          current = (runPlan bob).ticket
+          draining = shut bob
+          alice = takeSlot draining index
+          done = giveBack alice current
+        in
+          (runPlan draining).status == "draining"
+          and (runPlan alice).status == "closed"
+          and (runPlan (probe alice current)).status == "live"
+          and (runPlan done).held == 0
+          and (runPlan done).stopped
+          and (runPlan (takeSlot done index)).status == "closed"

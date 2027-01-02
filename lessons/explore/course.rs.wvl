@@ -1,0 +1,197 @@
+module Course
+
+export
+    Card,
+    lesson,
+    count,
+    matches
+
+struct Card
+{
+    slug: Text,
+    title: Text,
+    mission: Text,
+    hint: Text,
+    old: Text,
+    replacement: Text,
+    insight: Text
+}
+
+type Cards = Vec<Card>
+
+fn track() -> Cards
+{
+    let start = Cards_empty();
+    let flower = Cards_push(
+        start,
+        Card(
+            "flower",
+            "Turn a corner",
+            "Draw a square with four 80-step sides. Finish facing up.",
+            "Repeat the two commands four times. Put them inside repeat 4 [ ].",
+            "forward 80\nright 90",
+            "repeat 4 [ forward 80 right 90 ]",
+            "Four quarter turns make a full turn. Try a longer side next."
+        )
+    );
+    let polygon = Cards_push(
+        flower,
+        Card(
+            "polygon",
+            "A garden of polygons",
+            "Keep six flowers. Give each flower five sides instead of six.",
+            "The first input to polygon sets the side count. Keep the size 60.",
+            "polygon 6 60",
+            "polygon 5 60",
+            "A pentagon needs a 72-degree turn. How did the turtle work it out?"
+        )
+    );
+    let star = Cards_push(
+        polygon,
+        Card(
+            "star",
+            "Draw a seven-point star",
+            "Make seven 170-step lines. Turn through two full circles in all.",
+            "Repeat seven times and turn right by 720 / 7 after each line.",
+            "repeat 5 [\n  forward 170\n  right 144\n]",
+            "repeat 7 [ forward 170 right 720 / 7 ]",
+            "Two turns total 720 degrees. What would one full turn draw?"
+        )
+    );
+    let village = Cards_push(
+        star,
+        Card(
+            "village",
+            "Build a village",
+            "Add a fourth house with the same size and spacing.",
+            "Change the repeat around the house call. Leave the roof alone.",
+            "repeat 3 [\n  pendown",
+            "repeat 4 [\n  pendown",
+            "You reused a whole house. Could you give its roof a name too?"
+        )
+    );
+    let tree = Cards_push(
+        village,
+        Card(
+            "tree",
+            "Grow a tree",
+            "Spread each branch 40 degrees from its trunk on both sides.",
+            "Change both left turns to 40. The right turn must cross the\
+| trunk.",
+            "left 28\n    branch (:size * 0.7)\n    right 56\n    branch (:size\
+| * 0.7)\n    left 28",
+            "left 40\n    branch (:size * 0.7)\n    right 80\n    branch (:size\
+| * 0.7)\n    left 40",
+            "A branch calls itself with a smaller size. Find what stops it."
+        )
+    );
+    let backpack = Cards_push(
+        tree,
+        Card(
+            "backpack",
+            "Pack a list",
+            "Draw the same five triangles from largest to smallest.",
+            "Reverse the order of the numbers inside the square brackets.",
+            "[30 60 90 120 150]",
+            "[150 120 90 60 30]",
+            "Each visit takes the next size. What if two sizes are equal?"
+        )
+    );
+    let decision = Cards_push(
+        backpack,
+        Card(
+            "decision",
+            "Make a choice",
+            "Paint every third ray pink and all the others blue.",
+            "The remainder is zero on multiples of three. Try repcount % 3.",
+            "repcount % 2",
+            "repcount % 3",
+            "Eight of the 24 rays are pink. Which ray gets pink first?"
+        )
+    );
+    let wander = Cards_push(
+        decision,
+        Card(
+            "wander",
+            "Take a random walk",
+            "Keep all 160 steps. Pick each right turn from 0 to 89 degrees.",
+            "random leaves out the top number. Which number comes after 89?",
+            "random 360",
+            "random 90",
+            "Run it again. We use a shared seed to compare two walks fairly."
+        )
+    );
+    let family = Cards_push(
+        wander,
+        Card(
+            "family",
+            "Meet two turtles",
+            "Double only the teal turtle’s side length. Keep the violet one.",
+            "Find turtle 2 and change its forward distance from 75 to 150.",
+            "forward 75\n  left",
+            "forward 150\n  left",
+            "Each turtle remembers its own position. Try switching back to 1."
+        )
+    );
+    let orchestra = Cards_push(
+        family,
+        Card(
+            "orchestra",
+            "Take turns together",
+            "Let the blue turtle draw half a circle while pink draws a full\
+| one.",
+            "Only change the second repeat. Half of 36 turns is 18.",
+            "color blue\n  repeat 36",
+            "color blue\n  repeat 18",
+            "Use Step. When blue stops, pink can finish the remaining turns."
+        )
+    );
+    let spiral = Cards_push(
+        orchestra,
+        Card(
+            "spiral",
+            "Save a spiral",
+            "Keep the growing sides. Make every corner a quarter turn.",
+            "Change 91 to 90. Save your code and your picture separately.",
+            "right 91",
+            "right 90",
+            "Open the saved code. What can you change that a picture cannot?"
+        )
+    );
+    Cards_push(
+        spiral,
+        Card(
+            "home",
+            "Find the way home",
+            "Draw a 12-sided path with side length 80. Return facing up.",
+            "Keep the promise about position and heading. Change the last\
+| call.",
+            "polygon 7 80",
+            "polygon 12 80",
+            "Twelve equal turns make 360 degrees. Try explaining why it closes."
+        )
+    )
+}
+
+fn count() -> Int
+{
+    Cards_len(track())
+}
+
+fn lesson(i: Int) -> Card
+{
+    Cards_get(track(), i)
+}
+
+// Compare emitted actions, not the spelling of the submitted program.
+fn matches(
+    op: Text,
+    turtle: Int,
+    value: Int,
+    goalOp: Text,
+    goalTurtle: Int,
+    goalValue: Int
+) -> Bool
+{
+    op == goalOp && turtle == goalTurtle && value == goalValue
+}

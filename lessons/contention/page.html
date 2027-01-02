@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alice, Bob &amp; one connection · Wavelet</title>
+<style>
+:root {
+  --paper:#f7f6f0; --ink:#182e31; --soft:#506365; --line:#d9dfd9;
+  --green:#006959; --mint:#dbf3e9; --red:#a33621; --rose:#fff0e9;
+  --mono:ui-monospace,Menlo,Consolas,monospace;
+  --serif:Georgia,'Times New Roman',serif;
+}
+* { box-sizing:border-box }
+body {
+  margin:0; color:var(--ink); background:var(--paper);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+h1,h2,h3,p { margin:0 }
+button,input { font:inherit; cursor:pointer }
+button {
+  border:1px solid var(--line); border-radius:9px; background:white;
+  padding:10px 16px; color:inherit; font-size:14px; font-weight:600;
+  transition:background .15s,border-color .15s;
+}
+button:hover:enabled { border-color:var(--green); background:#effaf6 }
+button:disabled { opacity:.43; cursor:default }
+:focus-visible { outline:3px solid #226db5; outline-offset:3px }
+.wrap { width:min(1120px,92%); margin:auto }
+[hidden] { display:none }
+.row {
+  display:flex; align-items:center; justify-content:space-between; gap:12px
+}
+.brand { display:flex; align-items:center; gap:10px; font-weight:650 }
+.brand svg { color:var(--green); width:40px }
+header { border-bottom:1px solid var(--line); padding:16px 0 }
+.brand span { color:var(--soft); font-size:14px; font-weight:400 }
+.brand span:before { content:"/"; padding:0 16px 0 7px; color:#929f9d }
+.link { border-color:transparent; background:none; color:var(--green) }
+code,pre,.mono { font-family:var(--mono) }
+small,.label {
+  color:var(--soft); font:600 11px/1.5 var(--mono);
+  letter-spacing:.1em; text-transform:uppercase;
+}
+.intro { padding:34px 0 25px }
+h1 {
+  font:normal clamp(36px,4.9vw,62px)/1.08 var(--serif);
+  letter-spacing:-.045em; text-wrap:balance;
+}
+h1 em { color:var(--green) }
+.intro p { margin-top:10px; color:var(--soft); font-size:17px }
+.grid {
+  display:grid; grid-template-columns:minmax(0,1.85fr) minmax(320px,1fr);
+  gap:22px; align-items:start;
+}
+.card {
+  border-radius:18px; background:white; border:1px solid var(--line);
+  box-shadow:0 3px 4px #16373104; overflow:hidden;
+}
+.bar { padding:17px 26px }
+.bar .label { color:var(--green) }
+#steps { display:flex; gap:5px; flex:1; max-width:260px }
+#steps button {
+  height:32px; padding:0; flex:1; background:none; border:none;
+  display:flex; align-items:center;
+}
+#steps button:before {
+  content:""; width:100%; height:6px; border-radius:5px; background:#e2e8e4;
+}
+#steps button.done:before { background:#8dc8b4 }
+#steps button[aria-current]:before { background:var(--green) }
+#steps button:hover:before { background:var(--ink) }
+.counter { font-size:14px; color:var(--soft) }
+#sum { margin-left:5px; font:600 18px var(--mono); color:var(--ink) }
+.stage {
+  background-color:#f4f9f5;
+  background-image:radial-gradient(#c5d8ce88 .9px, transparent .9px);
+  background-size:16px 16px;
+  display:grid; grid-template-columns:repeat(3,1fr); position:relative;
+  padding:30px 2% 27px; border-block:1px solid var(--line);
+}
+.actor { text-align:center; z-index:1; min-width:0 }
+.actor svg { width:min(75%,104px); margin:auto; display:block }
+.actor h3 { font-size:18px; margin:9px 0 8px; letter-spacing:-.025em }
+.actor .note { font:13px/1.4 var(--mono); color:var(--soft) }
+.actor .ticket {
+  display:inline-flex; gap:7px; align-items:center; padding:6px 10px;
+  background:#fff; border-radius:5px; font:12px/1.5 var(--mono);
+  border:1px solid #c3cfc8; color:var(--soft);
+}
+.ticket:before {
+  content:""; width:7px; height:7px; border-radius:50%; background:#bac6c0;
+}
+.active .ticket {
+  color:var(--green); background:var(--mint); border-color:#6cbaa4;
+}
+.active .ticket:before { background:var(--green) }
+.old .ticket { text-decoration:line-through }
+#owner { font-size:16px; margin:11px 0 9px }
+#slot { color:var(--green); font-size:12px; font-weight:600 }
+.wire {
+  position:absolute; width:33.33%; top:calc(30px + min(12vw,52px));
+  border-top:2px dashed #b9c9c3; left:16.67%;
+}
+#rightWire { left:50% }
+.wire.on { border-top:3px solid var(--green) }
+.wire.on:after {
+  content:""; position:absolute; top:-6px; background:var(--green);
+  width:9px; height:9px; border-radius:50%; border:2px solid #f4f9f5;
+  animation:flow 2.8s ease-in-out infinite;
+}
+#rightWire:after { animation-direction:reverse }
+@keyframes flow {
+  0% {left:25%;opacity:0} 25%,75% {opacity:1} 100% {left:70%;opacity:0}
+}
+@media(prefers-reduced-motion:reduce) {
+  .wire.on:after { animation:none; left:48% }
+}
+.story { padding:24px 26px 12px; min-height:152px }
+h2 { font:normal 28px/1.18 var(--serif); letter-spacing:-.025em }
+.story p,.guide { margin-top:10px; color:var(--soft); font-size:15px }
+.tag {
+  border-radius:6px; padding:4px 8px; background:var(--mint);
+  color:var(--green); font:13px var(--mono);
+}
+.bad,.tag.bad { color:var(--red); background:var(--rose) }
+.nav { padding:12px 26px 23px }
+.primary { background:var(--green); color:white; border-color:var(--green) }
+.primary:hover:enabled { background:#004f45 }
+#back,#next { min-width:110px }
+aside { padding:24px }
+.switch {
+  display:flex; justify-content:space-between; align-items:center;
+  gap:8px; cursor:pointer; font-weight:600; font-size:15px; padding:10px 0;
+}
+input {
+  appearance:none; flex:none; width:44px; height:26px; border-radius:20px;
+  padding:3px; background:#667a79; margin:0;
+}
+input:before {
+  display:block; content:""; width:20px; height:20px; border-radius:100%;
+  background:white; transition:transform .15s;
+}
+input:checked { background:var(--red) }
+input:checked:before { transform:translateX(18px) }
+#guard { font:13px/1.5 var(--mono); padding:11px 13px; border-radius:8px }
+#guard:not(.bad) { background:#eff6f2; color:var(--green) }
+#hint { font-size:14px; margin:10px 0 18px; color:var(--soft) }
+.laws { border-top:1px solid var(--line); padding-top:17px }
+.law {
+  width:100%; text-align:left; font-size:14px; display:flex; gap:12px;
+  align-items:center; background:none; border:0; padding:10px 0;
+  font-weight:500; line-height:1.35;
+}
+.verdict {
+  flex:none; display:grid; place-items:center; width:24px; height:24px;
+  font:bold 12px var(--mono); border-radius:50%; background:#edf1ef;
+}
+.verdict.pass { background:var(--mint); color:var(--green) }
+.verdict.fail { background:var(--rose); color:var(--red) }
+#run { width:100%; margin-top:10px; color:var(--green); border-color:#86b4a7 }
+#result {
+  font-size:13px; text-align:center; margin-top:10px; color:var(--soft)
+}
+#result.bad { color:var(--red); padding:10px; border-radius:8px }
+.foot { padding:20px 0 28px; color:var(--soft); font-size:13px }
+dialog {
+  padding:0; border:0; border-radius:16px; max-width:min(94vw,850px);
+  width:850px; color:var(--ink); background:white;
+}
+dialog::backdrop { background:#122a2bb0 }
+.dialogBody { padding:0 22px 20px }
+pre {
+  background:#f2f7f5; padding:16px; border-radius:8px; overflow:auto;
+  font-size:13px; line-height:1.55; tab-size:2;
+}
+dialog .row { padding:14px 22px; position:sticky; top:0; background:white }
+dialog p { margin:8px 0; font-size:15px }
+dialog h3 { margin-top:18px }
+#problem { color:var(--red); padding:12px }
+@media(max-width:870px) {
+  .grid { grid-template-columns:1fr }
+  .wrap { width:min(92%,710px) }
+  .intro { padding-top:24px }
+  .story { min-height:auto }
+}
+@media(max-width:560px) {
+  header { padding:8px 0 }
+  .brand span { display:none }
+  .bar,.story,.nav,aside { padding:16px }
+  .bar { padding-block:12px }
+  .bar .label { font-size:10px }
+  .row { gap:8px }
+  h2 { font-size:23px }
+  .intro p { font-size:15px }
+  .nav { padding-top:4px }
+  button { padding:10px }
+  #next,#back { min-width:0 }
+  .actor .ticket { font-size:10px; padding:4px; gap:3px }
+  .ticket:before { display:none }
+  .actor h3,#owner { font-size:14px }
+  #slot { font-size:10px }
+  .stage { padding:18px 0 }
+  .wire { top:calc(18px + 11.5vw) }
+  .story .row { flex-wrap:wrap }
+  .foot { flex-direction:column; text-align:center }
+  .counter { font-size:12px }
+  #sum { font-size:15px }
+  .grid { gap:14px }
+}
+</style>
+<header>
+  <div class="row wrap">
+    <div class="brand">
+      <svg viewBox="0 0 44 30" fill="none" stroke="currentColor"
+           stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 20Q7 1 12 16T22 12T32 14T42 8"/>
+        <path d="M3 28Q8 9 13 24T23 20T33 22T43 16" opacity=".5"/>
+      </svg>
+      Wavelet <span>Interactive lessons</span>
+    </div>
+    <button class="link" id="source">&lt;/&gt; View source</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <h1>Alice, Bob &amp; <em>one connection</em></h1>
+    <p>Alice adds 7. Bob adds 11. Both need the same connection.
+      What happens when Alice returns it twice?</p>
+  </div>
+  <noscript>Enable JavaScript to run the compiled Wavelet lesson.</noscript>
+  <p id="problem" role="alert" hidden></p>
+  <div class="grid" id="app" hidden>
+    <section class="card" aria-label="Connection walkthrough">
+      <div class="bar row">
+        <span class="label" id="step"></span>
+        <div id="steps" role="group" aria-label="Jump to a step"></div>
+        <div class="counter">Counter <span id="sum"></span></div>
+      </div>
+      <div class="stage">
+        <div id="leftWire" class="wire"></div>
+        <div id="rightWire" class="wire"></div>
+        <div class="actor" id="alice">
+          <svg viewBox="0 0 112 112" aria-hidden="true">
+            <clipPath id="ac"><circle cx="56" cy="56" r="54"/></clipPath>
+            <g clip-path="url(#ac)">
+              <path fill="#f9d9b9" d="M0 0H112V112H0Z"/>
+              <g fill="#332e38">
+                <circle cx="36" cy="25" r="17"/>
+                <path d="M23 80Q8 10 57 14Q94 10 89 79Z"/>
+              </g>
+              <path fill="#c45235" d="M10 114Q14 78 56 78T103 114"/>
+              <path fill="#b66645" d="M47 62V81Q57 93 67 81V62"/>
+              <path fill="#da8961" d="M33 39Q53 40 66 24L81 40
+                V52Q78 74 59 75Q34 74 33 46"/>
+              <circle cx="32" cy="49" r="6" fill="#da8961"/>
+              <path d="M45 41l6 -1M68 40l6 1M61 48l2 7h-4M54 61q6 6 13 -1"
+                    stroke="#452a29" stroke-width="2" fill="none"
+                    stroke-linecap="round"/>
+              <circle cx="49" cy="48" r="2"/><circle cx="70" cy="48" r="2"/>
+              <circle cx="31" cy="56" r="3" fill="#ffde88"/>
+              <path d="M28 85Q54 115 86 85M20 93Q53 126 94 93"
+                    fill="none" stroke="#ffd0a4" stroke-width="3"/>
+            </g>
+          </svg>
+          <h3>Alice</h3><span class="ticket" id="aTicket"></span>
+        </div>
+        <div class="actor">
+          <svg viewBox="0 0 112 112" aria-hidden="true">
+            <circle cx="56" cy="56" r="53" fill="#f4f9f5"/>
+            <g fill="#a0d6c4" stroke="#155349" stroke-width="2.6">
+              <path d="M20 30V77A36 14 0 0 0 92 77V30"/>
+              <path fill="#70bfa9" stroke="none"
+                    d="M70 30V89Q88 86 90.7 77V30"/>
+              <path d="M20 46A36 14 0 0 0 92 46M20 62A36 14 0 0 0 92 62"
+                    fill="none"/>
+              <ellipse cx="56" cy="30" rx="36" ry="14" fill="#d4efe5"/>
+              <path d="M30 30Q36 24 55 24" stroke="white" fill="none"
+                    stroke-linecap="round"/>
+            </g>
+            <path d="M31 45v4M31 61v4M31 77v4"
+                  stroke="#155349" stroke-linecap="round" stroke-width="4"/>
+          </svg>
+          <h3 id="owner"></h3>
+          <div id="slot" class="note">SLOT 0</div>
+        </div>
+        <div class="actor" id="bob">
+          <svg viewBox="0 0 112 112" aria-hidden="true">
+            <clipPath id="bc"><circle cx="56" cy="56" r="54"/></clipPath>
+            <g clip-path="url(#bc)">
+              <path fill="#d2e1f4" d="M0 0H112V112H0Z"/>
+              <path fill="#376696" d="M6 114Q12 79 56 78T105 114"/>
+              <path fill="#f3b48a" d="M44 62V82L55 94L67 82V62"/>
+              <path fill="#ffd1a6" d="M30 31L80 25V52Q79 76 52 76
+                Q32 75 30 52"/>
+              <circle cx="80" cy="49" r="6" fill="#ffd1a6"/>
+              <path fill="#4b3830" d="M28 44C20 16 34 10 47 13
+                Q65 0 75 18Q95 19 81 45L75 46L70 30Q52 38 32 33Z"/>
+              <g fill="none" stroke="#20354b" stroke-width="2.5">
+                <circle cx="39" cy="48" r="10"/>
+                <circle cx="65" cy="48" r="10"/>
+                <path d="M49 47H55M75 46L83 44M46 63Q52 68 58 62"/>
+              </g>
+              <circle cx="38" cy="48" r="2"/><circle cx="63" cy="48" r="2"/>
+              <path fill="#fff" d="M42 77L55 94L37 90ZM68 77L55 94L75 90Z"/>
+            </g>
+          </svg>
+          <h3>Bob</h3><span class="ticket" id="bTicket"></span>
+        </div>
+      </div>
+      <div class="story" aria-live="polite" aria-atomic="true">
+        <div class="row">
+          <h2 id="heading"></h2><span class="tag" id="status"></span>
+        </div>
+        <p id="description"></p>
+      </div>
+      <div class="nav row">
+        <button id="back">← Back</button>
+        <button id="reset" class="link">↺ Reset</button>
+        <button id="next" class="primary">Next step →</button>
+      </div>
+    </section>
+    <aside class="card">
+      <h2>Break the rule</h2>
+      <label class="switch">
+        Ignore ticket generations
+        <input type="checkbox" id="bug" role="switch"
+               aria-describedby="hint">
+      </label>
+      <div id="guard"></div>
+      <p id="hint"></p>
+      <div class="laws">
+        <div class="label">LawSpec · 3 properties</div>
+        <button class="law" data-law="1">
+          <span class="verdict">1</span><span>@@LAW1@@</span>
+        </button>
+        <button class="law" data-law="2">
+          <span class="verdict">2</span><span>@@LAW2@@</span>
+        </button>
+        <button class="law" data-law="3">
+          <span class="verdict">3</span><span>@@LAW3@@</span>
+        </button>
+        <button id="run">Run all three laws</button>
+        <p role="status" id="result"></p>
+      </div>
+    </aside>
+  </div>
+  <div class="foot row">
+    <span>Simulated connection · Use ← and → to step through time.</span>
+    <button class="link" id="why">What does Wavelet check?</button>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="title">
+  <div class="row">
+    <h2 id="title"></h2>
+    <button id="close">Close ×</button>
+  </div>
+  <div class="dialogBody" id="body"></div>
+</dialog>
+<template id="sources">
+  <h3>contention.py.wvl</h3>
+  <p>Wavelet threads a one-use owner through the live pool.</p>
+  <pre tabindex="0">@@APP@@</pre>
+  <h3>contention.py.lawspec</h3>
+  <p>The properties replay plans against the same pool protocol.</p>
+  <pre tabindex="0">@@SPEC@@</pre>
+</template>
+<template id="teaching">
+  <h3>At compile time, each owner can be used once</h3>
+  <p>After Alice returns her ticket, the original owner has been consumed.
+    The next operation needs the new owner, <code>free</code>.</p>
+  <pre>free = release(pool, ticket)
+retry = checkout(free, 0)</pre>
+  <p>Changing the last line to <code>checkout(pool, 0)</code> reuses the
+    owner. Wavelet rejects it with <code>duplicate linear use</code>.</p>
+  <h3>At runtime, an old ticket can still arrive</h3>
+  <p>A ticket can be copied. The slot identifies the connection.
+    The generation identifies who borrowed it this time. A delayed message
+    must match both, even if Alice never saw the first acknowledgement.</p>
+  <h3>What the tests cover</h3>
+  <p>Each law runs on every UInt8 slot from 0 to 255. Each trial makes the
+    selected slot the last in its pool. The third law starts shutdown early
+    to test a different schedule.</p>
+  <p>The browser replays the steps in order. It runs the Wavelet program
+    separately for the final result. Neither opens a database or tests
+    scheduling fairness.</p>
+</template>
+<script type="module">
+const $ = id => document.getElementById(id)
+const all = selector => [...document.querySelectorAll(selector)]
+const show = (id, value) => { $(id).textContent = value }
+const stories = [
+  ["Alice borrows the connection",
+   "Alice gets the first ticket for slot 0 and adds 7. The pool marks the " +
+   "slot as occupied. Can Bob use the connection yet?"],
+  ["Bob has to wait",
+   "Bob tries the same slot. The pool refuses his request, so he adds " +
+   "nothing. Alice’s ticket still works."],
+  ["Alice returns her ticket",
+   "The pool frees slot 0, but Alice never gets the acknowledgement. " +
+   "She keeps a copy of her ticket in case she needs to retry."],
+  ["Bob gets a new ticket",
+   "Same slot, new generation. Bob now holds generation 2. Alice is about " +
+   "to resend her generation 1 ticket. Should the pool free the slot?"],
+  ["Alice tries to return it again",
+   "The pool sees generation 1 on Alice’s ticket and generation 2 on " +
+   "the connection. It rejects her old ticket. Bob stays connected."],
+  ["Bob adds 11",
+   "Bob checks that his ticket is still live before writing. The counter " +
+   "moves from 7 to 18. Only Bob can return this checkout."],
+  ["Both updates are safe",
+   "Bob gives back the connection and the pool closes. Alice’s delayed " +
+   "message never interrupted him. Now try ignoring ticket generations."]
+]
+const failures = {
+  5: ["Alice accidentally evicts Bob",
+      "The broken pool sees an occupied slot and accepts the old ticket. " +
+      "Bob still has his ticket, but slot 0 is free. Run the laws to see " +
+      "which promise just broke."],
+  6: ["Bob’s ticket no longer works",
+      "Bob checks his ticket. The pool says it was already returned. " +
+      "His update cannot proceed, so the counter stays at 7."],
+  7: ["Bob’s update was lost",
+      "The pool closes with no holder. The counter is only 7. Restore " +
+      "the generation check and compare."]
+}
+let models, step = 1, broken = false, testing = false
+const buttons = all('.law')
+const dialog = $('dialog')
+function openPanel(title, content) {
+  show('title', title)
+  $('body').replaceChildren(content)
+  dialog.showModal()
+  dialog.scrollTop = 0
+}
+$('close').onclick = () => dialog.close()
+$('source').onclick = () =>
+  openPanel('Lesson source', $('sources').content.cloneNode(true))
+$('why').onclick = () =>
+  openPanel('Two layers of protection', $('teaching').content.cloneNode(true))
+const spec = $('sources').content.querySelectorAll('pre')[1].textContent
+const laws = spec.split(/(?=^  property ")/m)
+for (const button of buttons) {
+  button.onclick = () => {
+    const code = document.createElement('pre')
+    code.tabIndex = 0
+    code.textContent = laws[button.dataset.law].trimEnd()
+    openPanel('Law ' + button.dataset.law + ' · Python-style LawSpec', code)
+  }
+}
+function ticket(actor, value, valid, old) {
+  $(actor).classList.toggle('active', valid)
+  $(actor).classList.toggle('old', old)
+  show(actor[0] + 'Ticket', value)
+}
+function display(i) {
+  step = Math.max(1, Math.min(7, i))
+  const model = models[Number(broken)]
+  const snapshot = model.snapshot(BigInt(step))
+  const status = model.status(snapshot)
+  const held = model.held(snapshot) === 1n
+  const a = held && step < 4, b = held && step >= 4
+  const current = model.generation(model.snapshot(4n))
+  const old = model.generation(model.snapshot(1n))
+  const failed = broken && step >= 5
+  const [title, body] = failed ? failures[step] : stories[step - 1]
+  show('step', 'Step ' + step + ' / 7')
+  show('heading', title)
+  const outcome = step >= 6 ? model.programResult() : null
+  const end = outcome === -1n ? ' Program error ' : ' Program result '
+  show('description', body + (step === 7 ? end + outcome + '.' : ''))
+  show('status', status)
+  $('status').classList.toggle('bad', failed)
+  show('sum', outcome === null || outcome === -1n ? '7' : String(outcome))
+  show('owner', a ? 'Held by Alice' : b ? 'Held by Bob'
+    : status === 'closed' ? 'Closed' : 'Available')
+  show('slot', held ? 'SLOT 0 · G' + (a ? old : current) : 'SLOT 0')
+  $('leftWire').classList.toggle('on', a)
+  $('rightWire').classList.toggle('on', b)
+  ticket('alice', (a ? 'Ticket ' : 'Old ') + 'G' + old, a, !a)
+  ticket('bob', step < 4 ? (step === 2 ? 'Waiting' : 'No ticket')
+    : (b || step === 5 ? 'Ticket ' : 'Old ') + 'G' + current,
+    b, !b && step >= 6)
+  $('back').disabled = step === 1
+  show('next', step === 7 ? 'Replay ↺' : 'Next step →')
+  all('#steps button').forEach((button, j) => {
+    const scene = (broken && failures[j + 1]) || stories[j]
+    button.title = 'Step ' + (j + 1) + ' · ' + scene[0]
+    button.setAttribute('aria-label', button.title)
+    button.classList.toggle('done', j + 1 < step)
+    if (j + 1 === step) button.setAttribute('aria-current', 'step')
+    else button.removeAttribute('aria-current')
+  })
+}
+function changeMode(on, position) {
+  broken = on
+  $('bug').checked = on
+  show('guard', on ? 'if stamp > 0' : 'if stamp == generation')
+  $('guard').classList.toggle('bad', on)
+  show('hint', on
+    ? 'Any old ticket for the occupied slot can now return it. Test the change.'
+    : 'The stamp records the current checkout. Flip the switch to replay ' +
+      'Alice’s delayed return without checking her generation.')
+  for (const [index, el] of all('.verdict').entries()) {
+    el.className = 'verdict'
+    el.textContent = index + 1
+    el.removeAttribute('aria-label')
+  }
+  $('result').className = ''
+  show('result', '256 slots per law · Select a law to read it.')
+  display(position)
+}
+async function runTests() {
+  if (testing) return
+  testing = true
+  $('bug').disabled = $('run').disabled = $('reset').disabled = true
+  const model = models[Number(broken)]
+  const failed = []
+  let passed = 0
+  $('result').className = ''
+  try {
+    for (const [i, el] of all('.verdict').entries()) {
+      const law = i + 1
+      show('result', 'Checking law ' + law + ' on all 256 slots…')
+      await new Promise(resolve => setTimeout(resolve, 25))
+      let first = null
+      for (let slot = 0n; slot < 256n; slot++) {
+        if (model.runLaw(BigInt(law), slot)) passed++
+        else if (first === null) first = slot
+      }
+      el.textContent = first === null ? '✓' : '×'
+      el.className = 'verdict ' + (first === null ? 'pass' : 'fail')
+      el.setAttribute('aria-label', first === null ? 'Passed' : 'Failed')
+      if (first !== null) failed.push('Law ' + law + ' failed at slot ' + first)
+    }
+    show('result', failed.length
+      ? failed.join('. ') + '. ' + passed + ' of 768 checks passed.'
+      : 'All 768 checks passed across 3 laws.')
+    if (failed.length) {
+      $('result').className = 'bad'
+      display(5)
+    }
+  } catch (error) {
+    show('result', 'Test run incomplete. ' + error.message)
+    $('result').className = 'bad'
+  } finally {
+    testing = false
+    $('bug').disabled = $('run').disabled = $('reset').disabled = false
+  }
+}
+try {
+  models = await Promise.all([
+    import('data:text/javascript;base64,@@SAFE@@'),
+    import('data:text/javascript;base64,@@BUG@@')
+  ])
+  for (const i of stories.keys()) {
+    const button = document.createElement('button')
+    button.onclick = () => display(i + 1)
+    $('steps').append(button)
+  }
+  $('back').onclick = () => display(step - 1)
+  $('next').onclick = () => display(step === 7 ? 1 : step + 1)
+  $('reset').onclick = () => changeMode(false, 1)
+  $('bug').onchange = () => changeMode($('bug').checked, 5)
+  $('run').onclick = runTests
+  document.addEventListener('keydown', event => {
+    if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'ArrowLeft') display(step - 1)
+    if (event.key === 'ArrowRight') display(step + 1)
+  })
+  changeMode(false, 1)
+  $('app').hidden = false
+} catch (error) {
+  $('problem').hidden = false
+  show('problem', 'Cannot load the compiled lesson. ' + error.message)
+}
+</script>
+</html>

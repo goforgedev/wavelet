@@ -129,6 +129,11 @@ module.exports = function loading(host) {
     if (a < 0 || b < 0) throw Error('unexpected bootstrap boundaries: ' + start)
     replace(host.slice(a, b), current + '\n')
   }
+  // These independent teaching apps ship in their own distribution.
+  // Keep lessons/examples, which is part of the language distribution.
+  replace("git('archive','--format=tar','-o',tar,commit);",
+    "git('archive','--format=tar','-o',tar,commit,'--','.'," +
+    "':(exclude)lessons/explore',':(exclude)lessons/contention');")
   region('  const read=file=>{', '  function browserBundle(', '  ' + read)
   region('    function selected(file){', '  const allViews=', '    const selected = read')
   replace('function formatTransport(args,spec=false,automatic=false){',

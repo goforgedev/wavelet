@@ -1,0 +1,53 @@
+module Contention
+
+import ResourcePool (
+    Owner,
+    Lease,
+    Report,
+    openPool,
+    checkout,
+    inspect,
+    release,
+    probe,
+    shutdown,
+    finish
+)
+
+export
+    main
+
+def main() -> Int needs State:
+    pool = openPool(17, 1)
+    return inspect(checkout(pool, 0), aliceStarts)
+
+def aliceStarts(pool: Owner, alice: Report) -> Int:
+    ticket = Report_ticket(alice)
+    granted = Report_status(alice) == "granted"
+    result = inspect(checkout(pool, 0), bobTries(ticket, 7))
+    return (result if granted else -1)
+
+def bobTries(ticket: Lease, total: Int, pool: Owner, bob: Report) -> Int:
+    busy = Report_status(bob) == "busy"
+    free = release(pool, ticket)
+    retry = checkout(free, 0)
+    result = inspect(retry, bobStarts(ticket, total))
+    return (result if busy else -1)
+
+def bobStarts(old: Lease, total: Int, pool: Owner, bob: Report) -> Int:
+    ticket = Report_ticket(bob)
+    granted = Report_status(bob) == "granted"
+    late = release(pool, old)
+    result = inspect(late, lateReturn(ticket, total))
+    return (result if granted else -1)
+
+def lateReturn(ticket: Lease, total: Int, pool: Owner, r: Report) -> Int:
+    stale = Report_status(r) == "stale"
+    result = inspect(probe(pool, ticket), bobFinishes(ticket, total))
+    return (result if stale else -1)
+
+def bobFinishes(ticket: Lease, total: Int, pool: Owner, r: Report) -> Int:
+    live = Report_status(r) == "live"
+    updated = (total + 11 if live else -1)
+    final = finish(shutdown(release(pool, ticket)))
+    closed = Report_status(final) == "closed"
+    return (updated if closed else -1)

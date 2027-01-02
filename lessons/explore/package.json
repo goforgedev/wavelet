@@ -1,0 +1,19 @@
+{
+  "name": "@goforgedev/wavelet-explore",
+  "version": "0.1.0-local.1",
+  "description": "Local Wavelet lessons with a Logo playground and LawSpec lab",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goforgedev/wavelet.git",
+    "directory": "lessons/explore"
+  },
+  "bin": { "wvl-explore": "cli.mjs" },
+  "files": ["cli.mjs", "site", "build", "course.rs.wvl", "LICENSE", "README.md"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "npm run build",
+    "test": "node --test tests.mjs && node fixtures.mjs"
+  }
+}

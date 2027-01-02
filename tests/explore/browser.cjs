@@ -32,6 +32,18 @@ async function run(name, C) {
   const browser = await pw[name].launch()
   try {
     await lab(browser)
+    const legacy = await browser.newPage()
+    const saved = require('../../lessons/explore/fixtures/progress.json')
+    await legacy.addInitScript(values => {
+      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+    }, saved)
+    await legacy.goto(base)
+    await legacy.waitForSelector('.complete')
+    assert.equal(await legacy.locator('.complete').count(), 12)
+    await legacy.goto(base + 'logo?lesson=flower')
+    assert.equal(await legacy.inputValue('#code'),
+      JSON.parse(saved['explore.draft.flower']).code)
+    await legacy.close()
     let firstDrawing
     for (const target of ['js', 'wasm']) {
       const page = await browser.newPage({ viewport: { width: 1440, height: 960 } })

@@ -1,0 +1,64 @@
+module Lesson
+
+import Contention (
+    main
+)
+import Bindings (
+    Data_Result,
+    bind_beginPool,
+    bind_takeSlot,
+    bind_giveBack,
+    bind_probe,
+    bind_shut,
+    bind_runPlan,
+    bind_generation
+)
+import LawModel (
+    LawVerdict,
+    lawCase1,
+    lawCase2,
+    lawCase3
+)
+
+export
+    runLaw,
+    snapshot,
+    status,
+    held,
+    generation,
+    programResult
+
+def holds(v: LawVerdict) -> Bool:
+    return cases(v, LawHolds(), True, _, False)
+
+def runLaw(law: Int, slot: Int) -> Bool:
+    return (holds(lawCase1(slot)) if (law == 1) else (holds(lawCase2(slot)) if\
+| (law == 2) else holds(lawCase3(slot))))
+
+def snapshot(step: Int) -> Data_Result:
+    pool = bind_beginPool(17, 1)
+    alice = bind_takeSlot(pool, 0)
+    old = Data_Result_ticket(bind_runPlan(alice))
+    busy = bind_takeSlot(alice, 0)
+    free = bind_giveBack(busy, old)
+    bob = bind_takeSlot(free, 0)
+    current = Data_Result_ticket(bind_runPlan(bob))
+    late = bind_giveBack(bob, old)
+    checked = bind_probe(late, current)
+    done = bind_shut(bind_giveBack(checked, current))
+    steps = (alice if (step == 1) else (busy if (step == 2) else free))
+    next = (bob if (step == 4) else (late if (step == 5) else checked))
+    end = (done if (step == 7) else next)
+    return bind_runPlan((steps if (step <= 3) else end))
+
+def status(r: Data_Result) -> Text:
+    return Data_Result_status(r)
+
+def held(r: Data_Result) -> Int:
+    return Data_Result_held(r)
+
+def generation(r: Data_Result) -> Int:
+    return bind_generation(Data_Result_ticket(r))
+
+def programResult() -> Int needs State:
+    return main()
