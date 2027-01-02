@@ -18,7 +18,8 @@ import IRData (
     Block,
     Ops,
     Op,
-    Regs
+    Regs,
+    tailBlock
 )
 import IRValidate (
     validate
@@ -38,7 +39,8 @@ export
     has_console,
     targets,
     operator,
-    linked
+    linked,
+    loops
 
 struct Procedure
 {
@@ -730,4 +732,11 @@ fn publicClosure(fs: Procedures, i: Int) -> Procedures
     let root = Procedure_label(Procedures_get(fs, i));
     let empty = Reach(FlagsByName_empty(), Procedures_empty());
     expandQueue(fs, ids, discovered(fs, ids, empty, root), 0)
+}
+
+// Require resolution to the exact same procedure, including its module.
+fn loops(p: Procedure) -> Bool
+{
+    let b = Procedure_block(p);
+    tailBlock(b) && linked(p, Block_name(b)) == Procedure_label(p)
 }

@@ -13,16 +13,21 @@ import IRData (
     Op,
     Regs,
     Roots,
-    Root
+    Root,
+    tailSelf
 )
 import WasmProfile (
     Procedure,
     Frame,
-    linked
+    linked,
+    loops
 )
 import NativeCode (
     Image,
-    empty_image
+    empty_image,
+    join_image,
+    word32,
+    octet
 )
 import NativeABI (
     load,
@@ -310,7 +315,105 @@ fn sequence(out: Image, frame: Frame, seq: Roots, i: Int) -> Image needs {\
     }
     else
     {
-        statement(out, frame, seq, i, Roots_get(seq, i))
+        if i + 1 == Roots_len(seq) && loops(Frame_procedure(frame))
+        {
+            terminal(out, frame, Root_register(Roots_get(seq, i)))
+        }
+        else
+        {
+            statement(out, frame, seq, i, Roots_get(seq, i))
+        }
+    }
+}
+
+// Parameter slots precede all expression spills. Stage every argument
+// using the ordinary evaluation order before overwriting even slot zero.
+fn rebind(out: Image, base: Int, args: Regs, i: Int) -> Image needs { State }
+{
+    if i == Regs_len(args)
+    {
+        out
+    }
+    else
+    {
+        rebind(
+            save(load(out, base + Regs_get(args, i), -1), i, -1),
+            base,
+            args,
+            i + 1
+        )
+    }
+}
+
+// Only a self edge falls through to the common back edge. All other
+// leaves return through the normal epilogue, even inside nested branches.
+fn terminal(out: Image, frame: Frame, r: Int) -> Image needs { State }
+{
+    let b = Procedure_block(Frame_procedure(frame));
+    let op = Ops_get(Block_code(b), r);
+    let args = Op_inputs(op);
+    let k = Op_code(op);
+    if tailSelf(b, op)
+    {
+        rebind(evaluate_args(out, frame, args, 0), Frame_base(frame), args, 0)
+    }
+    else
+    {
+        if k == "if" || k == "or" || k == "and"
+        {
+            tailChoice(out, frame, k, args)
+        }
+        else
+        {
+            finish(visit(out, frame, r))
+        }
+    }
+}
+
+fn tailChoice(out: Image, frame: Frame, k: Text, args: Regs) -> Image needs {
+    State }
+{
+    let test = visit(out, frame, Regs_get(args, 0));
+    let arm = Image_arm(out);
+    let yes = if k == "or"
+    {
+        finish(immediate(empty_image(arm), 1))
+    }
+    else
+    {
+        terminal(empty_image(arm), frame, Regs_get(args, 1))
+    };
+    let other = if k == "if"
+    {
+        2
+    }
+    else
+    {
+        1
+    };
+    let no = if k == "and"
+    {
+        finish(immediate(empty_image(arm), 0))
+    }
+    else
+    {
+        terminal(empty_image(arm), frame, Regs_get(args, other))
+    };
+    branch(test, yes, no)
+}
+
+// B imm26 uses a signed displacement from the current instruction.
+// JMP rel32 measures from the following instruction, five bytes later.
+fn restart(body: Image) -> Image needs { State }
+{
+    if Image_arm(body)
+    {
+        // A nullary unconditional self-call can have an empty body.
+        word32(body, 335544320 + (67108864 - Image_size(body) / 4) % 67108864)
+    }
+    else
+    {
+        word32(octet(body, 233), -Image_size(body) - 5)
     }
 }
 
@@ -367,5 +470,16 @@ fn compile_function(p: Procedure, table: FlagsByName, arm: Bool) -> Image needs
     let count = Names_len(names);
     let frame = Frame(p, table, count, locals(names, 0, FlagsByName_empty()));
     let start = begin_frame(arm, count + Ops_len(Block_code(block)));
-    sequence(save_args(start, 0, count), frame, Block_roots(block), 0)
+    let saved = save_args(start, 0, count);
+    if loops(p)
+    {
+        join_image(
+            saved,
+            restart(sequence(empty_image(arm), frame, Block_roots(block), 0))
+        )
+    }
+    else
+    {
+        sequence(saved, frame, Block_roots(block), 0)
+    }
 }

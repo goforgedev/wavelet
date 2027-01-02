@@ -8,7 +8,9 @@ import IRData (
     Ops,
     Root,
     Roots,
-    Block
+    Block,
+    tailSelf,
+    tailBlock
 )
 import TypeData (
     Args,
@@ -30,7 +32,8 @@ type Links = Map<Text,
 
 struct Context
 {
-    code: Ops,
+    block: Block,
+    looped: Bool,
     symbols: Links,
     literals: Links,
     guard: Text,
@@ -386,7 +389,7 @@ fn operation(c: Context, k: Text, args: Regs) -> Text
 
 fn expression(c: Context, r: Int) -> Text
 {
-    let op = Ops_get(Context_code(c), r);
+    let op = Ops_get(Block_code(Context_block(c)), r);
     let k = Op_code(op);
     let key = Op_value(op);
     let args = Op_inputs(op);
@@ -493,22 +496,144 @@ fn statements(c: Context, roots: Roots, i: Int, out: Text) -> Text
     }
     else
     {
-        next_root(
-            c,
-            roots,
-            i,
-            out,
-            Roots_get(roots, i),
-            expression(c, Root_register(Roots_get(roots, i)))
+        if Context_looped(c) && i + 1 == Roots_len(roots)
+        {
+            join(
+                out,
+                terminal(
+                    c,
+                    Context_block(c),
+                    Root_register(Roots_get(roots, i))
+                ),
+                "}\n};"
+            )
+        }
+        else
+        {
+            next_root(
+                c,
+                roots,
+                i,
+                out,
+                Roots_get(roots, i),
+                expression(c, Root_register(Roots_get(roots, i)))
+            )
+        }
+    }
+}
+
+// Stage arguments as an array before rebinding any parameters.
+// Stream scopes have exit work and cannot take this path.
+fn tailParams(xs: Names, i: Int, out: Text) -> Text
+{
+    if i == Names_len(xs)
+    {
+        out
+    }
+    else
+    {
+        tailParams(
+            xs,
+            i + 1,
+            join(
+                out,
+                if i == 0
+                {
+                    ""
+                }
+                else
+                {
+                    ","
+                },
+                local(Names_get(xs, i))
+            )
         )
     }
+}
+
+fn terminal(c: Context, b: Block, r: Int) -> Text
+{
+    let op = Ops_get(Block_code(b), r);
+    let k = Op_code(op);
+    let args = Op_inputs(op);
+    if tailSelf(b, op)
+    {
+        join(
+            "[",
+            tailParams(Block_params(b), 0, ""),
+            join("]=[", arguments_js(c, args, 0, ""), "];continue;\n")
+        )
+    }
+    else
+    {
+        if k == "if" || k == "or" || k == "and"
+        {
+            tailChoice(c, b, k, args)
+        }
+        else
+        {
+            join("return ", expression(c, r), ";\n")
+        }
+    }
+}
+
+fn tailChoice(c: Context, b: Block, k: Text, args: Regs) -> Text
+{
+    let yes = if k == "or"
+    {
+        "return true;"
+    }
+    else
+    {
+        terminal(c, b, Regs_get(args, 1))
+    };
+    let no = if k == "and"
+    {
+        "return false;"
+    }
+    else
+    {
+        terminal(
+            c,
+            b,
+            Regs_get(
+                args,
+                if k == "or"
+                {
+                    1
+                }
+                else
+                {
+                    2
+                }
+            )
+        )
+    };
+    join(join("if(", child(c, args, 0), "){"), join(yes, "}else{", no), "}\n")
 }
 
 fn parameters(c: Context, b: Block, i: Int, out: Text) -> Text
 {
     if i == Names_len(Block_params(b))
     {
-        statements(c, Block_roots(b), 0, join(out, ")=>{\n", Context_guard(c)))
+        if Context_looped(c)
+        {
+            statements(
+                c,
+                Block_roots(b),
+                0,
+                join(out, ")=>{for(;;){\n", Context_guard(c))
+            )
+        }
+        else
+        {
+            statements(
+                c,
+                Block_roots(b),
+                0,
+                join(out, ")=>{\n", Context_guard(c))
+            )
+        }
     }
     else
     {
@@ -701,7 +826,14 @@ fn emit(b: Block, globals: Links, literals: Links, sig: Ty, enabled: Bool) ->
     {
         checks
     };
-    let c = Context(Block_code(b), globals, literals, guard, scoped);
+    let c = Context(
+        b,
+        !scoped && tailBlock(b),
+        globals,
+        literals,
+        guard,
+        scoped
+    );
     parameters(c, b, 0, cat(lookup(c, Block_name(b)), "=("))
 }
 

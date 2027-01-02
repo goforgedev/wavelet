@@ -9,7 +9,8 @@ import IRData (
     Op,
     Regs,
     Roots,
-    Root
+    Root,
+    tailSelf
 )
 import TypeData (
     FlagsByName,
@@ -19,7 +20,8 @@ import WasmProfile (
     Procedure,
     Frame,
     operator,
-    linked
+    linked,
+    loops
 )
 import WasmBytes (
     put,
@@ -387,8 +389,89 @@ fn roots(out: Buffer, frame: Frame, seq: Roots, i: Int, slot: Int) -> Buffer
     }
     else
     {
-        execute_root(out, frame, seq, i, slot, Roots_get(seq, i))
+        if i + 1 == Roots_len(seq) && loops(Frame_procedure(frame))
+        {
+            terminal(out, frame, Root_register(Roots_get(seq, i)), 0)
+        }
+        else
+        {
+            execute_root(out, frame, seq, i, slot, Roots_get(seq, i))
+        }
     }
+}
+
+// Pop the argument vector in reverse order only after all argument
+// expressions have been evaluated. Each nested if adds one label.
+fn rebind(out: Buffer, n: Int) -> Buffer needs { State }
+{
+    if n == 0
+    {
+        out
+    }
+    else
+    {
+        rebind(store_local(out, n - 1), n - 1)
+    }
+}
+
+fn terminal(out: Buffer, frame: Frame, r: Int, depth: Int) -> Buffer needs {
+    State }
+{
+    let b = Procedure_block(Frame_procedure(frame));
+    let op = Ops_get(Block_code(b), r);
+    let args = Op_inputs(op);
+    let k = Op_code(op);
+    if tailSelf(b, op)
+    {
+        uint(
+            put(rebind(arguments(out, frame, args, 0), Regs_len(args)), 12),
+            depth
+        )
+    }
+    else
+    {
+        if k == "if" || k == "or" || k == "and"
+        {
+            tailChoice(out, frame, k, args, depth + 1)
+        }
+        else
+        {
+            register(out, frame, r)
+        }
+    }
+}
+
+fn tailChoice(out: Buffer, frame: Frame, k: Text, args: Regs, depth: Int) ->
+    Buffer needs { State }
+{
+    let test = register(out, frame, Regs_get(args, 0));
+    let start = trio(test, 167, 4, 126);
+    let yes = if k == "or"
+    {
+        constant(start, 1)
+    }
+    else
+    {
+        terminal(start, frame, Regs_get(args, 1), depth)
+    };
+    let other = put(yes, 5);
+    let index = if k == "if"
+    {
+        2
+    }
+    else
+    {
+        1
+    };
+    let no = if k == "and"
+    {
+        constant(other, 0)
+    }
+    else
+    {
+        terminal(other, frame, Regs_get(args, index), depth)
+    };
+    put(no, 11)
 }
 
 fn execute_root(
@@ -432,6 +515,24 @@ fn body(out: Buffer, p: Procedure, table: FlagsByName, base: Int) -> Buffer
     let keys = Block_params(block);
     let frame = Frame(p, table, base, variables(keys, 0, FlagsByName_empty()));
     let locals = put(uint(put(buffer_new(), 1), Roots_len(seq) + 1), 126);
-    let start = guards(locals, Procedure_signature(p), 0);
-    sized(out, buffer_freeze(roots(start, frame, seq, 0, Names_len(keys))))
+    // A loop with an i64 result preserves the ordinary expression ABI.
+    let entry = if loops(p)
+    {
+        duo(locals, 3, 126)
+    }
+    else
+    {
+        locals
+    };
+    let start = guards(entry, Procedure_signature(p), 0);
+    let code = roots(start, frame, seq, 0, Names_len(keys));
+    let final = if loops(p)
+    {
+        duo(code, 11, 11)
+    }
+    else
+    {
+        code
+    };
+    sized(out, buffer_freeze(final))
 }

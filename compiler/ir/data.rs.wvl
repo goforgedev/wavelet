@@ -11,7 +11,8 @@ import TypeData (
     World,
     Globals,
     Layouts,
-    FlagsByName
+    FlagsByName,
+    contains
 )
 
 export
@@ -32,7 +33,9 @@ export
     pattern_test,
     erased,
     size,
-    append_arg
+    append_arg,
+    tailBlock,
+    tailSelf
 
 // Instruction numbers are local registers. An instruction owns the contiguous
 // operand interval from first to its register, excluding the register itself.
@@ -179,4 +182,44 @@ fn pattern_test(w: World, n: Node) -> Test
     {
         constructor(w, n, Globals_get(World_globals(w), Node_value(n)))
     }
+}
+
+// Only a saturated invocation returning directly from the final body
+// can reuse this frame. An ensures root still needs the original locals.
+// No switch binders, partial applications or intervening work are crossed.
+fn tailSelf(b: Block, op: Op) -> Bool
+{
+    let k = Op_code(op);
+    (k == "call" || k == "call0" || k == "call1" || k == "call2")
+        && Op_value(op) == Block_name(b)
+        && Regs_len(Op_inputs(op)) == Names_len(Block_params(b))
+}
+
+fn tailPath(b: Block, r: Int) -> Bool
+{
+    let op = Ops_get(Block_code(b), r);
+    let k = Op_code(op);
+    let args = Op_inputs(op);
+    tailSelf(b, op)
+        || (
+        (k == "if" || k == "and" || k == "or") && tailPath(b, Regs_get(args, 1))
+    ) || (k == "if" && tailPath(b, Regs_get(args, 2)))
+}
+
+fn shadowed(roots: Roots, key: Text, i: Int) -> Bool
+{
+    i < Roots_len(roots)
+        && (
+        Root_name(Roots_get(roots, i)) == key || shadowed(roots, key, i + 1)
+    )
+}
+
+fn tailBlock(b: Block) -> Bool
+{
+    let roots = Block_roots(b);
+    let last = Roots_len(roots) - 1;
+    let key = Block_name(b);
+    last >= 0 && key != "" && Root_action(Roots_get(roots, last)) == "body"
+        && tailPath(b, Root_register(Roots_get(roots, last)))
+        && !contains(Block_params(b), key, 0) && !shadowed(roots, key, 0)
 }
