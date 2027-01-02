@@ -3934,7 +3934,12 @@
     "title": "Everyday standard library for 1.0",
     "needs": [
       "sdk",
-      "ioCoverage"
+      "ioCoverage",
+      "browserFiles",
+      "editor",
+      "httpServer",
+      "browserLaunch",
+      "logoRuntime"
     ],
     "note": "Pass every workload in docs/roadmap/library.tsv on each applicable target from clean installs. Account for all Go and XGo reference entries. Publish support and portability limits, explicit refusals, tested examples, failure and performance evidence for every row.",
     "done": false,
@@ -4348,6 +4353,203 @@
     "done": false,
     "start": [
       "tests/field/android.sh"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreBaseline",
+    "title": "Independent local Explore package",
+    "needs": [
+      "beta"
+    ],
+    "note": "Rebuild the external pilot, run both engine controls and test an offline npm installation without a compiler on PATH.",
+    "done": true,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": "Local 0.1.0-local.1 rebuilt to 150850 bytes. Node tests checked the drafts and goals of 12 lessons in JS and Wasm for four seeds. Five loopback routes, GET, HEAD, 404 and 405 passed. See explore.md for the separate external source requirement."
+  },
+  {
+    "group": "Wavelet",
+    "key": "browserFiles",
+    "title": "Browser file and image capabilities",
+    "needs": [
+      "frameOwner"
+    ],
+    "note": "Typed selection, bounded UTF-8 reads, text downloads, canvas image export and cancellation. Test empty selection, denied access, malformed input, explicit activation and cleanup of handles and object URLs.",
+    "done": false,
+    "start": [
+      "tests/resources/page/check.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "editor",
+    "title": "Reusable text editing and selection",
+    "needs": [
+      "web"
+    ],
+    "note": "Implement cursor and range edits, indentation, undo and redo, composition, keyboard navigation and accessible selection. Test emoji, combining characters, backward selections, paste and CRLF through the browser boundary.",
+    "done": false,
+    "start": [
+      "tests/resources/page/check.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "httpServer",
+    "title": "Typed HTTP serving and lifetime checks",
+    "needs": [
+      "schemaRead",
+      "problemReplies"
+    ],
+    "note": "Support typed method, path, MIME, status, byte bodies and streams with backpressure. Track listener, connection, response and stream ownership through cancellation, shutdown and disconnect. Prove no double send or use after close and test resource recovery.",
+    "done": false,
+    "start": [
+      "tests/resources/reply/check.py"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "browserLaunch",
+    "title": "Explicit local browser launch",
+    "needs": [
+      "beta"
+    ],
+    "note": "Grant local URL opening only for the bound loopback origin. Test refusal of a different host, scheme, port or credentials, failed launch and operation without a browser. No implicit launch or shell interpolation.",
+    "done": false,
+    "start": [
+      "tests/host/loading.py"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Wavelet",
+    "key": "logoRuntime",
+    "title": "Reusable Logo interpreter and turtle graphics",
+    "needs": [
+      "views"
+    ],
+    "note": "Extend LittleLogo in the standard library. Parse the teaching corpus, definitions, lists, branching, recursion, seeded randomness, multiple turtles and home. Check source spans, bounded execution, cancellation, action order and equivalent traces on JS and Wasm.",
+    "done": false,
+    "start": [
+      "tests/explore/logo.sh"
+    ],
+    "evidence": "",
+    "release": "1.0"
+  },
+  {
+    "group": "Explore",
+    "key": "exploreSource",
+    "title": "Version the separate Explore sources and fixtures",
+    "needs": [
+      "exploreBaseline"
+    ],
+    "note": "Track the package and licensed assets with both lesson tracks, clean build recipe, canonical drawings, valid and invalid traces, browser fixtures and progress migration inputs. Keep the computer science track marked planned.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreLessons",
+    "title": "Wavelet curriculum and challenge orchestration",
+    "needs": [
+      "exploreSource",
+      "logoRuntime"
+    ],
+    "note": "Move all goals, hints, challenge state and seed handling into Wavelet. Verify all 12 drafts fail, solutions pass, equivalent code succeeds and altered order or turtle fails. Run the Alice and Bob contention lesson with its failing implementation.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreControls",
+    "title": "Wavelet browser controls, drawing and saved work",
+    "needs": [
+      "exploreSource",
+      "browserFiles",
+      "editor",
+      "frameOwner"
+    ],
+    "note": "Use Application, UI, DOM, DOMEvents, Canvas, animation frames and BrowserStorage. Preserve editing, drawing, animation, file round trips, progress, draft keys, denied storage, reload recovery and accessibility.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreServer",
+    "title": "Wavelet CLI and loopback HTTP service",
+    "needs": [
+      "exploreSource",
+      "httpServer",
+      "browserLaunch"
+    ],
+    "note": "Implement wvl-explore --serve, --port including zero, and opt-in --open in Wavelet. Test usage, collisions, loopback isolation, static assets, MIME, HEAD, 404, 405, launch failures, cancellation, interruption and port reuse.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreLaws",
+    "title": "Python-style LawSpec application and resource tests",
+    "needs": [
+      "exploreLessons",
+      "exploreControls",
+      "exploreServer",
+      "fieldReplay"
+    ],
+    "note": "Run .py.lawspec against production interpreter, controls, storage and HTTP lifetimes. Require counterexamples for broken solutions, leaked ownership, stale saves and incorrect MIME. Record seed and replay.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "exploreBrowsers",
+    "title": "Exercise all lessons in Chromium and WebKit",
+    "needs": [
+      "exploreLaws"
+    ],
+    "note": "On the installed site, run all twelve challenges in JS and Wasm on each browser. Compare traces, drawings, editing, hints, downloads and restored progress. Verify the industry lab separately. Refuse engine fallback or skipped browsers.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
+    ],
+    "evidence": ""
+  },
+  {
+    "group": "Explore",
+    "key": "explorePackage",
+    "title": "Ship Wavelet Explore independently",
+    "needs": [
+      "exploreBrowsers"
+    ],
+    "note": "Bundle generated artifacts and minimal shared platform adapters only. Audit out handwritten application JavaScript, Python, compiler dependencies and runtime npm dependencies. Check compiler tarball exclusions, package size, offline clean install, CLI behavior and independent public install after authorized publication.",
+    "done": false,
+    "start": [
+      "tests/explore/package.py"
     ],
     "evidence": ""
   }

@@ -2,6 +2,9 @@
 
 See the [field report and proof, mobile and migration milestones](field-report.md).
 
+[Wavelet Explore](explore.md) tracks the separate teaching application and
+its reusable library requirements.
+
 Run `python3 tools/frontier.py` to validate the [dependency graph](frontier.json)
 and print all eligible work. The graph retains the earlier Wavelet and
 Atlas nodes. A checked item records its stated scope. Each new stage

@@ -28,7 +28,8 @@ required = set("""cloud1 language1 commonLibrary operational1
     unisonPlacement referenceDisposition
     parallelFormat browserStartup tailLowering tailTargets fieldReplay
     proofExamples indexedCoverage sourceInduction proofFlow
-    lawHaskell lawRust lawSwift lawOne""".split())
+    lawHaskell lawRust lawSwift lawOne
+    browserFiles editor httpServer browserLaunch logoRuntime""".split())
 assert all(nodes[k].get("release") == "1.0" for k in required)
 reachable = {"prodEvidence"}
 while True:
@@ -39,6 +40,15 @@ while True:
 assert required <= reachable
 # The product requirements specify order, not just reachability.
 for key, parents in {
+    "commonLibrary": {"browserFiles", "editor", "httpServer",
+                      "browserLaunch", "logoRuntime"},
+    "exploreSource": {"exploreBaseline"},
+    "exploreLessons": {"exploreSource", "logoRuntime"},
+    "exploreControls": {"exploreSource", "browserFiles", "editor", "frameOwner"},
+    "exploreServer": {"exploreSource", "httpServer", "browserLaunch"},
+    "exploreLaws": {"exploreLessons", "exploreControls", "exploreServer"},
+    "exploreBrowsers": {"exploreLaws"},
+    "explorePackage": {"exploreBrowsers"},
     "host": {"parallelFormat", "browserStartup"},
     "tailTargets": {"tailLowering"},
     "tailPolicy": {"tailLowering"},
